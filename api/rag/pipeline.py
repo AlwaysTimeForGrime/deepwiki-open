@@ -14,6 +14,7 @@ from api.config import (
 )
 from api.logger import get_logger
 from api.repository import Repo
+from api.rag.structural_splitter import TreeSitterStructuralSplitter
 
 logger = get_logger(__name__)
 
@@ -235,7 +236,14 @@ def prepare_data_pipeline(embedder_type: str = None, is_ollama_embedder: bool = 
     if embedder_type is None:
         embedder_type = get_embedder_type()
 
-    splitter = LineTrackingTextSplitter(**configs["text_splitter"])
+    fallback_splitter = LineTrackingTextSplitter(**configs["text_splitter"])
+    splitter = TreeSitterStructuralSplitter(
+        language="rust",
+        max_chunk_tokens=800,
+        overlap_lines=20,
+        chunk_expansion=True,
+        fallback_splitter=fallback_splitter,
+    )
     embedder_config = get_embedder_config()
 
     embedder = get_embedder(embedder_type=embedder_type)
