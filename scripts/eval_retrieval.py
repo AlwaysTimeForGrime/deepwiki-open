@@ -226,6 +226,7 @@ def voyage_context_embed(
     groups: list[list[str]],
     model: str,
     input_type: str,
+    output_dimension: int | None = None,
     tpm: int = 600_000,
     max_request_tokens: int = 30_000,
 ) -> list[list[list[float]]]:
@@ -273,7 +274,12 @@ def voyage_context_embed(
             response = requests.post(
                 CONTEXT_URL,
                 headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
-                json={"inputs": batch, "model": model, "input_type": input_type},
+                json={
+                    "inputs": batch,
+                    "model": model,
+                    "input_type": input_type,
+                    **({"output_dimension": output_dimension} if output_dimension else {}),
+                },
                 timeout=300,
             )
             if response.status_code == 429:
@@ -312,16 +318,19 @@ def embed_groups_cached(
     model: str,
     input_type: str,
     tpm: int,
+    output_dimension: int | None = None,
 ) -> list[list[list[float]]]:
     digest = hashlib.sha1(
         "\x01".join("\x00".join(group) for group in groups).encode("utf8")
     ).hexdigest()[:16]
-    path = ROOT / "scripts" / ".cache" / f"{key}-context-{digest}.pkl"
+    path = ROOT / "scripts" / ".cache" / f"{key}-context-d{output_dimension}-{digest}.pkl"
     if path.exists():
         print(f"  cached {path.name}")
         with path.open("rb") as handle:
             return pickle.load(handle)
-    groups_out = voyage_context_embed(groups, model, input_type, tpm=tpm)
+    groups_out = voyage_context_embed(
+        groups, model, input_type, output_dimension=output_dimension, tpm=tpm
+    )
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("wb") as handle:
         pickle.dump(groups_out, handle)
@@ -341,6 +350,7 @@ def voyage_embed(
     texts: list[str],
     model: str,
     input_type: str,
+    output_dimension: int | None = None,
     batch: int = 64,
     tpm: int = 600_000,
 ) -> np.ndarray:
@@ -372,7 +382,12 @@ def voyage_embed(
             response = requests.post(
                 VOYAGE_URL,
                 headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
-                json={"input": batch_texts, "model": model, "input_type": input_type},
+                json={
+                    "input": batch_texts,
+                    "model": model,
+                    "input_type": input_type,
+                    **({"output_dimension": output_dimension} if output_dimension else {}),
+                },
                 timeout=120,
             )
             if response.status_code == 429:
@@ -401,15 +416,18 @@ def embed_cached(
     tpm: int,
     provider: str = "openai",
     input_type: str = "document",
+    voyage_dimensions: int | None = None,
 ) -> np.ndarray:
     digest = hashlib.sha1("\x00".join(texts).encode("utf8")).hexdigest()[:16]
-    suffix = "" if provider == "openai" else f"-{provider}"
+    suffix = "" if provider == "openai" else f"-{provider}-d{voyage_dimensions}"
     path = ROOT / "scripts" / ".cache" / f"{key}{suffix}-{digest}.npz"
     if path.exists():
         print(f"  cached {path.name}")
         return np.load(path)["vectors"]
     if provider == "voyage":
-        vectors = voyage_embed(texts, model, input_type, tpm=tpm)
+        vectors = voyage_embed(
+            texts, model, input_type, output_dimension=voyage_dimensions, tpm=tpm
+        )
     else:
         vectors = embed(texts, model, dimensions, tpm=tpm)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -538,6 +556,12 @@ def main() -> int:
     parser.add_argument("--provider", choices=["openai", "voyage", "voyage-context"], default="openai")
     parser.add_argument("--voyage-model", default="voyage-code-4")
     parser.add_argument(
+        "--voyage-dimensions",
+        type=int,
+        default=1024,
+        help="Voyage output_dimension (256/512/1024/2048)",
+    )
+    parser.add_argument(
         "--tpm",
         type=int,
         default=int(os.environ.get("EMBED_TPM", "600000")),
@@ -618,6 +642,7 @@ def main() -> int:
                 model,
                 "query",
                 args.tpm,
+                args.voyage_dimensions,
             )
             qvecs = normalise(np.asarray([group[0] for group in q_groups], dtype=np.float32))
 
@@ -628,6 +653,7 @@ def main() -> int:
                 model,
                 "document",
                 args.tpm,
+                args.voyage_dimensions,
             )
             cvecs = np.zeros((len(corpus), qvecs.shape[1]), dtype=np.float32)
             for vectors, indices in zip(c_groups, index_groups):
@@ -643,6 +669,7 @@ def main() -> int:
                 args.tpm,
                 args.provider,
                 "query",
+                args.voyage_dimensions,
             )
             cvecs = embed_cached(
                 cache_key,
@@ -652,6 +679,7 @@ def main() -> int:
                 args.tpm,
                 args.provider,
                 "document",
+                args.voyage_dimensions,
             )
 
         print(f"  embeddings ({model}, provider {args.provider}):")
