@@ -2,8 +2,8 @@
 
 **Branch:** `exp/ast-chunking`
 **Base:** `c118393` (main)
-**Status:** Phase 1 experiment complete except the Voyage 4 pass, which is blocked
-on credentials. No production defaults changed.
+**Status:** Phase 1 experiment complete. Voyage 4 pass done; no production
+defaults changed.
 
 This branch replaces the line/word chunker with the cAST algorithm
 (arXiv:2506.15655) and adds an offline harness for measuring chunking quality.
@@ -111,6 +111,38 @@ identifier-leakage filter (BM25 on this set: 10%; shuffled control: 1%):
 confidence intervals still overlap at r@5. With 100 queries and a ~50% hit rate
 the interval is ±10 points, so this is not a measured improvement.
 
+### Retrieval across embedders (310 files, 100 de-leaked questions)
+
+Strict definition (retrieved chunk overlaps the function node):
+
+| embedder | word chunks | cAST | gap |
+|---|---|---|---|
+| OpenAI text-embedding-3-small, 256d | 52% | 57% | +5 |
+| Voyage code-4, 1024d | 50% | 58% | +8 |
+| Voyage context-4, 1024d | 75% | 80% | +5 |
+
+Chunk contains the function's opening line:
+
+| embedder | word chunks | cAST | gap |
+|---|---|---|---|
+| OpenAI | 43% | 53% | +10 |
+| Voyage code-4 | 39% | 54% | +15 |
+| Voyage context-4 | 63% | 76% | +13 |
+
+**Interpretation:** the embedder dominates. Contextualised chunk embeddings lift
+absolute retrieval by ~20 points — far more than any chunking choice — and
+narrow the MRR gap from 0.095 to 0.025. But the opening-line gap survives at
++13, because document context cannot put a line into a chunk the splitter cut
+away. Chunk boundaries still decide what the generator is allowed to see.
+
+Note: no dimension-matched comparison exists yet — OpenAI ran at 256d, Voyage at
+1024d, so cross-provider absolute numbers mix model quality with dimensionality.
+Within-provider gaps are unaffected.
+
+Note: files larger than 32K tokens are split into consecutive sub-documents for
+`voyage-context-4`, since that endpoint has no truncation. Those chunks lose
+cross-part context; the effect is confined to the largest files.
+
 ### Generation — 10 modules, `gpt-5.4-mini`, blind and order-swapped
 
 | | word chunks | cAST |
@@ -176,24 +208,20 @@ chunker's overlap was propping up its recall (it moved recall by 1–3 points).
 
 ## 8. Open work
 
-1. **Voyage 4 pass (blocked).** Needs `VOYAGE_API_KEY` and confirmation that
-   `voyage-code-4` and `voyage-context-4` are enabled. Adapters exist for
-   `/v1/embeddings` and `/v1/contextualizedembeddings`; dimension defaults to
-   1024. Planned:
-   ```bash
-   --provider voyage --voyage-model voyage-code-4 --stride 20 --budget 1400
-   --provider voyage-context --voyage-model voyage-context-4 --stride 20 \
-       --budget 1400 --naive-overlap 0
-   ```
+1. **Voyage 4 pass — done.** `voyage-code-4` and `voyage-context-4` at 1024d,
+   310 files, de-leaked questions. Remaining follow-up if wanted: a
+   dimension-matched run (Voyage at 256d) to separate model quality from
+   dimensionality when comparing to the OpenAI baseline.
 2. **Reranking.** `RAG.acall` retrieves 20 candidates through one path used by
    chat, wiki pages and codemap. Recall@5 of 57% against recall@10 of 68% means
    the answer is often ranked 6–10, and the paper finds precision — not recall —
    correlates with generation quality. This is the most promising remaining
-   lever.
+   lever, and it is now more attractive than more chunking work: the embedder
+   moved absolute retrieval by 20 points, chunking by 5.
 3. **Prose check on `impl`-heavy files**, where recursion splits one logical
    unit across chunks.
-4. **Full-corpus run** (6,183 files, ~24M tokens per chunker) if the Voyage
-   direction is ambiguous.
+4. **Full-corpus run** (6,183 files) if the Voyage direction needs confirming at
+   scale. The free Voyage allowance covers ~8 such runs.
 5. **No default change, no Phase 2** (cargo metadata, rustdoc JSON,
    rust-analyzer) until the above.
 
