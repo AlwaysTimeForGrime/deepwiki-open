@@ -87,6 +87,12 @@ Context-4 has no truncation: files over the 32K window are split into
 consecutive sub-documents at 18K estimated tokens. Those chunks lose cross-part
 context; only the largest files are affected.
 
+**Indexing transformer:** `api/rag/contextual_embeddings.py` implements the
+grouped path for production (group by `file_path`, ordered chunk lists, vectors
+assigned back, oversize splitting, injectable backend). It is tested but not
+wired into `prepare_data_pipeline`; doing so also requires choosing a query
+embedder.
+
 Pacing: `--tpm` defaults to 600k (the OpenAI project limit is 1M TPM; Voyage
 code-4 is 8M, context-4 3M). Retries honour `Retry-After` and add jitter.
 
@@ -95,6 +101,13 @@ code-4 is 8M, context-4 3M). Retries honour `Retry-After` and add jitter.
 Top-20 by cosine → Voyage `/v1/rerank` → reorder. `rerank-3` and `rerank-3-lite`
 were compared; lite matched within noise. Responses are cached by content hash,
 so `eval_purity.py` can reuse the same orders offline.
+
+**Runtime:** `api/rag/reranker.py` implements the same call inside `RAG.call`.
+Disabled by default; enable with `reranker.enabled` in `embedder.json` or
+`DEEPWIKI_RERANK_ENABLED=1`, and it requires `VOYAGE_API_KEY`. Failures leave the
+retrieval order untouched, so it cannot break retrieval. Six tests cover
+ordering, the single-document fast path, fail-open behaviour, and enable/disable
+logic.
 
 ## Reproduce
 
