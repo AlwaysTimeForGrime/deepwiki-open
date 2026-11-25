@@ -27,6 +27,8 @@ for entry in (ROOT, ROOT / "scripts"):
         sys.path.insert(0, str(entry))
 
 import tiktoken
+import tree_sitter as ts
+import tree_sitter_rust as tsr
 from dotenv import load_dotenv
 
 load_dotenv(ROOT / ".env")
@@ -35,6 +37,8 @@ load_dotenv()
 from eval_retrieval import naive_chunks, structural_chunks  # noqa: E402
 
 ENC = tiktoken.get_encoding("cl100k_base")
+PARSER = ts.Parser(language=ts.Language(tsr.language()))
+ITEM_TYPES = {"impl_item", "function_item", "struct_item", "enum_item", "trait_item"}
 CITATION_RE = re.compile(r"([A-Za-z0-9_./\\-]+\.rs):(\d+)(?:-(\d+))?")
 MODEL = "gpt-5.4-mini"
 
@@ -51,7 +55,30 @@ JUDGE_SYSTEM = (
 )
 
 
-def pick_modules(repo: Path, count: int) -> list[Path]:
+def impl_share(directory: Path) -> float:
+    """Fraction of top-level item nodes that are impl blocks.
+
+    Large impl blocks are what recursion splits across chunks, so modules with a
+    high share are the interesting case for generation quality.
+    """
+    impls = items = 0
+    for file in list(directory.glob("*.rs"))[:4]:
+        try:
+            root = PARSER.parse(file.read_bytes()).root_node
+        except OSError:
+            continue
+        stack = [root]
+        while stack:
+            node = stack.pop()
+            if node.type in ITEM_TYPES:
+                items += 1
+                if node.type == "impl_item":
+                    impls += 1
+            stack.extend(node.children)
+    return impls / items if items else 0.0
+
+
+def pick_modules(repo: Path, count: int, min_impl: float = 0.0) -> list[Path]:
     """Directories with enough Rust to document, deterministic selection."""
     candidates: list[Path] = []
     for directory in sorted({p.parent for p in repo.rglob("*.rs") if "target" not in p.parts}):
@@ -63,6 +90,8 @@ def pick_modules(repo: Path, count: int) -> list[Path]:
             except OSError:
                 continue
         if 4 <= len(files) <= 12 and 400 <= lines <= 2500:
+            if min_impl and impl_share(directory) < min_impl:
+                continue
             candidates.append(directory)
     if not candidates:
         return []
@@ -152,6 +181,12 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("path", type=Path)
     parser.add_argument("--modules", type=int, default=5)
+    parser.add_argument(
+        "--min-impl-ratio",
+        type=float,
+        default=0.0,
+        help="only modules where at least this share of items are impl blocks",
+    )
     parser.add_argument("--budget", type=int, default=6000)
     parser.add_argument("--out", type=Path, default=ROOT / "scripts" / ".cache" / "generation.json")
     args = parser.parse_args()
@@ -159,7 +194,7 @@ def main() -> int:
     from openai import OpenAI
 
     client = OpenAI()
-    modules = pick_modules(args.path, args.modules)
+    modules = pick_modules(args.path, args.modules, args.min_impl_ratio)
     if not modules:
         print("no suitable modules found")
         return 1
