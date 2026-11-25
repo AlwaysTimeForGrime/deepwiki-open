@@ -33,6 +33,12 @@
   "retriever": {
     "top_k": 20
   },
+  "reranker": {
+    "enabled": false,
+    "model": "rerank-3-lite",
+    "candidates": 20,
+    "top_n": 8
+  },
   "text_splitter": {
     "split_by": "word",
     "chunk_size": 350,

@@ -121,6 +121,12 @@ class RAG(adal.Component):
 
         # Initialize components
         self.embedder = get_embedder(embedder_type=self.embedder_type)
+
+        # Optional post-retrieval reranking; None when disabled or unconfigured.
+        from api.rag.reranker import get_reranker
+
+        self.reranker = get_reranker()
+
         self.initialize_db_manager()
 
     def initialize_db_manager(self):
@@ -316,11 +322,21 @@ class RAG(adal.Component):
         try:
             retrieved_documents = self.retriever(query)
 
-            # Fill in the documents
-            retrieved_documents[0].documents = [
-                self.transformed_docs[doc_index]
-                for doc_index in retrieved_documents[0].doc_indices
-            ]
+            if retrieved_documents:
+                output = retrieved_documents[0]
+                documents = [
+                    self.transformed_docs[doc_index]
+                    for doc_index in output.doc_indices
+                ]
+                if self.reranker and documents:
+                    # Reorder the candidate set, then keep only the prefix the
+                    # generator will actually see.
+                    order = self.reranker.reorder(query, documents)
+                    keep = order[: self.reranker.top_n]
+                    output.doc_indices = [output.doc_indices[i] for i in keep]
+                    output.documents = [documents[i] for i in keep]
+                else:
+                    output.documents = documents
 
             return retrieved_documents
 
