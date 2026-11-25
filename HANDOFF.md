@@ -1,330 +1,117 @@
 # HANDOFF — structure-aware chunking experiment
 
-**Branch:** `exp/ast-chunking`
-**Base:** `c118393` (main)
-**Status:** Phase 1 complete; reranker measured. No production defaults changed.
+**Branch:** `exp/ast-chunking` (based on `c118393`, main)
+**Status:** Phase 1 complete, reranker measured, no production defaults changed.
+**Entry point for:** anyone picking this up, including a future session with no
+context.
 
-This branch replaces the line/word chunker with the cAST algorithm
-(arXiv:2506.15655) and adds an offline harness for measuring chunking quality.
-`main` is untouched.
+Read this page first, then the note you need.
 
----
+| note | what it covers |
+|---|---|
+| [`docs/handoff/results.md`](docs/handoff/results.md) | every table: chunk geometry, retrieval, reranking, purity, budget sweep, generation |
+| [`docs/handoff/method.md`](docs/handoff/method.md) | how each number was produced, the controls, and how to reproduce it |
+| [`docs/handoff/findings.md`](docs/handoff/findings.md) | what was learned, which hypotheses died, what cannot be claimed |
+| [`docs/handoff/phase2-eval.md`](docs/handoff/phase2-eval.md) | design for the graph-retrieval evaluation, if that work is greenlit |
 
-## 1. What changed
+## What this branch does
 
-| area | file | what |
-|---|---|---|
-| splitter | `api/rag/structural_splitter.py` | rewritten: cAST recursion, no node allowlist, byte-range slicing, exact line spans |
-| pipeline | `api/rag/pipeline.py` | splitter construction updated; `LineTrackingTextSplitter` off-by-one fixed |
-| lab | `scripts/chunk_lab.py` | inspect chunks for a file or corpus, no network |
-| retrieval eval | `scripts/eval_retrieval.py` | recall/MRR with BM25 baseline, shuffled control, CIs, OpenAI and Voyage |
-| queries | `scripts/gen_questions.py` | generate de-leaked questions with `gpt-5.4-mini` |
-| generation eval | `scripts/eval_generation.py` | write docs from both chunkings, judge blind, check citations |
-| reranker eval | `scripts/eval_rerank.py` | rerank top-20 from cached embeddings, before/after with bootstrap |
-| tests | `tests/backend/rag/test_structural_splitter.py`, `test_line_tracking.py` | 11 tests |
+Replaces the word/line chunker with the cAST algorithm (arXiv:2506.15655) for
+Rust, and adds an offline harness that measures chunking, retrieval, reranking
+and generated-documentation quality without running the API server or frontend.
 
-The splitter keeps the same class name and `TextSplitter` interface, so
-`prepare_data_pipeline()` needed only a constructor change.
+The single biggest side effect: it found and fixed a line-number bug in
+`LineTrackingTextSplitter` that affects every repository, not just Rust.
 
-## 2. Quick start
+## Quick start
 
-Requires `OPENAI_API_KEY` in `.env` (worktree `.env` is gitignored; copy it from
-the main checkout). Everything below runs from the worktree root.
+Needs `OPENAI_API_KEY` (and `VOYAGE_API_KEY` for the Voyage paths) in `.env` at
+the worktree root. `.env` is gitignored; copy it from the main checkout.
 
 ```bash
-# look at chunks, no API cost
+# inspect chunks, no API cost
 uv run --project api python scripts/chunk_lab.py <file-or-dir> --show
 uv run --project api python scripts/chunk_lab.py <dir> --summary --every 300 --max-files 20
 
 # bench validity only, no API cost
 uv run --project api python scripts/eval_retrieval.py <repo> --budget 1400 --lexical-only
 
-# full retrieval comparison (de-leaked questions)
+# retrieval comparison
 uv run --project api python scripts/eval_retrieval.py <repo> --stride 20 --budget 1400 \
-    --questions scripts/.cache/questions.json
+    --questions scripts/.cache/questions.json --provider voyage-context \
+    --voyage-model voyage-context-4 --naive-overlap 0
 
-# regenerate the query set if needed
-uv run --project api python scripts/gen_questions.py <repo> --count 100
+# reranking on cached embeddings
+uv run --project api python scripts/eval_rerank.py <repo> --variant structured --budget 1400
 
-# generation + citation validity
+# payload purity / coverage, offline
+uv run --project api python scripts/eval_purity.py <repo> --variant structured --budget 1400
+
+# generated documentation + citation validity
 uv run --project api python scripts/eval_generation.py <repo> --modules 10
 ```
 
-Embedding cache lives in `scripts/.cache/` (gitignored). It is keyed by content
-hash, provider, and (for Voyage) dimension, so metric changes cost nothing.
+Caches live in `scripts/.cache/` (gitignored) and are keyed by content hash,
+provider, dimension and budget, so changing a metric costs nothing.
 
-## 3. Design decisions
+## Files
 
-- **Budget in non-whitespace characters**, as in the paper, default 1,400 for
-  comparisons (2,000 in the app). Matching the word chunker's ~270 tokens/chunk
-  is what makes the comparison about shape rather than size.
-- **No node-type allowlist.** All children are eligible; oversized nodes are
-  recursed into. This is what preserves doc comments and attributes and what
-  keeps the algorithm language-agnostic.
-- **Chunk text is sliced from source bytes**, never rebuilt from node texts.
-  Slicing a decoded `str` with tree-sitter byte offsets corrupts non-ASCII files.
-- **Line spans come from node positions**, not substring search.
-- **One extension to the paper:** trailing doc comments and attributes are
-  carried into the next window instead of being stranded at the end of a chunk.
-  The lab's `cast` implementation stays paper-faithful, so the two can be
+| file | role |
+|---|---|
+| `api/rag/structural_splitter.py` | cAST splitter: recursion, no node allowlist, byte-range slicing, exact line spans |
+| `api/rag/pipeline.py` | splitter construction; `LineTrackingTextSplitter` off-by-one fix |
+| `scripts/chunk_lab.py` | chunk inspection, naive/current/cast comparison |
+| `scripts/eval_retrieval.py` | recall/MRR, BM25 baseline, shuffled control, CIs, OpenAI and Voyage |
+| `scripts/gen_questions.py` | de-leaked question generation with `gpt-5.4-mini` |
+| `scripts/eval_generation.py` | generate docs, blind order-swapped judge, citation check |
+| `scripts/eval_rerank.py` | top-20 reranking against cached embeddings |
+| `scripts/eval_purity.py` | payload purity and target coverage |
+| `tests/backend/rag/` | 11 tests: splitter behaviour, line tracking |
+
+## Headline results (details in `results.md`)
+
+- Chunk geometry on `chat_composer.rs`: 422 → 231 chunks, p95 1,766 → 613
+  tokens, 100% content coverage, comments 1,148/1,498 → 1,498/1,498.
+- Retrieval, 310 files, de-leaked questions, matched size: strict r@5 52% → 57%
+  (OpenAI), 50% → 58% (voyage-code-4), 75% → 80% (voyage-context-4).
+- Reranking the top-20: AST 80% → 89%, word 75% → 89%, so the chunker's hit-rate
+  advantage disappears behind the reranker.
+- Payload purity on hits: AST ~69% target lines, word ~46-51%. Structure still
+  controls what else rides into the prompt.
+- Budget sweep: purity 93/83/69% against coverage 73/84/89% at 600/1,000/1,400
+  chars. Budget is the dominant knob.
+- Generated docs: the apparent citation advantage (27/53 vs 75/75) was the
+  upstream off-by-one; after the fix, 80/80 vs 85/85. Prose preference: 4 vs 3,
+  3 ties — no signal.
+
+## Decisions and why
+
+- **cAST, no node allowlist.** Structure comes from recursion; an allowlist drops
+  doc comments and attributes, which are siblings of the item in tree-sitter.
+- **Bytes, not `str`.** Slicing a decoded string with node byte offsets corrupts
+  non-ASCII files.
+- **Non-whitespace characters as the budget**, per the paper, so chunkers can be
+  compared at equal size.
+- **One extension to the paper:** trailing comments/attributes are carried into
+  the next window. `chunk_lab.py`'s `cast` stays paper-faithful so the two can be
   compared.
-- **No overlap, no chunk expansion.** The paper does not use them; expansion is
-  an off-by-default option here.
+- **No overlap, no chunk expansion.** Paper does not use them; expansion is
+  opt-in and off.
 
-## 4. Results
+## Phase 1 hygiene still open
 
-### Chunk geometry — `chat_composer.rs`, 11,678 lines
+- [ ] Wire the reranker into `RAG.acall` as an optional post-retrieval stage
+      (`rerank-3-lite`). One call site covers chat, wiki pages and codemap.
+- [ ] `impl`-heavy prose check: whether recursion splitting a large `impl`
+      across chunks hurts generated sections.
+- [ ] Decide the grouped pipeline for `voyage-context-4` in production: chunks
+      per file, one call per document, mapped back by index. `ToEmbeddings`
+      currently embeds flat documents.
 
-| | before | after |
-|---|---|---|
-| chunks | 422 | 231 |
-| p95 tokens | 1,766 | 613 |
-| content coverage | 151% (duplicated) | 100% |
-| comments kept | 1,148 / 1,498 | 1,498 / 1,498 |
-| attributes kept | 236 / 251 | 251 / 251 |
-| line numbers | none | exact |
+Defaults are deliberately untouched until those land.
 
-### Retrieval — de-leaked questions, matched chunk size
+## Commits
 
-310 files, 100 questions generated by `gpt-5.4-mini` with an
-identifier-leakage filter (BM25 on this set: 10%; shuffled control: 1%):
-
-| metric | word chunks | cAST |
-|---|---|---|
-| r@5, any line overlap | 52% (42–62) | 57% (47–66) |
-| r@10, any line overlap | 61% | 68% |
-| r@5, contains function's opening line | 43% | 53% |
-| r@10, same | 50% | 61% |
-| MRR | 0.395 | 0.435 |
-
-1,237 files (4× corpus, absolute scores drop, direction does not):
-
-| metric | word chunks | cAST |
-|---|---|---|
-| r@5, any line overlap | 38% (29–47) | 43% (34–53) |
-| r@10 | 44% | 53% |
-| r@5, opening line | 33% | 40% |
-| r@10, same | 38% | 49% |
-| MRR | 0.269 | 0.295 |
-
-**Interpretation:** consistent direction on every metric at two corpus sizes;
-confidence intervals still overlap at r@5. With 100 queries and a ~50% hit rate
-the interval is ±10 points, so this is not a measured improvement.
-
-### Retrieval across embedders (310 files, 100 de-leaked questions)
-
-Strict definition (retrieved chunk overlaps the function node):
-
-| embedder | word chunks | cAST | gap |
-|---|---|---|---|
-| OpenAI text-embedding-3-small, 256d | 52% | 57% | +5 |
-| Voyage code-4, 1024d | 50% | 58% | +8 |
-| Voyage context-4, 1024d | 75% | 80% | +5 |
-
-Chunk contains the function's opening line:
-
-| embedder | word chunks | cAST | gap |
-|---|---|---|---|
-| OpenAI | 43% | 53% | +10 |
-| Voyage code-4 | 39% | 54% | +15 |
-| Voyage context-4 | 63% | 76% | +13 |
-
-**Interpretation:** the embedder dominates. Contextualised chunk embeddings lift
-absolute retrieval by ~20 points — far more than any chunking choice — and
-narrow the MRR gap from 0.095 to 0.025. But the opening-line gap survives at
-+13, because document context cannot put a line into a chunk the splitter cut
-away. Chunk boundaries still decide what the generator is allowed to see.
-
-Note: no dimension-matched comparison exists yet — OpenAI ran at 256d, Voyage at
-1024d, so cross-provider absolute numbers mix model quality with dimensionality.
-Within-provider gaps are unaffected.
-
-Note: files larger than 32K tokens are split into consecutive sub-documents for
-`voyage-context-4`, since that endpoint has no truncation. Those chunks lose
-cross-part context; the effect is confined to the largest files.
-
-### Reranking (310 files, `voyage-context-4`, top-20 reordered)
-
-| arm | r@5 | r@8 | r@20 ceiling | MRR | opening-line r@5 |
-|---|---|---|---|---|---|
-| AST, cosine | 80% | 84% | 90% | 0.692 | 76% |
-| AST, rerank-3 | 89% (+9, CI +3..+15) | 90% | — | 0.851 | 86% |
-| AST, rerank-3-lite | 90% (+10, CI +5..+16) | 90% | — | 0.849 | 86% |
-| word, cosine | 75% | 81% | 89% | 0.667 | 63% |
-| word, rerank-3 | 89% (+14, CI +8..+21) | 89% | — | 0.853 | 85% |
-| word, rerank-3-lite | 88% (+13, CI +6..+21) | 89% | — | 0.860 | 83% |
-
-**Interpretation:** reranking recovers almost the whole gap to the r@20 ceiling,
-and the chunking difference collapses to ~1 point once both arms are reranked.
-On recall-type metrics the reranker **substitutes for** structural chunking.
-`rerank-3-lite` matches `rerank-3` within noise.
-
-### Payload purity (310 files, `voyage-context-4`, offline)
-
-**Read the conditional numbers, not the unconditional ones.** With one relevant
-chunk per query, unconditional purity over the top-5 cannot exceed ~20% and is
-almost entirely a restatement of recall. The question that matters is: among
-chunks that actually contain the target, how much of the chunk is target?
-
-| arm, k=5 | hits | line purity (hits) | token purity (hits) | hit spill |
-|---|---|---|---|---|
-| AST, cosine | 83 | 68.2% | 69.6% | 77.1% |
-| AST, rerank-3 | 90 | 69.1% | 70.8% | 83.3% |
-| AST, rerank-3-lite | 91 | 69.4% | 71.0% | 82.4% |
-| word, cosine | 78 | 50.8% | 50.4% | 76.9% |
-| word, rerank-3 | 92 | 46.1% | 46.0% | 89.1% |
-| word, rerank-3-lite | 90 | 46.2% | 46.0% | 88.9% |
-
-**Interpretation: structure does produce cleaner context, by ~19 points.**
-When retrieval finds the right region, an AST chunk is ~69% target lines; a word
-chunk is ~46-51%. Reranking does not close this — it slightly widens the gap,
-because word chunk hits are more often accidental overlaps that span
-neighbours.
-
-Context sizes are comparable (mean chunk ~35.6 lines; mean target function ~36
-lines), so this is not a chunk-size artifact.
-
-Unconditional purity, for completeness: ~16% for both at k=5, which is
-`recall@5 / 5` plus a little overlap. Do not use it to compare chunkers.
-
-### Budget sweep (AST, `voyage-context-4`, rerank-3-lite)
-
-Purity alone is misleading: a chunk that is 93% inside the function may be only
-part of it. Target coverage — the share of the function's lines present anywhere
-in the retrieved set — completes the picture.
-
-| budget | chunks | mean tok | purity (hits) | coverage k=5 | coverage k=8 | tokens/query k=5 |
-|---|---|---|---|---|---|---|
-| 600 | 7,201 | 127 | 92.7% | 72.8% | 77.7% | ~635 |
-| 1,000 | 4,449 | 206 | 83.0% | 84.1% | 87.1% | ~1,030 |
-| 1,400 | 3,235 | 284 | 69.4% | 89.4% | 89.4% | ~1,420 |
-
-Cosine recall@5 is flat across budgets (84 / 82 / 80), and reranked recall@5 is
-88 / 88 / 90 — all inside noise. The budget therefore trades purity against
-coverage, not against hit rate.
-
-**Interpretation: the budget is the dominant knob.** Across budgets, purity
-moves ~24 points; at a fixed budget, AST versus word boundaries moves ~19. So
-tune the budget first, then the splitter.
-
-Which budget to ship depends on the generator's context allowance, not on
-retrieval: 1,400 chars plus reranking puts ~89% of the target function in front
-of the model; 1,000 chars gives ~84% coverage at ~83% purity for ~1,000 tokens.
-A 6k-token prompt can afford 1,400; a tight one should use 1,000.
-
-### Generation — 10 modules, `gpt-5.4-mini`, blind and order-swapped
-
-| | word chunks | cAST |
-|---|---|---|
-| valid citations, before line fix | 27/53 (51%) | 75/75 (100%) |
-| valid citations, after line fix | 80/80 (100%) | 85/85 (100%) |
-| prose preference | 4 | 3 (3 ties) |
-
-**Interpretation:** the citation gap was caused by the `LineTrackingTextSplitter`
-off-by-one, not by chunking. After fixing it the gap is zero, and the judge sees
-no prose difference.
-
-## 5. The upstream bug
-
-`LineTrackingTextSplitter` computed `end_line = start_line +
-chunk.text.count("\n")`. Any chunk ending on a trailing newline therefore claimed
-one line more than the file has. On a 310-file sample that hit exactly one chunk
-per file — the tail chunk — and the generator copied those ranges into citations
-(`lib.rs:1-63` for a 62-line file).
-
-Fixed by subtracting the trailing newline. Deterministic audit: 310 chunks past
-EOF before, 0 after. This affects the main branch too, for every repository, not
-just Rust.
-
-## 6. Bench validity (read before trusting any number here)
-
-Three problems invalidated the first attempt, and the harness now checks for
-all three:
-
-1. **Answer definition.** A doc comment is a sibling of its function in
-   tree-sitter. Scoring only the function node made some queries unanswerable.
-   The eval reports `first_line`, `strict` and `unit` spans.
-2. **Chunk size.** Comparing 264-token chunks to 372-token chunks measures the
-   embedder's preference for short passages. Budgets are matched.
-3. **Lexical leakage.** Doc-comment queries are solvable by keyword search — a
-   BM25 baseline scored 100% recall@5. The current query set rejects any
-   question containing an identifier from the target function's AST, and BM25
-   scores 10% on it.
-
-Controls: BM25 baseline, shuffled-query control (must be ~0), bootstrap 95%
-intervals, and an optional `--naive-overlap 0` run to separate chunk shape from
-double-indexing. That last control disproved the hypothesis that the word
-chunker's overlap was propping up its recall (it moved recall by 1–3 points).
-
-## 7. Known gotchas
-
-- **Rust only.** `_chunks_for` parses only files whose extension maps to the
-  splitter's configured language; everything else falls back to the word
-  splitter. `prepare_data_pipeline()` still hardcodes `language="rust"`.
-- **Fallback line numbers are heuristic** (`_locate_lines`), exact only for
-  parsed files.
-- **`pytest.ini` says `testpaths = test`**, but the directory is `tests/`, so a
-  bare `pytest` collects nothing. Use `pytest tests/...` or
-  `python tests/run_tests.py`.
-- **Embedding rate limit:** 1M TPM on the `codex-api` project. A 310-file pass is
-  ~1.2M tokens, so bursts are throttled. `--tpm` defaults to 600k and paces
-  batches; retries honour `Retry-After`.
-- **Judge noise:** model preference agreed across swapped orders only 2 of 10
-  times in the post-fix run, which is why ties dominate. Do not treat judge
-  output as a metric without order swapping.
-- **Voyage contextualized embeddings expect non-overlapping chunks.** Use
-  `--naive-overlap 0` for that arm.
-
-## 8. Open work
-
-1. **Voyage 4 pass — done.** `voyage-code-4` and `voyage-context-4` at 1024d,
-   310 files, de-leaked questions. Remaining follow-up if wanted: a
-   dimension-matched run (Voyage at 256d) to separate model quality from
-   dimensionality when comparing to the OpenAI baseline.
-2. **Reranking — measured, and it substitutes for structure on hit rate.**
-   Top-20 reranking lifts strict r@5 from 80% to 89-90% for AST chunks and from
-   75% to 88-89% for word chunks, intervals excluding zero. Payload purity
-   (conditional on hitting the target) then separates them: ~69% target lines
-   for AST versus ~46-51% for word chunks. So reranking equalises *whether* the
-   target is found while structure still decides *how clean* the payload is.
-3. **Integrate the reranker into `RAG.acall`** as an optional post-retrieval
-   stage. `rerank-3-lite` matched `rerank-3` within noise and is 2.5x cheaper.
-   One call site covers chat, wiki pages and codemap.
-4. **Budget sweep — done.** 600 / 1,000 / 1,400 chars at fixed corpus. Purity
-   rises as chunks shrink (93% → 83% → 69% on hits) while target coverage falls
-   (73% → 84% → 89%). Reranked recall is flat at 88-90. Recommendation depends on
-   the generator's context allowance, not on retrieval.
-5. **Prose check on `impl`-heavy files**, where recursion splits one logical
-   unit across chunks.
-6. **Full-corpus run** (6,183 files) if the Voyage direction needs confirming at
-   scale. The free Voyage allowance covers ~8 such runs.
-7. **Open decision:** structural chunking keeps a measured role — cleaner
-   generator context — but not a hit-rate advantage once a reranker is present.
-   The default should be justified on payload quality plus exact spans, not on
-   retrieval recall.
-
-## 9. Commits on this branch
-
+```bash
+git log --oneline c118393..HEAD
 ```
-5ffe768 feat(eval): pin Voyage output dimension to 1024 by default
-2807dbf feat(eval): add Voyage embedders, including contextualized chunks
-83c2b05 fix(eval): pass the pacing budget to the cached query embeddings
-2a45120 fix(rag): stop reporting an end line past the end of the file
-7c9fbc0 feat(eval): add generation spot-check
-ecc8b26 fix(eval): pace embedding batches and honour Retry-After
-45be774 feat(eval): generate de-leaked retrieval questions
-9ad7aca feat(eval): make the bench prove it is measuring something
-797972f fix(rag): keep doc comments with the item they document
-0963cb0 feat(eval): add retrieval evaluation harness
-f26680b feat(lab): add summary and deterministic sampling modes
-3786e76 test(rag): lock down structural splitter behaviour
-93718c9 feat(rag): implement cAST splitting and fix byte-offset slicing
-a73ce6e feat(lab): add offline chunking preview
-```
-
-## 10. Provenance
-
-Method: *cAST: Enhancing Code Retrieval-Augmented Generation with Structural
-Chunking via Abstract Syntax Tree*, Zhang et al., arXiv:2506.15655. Reference
-implementation: `astchunk` (CMU), used as an independent cross-check in
-`chunk_lab.py`.
