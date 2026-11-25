@@ -1,0 +1,117 @@
+# HANDOFF — structure-aware chunking experiment
+
+**Branch:** `exp/ast-chunking` (based on `c118393`, main)
+**Status:** Phase 1 complete, reranker measured, no production defaults changed.
+**Entry point for:** anyone picking this up, including a future session with no
+context.
+
+Read this page first, then the note you need.
+
+| note | what it covers |
+|---|---|
+| [`docs/handoff/results.md`](docs/handoff/results.md) | every table: chunk geometry, retrieval, reranking, purity, budget sweep, generation |
+| [`docs/handoff/method.md`](docs/handoff/method.md) | how each number was produced, the controls, and how to reproduce it |
+| [`docs/handoff/findings.md`](docs/handoff/findings.md) | what was learned, which hypotheses died, what cannot be claimed |
+| [`docs/handoff/phase2-eval.md`](docs/handoff/phase2-eval.md) | design for the graph-retrieval evaluation, if that work is greenlit |
+
+## What this branch does
+
+Replaces the word/line chunker with the cAST algorithm (arXiv:2506.15655) for
+Rust, and adds an offline harness that measures chunking, retrieval, reranking
+and generated-documentation quality without running the API server or frontend.
+
+The single biggest side effect: it found and fixed a line-number bug in
+`LineTrackingTextSplitter` that affects every repository, not just Rust.
+
+## Quick start
+
+Needs `OPENAI_API_KEY` (and `VOYAGE_API_KEY` for the Voyage paths) in `.env` at
+the worktree root. `.env` is gitignored; copy it from the main checkout.
+
+```bash
+# inspect chunks, no API cost
+uv run --project api python scripts/chunk_lab.py <file-or-dir> --show
+uv run --project api python scripts/chunk_lab.py <dir> --summary --every 300 --max-files 20
+
+# bench validity only, no API cost
+uv run --project api python scripts/eval_retrieval.py <repo> --budget 1400 --lexical-only
+
+# retrieval comparison
+uv run --project api python scripts/eval_retrieval.py <repo> --stride 20 --budget 1400 \
+    --questions scripts/.cache/questions.json --provider voyage-context \
+    --voyage-model voyage-context-4 --naive-overlap 0
+
+# reranking on cached embeddings
+uv run --project api python scripts/eval_rerank.py <repo> --variant structured --budget 1400
+
+# payload purity / coverage, offline
+uv run --project api python scripts/eval_purity.py <repo> --variant structured --budget 1400
+
+# generated documentation + citation validity
+uv run --project api python scripts/eval_generation.py <repo> --modules 10
+```
+
+Caches live in `scripts/.cache/` (gitignored) and are keyed by content hash,
+provider, dimension and budget, so changing a metric costs nothing.
+
+## Files
+
+| file | role |
+|---|---|
+| `api/rag/structural_splitter.py` | cAST splitter: recursion, no node allowlist, byte-range slicing, exact line spans |
+| `api/rag/pipeline.py` | splitter construction; `LineTrackingTextSplitter` off-by-one fix |
+| `scripts/chunk_lab.py` | chunk inspection, naive/current/cast comparison |
+| `scripts/eval_retrieval.py` | recall/MRR, BM25 baseline, shuffled control, CIs, OpenAI and Voyage |
+| `scripts/gen_questions.py` | de-leaked question generation with `gpt-5.4-mini` |
+| `scripts/eval_generation.py` | generate docs, blind order-swapped judge, citation check |
+| `scripts/eval_rerank.py` | top-20 reranking against cached embeddings |
+| `scripts/eval_purity.py` | payload purity and target coverage |
+| `tests/backend/rag/` | 11 tests: splitter behaviour, line tracking |
+
+## Headline results (details in `results.md`)
+
+- Chunk geometry on `chat_composer.rs`: 422 → 231 chunks, p95 1,766 → 613
+  tokens, 100% content coverage, comments 1,148/1,498 → 1,498/1,498.
+- Retrieval, 310 files, de-leaked questions, matched size: strict r@5 52% → 57%
+  (OpenAI), 50% → 58% (voyage-code-4), 75% → 80% (voyage-context-4).
+- Reranking the top-20: AST 80% → 89%, word 75% → 89%, so the chunker's hit-rate
+  advantage disappears behind the reranker.
+- Payload purity on hits: AST ~69% target lines, word ~46-51%. Structure still
+  controls what else rides into the prompt.
+- Budget sweep: purity 93/83/69% against coverage 73/84/89% at 600/1,000/1,400
+  chars. Budget is the dominant knob.
+- Generated docs: the apparent citation advantage (27/53 vs 75/75) was the
+  upstream off-by-one; after the fix, 80/80 vs 85/85. Prose preference: 4 vs 3,
+  3 ties — no signal.
+
+## Decisions and why
+
+- **cAST, no node allowlist.** Structure comes from recursion; an allowlist drops
+  doc comments and attributes, which are siblings of the item in tree-sitter.
+- **Bytes, not `str`.** Slicing a decoded string with node byte offsets corrupts
+  non-ASCII files.
+- **Non-whitespace characters as the budget**, per the paper, so chunkers can be
+  compared at equal size.
+- **One extension to the paper:** trailing comments/attributes are carried into
+  the next window. `chunk_lab.py`'s `cast` stays paper-faithful so the two can be
+  compared.
+- **No overlap, no chunk expansion.** Paper does not use them; expansion is
+  opt-in and off.
+
+## Phase 1 hygiene still open
+
+- [ ] Wire the reranker into `RAG.acall` as an optional post-retrieval stage
+      (`rerank-3-lite`). One call site covers chat, wiki pages and codemap.
+- [ ] `impl`-heavy prose check: whether recursion splitting a large `impl`
+      across chunks hurts generated sections.
+- [ ] Decide the grouped pipeline for `voyage-context-4` in production: chunks
+      per file, one call per document, mapped back by index. `ToEmbeddings`
+      currently embeds flat documents.
+
+Defaults are deliberately untouched until those land.
+
+## Commits
+
+```bash
+git log --oneline c118393..HEAD
+```
