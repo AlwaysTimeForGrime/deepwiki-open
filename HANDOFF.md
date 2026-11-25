@@ -98,6 +98,28 @@ provider, dimension and budget, so changing a metric costs nothing.
 - **No overlap, no chunk expansion.** Paper does not use them; expansion is
   opt-in and off.
 
+## Working alongside other agents
+
+- **Branch from `main` and take your own worktree.** A branch can only be checked
+  out once, so `exp/ast-chunking` cannot be shared.
+- **Copy `.env` into your worktree.** It is gitignored and does not travel with
+  the checkout. Both `OPENAI_API_KEY` and `VOYAGE_API_KEY` are needed for the
+  full harness.
+- **Reuse `scripts/.cache` instead of re-embedding.** It is gitignored and
+  content-keyed; a 318 MB snapshot of the Phase 1 matrix already exists in the
+  main checkout, so copy it into a new worktree. Do **not** point two concurrent
+  runs at the same cache directory — writes to the same key can interleave.
+- **Rate limits are per project, shared by every agent.** OpenAI embeddings are
+  1M TPM on `codex-api`; Voyage code-4 is 8M and context-4 is 3M. One 310-file
+  pass (~1.2M tokens) saturates the OpenAI limit for about a minute, so stagger
+  heavy runs. `--tpm` paces requests.
+- **Do not push.** `main` is ahead of `origin` and unpushed; that is a deliberate
+  decision, not an oversight.
+- **Read `docs/handoff/findings.md` before testing an idea.** Several plausible
+  hypotheses are already falsified there, with the commands that killed them.
+- **Defaults are untouched on purpose.** If you change chunking, embedding or
+  retrieval defaults, say so explicitly in the merge message.
+
 ## Phase 1 hygiene still open
 
 - [ ] Wire the reranker into `RAG.acall` as an optional post-retrieval stage
