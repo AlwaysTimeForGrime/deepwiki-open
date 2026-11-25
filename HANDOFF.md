@@ -159,11 +159,32 @@ and the chunking difference collapses to ~1 point once both arms are reranked.
 On recall-type metrics the reranker **substitutes for** structural chunking.
 `rerank-3-lite` matches `rerank-3` within noise.
 
-This does not retire the splitter: recall cannot see how much unrelated code
-rides along in the retrieved chunk. A word chunk that contains the target's
-opening line may also carry the tail of the previous function into the
-generator's context. The missing metric is payload purity — the fraction of
-retrieved lines that fall inside the target span.
+### Payload purity (310 files, `voyage-context-4`, offline)
+
+Share of retrieved lines that fall inside the target function, and share of
+retrieved chunks containing anything else:
+
+| arm, k=5 | line purity | token purity | spill rate | tokens retrieved |
+|---|---|---|---|---|
+| AST, cosine | 16.0% | 16.2% | 93.2% | 152,537 |
+| AST, rerank-3 | 16.4% | 16.5% | 93.6% | 166,228 |
+| word, cosine | 15.5% | 15.5% | 93.4% | 146,778 |
+| word, rerank-3 | 16.1% | 15.8% | 95.0% | 167,518 |
+
+**Interpretation: structure does not produce cleaner context at this
+configuration.** Both chunkers put ~16% target lines into the generator window,
+and ~93% of chunks carry something outside the target span. Reranking does not
+improve purity and slightly increases retrieved tokens.
+
+Cause: at a 1,400-char budget, a typical function is much smaller than a chunk,
+so both chunkers merge 2-4 functions per unit. The merge step that keeps chunks
+"efficient" is what dilutes them. A smaller budget would raise purity for the
+AST splitter in particular, at the cost of more chunks; that sweep has not been
+run.
+
+Note the metric's own limit: neighbouring code is not automatically noise. For
+architecture documentation, the surrounding `impl` is often useful context. The
+number measures target-localness, not usefulness.
 
 ### Generation — 10 modules, `gpt-5.4-mini`, blind and order-swapped
 
@@ -234,23 +255,25 @@ chunker's overlap was propping up its recall (it moved recall by 1–3 points).
    310 files, de-leaked questions. Remaining follow-up if wanted: a
    dimension-matched run (Voyage at 256d) to separate model quality from
    dimensionality when comparing to the OpenAI baseline.
-2. **Reranking — measured.** On the cached `voyage-context-4` arm, top-20
-   reranking lifts strict r@5 from 80% to 89-90% and opening-line r@5 from 76%
-   to 86%, with bootstrap intervals excluding zero. It also lifts the word
-   chunker from 75% to 88-89%, so the chunking difference collapses to ~1 point.
-   Next question is payload purity (see above): what fraction of the retrieved
-   lines belong to the target. That is the remaining argument for structure, and
-   it needs no API calls.
+2. **Reranking — measured, and it substitutes for structure.** Top-20 reranking
+   lifts strict r@5 from 80% to 89-90% for AST chunks and from 75% to 88-89% for
+   word chunks, intervals excluding zero. Payload purity was then measured:
+   both chunkers deliver ~16% target lines and ~93% spill, i.e. no structural
+   advantage. Open follow-up: a **budget sweep** (600 / 1,000 / 1,400 chars) to
+   see whether smaller chunks raise purity for the AST splitter without losing
+   retrieval; requires re-embedding the structured arm at each budget (free on
+   Voyage, a few minutes each).
 3. **Integrate the reranker into `RAG.acall`** as an optional post-retrieval
-   stage once purity is measured. `rerank-3-lite` is the cost-effective choice;
-   it matched `rerank-3` within noise. One call site covers chat, wiki pages and
-   codemap.
+   stage. `rerank-3-lite` matched `rerank-3` within noise and is 2.5x cheaper.
+   One call site covers chat, wiki pages and codemap.
 4. **Prose check on `impl`-heavy files**, where recursion splits one logical
    unit across chunks.
 5. **Full-corpus run** (6,183 files) if the Voyage direction needs confirming at
    scale. The free Voyage allowance covers ~8 such runs.
-6. **No default change, no Phase 2** (cargo metadata, rustdoc JSON,
-   rust-analyzer) until the above.
+6. **Open decision:** the evidence no longer supports keeping structural
+   chunking as a default on quality grounds. It remains a defensible default for
+   correctness (exact node spans, no mid-token slices) and for non-English or
+   minified code, but that is a different argument from measured retrieval gain.
 
 ## 9. Commits on this branch
 
