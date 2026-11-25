@@ -132,6 +132,9 @@ def _node_lines(node) -> tuple[int, int]:
     return start, end
 
 
+TRIVIA_NODE_TYPES = {"line_comment", "block_comment", "attribute_item"}
+
+
 class TreeSitterStructuralSplitter(TextSplitter):
     """Split code on syntax boundaries (cAST).
 
@@ -224,33 +227,52 @@ class TreeSitterStructuralSplitter(TextSplitter):
             current: list = []
             current_size = 0
 
-            def flush() -> None:
+            def flush() -> list:
+                """Emit the current window, returning trailing trivia.
+
+                A doc comment or attribute belongs to the item that follows it,
+                so ending a chunk on one strands it with unrelated code. Carry
+                those nodes into the next window instead.
+                """
                 nonlocal current, current_size
+                carry: list = []
+                while current and current[-1].type in TRIVIA_NODE_TYPES:
+                    carry.insert(0, current.pop())
                 if current:
                     windows.append((current, ancestors))
-                    current = []
-                    current_size = 0
+                current = []
+                current_size = 0
+                return carry
 
             for node in nodes:
                 node_size = size(node)
 
                 if node_size > self.max_chunk_size:
-                    flush()
+                    carry = flush()
                     if node.child_count:
                         children = split(node.children, ancestors + (node,))
-                        windows.extend(merge(children))
+                        merged = merge(children)
+                        if carry and merged:
+                            # The trivia precedes the first child, so it is
+                            # contiguous with that child's window.
+                            merged[0] = (carry + merged[0][0], merged[0][1])
+                        windows.extend(merged)
                     else:
                         # An indivisible leaf larger than the budget: keep it.
-                        windows.append(([node], ancestors))
+                        windows.append((carry + [node], ancestors))
                     continue
 
                 if current and current_size + node_size > self.max_chunk_size:
-                    flush()
+                    current = flush()
+                    current_size = sum(size(n) for n in current)
 
                 current.append(node)
                 current_size += node_size
 
-            flush()
+            carry = flush()
+            if carry:
+                # Trailing trivia at the end of a file has nothing to attach to.
+                windows.append((carry, ancestors))
             return windows
 
         def merge(windows: list[tuple[list, tuple]]) -> list[tuple[list, tuple]]:
