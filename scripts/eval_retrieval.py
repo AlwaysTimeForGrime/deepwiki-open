@@ -1,24 +1,34 @@
 #!/usr/bin/env python
 """Retrieval evaluation: naive word chunking vs cAST structural chunking.
 
-Builds a small query set from doc comments in a Rust repository, indexes a
-sample of that repository under each chunker, and measures whether the chunk
-containing the documented function is retrieved.
+    uv run --project api python scripts/eval_retrieval.py <repo>
+    uv run --project api python scripts/eval_retrieval.py <repo> --lexical-only
 
-    uv run --project api python scripts/eval_retrieval.py C:\\path\\to\\repo
+Bench validity checks, all cheap:
 
-Queries are natural-language doc comments; the answer is the chunk overlapping
-the function they document. This is a proxy: the doc comment lives inside the
-chunk, so both variants get an easy signal. It measures the *gap* between
-chunkers, not the paper's benchmark, and it favours the chunker with more
-chunks (more chances to hit), which is the naive one.
+* lexical baseline (BM25) -- if keyword matching scores as well as embeddings,
+  the queries are solvable without semantics and the benchmark is saturated.
+* shuffled control -- query text paired with the wrong answer; must score ~0,
+  otherwise the hit definition is too loose.
+* hit definitions -- `first_line` (chunk must contain the function's opening
+  line), `strict` (any overlap with the function node), `unit` (doc comment plus
+  function). A large gap between them means partial chunks are being rewarded.
+* bootstrap confidence intervals -- 100 queries carry roughly +/-4 points.
+
+The query set is doc comments. That is a known weakness: the text being searched
+for is inside the chunk being indexed. The lexical baseline exists to expose
+exactly that.
 """
 
 from __future__ import annotations
 
 import argparse
 import hashlib
+import json
+import math
+import re
 import sys
+from collections import Counter
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -34,10 +44,11 @@ load_dotenv(ROOT / ".env")
 load_dotenv()
 
 PARSER = ts.Parser(language=ts.Language(tsr.language()))
+TOKEN_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 
 
 # --------------------------------------------------------------------------
-# corpus
+# corpus and queries
 # --------------------------------------------------------------------------
 
 
@@ -52,7 +63,6 @@ def end_line(node) -> int:
 
 
 def doc_queries(path: Path, text: str, min_doc: int, min_lines: int) -> list[dict]:
-    """Functions that carry a `///` doc comment become (query, answer) pairs."""
     root = PARSER.parse(text.encode("utf8")).root_node
     lines = text.splitlines()
     found: list[dict] = []
@@ -76,9 +86,6 @@ def doc_queries(path: Path, text: str, min_doc: int, min_lines: int) -> list[dic
                     {
                         "query": query,
                         "file": str(path),
-                        # A doc comment is a sibling of the item, so the
-                        # chunk holding it is often not the chunk holding the
-                        # function. Track both spans.
                         "doc_start": node.start_point.row + 1 - len(docs),
                         "start": node.start_point.row + 1,
                         "end": end_line(node),
@@ -88,13 +95,16 @@ def doc_queries(path: Path, text: str, min_doc: int, min_lines: int) -> list[dic
     return found
 
 
-def naive_chunks(text: str) -> list[dict]:
+def naive_chunks(text: str, overlap: int | None = None) -> list[dict]:
     from adalflow.core.types import Document
 
     from api.config import configs
     from api.rag.pipeline import LineTrackingTextSplitter
 
-    splitter = LineTrackingTextSplitter(**configs["text_splitter"])
+    options = dict(configs["text_splitter"])
+    if overlap is not None:
+        options["chunk_overlap"] = overlap
+    splitter = LineTrackingTextSplitter(**options)
     docs = splitter.call([Document(text=text, meta_data={})])
     return [
         {
@@ -131,7 +141,7 @@ def structural_chunks(text: str, path: Path, budget: int) -> list[dict]:
 
 
 # --------------------------------------------------------------------------
-# embeddings and scoring
+# rankers
 # --------------------------------------------------------------------------
 
 
@@ -153,10 +163,10 @@ def embed(texts: list[str], model: str, dimensions: int | None, batch: int = 64)
 
 
 def embed_cached(key: str, texts: list[str], model: str, dimensions: int | None) -> np.ndarray:
-    """Reuse embeddings across metric changes; keyed by content and model."""
     digest = hashlib.sha1("\x00".join(texts).encode("utf8")).hexdigest()[:16]
     path = ROOT / "scripts" / ".cache" / f"{key}-{digest}.npz"
     if path.exists():
+        print(f"  cached {path.name}")
         return np.load(path)["vectors"]
     vectors = embed(texts, model, dimensions)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -164,30 +174,69 @@ def embed_cached(key: str, texts: list[str], model: str, dimensions: int | None)
     return vectors
 
 
-def rank_metrics(
-    corpus: list[dict], queries: list[dict], qvecs: np.ndarray, cvecs: np.ndarray
-) -> dict:
-    similarities = qvecs @ cvecs.T
+def bm25(chunks: list[dict], queries: list[dict], k1: float = 1.5, b: float = 0.75) -> np.ndarray:
+    """Lexical baseline: if this matches embeddings, the queries are keyword-solvable."""
+    docs = [Counter(TOKEN_RE.findall(c["text"].lower())) for c in chunks]
+    lengths = np.array([sum(d.values()) for d in docs], dtype=np.float32)
+    avgdl = float(lengths.mean()) if len(lengths) else 1.0
 
-    def first_hit(query: dict, order, span_start: int, span_end: int) -> int:
-        for position, idx in enumerate(order, start=1):
-            chunk = corpus[int(idx)]
-            if chunk["file"] != query["file"]:
-                continue
-            start, end = chunk["start"], chunk["end"]
-            if start is None or end is None:
-                continue
-            if start <= span_end and span_start <= end:
+    df: Counter = Counter()
+    for doc in docs:
+        df.update(doc.keys())
+    n = len(docs) or 1
+    idf = {token: math.log(1 + (n - count + 0.5) / (count + 0.5)) for token, count in df.items()}
+
+    scores = np.zeros((len(queries), len(docs)), dtype=np.float32)
+    for row, query in enumerate(queries):
+        terms = set(TOKEN_RE.findall(query["query"].lower()))
+        for col, doc in enumerate(docs):
+            dl = lengths[col] or 1.0
+            total = 0.0
+            for term in terms:
+                tf = doc.get(term, 0)
+                if not tf:
+                    continue
+                total += idf.get(term, 0.0) * tf * (k1 + 1) / (
+                    tf + k1 * (1 - b + b * dl / avgdl)
+                )
+            scores[row, col] = total
+    return scores
+
+
+# --------------------------------------------------------------------------
+# metrics
+# --------------------------------------------------------------------------
+
+
+def first_hit(query: dict, order, corpus: list[dict], span_start: int, span_end: int, mode: str) -> int:
+    for position, idx in enumerate(order, start=1):
+        chunk = corpus[int(idx)]
+        if chunk["file"] != query["file"]:
+            continue
+        start, end = chunk["start"], chunk["end"]
+        if start is None or end is None:
+            continue
+        if mode == "first_line":
+            if start <= query["start"] <= end:
                 return position
-        return 0
+        elif start <= span_end and span_start <= end:
+            return position
+    return 0
 
-    ranks: dict[str, list[int]] = {"strict": [], "unit": []}
+
+def rank_metrics(corpus: list[dict], queries: list[dict], similarities: np.ndarray) -> dict:
+    ranks = {"first_line": [], "strict": [], "unit": []}
     for i, query in enumerate(queries):
         order = np.argsort(-similarities[i])
-        ranks["strict"].append(first_hit(query, order, query["start"], query["end"]))
-        ranks["unit"].append(
-            first_hit(query, order, query.get("doc_start", query["start"]), query["end"])
-        )
+        for mode in ranks:
+            span_start = (
+                query["start"]
+                if mode != "unit"
+                else query.get("doc_start", query["start"])
+            )
+            ranks[mode].append(
+                first_hit(query, order, corpus, span_start, query["end"], mode)
+            )
 
     def summarise(values: list[int]) -> dict:
         def recall_at(k: int) -> float:
@@ -199,9 +248,35 @@ def rank_metrics(
             "recall@10": recall_at(10),
             "mrr": sum(1.0 / r for r in values if r) / max(len(values), 1),
             "misses": sum(1 for r in values if not r),
+            "values": values,
         }
 
-    return {"strict": summarise(ranks["strict"]), "unit": summarise(ranks["unit"])}
+    return {mode: summarise(values) for mode, values in ranks.items()}
+
+
+def bootstrap_ci(values: list[int], k: int, samples: int = 2000) -> tuple[float, float]:
+    hits = np.array([1.0 if r and r <= k else 0.0 for r in values])
+    if not len(hits):
+        return (0.0, 0.0)
+    rng = np.random.default_rng(0)
+    draws = rng.integers(0, len(hits), size=(samples, len(hits)))
+    means = hits[draws].mean(axis=1)
+    low, high = np.percentile(means, [2.5, 97.5])
+    return float(low), float(high)
+
+
+def report(label: str, metrics: dict, queries: list[dict]) -> None:
+    for mode, measure in metrics.items():
+        low, high = bootstrap_ci(measure["values"], 5)
+        print(
+            f"  {label:<9} {mode:<10}"
+            f" r@1 {measure['recall@1'] * 100:5.1f}%"
+            f" | r@5 {measure['recall@5'] * 100:5.1f}%"
+            f" ({low * 100:.0f}-{high * 100:.0f})"
+            f" | r@10 {measure['recall@10'] * 100:5.1f}%"
+            f" | MRR {measure['mrr']:.3f}"
+            f" | misses {measure['misses']}/{len(queries)}"
+        )
 
 
 # --------------------------------------------------------------------------
@@ -212,64 +287,77 @@ def rank_metrics(
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("path", type=Path)
-    parser.add_argument("--stride", type=int, default=20, help="index every Nth file")
+    parser.add_argument("--stride", type=int, default=20)
     parser.add_argument("--queries", type=int, default=100)
     parser.add_argument("--budget", type=int, default=2000)
     parser.add_argument("--model", default="text-embedding-3-small")
     parser.add_argument("--dimensions", type=int, default=256)
+    parser.add_argument("--lexical-only", action="store_true")
+    parser.add_argument("--naive-overlap", type=int, default=None,
+                        help="override the configured word overlap (e.g. 0)")
+    parser.add_argument("--export", type=Path, default=None,
+                        help="write the query set to JSON")
+    parser.add_argument("--questions", type=Path, default=None,
+                        help="use a JSON query set instead of doc comments")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
 
     files = rust_files(args.path, args.stride)
+    texts = {f: f.read_text(encoding="utf8", errors="replace") for f in files}
     print(f"files: {len(files)}")
 
-    texts = {f: f.read_text(encoding="utf8", errors="replace") for f in files}
+    if args.questions:
+        queries = json.loads(args.questions.read_text(encoding="utf8"))[: args.queries]
+        print(f"queries: {len(queries)} (from {args.questions})")
+    else:
+        queries = []
+        for file in files:
+            queries.extend(doc_queries(file, texts[file], min_doc=60, min_lines=8))
+        queries = queries[: args.queries]
+        print(f"queries: {len(queries)} (doc comments)")
 
-    queries: list[dict] = []
-    for file in files:
-        for query in doc_queries(file, texts[file], min_doc=60, min_lines=8):
-            query["file"] = str(file)
-            queries.append(query)
-    queries = queries[: args.queries]
-    print(f"queries: {len(queries)}")
     if not queries:
-        print("no documented functions found; increase --stride coverage")
+        print("no queries; increase coverage with a smaller --stride")
         return 1
 
-    for variant, builder in (
-        ("naive", lambda t, f: naive_chunks(t)),
-        ("structured", lambda t, f: structural_chunks(t, f, args.budget)),
-    ):
+    if args.export:
+        args.export.write_text(json.dumps(queries, indent=2), encoding="utf8")
+        print(f"wrote {args.export}")
+
+    perm = np.random.default_rng(1).permutation(len(queries))
+
+    for variant in ("naive", "structured"):
         corpus: list[dict] = []
         for file in files:
-            for chunk in builder(texts[file], file):
+            raw = (
+                naive_chunks(texts[file], args.naive_overlap)
+                if variant == "naive"
+                else structural_chunks(texts[file], file, args.budget)
+            )
+            for chunk in raw:
                 chunk["file"] = str(file)
                 corpus.append(chunk)
 
-        chars = sum(len(c["text"]) for c in corpus) + sum(len(q["query"]) for q in queries)
-        print(
-            f"\n{variant}: {len(corpus)} chunks, "
-            f"~{chars // 4:,} tokens to embed"
-        )
-        if args.dry_run:
+        print(f"\n{variant}: {len(corpus)} chunks")
+
+        lexical = bm25(corpus, queries)
+        print("  lexical baseline (BM25):")
+        report("bm25", rank_metrics(corpus, queries, lexical), queries)
+        print("  shuffled control (should be ~0):")
+        report("shuffled", rank_metrics(corpus, queries, lexical[perm]), queries)
+
+        if args.lexical_only or args.dry_run:
             continue
 
-        qvecs = embed_cached(
-            "queries", [q["query"] for q in queries], args.model, args.dimensions
-        )
+        qvecs = embed_cached("queries", [q["query"] for q in queries], args.model, args.dimensions)
         cvecs = embed_cached(
-            f"corpus-{variant}", [c["text"] for c in corpus], args.model, args.dimensions
+            f"corpus-{variant}-{args.naive_overlap}-{args.budget}",
+            [c["text"] for c in corpus],
+            args.model,
+            args.dimensions,
         )
-        metrics = rank_metrics(corpus, queries, qvecs, cvecs)
-        for label, measure in metrics.items():
-            print(
-                f"  {label:<6}"
-                f" recall@1 {measure['recall@1'] * 100:.1f}%"
-                f" | recall@5 {measure['recall@5'] * 100:.1f}%"
-                f" | recall@10 {measure['recall@10'] * 100:.1f}%"
-                f" | MRR {measure['mrr']:.3f}"
-                f" | misses {measure['misses']}/{len(queries)}"
-            )
+        print(f"  embeddings ({args.model}, {args.dimensions}d):")
+        report("embed", rank_metrics(corpus, queries, qvecs @ cvecs.T), queries)
 
     return 0
 
