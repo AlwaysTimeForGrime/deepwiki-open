@@ -230,7 +230,8 @@ def voyage_context_embed(
     input_type: str,
     output_dimension: int | None = None,
     tpm: int = 600_000,
-    max_request_tokens: int = 30_000,
+    max_request_tokens: int = 20_000,
+    max_document_tokens: int = 18_000,
 ) -> list[list[list[float]]]:
     """Contextualized embeddings: each inner list is one document's chunks.
 
@@ -245,6 +246,24 @@ def voyage_context_embed(
     results: list[list[list[float]]] = [[] for _ in groups]
     sent: list[tuple[float, int]] = []
 
+    # Contextualized embeddings have no truncation: a single document that
+    # exceeds the window is rejected outright. Split oversized documents into
+    # consecutive sub-documents; each part loses cross-part context, which is
+    # unavoidable at the limit.
+    parts: list[tuple[int, list[str]]] = []
+    for index, group in enumerate(groups):
+        current: list[str] = []
+        tokens = 0
+        for text in group:
+            text_tokens = max(len(text) // 4, 1)
+            if current and tokens + text_tokens > max_document_tokens:
+                parts.append((index, current))
+                current, tokens = [], 0
+            current.append(text)
+            tokens += text_tokens
+        if current:
+            parts.append((index, current))
+
     def pace(tokens: int) -> None:
         now = time.monotonic()
         while sent and now - sent[0][0] > 60:
@@ -257,12 +276,12 @@ def voyage_context_embed(
         sent.append((now, tokens))
 
     start = 0
-    while start < len(groups):
+    while start < len(parts):
         batch: list[list[str]] = []
         tokens = 0
         cursor = start
-        while cursor < len(groups) and len(batch) < 200:
-            group = groups[cursor]
+        while cursor < len(parts) and len(batch) < 200:
+            group = parts[cursor][1]
             group_tokens = sum(max(len(text) // 4, 1) for text in group)
             if batch and tokens + group_tokens > max_request_tokens:
                 break
@@ -288,6 +307,8 @@ def voyage_context_embed(
                 wait = response.headers.get("retry-after")
                 time.sleep(float(wait) if wait else 2**attempt + random.uniform(0, 0.75))
                 continue
+            if response.status_code >= 400:
+                print(f"  voyage error {response.status_code}: {response.text[:600]}")
             response.raise_for_status()
             payload = response.json()
             break
@@ -298,10 +319,11 @@ def voyage_context_embed(
         if usage and sent:
             sent[-1] = (sent[-1][0], int(usage))
         for offset, document in enumerate(payload["data"]):
+            owner = parts[start + offset][0]
             items = sorted(document["data"], key=lambda item: item["index"])
-            results[start + offset] = [item["embedding"] for item in items]
+            results[owner].extend(item["embedding"] for item in items)
         start += len(batch)
-        print(f"  embedded {min(start, len(groups))}/{len(groups)} groups", end="\r")
+        print(f"  embedded {min(start, len(parts))}/{len(parts)} document parts", end="\r")
     print()
     return results
 
@@ -396,6 +418,8 @@ def voyage_embed(
                 wait = response.headers.get("retry-after")
                 time.sleep(float(wait) if wait else 2**attempt + random.uniform(0, 0.75))
                 continue
+            if response.status_code >= 400:
+                print(f"  voyage error {response.status_code}: {response.text[:600]}")
             response.raise_for_status()
             payload = response.json()
             break
