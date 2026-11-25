@@ -206,7 +206,12 @@ class LineTrackingTextSplitter(TextSplitter):
                 if pos == -1:
                     continue  # leave line numbers unset if the chunk can't be located
                 start_line = text.count("\n", 0, pos) + 1
-                end_line = start_line + chunk.text.count("\n")
+                # end_point is exclusive in spirit too: a chunk that ends on a
+                # newline ends on the previous line, not one past the file.
+                line_breaks = chunk.text.count("\n")
+                if chunk.text.endswith("\n"):
+                    line_breaks -= 1
+                end_line = start_line + line_breaks
                 chunk.meta_data["start_line"] = start_line
                 chunk.meta_data["end_line"] = end_line
                 cursor = pos + 1
