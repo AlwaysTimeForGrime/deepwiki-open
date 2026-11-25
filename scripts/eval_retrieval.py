@@ -27,6 +27,7 @@ import hashlib
 import json
 import math
 import os
+import pickle
 import random
 import re
 import sys
@@ -216,15 +217,201 @@ def embed(
     return array / np.linalg.norm(array, axis=1, keepdims=True)
 
 
+
+
+CONTEXT_URL = "https://api.voyageai.com/v1/contextualizedembeddings"
+
+
+def voyage_context_embed(
+    groups: list[list[str]],
+    model: str,
+    input_type: str,
+    tpm: int = 600_000,
+    max_request_tokens: int = 30_000,
+) -> list[list[list[float]]]:
+    """Contextualized embeddings: each inner list is one document's chunks.
+
+    Returns one list of vectors per group, in chunk order.
+    """
+    import requests
+
+    key = os.environ.get("VOYAGE_API_KEY")
+    if not key:
+        raise RuntimeError("VOYAGE_API_KEY is not set; add it to .env or the environment")
+
+    results: list[list[list[float]]] = [[] for _ in groups]
+    sent: list[tuple[float, int]] = []
+
+    def pace(tokens: int) -> None:
+        now = time.monotonic()
+        while sent and now - sent[0][0] > 60:
+            sent.pop(0)
+        used = sum(count for _, count in sent)
+        if used + tokens > tpm:
+            time.sleep(max(60 - (now - sent[0][0]) + 0.05, 0.05))
+            pace(tokens)
+            return
+        sent.append((now, tokens))
+
+    start = 0
+    while start < len(groups):
+        batch: list[list[str]] = []
+        tokens = 0
+        cursor = start
+        while cursor < len(groups) and len(batch) < 200:
+            group = groups[cursor]
+            group_tokens = sum(max(len(text) // 4, 1) for text in group)
+            if batch and tokens + group_tokens > max_request_tokens:
+                break
+            batch.append(group)
+            tokens += group_tokens
+            cursor += 1
+
+        pace(tokens)
+        payload = None
+        for attempt in range(9):
+            response = requests.post(
+                CONTEXT_URL,
+                headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
+                json={"inputs": batch, "model": model, "input_type": input_type},
+                timeout=300,
+            )
+            if response.status_code == 429:
+                wait = response.headers.get("retry-after")
+                time.sleep(float(wait) if wait else 2**attempt + random.uniform(0, 0.75))
+                continue
+            response.raise_for_status()
+            payload = response.json()
+            break
+        if payload is None:
+            raise RuntimeError("Voyage request failed after retries")
+
+        usage = payload.get("usage", {}).get("total_tokens")
+        if usage and sent:
+            sent[-1] = (sent[-1][0], int(usage))
+        for offset, document in enumerate(payload["data"]):
+            items = sorted(document["data"], key=lambda item: item["index"])
+            results[start + offset] = [item["embedding"] for item in items]
+        start += len(batch)
+        print(f"  embedded {min(start, len(groups))}/{len(groups)} groups", end="\r")
+    print()
+    return results
+
+
+def group_corpus(corpus: list[dict]) -> list[list[int]]:
+    """Corpus indices grouped by file, preserving chunk order within each file."""
+    groups: dict[str, list[int]] = {}
+    for index, chunk in enumerate(corpus):
+        groups.setdefault(chunk["file"], []).append(index)
+    return list(groups.values())
+
+
+def embed_groups_cached(
+    key: str,
+    groups: list[list[str]],
+    model: str,
+    input_type: str,
+    tpm: int,
+) -> list[list[list[float]]]:
+    digest = hashlib.sha1(
+        "\x01".join("\x00".join(group) for group in groups).encode("utf8")
+    ).hexdigest()[:16]
+    path = ROOT / "scripts" / ".cache" / f"{key}-context-{digest}.pkl"
+    if path.exists():
+        print(f"  cached {path.name}")
+        with path.open("rb") as handle:
+            return pickle.load(handle)
+    groups_out = voyage_context_embed(groups, model, input_type, tpm=tpm)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("wb") as handle:
+        pickle.dump(groups_out, handle)
+    return groups_out
+
+
+def normalise(array: np.ndarray) -> np.ndarray:
+    norms = np.linalg.norm(array, axis=1, keepdims=True)
+    norms[norms == 0] = 1.0
+    return array / norms
+
+
+VOYAGE_URL = "https://api.voyageai.com/v1/embeddings"
+
+
+def voyage_embed(
+    texts: list[str],
+    model: str,
+    input_type: str,
+    batch: int = 64,
+    tpm: int = 600_000,
+) -> np.ndarray:
+    """Voyage embeddings. input_type separates query and document roles."""
+    import requests
+
+    key = os.environ.get("VOYAGE_API_KEY")
+    if not key:
+        raise RuntimeError("VOYAGE_API_KEY is not set; add it to .env or the environment")
+
+    vectors: list[list[float]] = []
+    sent: list[tuple[float, int]] = []
+
+    def pace(tokens: int) -> None:
+        now = time.monotonic()
+        while sent and now - sent[0][0] > 60:
+            sent.pop(0)
+        used = sum(count for _, count in sent)
+        if used + tokens > tpm:
+            time.sleep(max(60 - (now - sent[0][0]) + 0.05, 0.05))
+            pace(tokens)
+            return
+        sent.append((now, tokens))
+
+    for i in range(0, len(texts), batch):
+        batch_texts = texts[i : i + batch]
+        pace(sum(len(text) // 4 for text in batch_texts))
+        for attempt in range(9):
+            response = requests.post(
+                VOYAGE_URL,
+                headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
+                json={"input": batch_texts, "model": model, "input_type": input_type},
+                timeout=120,
+            )
+            if response.status_code == 429:
+                wait = response.headers.get("retry-after")
+                time.sleep(float(wait) if wait else 2**attempt + random.uniform(0, 0.75))
+                continue
+            response.raise_for_status()
+            payload = response.json()
+            break
+        usage = payload.get("usage", {}).get("total_tokens")
+        if usage and sent:
+            sent[-1] = (sent[-1][0], int(usage))
+        ordered = sorted(payload["data"], key=lambda item: item["index"])
+        vectors.extend(item["embedding"] for item in ordered)
+        print(f"  embedded {min(i + batch, len(texts))}/{len(texts)}", end="\r")
+    print()
+    array = np.asarray(vectors, dtype=np.float32)
+    return array / np.linalg.norm(array, axis=1, keepdims=True)
+
+
 def embed_cached(
-    key: str, texts: list[str], model: str, dimensions: int | None, tpm: int
+    key: str,
+    texts: list[str],
+    model: str,
+    dimensions: int | None,
+    tpm: int,
+    provider: str = "openai",
+    input_type: str = "document",
 ) -> np.ndarray:
     digest = hashlib.sha1("\x00".join(texts).encode("utf8")).hexdigest()[:16]
-    path = ROOT / "scripts" / ".cache" / f"{key}-{digest}.npz"
+    suffix = "" if provider == "openai" else f"-{provider}"
+    path = ROOT / "scripts" / ".cache" / f"{key}{suffix}-{digest}.npz"
     if path.exists():
         print(f"  cached {path.name}")
         return np.load(path)["vectors"]
-    vectors = embed(texts, model, dimensions, tpm=tpm)
+    if provider == "voyage":
+        vectors = voyage_embed(texts, model, input_type, tpm=tpm)
+    else:
+        vectors = embed(texts, model, dimensions, tpm=tpm)
     path.parent.mkdir(parents=True, exist_ok=True)
     np.savez(path, vectors=vectors)
     return vectors
@@ -348,6 +535,8 @@ def main() -> int:
     parser.add_argument("--budget", type=int, default=2000)
     parser.add_argument("--model", default="text-embedding-3-small")
     parser.add_argument("--dimensions", type=int, default=256)
+    parser.add_argument("--provider", choices=["openai", "voyage", "voyage-context"], default="openai")
+    parser.add_argument("--voyage-model", default="voyage-code-4")
     parser.add_argument(
         "--tpm",
         type=int,
@@ -411,9 +600,9 @@ def main() -> int:
         if args.lexical_only or args.dry_run:
             continue
 
-        qvecs = embed_cached(
-            "queries", [q["query"] for q in queries], args.model, args.dimensions, args.tpm
-        )
+        model = args.model if args.provider == "openai" else args.voyage_model
+        dims = args.dimensions if args.provider == "openai" else None
+
         # Naive output does not depend on the structural budget, so keep its
         # cache key independent of it; the content hash already separates runs.
         cache_key = (
@@ -421,14 +610,51 @@ def main() -> int:
             if variant == "naive"
             else f"corpus-structured-{args.budget}"
         )
-        cvecs = embed_cached(
-            cache_key,
-            [c["text"] for c in corpus],
-            args.model,
-            args.dimensions,
-            args.tpm,
-        )
-        print(f"  embeddings ({args.model}, {args.dimensions}d):")
+
+        if args.provider == "voyage-context":
+            q_groups = embed_groups_cached(
+                "queries",
+                [[q["query"]] for q in queries],
+                model,
+                "query",
+                args.tpm,
+            )
+            qvecs = normalise(np.asarray([group[0] for group in q_groups], dtype=np.float32))
+
+            index_groups = group_corpus(corpus)
+            c_groups = embed_groups_cached(
+                f"{cache_key}-{args.budget}",
+                [[corpus[i]["text"] for i in group] for group in index_groups],
+                model,
+                "document",
+                args.tpm,
+            )
+            cvecs = np.zeros((len(corpus), qvecs.shape[1]), dtype=np.float32)
+            for vectors, indices in zip(c_groups, index_groups):
+                for vector, index in zip(vectors, indices):
+                    cvecs[index] = vector
+            cvecs = normalise(cvecs)
+        else:
+            qvecs = embed_cached(
+                "queries",
+                [q["query"] for q in queries],
+                model,
+                dims,
+                args.tpm,
+                args.provider,
+                "query",
+            )
+            cvecs = embed_cached(
+                cache_key,
+                [c["text"] for c in corpus],
+                model,
+                dims,
+                args.tpm,
+                args.provider,
+                "document",
+            )
+
+        print(f"  embeddings ({model}, provider {args.provider}):")
         report("embed", rank_metrics(corpus, queries, qvecs @ cvecs.T), queries)
 
     return 0
