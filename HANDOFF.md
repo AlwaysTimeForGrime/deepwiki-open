@@ -65,8 +65,10 @@ provider, dimension and budget, so changing a metric costs nothing.
 | `scripts/gen_questions.py` | de-leaked question generation with `gpt-5.4-mini` |
 | `scripts/eval_generation.py` | generate docs, blind order-swapped judge, citation check |
 | `scripts/eval_rerank.py` | top-20 reranking against cached embeddings |
+| `api/rag/reranker.py` | optional post-retrieval reranking, disabled by default, fails open |
+| `api/rag/contextual_embeddings.py` | groups chunks by file for `voyage-context-4`; built and tested, not wired |
 | `scripts/eval_purity.py` | payload purity and target coverage |
-| `tests/backend/rag/` | 11 tests: splitter behaviour, line tracking |
+| `tests/backend/rag/` | 21 tests: splitter, line tracking, reranker, contextual grouping |
 
 ## Headline results (details in `results.md`)
 
@@ -120,17 +122,24 @@ provider, dimension and budget, so changing a metric costs nothing.
 - **Defaults are untouched on purpose.** If you change chunking, embedding or
   retrieval defaults, say so explicitly in the merge message.
 
-## Phase 1 hygiene still open
+## Phase 1 hygiene
 
-- [ ] Wire the reranker into `RAG.acall` as an optional post-retrieval stage
-      (`rerank-3-lite`). One call site covers chat, wiki pages and codemap.
-- [ ] `impl`-heavy prose check: whether recursion splitting a large `impl`
-      across chunks hurts generated sections.
-- [ ] Decide the grouped pipeline for `voyage-context-4` in production: chunks
-      per file, one call per document, mapped back by index. `ToEmbeddings`
-      currently embeds flat documents.
+- [x] **Reranker wired into `RAG.call`** (`api/rag/reranker.py`). Disabled by
+      default; `DEEPWIKI_RERANK_ENABLED=1` plus `VOYAGE_API_KEY` turns it on.
+      Fails open, so a missing key or outage keeps the previous order. Six tests.
+- [x] **`impl`-heavy prose check.** Five modules with ≥25% impl blocks: both
+      chunkers produced valid citations (naive 59/59, AST 46/46) and the blind
+      judge split 1-1 with 3 ties. Splitting large `impl` blocks does not hurt
+      generated sections.
+- [x] **Grouped context-4 pipeline: decision documented, transformer built.**
+      `api/rag/contextual_embeddings.py` groups split documents by `file_path`,
+      sends each document's chunks in order, and assigns vectors back; oversized
+      documents are split into consecutive parts. Four tests, injectable
+      backend, not wired into `prepare_data_pipeline`.
 
-Defaults are deliberately untouched until those land.
+Remaining before context-4 could be a default: choose the **query embedder**
+(`input_type="query"`; voyage-4 family shares a space, so a smaller model is
+valid) and verify indexing against a real repository end to end.
 
 ## Commits
 

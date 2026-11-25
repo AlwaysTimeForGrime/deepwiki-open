@@ -214,6 +214,19 @@ def get_embedder_config():
         return configs.get("embedder", {})
 
 
+def get_reranker_config():
+    """Get the optional post-retrieval reranker configuration.
+
+    Disabled unless explicitly enabled in embedder.json or via
+    DEEPWIKI_RERANK_ENABLED. Missing config means disabled.
+    """
+    config = dict(configs.get("reranker", {}))
+    override = os.environ.get("DEEPWIKI_RERANK_ENABLED")
+    if override is not None:
+        config["enabled"] = override.strip().lower() in {"1", "true", "yes", "on"}
+    return config
+
+
 def is_ollama_embedder():
     """
     Check if the current embedder configuration uses OllamaClient.
