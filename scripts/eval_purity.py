@@ -93,9 +93,11 @@ def measure(corpus: list[dict], queries: list[dict], orders: list[list[int]], k:
     chunks_seen = spill = 0
     cond_lines = cond_target = cond_tokens = cond_inside = 0
     hits = cond_spill = 0
+    covered_total = 0
 
     for order, query in zip(orders, queries):
         first_hit = None
+        covered = set()
         for index in order[:k]:
             chunk = corpus[index]
             pair = overlap_of(chunk, query)
@@ -110,8 +112,11 @@ def measure(corpus: list[dict], queries: list[dict], orders: list[list[int]], k:
             chunks_seen += 1
             if overlap < span:
                 spill += 1
+            if overlap > 0:
+                covered.update(range(max(chunk["start"], query["start"]), min(chunk["end"], query["end"]) + 1))
             if overlap > 0 and first_hit is None:
                 first_hit = (overlap, span, chunk_tokens)
+        covered_total += len(covered) / max(query["end"] - query["start"] + 1, 1)
         if first_hit:
             overlap, span, chunk_tokens = first_hit
             hits += 1
@@ -131,6 +136,7 @@ def measure(corpus: list[dict], queries: list[dict], orders: list[list[int]], k:
         "hit_line_purity": cond_target / max(cond_lines, 1),
         "hit_token_purity": cond_inside / max(cond_tokens, 1),
         "hit_spill": cond_spill / max(hits, 1),
+        "coverage": covered_total / max(len(queries), 1),
     }
 
 
@@ -159,9 +165,11 @@ def main() -> int:
 
     queries = json.loads((ROOT / "scripts" / ".cache" / "questions.json").read_text(encoding="utf8"))
     index_groups = group_corpus(corpus)
-    corpus_groups = load_groups(
-        f"corpus-{args.variant}-*context-d1024-*.pkl", len(index_groups)
-    )
+    if args.variant == "naive":
+        prefix = f"corpus-naive-overlap{args.naive_overlap}-{args.budget}-context-d1024-*.pkl"
+    else:
+        prefix = f"corpus-structured-{args.budget}-{args.budget}-context-d1024-*.pkl"
+    corpus_groups = load_groups(prefix, len(index_groups))
     dims = len(corpus_groups[0][0])
     cvecs = np.zeros((len(corpus), dims), dtype=np.float32)
     for vectors, indices in zip(corpus_groups, index_groups):
@@ -198,6 +206,7 @@ def main() -> int:
                 f" | hit chunks ({m['hits']}): line {m['hit_line_purity'] * 100:5.1f}%"
                 f" tok {m['hit_token_purity'] * 100:5.1f}%"
                 f" spill {m['hit_spill'] * 100:4.1f}%"
+                f" | target coverage {m['coverage'] * 100:5.1f}%"
             )
     return 0
 
