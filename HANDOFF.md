@@ -2,8 +2,7 @@
 
 **Branch:** `exp/ast-chunking`
 **Base:** `c118393` (main)
-**Status:** Phase 1 experiment complete. Voyage 4 pass done; no production
-defaults changed.
+**Status:** Phase 1 complete; reranker measured. No production defaults changed.
 
 This branch replaces the line/word chunker with the cAST algorithm
 (arXiv:2506.15655) and adds an offline harness for measuring chunking quality.
@@ -21,6 +20,7 @@ This branch replaces the line/word chunker with the cAST algorithm
 | retrieval eval | `scripts/eval_retrieval.py` | recall/MRR with BM25 baseline, shuffled control, CIs, OpenAI and Voyage |
 | queries | `scripts/gen_questions.py` | generate de-leaked questions with `gpt-5.4-mini` |
 | generation eval | `scripts/eval_generation.py` | write docs from both chunkings, judge blind, check citations |
+| reranker eval | `scripts/eval_rerank.py` | rerank top-20 from cached embeddings, before/after with bootstrap |
 | tests | `tests/backend/rag/test_structural_splitter.py`, `test_line_tracking.py` | 11 tests |
 
 The splitter keeps the same class name and `TextSplitter` interface, so
@@ -143,6 +143,28 @@ Note: files larger than 32K tokens are split into consecutive sub-documents for
 `voyage-context-4`, since that endpoint has no truncation. Those chunks lose
 cross-part context; the effect is confined to the largest files.
 
+### Reranking (310 files, `voyage-context-4`, top-20 reordered)
+
+| arm | r@5 | r@8 | r@20 ceiling | MRR | opening-line r@5 |
+|---|---|---|---|---|---|
+| AST, cosine | 80% | 84% | 90% | 0.692 | 76% |
+| AST, rerank-3 | 89% (+9, CI +3..+15) | 90% | — | 0.851 | 86% |
+| AST, rerank-3-lite | 90% (+10, CI +5..+16) | 90% | — | 0.849 | 86% |
+| word, cosine | 75% | 81% | 89% | 0.667 | 63% |
+| word, rerank-3 | 89% (+14, CI +8..+21) | 89% | — | 0.853 | 85% |
+| word, rerank-3-lite | 88% (+13, CI +6..+21) | 89% | — | 0.860 | 83% |
+
+**Interpretation:** reranking recovers almost the whole gap to the r@20 ceiling,
+and the chunking difference collapses to ~1 point once both arms are reranked.
+On recall-type metrics the reranker **substitutes for** structural chunking.
+`rerank-3-lite` matches `rerank-3` within noise.
+
+This does not retire the splitter: recall cannot see how much unrelated code
+rides along in the retrieved chunk. A word chunk that contains the target's
+opening line may also carry the tail of the previous function into the
+generator's context. The missing metric is payload purity — the fraction of
+retrieved lines that fall inside the target span.
+
 ### Generation — 10 modules, `gpt-5.4-mini`, blind and order-swapped
 
 | | word chunks | cAST |
@@ -212,17 +234,22 @@ chunker's overlap was propping up its recall (it moved recall by 1–3 points).
    310 files, de-leaked questions. Remaining follow-up if wanted: a
    dimension-matched run (Voyage at 256d) to separate model quality from
    dimensionality when comparing to the OpenAI baseline.
-2. **Reranking.** `RAG.acall` retrieves 20 candidates through one path used by
-   chat, wiki pages and codemap. Recall@5 of 57% against recall@10 of 68% means
-   the answer is often ranked 6–10, and the paper finds precision — not recall —
-   correlates with generation quality. This is the most promising remaining
-   lever, and it is now more attractive than more chunking work: the embedder
-   moved absolute retrieval by 20 points, chunking by 5.
-3. **Prose check on `impl`-heavy files**, where recursion splits one logical
+2. **Reranking — measured.** On the cached `voyage-context-4` arm, top-20
+   reranking lifts strict r@5 from 80% to 89-90% and opening-line r@5 from 76%
+   to 86%, with bootstrap intervals excluding zero. It also lifts the word
+   chunker from 75% to 88-89%, so the chunking difference collapses to ~1 point.
+   Next question is payload purity (see above): what fraction of the retrieved
+   lines belong to the target. That is the remaining argument for structure, and
+   it needs no API calls.
+3. **Integrate the reranker into `RAG.acall`** as an optional post-retrieval
+   stage once purity is measured. `rerank-3-lite` is the cost-effective choice;
+   it matched `rerank-3` within noise. One call site covers chat, wiki pages and
+   codemap.
+4. **Prose check on `impl`-heavy files**, where recursion splits one logical
    unit across chunks.
-4. **Full-corpus run** (6,183 files) if the Voyage direction needs confirming at
+5. **Full-corpus run** (6,183 files) if the Voyage direction needs confirming at
    scale. The free Voyage allowance covers ~8 such runs.
-5. **No default change, no Phase 2** (cargo metadata, rustdoc JSON,
+6. **No default change, no Phase 2** (cargo metadata, rustdoc JSON,
    rust-analyzer) until the above.
 
 ## 9. Commits on this branch
