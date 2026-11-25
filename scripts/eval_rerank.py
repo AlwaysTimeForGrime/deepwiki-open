@@ -179,9 +179,11 @@ def main() -> int:
     print(f"corpus {len(corpus)} chunks | {len(queries)} queries")
 
     index_groups = group_corpus(corpus)
-    corpus_groups = load_pickle_groups(
-        f"corpus-{args.variant}-*context-d1024-*.pkl", len(index_groups)
-    )
+    if args.variant == "naive":
+        prefix = f"corpus-naive-overlap{args.naive_overlap}-{args.budget}-context-d1024-*.pkl"
+    else:
+        prefix = f"corpus-structured-{args.budget}-{args.budget}-context-d1024-*.pkl"
+    corpus_groups = load_pickle_groups(prefix, len(index_groups))
     dims = len(corpus_groups[0][0])
     cvecs = np.zeros((len(corpus), dims), dtype=np.float32)
     for vectors, indices in zip(corpus_groups, index_groups):
