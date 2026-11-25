@@ -192,18 +192,23 @@ def embed(
         if dimensions:
             kwargs["dimensions"] = dimensions
         pace(sum(len(text) // 4 for text in batch_texts))
-        for attempt in range(6):
+        for attempt in range(9):
             try:
                 response = client.embeddings.create(**kwargs)
                 break
             except Exception as exc:  # rate limits, transient 5xx
-                if attempt == 5:
+                if attempt == 8:
                     raise
                 wait = retry_after_seconds(exc)
                 if wait is None:
                     wait = 2**attempt + random.uniform(0, 0.75)
                 print(f"  retry in {wait:.1f}s ({type(exc).__name__})      ")
                 time.sleep(wait)
+        usage = getattr(response, "usage", None)
+        actual = getattr(usage, "total_tokens", None) if usage else None
+        if actual and sent:
+            # Replace the estimate with what the API actually charged.
+            sent[-1] = (sent[-1][0], int(actual))
         vectors.extend(item.embedding for item in response.data)
         print(f"  embedded {min(i + batch, len(texts))}/{len(texts)}", end="\r")
     print()
@@ -346,8 +351,8 @@ def main() -> int:
     parser.add_argument(
         "--tpm",
         type=int,
-        default=int(os.environ.get("EMBED_TPM", "700000")),
-        help="token budget per minute (default 700k, below the 1M project limit)",
+        default=int(os.environ.get("EMBED_TPM", "600000")),
+        help="token budget per minute (default 600k, below the 1M project limit)",
     )
     parser.add_argument("--lexical-only", action="store_true")
     parser.add_argument("--naive-overlap", type=int, default=None,
@@ -406,7 +411,9 @@ def main() -> int:
         if args.lexical_only or args.dry_run:
             continue
 
-        qvecs = embed_cached("queries", [q["query"] for q in queries], args.model, args.dimensions)
+        qvecs = embed_cached(
+            "queries", [q["query"] for q in queries], args.model, args.dimensions, args.tpm
+        )
         # Naive output does not depend on the structural budget, so keep its
         # cache key independent of it; the content hash already separates runs.
         cache_key = (
