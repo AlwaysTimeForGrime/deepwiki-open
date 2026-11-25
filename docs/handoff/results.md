@@ -102,6 +102,18 @@ budget trades purity against coverage, not against hit rate.
 Citations are checked against the real file: path exists and the line range is
 within it. The pre-fix gap was the upstream off-by-one, not chunking.
 
+### Impl-heavy spot check — 5 modules, ≥25% impl blocks
+
+Modules where recursion splits large `impl` blocks across chunks:
+
+| | word | cAST |
+|---|---|---|
+| valid citations | 59/59 | 46/46 |
+| prose preference (blind, order-swapped) | 1 | 1 (3 ties) |
+
+No regression from splitting `impl` blocks, and no measurable prose advantage
+either.
+
 ## 8. Upstream bug
 
 `LineTrackingTextSplitter` computed `end_line = start_line +
