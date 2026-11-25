@@ -187,6 +187,31 @@ lines), so this is not a chunk-size artifact.
 Unconditional purity, for completeness: ~16% for both at k=5, which is
 `recall@5 / 5` plus a little overlap. Do not use it to compare chunkers.
 
+### Budget sweep (AST, `voyage-context-4`, rerank-3-lite)
+
+Purity alone is misleading: a chunk that is 93% inside the function may be only
+part of it. Target coverage — the share of the function's lines present anywhere
+in the retrieved set — completes the picture.
+
+| budget | chunks | mean tok | purity (hits) | coverage k=5 | coverage k=8 | tokens/query k=5 |
+|---|---|---|---|---|---|---|
+| 600 | 7,201 | 127 | 92.7% | 72.8% | 77.7% | ~635 |
+| 1,000 | 4,449 | 206 | 83.0% | 84.1% | 87.1% | ~1,030 |
+| 1,400 | 3,235 | 284 | 69.4% | 89.4% | 89.4% | ~1,420 |
+
+Cosine recall@5 is flat across budgets (84 / 82 / 80), and reranked recall@5 is
+88 / 88 / 90 — all inside noise. The budget therefore trades purity against
+coverage, not against hit rate.
+
+**Interpretation: the budget is the dominant knob.** Across budgets, purity
+moves ~24 points; at a fixed budget, AST versus word boundaries moves ~19. So
+tune the budget first, then the splitter.
+
+Which budget to ship depends on the generator's context allowance, not on
+retrieval: 1,400 chars plus reranking puts ~89% of the target function in front
+of the model; 1,000 chars gives ~84% coverage at ~83% purity for ~1,000 tokens.
+A 6k-token prompt can afford 1,400; a tight one should use 1,000.
+
 ### Generation — 10 modules, `gpt-5.4-mini`, blind and order-swapped
 
 | | word chunks | cAST |
@@ -265,10 +290,10 @@ chunker's overlap was propping up its recall (it moved recall by 1–3 points).
 3. **Integrate the reranker into `RAG.acall`** as an optional post-retrieval
    stage. `rerank-3-lite` matched `rerank-3` within noise and is 2.5x cheaper.
    One call site covers chat, wiki pages and codemap.
-4. **Budget sweep (open).** Smaller AST budgets should raise purity further, at
-   the cost of more chunks. Worth testing 600 / 1,000 / 1,400 chars once the
-   reranker is in place, since reranking absorbs the hit-rate cost of smaller
-   chunks.
+4. **Budget sweep — done.** 600 / 1,000 / 1,400 chars at fixed corpus. Purity
+   rises as chunks shrink (93% → 83% → 69% on hits) while target coverage falls
+   (73% → 84% → 89%). Reranked recall is flat at 88-90. Recommendation depends on
+   the generator's context allowance, not on retrieval.
 5. **Prose check on `impl`-heavy files**, where recursion splits one logical
    unit across chunks.
 6. **Full-corpus run** (6,183 files) if the Voyage direction needs confirming at
