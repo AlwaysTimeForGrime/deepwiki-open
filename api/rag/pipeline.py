@@ -206,7 +206,12 @@ class LineTrackingTextSplitter(TextSplitter):
                 if pos == -1:
                     continue  # leave line numbers unset if the chunk can't be located
                 start_line = text.count("\n", 0, pos) + 1
-                end_line = start_line + chunk.text.count("\n")
+                # end_point is exclusive in spirit too: a chunk that ends on a
+                # newline ends on the previous line, not one past the file.
+                line_breaks = chunk.text.count("\n")
+                if chunk.text.endswith("\n"):
+                    line_breaks -= 1
+                end_line = start_line + line_breaks
                 chunk.meta_data["start_line"] = start_line
                 chunk.meta_data["end_line"] = end_line
                 cursor = pos + 1
@@ -239,9 +244,10 @@ def prepare_data_pipeline(embedder_type: str = None, is_ollama_embedder: bool = 
     fallback_splitter = LineTrackingTextSplitter(**configs["text_splitter"])
     splitter = TreeSitterStructuralSplitter(
         language="rust",
-        max_chunk_tokens=800,
-        overlap_lines=20,
-        chunk_expansion=True,
+        # Budget in non-whitespace characters (cAST, arXiv:2506.15655).
+        max_chunk_size=2000,
+        # The paper keeps chunks self-contained; expansion stays off by default.
+        chunk_expansion=False,
         fallback_splitter=fallback_splitter,
     )
     embedder_config = get_embedder_config()
