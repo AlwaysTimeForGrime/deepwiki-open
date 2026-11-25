@@ -40,6 +40,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 import numpy as np
+import tiktoken
 import tree_sitter as ts
 import tree_sitter_rust as tsr
 from dotenv import load_dotenv
@@ -49,6 +50,7 @@ load_dotenv()
 
 PARSER = ts.Parser(language=ts.Language(tsr.language()))
 TOKEN_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+ENC = tiktoken.get_encoding("cl100k_base")
 
 
 # --------------------------------------------------------------------------
@@ -614,6 +616,15 @@ def main() -> int:
                 corpus.append(chunk)
 
         print(f"\n{variant}: {len(corpus)} chunks")
+        if args.provider != "openai":
+            token_sizes = [len(ENC.encode(chunk["text"])) for chunk in corpus]
+            largest = max(token_sizes) if token_sizes else 0
+            mean = sum(token_sizes) // max(len(token_sizes), 1)
+            print(
+                f"  tokens (cl100k) mean {mean} max {largest}"
+                f" | Voyage est. ~{int(mean * 1.2)}-{int(largest * 1.2)}"
+                f" | per-chunk limit 32,000"
+            )
 
         lexical = bm25(corpus, queries)
         print("  lexical baseline (BM25):")
