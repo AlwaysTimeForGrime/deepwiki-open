@@ -77,22 +77,26 @@ def naive_chunks(text: str) -> list[dict]:
 
 def current_chunks(text: str) -> list[dict]:
     from adalflow.core.types import Document
-    from adalflow.components.data_process.text_splitter import TextSplitter
 
+    from api.config import configs
+    from api.rag.pipeline import LineTrackingTextSplitter
     from api.rag.structural_splitter import TreeSitterStructuralSplitter
 
-    fallback = TextSplitter(split_by="word", chunk_size=350, chunk_overlap=0)
     splitter = TreeSitterStructuralSplitter(
         language="rust",
-        max_chunk_tokens=800,
-        overlap_lines=20,
-        chunk_expansion=True,
-        fallback_splitter=fallback,
+        max_chunk_size=2000,
+        chunk_expansion=False,
+        fallback_splitter=LineTrackingTextSplitter(**configs["text_splitter"]),
     )
     docs = splitter.call([Document(text=text, meta_data={"file_path": "sample.rs"})])
-    chunks = [{"text": d.text, "start": None, "end": None} for d in docs]
-    locate_lines(chunks, text)
-    return chunks
+    return [
+        {
+            "text": d.text,
+            "start": (d.meta_data or {}).get("start_line"),
+            "end": (d.meta_data or {}).get("end_line"),
+        }
+        for d in docs
+    ]
 
 
 def cast_chunks(src: bytes, budget: int) -> list[dict]:
