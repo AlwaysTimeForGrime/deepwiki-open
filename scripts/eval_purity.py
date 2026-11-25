@@ -72,17 +72,36 @@ def rerank_order(query: dict, candidates: list[int], corpus: list[dict], model: 
     return [candidates[p] for p in positions]
 
 
+def overlap_of(chunk: dict, query: dict) -> tuple[int, int] | None:
+    start, end = chunk["start"], chunk["end"]
+    if start is None or end is None:
+        return None
+    span = max(end - start + 1, 1)
+    overlap = max(0, min(end, query["end"]) - max(start, query["start"]) + 1)
+    return overlap, span
+
+
 def measure(corpus: list[dict], queries: list[dict], orders: list[list[int]], k: int) -> dict:
+    """Two families of numbers.
+
+    Unconditional purity over the whole top-k is dominated by the k-1 unrelated
+    chunks, so with one relevant chunk it cannot exceed 1/k and mostly restates
+    recall. The conditional numbers look only at the chunk that actually
+    contains the target: that is where boundary bleed shows up.
+    """
     lines = tokens = inside_tokens = target_lines = 0
     chunks_seen = spill = 0
+    cond_lines = cond_target = cond_tokens = cond_inside = 0
+    hits = cond_spill = 0
+
     for order, query in zip(orders, queries):
+        first_hit = None
         for index in order[:k]:
             chunk = corpus[index]
-            start, end = chunk["start"], chunk["end"]
-            if start is None or end is None:
+            pair = overlap_of(chunk, query)
+            if pair is None:
                 continue
-            span = max(end - start + 1, 1)
-            overlap = max(0, min(end, query["end"]) - max(start, query["start"]) + 1)
+            overlap, span = pair
             chunk_tokens = len(ENC.encode(chunk["text"]))
             lines += span
             target_lines += overlap
@@ -91,12 +110,27 @@ def measure(corpus: list[dict], queries: list[dict], orders: list[list[int]], k:
             chunks_seen += 1
             if overlap < span:
                 spill += 1
+            if overlap > 0 and first_hit is None:
+                first_hit = (overlap, span, chunk_tokens)
+        if first_hit:
+            overlap, span, chunk_tokens = first_hit
+            hits += 1
+            cond_lines += span
+            cond_target += overlap
+            cond_tokens += chunk_tokens
+            cond_inside += chunk_tokens * overlap / span
+            if overlap < span:
+                cond_spill += 1
+
     return {
         "line_purity": target_lines / max(lines, 1),
         "token_purity": inside_tokens / max(tokens, 1),
         "spill_rate": spill / max(chunks_seen, 1),
-        "chunks": chunks_seen,
         "tokens": tokens,
+        "hits": hits,
+        "hit_line_purity": cond_target / max(cond_lines, 1),
+        "hit_token_purity": cond_inside / max(cond_tokens, 1),
+        "hit_spill": cond_spill / max(hits, 1),
     }
 
 
@@ -160,10 +194,10 @@ def main() -> int:
             m = measure(corpus, queries, orders, k)
             print(
                 f"  {model:<11} k={k}"
-                f" | line purity {m['line_purity'] * 100:5.1f}%"
-                f" | token purity {m['token_purity'] * 100:5.1f}%"
-                f" | spill {m['spill_rate'] * 100:5.1f}%"
-                f" | {m['tokens']:,} tok retrieved"
+                f" | all: line {m['line_purity'] * 100:5.1f}% tok {m['token_purity'] * 100:5.1f}%"
+                f" | hit chunks ({m['hits']}): line {m['hit_line_purity'] * 100:5.1f}%"
+                f" tok {m['hit_token_purity'] * 100:5.1f}%"
+                f" spill {m['hit_spill'] * 100:4.1f}%"
             )
     return 0
 
