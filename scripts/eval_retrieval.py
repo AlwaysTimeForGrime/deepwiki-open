@@ -26,8 +26,11 @@ import argparse
 import hashlib
 import json
 import math
+import os
+import random
 import re
 import sys
+import time
 from collections import Counter
 from pathlib import Path
 
@@ -145,16 +148,62 @@ def structural_chunks(text: str, path: Path, budget: int) -> list[dict]:
 # --------------------------------------------------------------------------
 
 
-def embed(texts: list[str], model: str, dimensions: int | None, batch: int = 64) -> np.ndarray:
+def retry_after_seconds(exc: Exception) -> float | None:
+    response = getattr(exc, "response", None)
+    headers = getattr(response, "headers", None)
+    if not headers:
+        return None
+    try:
+        return float(headers.get("retry-after"))
+    except (TypeError, ValueError):
+        return None
+
+
+def embed(
+    texts: list[str],
+    model: str,
+    dimensions: int | None,
+    batch: int = 64,
+    tpm: int = 700_000,
+) -> np.ndarray:
     from openai import OpenAI
 
     client = OpenAI()
     vectors: list[list[float]] = []
+    sent: list[tuple[float, int]] = []  # (monotonic time, tokens) inside the last minute
+
+    def pace(tokens: int) -> None:
+        """Keep the trailing minute under the token budget before sending."""
+        now = time.monotonic()
+        while sent and now - sent[0][0] > 60:
+            sent.pop(0)
+        used = sum(count for _, count in sent)
+        if used + tokens > tpm:
+            sleep_for = max(60 - (now - sent[0][0]) + 0.05, 0.05)
+            print(f"  pacing {sleep_for:.1f}s to stay under {tpm:,} TPM")
+            time.sleep(sleep_for)
+            pace(tokens)
+            return
+        sent.append((now, tokens))
+
     for i in range(0, len(texts), batch):
-        kwargs = {"model": model, "input": texts[i : i + batch]}
+        batch_texts = texts[i : i + batch]
+        kwargs = {"model": model, "input": batch_texts}
         if dimensions:
             kwargs["dimensions"] = dimensions
-        response = client.embeddings.create(**kwargs)
+        pace(sum(len(text) // 4 for text in batch_texts))
+        for attempt in range(6):
+            try:
+                response = client.embeddings.create(**kwargs)
+                break
+            except Exception as exc:  # rate limits, transient 5xx
+                if attempt == 5:
+                    raise
+                wait = retry_after_seconds(exc)
+                if wait is None:
+                    wait = 2**attempt + random.uniform(0, 0.75)
+                print(f"  retry in {wait:.1f}s ({type(exc).__name__})      ")
+                time.sleep(wait)
         vectors.extend(item.embedding for item in response.data)
         print(f"  embedded {min(i + batch, len(texts))}/{len(texts)}", end="\r")
     print()
@@ -162,13 +211,15 @@ def embed(texts: list[str], model: str, dimensions: int | None, batch: int = 64)
     return array / np.linalg.norm(array, axis=1, keepdims=True)
 
 
-def embed_cached(key: str, texts: list[str], model: str, dimensions: int | None) -> np.ndarray:
+def embed_cached(
+    key: str, texts: list[str], model: str, dimensions: int | None, tpm: int
+) -> np.ndarray:
     digest = hashlib.sha1("\x00".join(texts).encode("utf8")).hexdigest()[:16]
     path = ROOT / "scripts" / ".cache" / f"{key}-{digest}.npz"
     if path.exists():
         print(f"  cached {path.name}")
         return np.load(path)["vectors"]
-    vectors = embed(texts, model, dimensions)
+    vectors = embed(texts, model, dimensions, tpm=tpm)
     path.parent.mkdir(parents=True, exist_ok=True)
     np.savez(path, vectors=vectors)
     return vectors
@@ -292,6 +343,12 @@ def main() -> int:
     parser.add_argument("--budget", type=int, default=2000)
     parser.add_argument("--model", default="text-embedding-3-small")
     parser.add_argument("--dimensions", type=int, default=256)
+    parser.add_argument(
+        "--tpm",
+        type=int,
+        default=int(os.environ.get("EMBED_TPM", "700000")),
+        help="token budget per minute (default 700k, below the 1M project limit)",
+    )
     parser.add_argument("--lexical-only", action="store_true")
     parser.add_argument("--naive-overlap", type=int, default=None,
                         help="override the configured word overlap (e.g. 0)")
@@ -350,11 +407,19 @@ def main() -> int:
             continue
 
         qvecs = embed_cached("queries", [q["query"] for q in queries], args.model, args.dimensions)
+        # Naive output does not depend on the structural budget, so keep its
+        # cache key independent of it; the content hash already separates runs.
+        cache_key = (
+            f"corpus-naive-overlap{args.naive_overlap}"
+            if variant == "naive"
+            else f"corpus-structured-{args.budget}"
+        )
         cvecs = embed_cached(
-            f"corpus-{variant}-{args.naive_overlap}-{args.budget}",
+            cache_key,
             [c["text"] for c in corpus],
             args.model,
             args.dimensions,
+            args.tpm,
         )
         print(f"  embeddings ({args.model}, {args.dimensions}d):")
         report("embed", rank_metrics(corpus, queries, qvecs @ cvecs.T), queries)
