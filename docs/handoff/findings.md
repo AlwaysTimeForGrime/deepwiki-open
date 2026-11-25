@@ -65,10 +65,18 @@ what the prompt contains, not for whether the right file is found.
 
 - Ship the line-number fix unconditionally.
 - `voyage-context-4` + `rerank-3-lite` is the strongest measured stack.
+- **The reranker is now implemented** (`api/rag/reranker.py`, called from
+  `RAG.call`). It is off by default, fails open, and is enabled with
+  `DEEPWIKI_RERANK_ENABLED=1` plus `VOYAGE_API_KEY`.
+- **The contextual indexer is staged but not wired**
+  (`api/rag/contextual_embeddings.py`). Wiring it requires choosing a query
+  embedder; until then, indexing stays on the existing embedder.
 - Keep AST chunking, but justify it on payload quality (purity, exact spans),
   not on recall.
 - Choose the budget by the generator's context allowance: 1,400 chars for ~89%
   coverage, 1,000 chars for ~84% coverage at ~83% purity and ~1k tokens.
+- Impl-heavy modules behave like everything else: valid citations either way,
+  judge indifferent. No special handling needed.
 - Single-function retrieval is close to saturated. Further gains need
   relationship-aware retrieval, which the current eval cannot measure — see
   `phase2-eval.md`.

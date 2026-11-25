@@ -54,6 +54,9 @@ uv run --project api python scripts/eval_generation.py <repo> --modules 10
 Caches live in `scripts/.cache/` (gitignored) and are keyed by content hash,
 provider, dimension and budget, so changing a metric costs nothing.
 
+Runtime toggles: `DEEPWIKI_RERANK_ENABLED=1` turns on post-retrieval reranking
+(needs `VOYAGE_API_KEY`); the grouped context-4 indexer exists but is not wired.
+
 ## Files
 
 | file | role |
@@ -84,7 +87,7 @@ provider, dimension and budget, so changing a metric costs nothing.
   chars. Budget is the dominant knob.
 - Generated docs: the apparent citation advantage (27/53 vs 75/75) was the
   upstream off-by-one; after the fix, 80/80 vs 85/85. Prose preference: 4 vs 3,
-  3 ties — no signal.
+  3 ties — no signal. Impl-heavy modules show the same: 59/59 vs 46/46, 1-1-3.
 
 ## Decisions and why
 

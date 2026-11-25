@@ -54,6 +54,9 @@ Dense retrieval cannot return a set, so it will "lose" a set-recall metric by
 construction. Do not let that be the finding:
 
 - give the dense baseline the same token budget and its own top-k
+- run the baseline with the strongest current stack: `voyage-context-4`
+  embeddings and the reranker enabled (`DEEPWIKI_RERANK_ENABLED=1`). Comparing
+  against an un-reranked baseline would overstate the graph's contribution
 - report both systems' **set recall and set precision**
 - report how many ground-truth items the baseline never had a chance to return
   because they were not in the top-20
