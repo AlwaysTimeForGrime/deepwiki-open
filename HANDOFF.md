@@ -161,30 +161,31 @@ On recall-type metrics the reranker **substitutes for** structural chunking.
 
 ### Payload purity (310 files, `voyage-context-4`, offline)
 
-Share of retrieved lines that fall inside the target function, and share of
-retrieved chunks containing anything else:
+**Read the conditional numbers, not the unconditional ones.** With one relevant
+chunk per query, unconditional purity over the top-5 cannot exceed ~20% and is
+almost entirely a restatement of recall. The question that matters is: among
+chunks that actually contain the target, how much of the chunk is target?
 
-| arm, k=5 | line purity | token purity | spill rate | tokens retrieved |
+| arm, k=5 | hits | line purity (hits) | token purity (hits) | hit spill |
 |---|---|---|---|---|
-| AST, cosine | 16.0% | 16.2% | 93.2% | 152,537 |
-| AST, rerank-3 | 16.4% | 16.5% | 93.6% | 166,228 |
-| word, cosine | 15.5% | 15.5% | 93.4% | 146,778 |
-| word, rerank-3 | 16.1% | 15.8% | 95.0% | 167,518 |
+| AST, cosine | 83 | 68.2% | 69.6% | 77.1% |
+| AST, rerank-3 | 90 | 69.1% | 70.8% | 83.3% |
+| AST, rerank-3-lite | 91 | 69.4% | 71.0% | 82.4% |
+| word, cosine | 78 | 50.8% | 50.4% | 76.9% |
+| word, rerank-3 | 92 | 46.1% | 46.0% | 89.1% |
+| word, rerank-3-lite | 90 | 46.2% | 46.0% | 88.9% |
 
-**Interpretation: structure does not produce cleaner context at this
-configuration.** Both chunkers put ~16% target lines into the generator window,
-and ~93% of chunks carry something outside the target span. Reranking does not
-improve purity and slightly increases retrieved tokens.
+**Interpretation: structure does produce cleaner context, by ~19 points.**
+When retrieval finds the right region, an AST chunk is ~69% target lines; a word
+chunk is ~46-51%. Reranking does not close this — it slightly widens the gap,
+because word chunk hits are more often accidental overlaps that span
+neighbours.
 
-Cause: at a 1,400-char budget, a typical function is much smaller than a chunk,
-so both chunkers merge 2-4 functions per unit. The merge step that keeps chunks
-"efficient" is what dilutes them. A smaller budget would raise purity for the
-AST splitter in particular, at the cost of more chunks; that sweep has not been
-run.
+Context sizes are comparable (mean chunk ~35.6 lines; mean target function ~36
+lines), so this is not a chunk-size artifact.
 
-Note the metric's own limit: neighbouring code is not automatically noise. For
-architecture documentation, the surrounding `impl` is often useful context. The
-number measures target-localness, not usefulness.
+Unconditional purity, for completeness: ~16% for both at k=5, which is
+`recall@5 / 5` plus a little overlap. Do not use it to compare chunkers.
 
 ### Generation — 10 modules, `gpt-5.4-mini`, blind and order-swapped
 
@@ -255,25 +256,27 @@ chunker's overlap was propping up its recall (it moved recall by 1–3 points).
    310 files, de-leaked questions. Remaining follow-up if wanted: a
    dimension-matched run (Voyage at 256d) to separate model quality from
    dimensionality when comparing to the OpenAI baseline.
-2. **Reranking — measured, and it substitutes for structure.** Top-20 reranking
-   lifts strict r@5 from 80% to 89-90% for AST chunks and from 75% to 88-89% for
-   word chunks, intervals excluding zero. Payload purity was then measured:
-   both chunkers deliver ~16% target lines and ~93% spill, i.e. no structural
-   advantage. Open follow-up: a **budget sweep** (600 / 1,000 / 1,400 chars) to
-   see whether smaller chunks raise purity for the AST splitter without losing
-   retrieval; requires re-embedding the structured arm at each budget (free on
-   Voyage, a few minutes each).
+2. **Reranking — measured, and it substitutes for structure on hit rate.**
+   Top-20 reranking lifts strict r@5 from 80% to 89-90% for AST chunks and from
+   75% to 88-89% for word chunks, intervals excluding zero. Payload purity
+   (conditional on hitting the target) then separates them: ~69% target lines
+   for AST versus ~46-51% for word chunks. So reranking equalises *whether* the
+   target is found while structure still decides *how clean* the payload is.
 3. **Integrate the reranker into `RAG.acall`** as an optional post-retrieval
    stage. `rerank-3-lite` matched `rerank-3` within noise and is 2.5x cheaper.
    One call site covers chat, wiki pages and codemap.
-4. **Prose check on `impl`-heavy files**, where recursion splits one logical
+4. **Budget sweep (open).** Smaller AST budgets should raise purity further, at
+   the cost of more chunks. Worth testing 600 / 1,000 / 1,400 chars once the
+   reranker is in place, since reranking absorbs the hit-rate cost of smaller
+   chunks.
+5. **Prose check on `impl`-heavy files**, where recursion splits one logical
    unit across chunks.
-5. **Full-corpus run** (6,183 files) if the Voyage direction needs confirming at
+6. **Full-corpus run** (6,183 files) if the Voyage direction needs confirming at
    scale. The free Voyage allowance covers ~8 such runs.
-6. **Open decision:** the evidence no longer supports keeping structural
-   chunking as a default on quality grounds. It remains a defensible default for
-   correctness (exact node spans, no mid-token slices) and for non-English or
-   minified code, but that is a different argument from measured retrieval gain.
+7. **Open decision:** structural chunking keeps a measured role — cleaner
+   generator context — but not a hit-rate advantage once a reranker is present.
+   The default should be justified on payload quality plus exact spans, not on
+   retrieval recall.
 
 ## 9. Commits on this branch
 
