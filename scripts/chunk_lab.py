@@ -235,6 +235,21 @@ def pct(values: list[int], q: float) -> int:
     return ordered[idx]
 
 
+def summarize(src: bytes, chunks: list[dict]) -> dict:
+    """One-line-per-file statistics, used by --summary."""
+    sizes = [nws(c["text"]) for c in chunks]
+    toks = [tokens(c["text"]) for c in chunks]
+    result = audit(src, chunks)
+    return {
+        "n": len(chunks),
+        "tok_mean": sum(toks) // max(len(toks), 1),
+        "tok_p95": pct(toks, 0.95),
+        "coverage": result["coverage"],
+        "comments": result["comments"],
+        "attrs": result["attrs"],
+    }
+
+
 def report(name: str, src: bytes, chunks: list[dict], show: bool) -> None:
     sizes = [nws(c["text"]) for c in chunks]
     toks = [tokens(c["text"]) for c in chunks]
@@ -270,10 +285,13 @@ def report(name: str, src: bytes, chunks: list[dict], show: bool) -> None:
 # --------------------------------------------------------------------------
 
 
-def collect(path: Path, max_files: int, largest: bool) -> list[Path]:
+def collect(path: Path, max_files: int, largest: bool, every: int) -> list[Path]:
     if path.is_file():
         return [path]
-    files = [p for p in path.rglob("*.rs") if "target" not in p.parts]
+    files = sorted(p for p in path.rglob("*.rs") if "target" not in p.parts)
+    if every > 0:
+        # Deterministic spread across the tree instead of a size-biased slice.
+        return files[::every][:max_files]
     files.sort(key=lambda p: p.stat().st_size, reverse=largest)
     return files[:max_files]
 
@@ -293,11 +311,22 @@ def main() -> int:
         help="cAST budget in non-whitespace chars (default 2000)",
     )
     parser.add_argument("--show", action="store_true", help="print every chunk")
+    parser.add_argument(
+        "--summary",
+        action="store_true",
+        help="one CSV row per file plus an aggregate, instead of chunk tables",
+    )
     parser.add_argument("--max-files", type=int, default=5)
     parser.add_argument("--largest", action="store_true")
+    parser.add_argument(
+        "--every",
+        type=int,
+        default=0,
+        help="take every Nth file in path order (deterministic sample)",
+    )
     args = parser.parse_args()
 
-    files = collect(args.path, args.max_files, args.largest)
+    files = collect(args.path, args.max_files, args.largest, args.every)
     if not files:
         print("no .rs files found")
         return 1
@@ -306,10 +335,15 @@ def main() -> int:
         ["naive", "current", "cast"] if args.variant == "all" else [args.variant]
     )
 
+    totals: dict[str, dict] = {}
+    if args.summary:
+        print("file,variant,chunks,tok_mean,tok_p95,coverage_pct,comments,attributes")
+
     for file in files:
         src = file.read_bytes()
         text = src.decode("utf8", "replace")
-        print(f"\n=== {file} ({len(text.splitlines())} lines) ===")
+        if not args.summary:
+            print(f"\n=== {file} ({len(text.splitlines())} lines) ===")
         for variant in wanted:
             try:
                 if variant == "naive":
@@ -321,7 +355,56 @@ def main() -> int:
             except Exception as exc:  # keep the lab alive when one variant breaks
                 print(f"\n{variant}: failed - {type(exc).__name__}: {exc}")
                 continue
-            report(variant, src, chunks, args.show)
+
+            if not args.summary:
+                report(variant, src, chunks, args.show)
+                continue
+
+            stats = summarize(src, chunks)
+            kept_c, total_c = stats["comments"]
+            kept_a, total_a = stats["attrs"]
+            print(
+                f"{file.name},{variant},{stats['n']},{stats['tok_mean']},"
+                f"{stats['tok_p95']},{stats['coverage'] * 100:.0f},"
+                f"{kept_c}/{total_c},{kept_a}/{total_a}"
+            )
+            total = totals.setdefault(
+                variant,
+                {
+                    "files": 0,
+                    "chunks": 0,
+                    "tok_mean": 0,
+                    "tok_p95": 0,
+                    "coverage": 0.0,
+                    "c_kept": 0,
+                    "c_total": 0,
+                    "a_kept": 0,
+                    "a_total": 0,
+                },
+            )
+            total["files"] += 1
+            total["chunks"] += stats["n"]
+            total["tok_mean"] += stats["tok_mean"]
+            total["tok_p95"] += stats["tok_p95"]
+            total["coverage"] += stats["coverage"]
+            total["c_kept"] += kept_c
+            total["c_total"] += total_c
+            total["a_kept"] += kept_a
+            total["a_total"] += total_a
+
+    if args.summary:
+        print()
+        for variant, total in totals.items():
+            files_done = max(total["files"], 1)
+            print(
+                f"{variant}: files {total['files']}"
+                f" | chunks {total['chunks']}"
+                f" | tok mean {total['tok_mean'] // files_done}"
+                f" p95 {total['tok_p95'] // files_done}"
+                f" | coverage {total['coverage'] / files_done * 100:.0f}%"
+                f" | comments {total['c_kept']}/{total['c_total']}"
+                f" | attributes {total['a_kept']}/{total['a_total']}"
+            )
 
     return 0
 
