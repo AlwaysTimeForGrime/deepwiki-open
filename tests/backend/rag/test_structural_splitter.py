@@ -94,6 +94,21 @@ def test_line_numbers_are_exact() -> None:
         assert lines[start - 1].strip() == first.strip()
 
 
+def test_doc_comment_stays_with_the_item_it_documents() -> None:
+    source = (
+        "fn a() -> i32 { 1 }\n"
+        "\n"
+        "/// Docs for b.\n"
+        "#[inline]\n"
+        "fn b() -> i32 { 2 }\n"
+    )
+    chunks = split(source, budget=45)
+
+    chunk_with_b = next(c for c in chunks if "fn b" in c.text)
+    assert "/// Docs for b." in chunk_with_b.text
+    assert "#[inline]" in chunk_with_b.text
+
+
 def test_other_languages_fall_back() -> None:
     source = "import os\n\n\ndef hello():\n    return 'world'\n"
     chunks = split(source, path="src/demo.py")
