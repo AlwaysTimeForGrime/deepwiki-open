@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+from collections.abc import Callable
 from dataclasses import asdict, dataclass
 
 PRICING_AS_OF = "2026-11-26"
@@ -50,6 +51,8 @@ class Quote:
     input_tokens: int
     output_tokens: int
     price: Price
+    cached_input_tokens: int = 0
+    unit: str = "requests"
 
     @property
     def total_requests(self) -> int:
@@ -234,8 +237,16 @@ def quote(
     input_tokens: int,
     output_tokens: int = 0,
     cached_requests: int = 0,
+    cached_input_tokens: int = 0,
+    unit: str = "requests",
 ) -> Quote:
-    if requests < 0 or input_tokens < 0 or output_tokens < 0 or cached_requests < 0:
+    if (
+        requests < 0
+        or input_tokens < 0
+        or output_tokens < 0
+        or cached_requests < 0
+        or cached_input_tokens < 0
+    ):
         raise ValueError("request and token counts must be non-negative")
     price = get_price(provider, model)
     return Quote(
@@ -246,6 +257,8 @@ def quote(
         input_tokens=input_tokens,
         output_tokens=output_tokens,
         price=price,
+        cached_input_tokens=cached_input_tokens,
+        unit=unit,
     )
 
 
@@ -269,6 +282,66 @@ def quote_texts(
     )
 
 
+def quote_embedding_units(
+    provider: str,
+    model: str,
+    *,
+    query_texts: list[str],
+    corpus_texts: dict[str, list[str]],
+    query_cached: bool,
+    corpus_cached: dict[str, bool],
+    chars_per_token: float = 3.6,
+    token_estimator: Callable[[str], int] | None = None,
+) -> Quote:
+    """Quote an embedding run split into query and per-variant corpus texts.
+
+    Embedding caches are all-or-nothing per text set, so a set is either fully
+    billable or fully cached. Queries are counted once even when several
+    variants share them; the second variant reuses the first variant's cache.
+    Pass token_estimator to use a provider/tokenizer-specific count.
+    """
+    price = get_price(provider, model)
+
+    def count(text: str) -> int:
+        if token_estimator is not None:
+            return token_estimator(text)
+        return estimate_tokens(text, chars_per_token)
+
+    query_tokens = sum(count(text) for text in query_texts)
+    billable = 0
+    cached = 0
+    requests = 0
+    cached_requests = 0
+
+    if query_cached:
+        cached += query_tokens
+        cached_requests += len(query_texts)
+    else:
+        billable += query_tokens
+        requests += len(query_texts)
+
+    for variant, texts in corpus_texts.items():
+        tokens = sum(count(text) for text in texts)
+        if corpus_cached.get(variant, False):
+            cached += tokens
+            cached_requests += len(texts)
+        else:
+            billable += tokens
+            requests += len(texts)
+
+    return Quote(
+        provider=price.provider,
+        model=price.model,
+        requests=requests,
+        cached_requests=cached_requests,
+        input_tokens=billable,
+        output_tokens=0,
+        price=price,
+        cached_input_tokens=cached,
+        unit="texts",
+    )
+
+
 def budget_guard(result: Quote, max_cost: float | None) -> None:
     if max_cost is not None and result.upper_usd > max_cost:
         raise BudgetExceeded(
@@ -279,9 +352,11 @@ def budget_guard(result: Quote, max_cost: float | None) -> None:
 def format_quote(result: Quote) -> str:
     lines = [
         f"{result.provider}/{result.model}",
-        f"  requests: {result.requests:,} new + {result.cached_requests:,} cached"
+        f"  {result.unit}: {result.requests:,} new + {result.cached_requests:,} cached"
         f" = {result.total_requests:,}",
-        f"  tokens:   {result.input_tokens:,} input + {result.output_tokens:,} output",
+        f"  tokens:   {result.input_tokens:,} billable + "
+        f"{result.cached_input_tokens:,} cached input, "
+        f"{result.output_tokens:,} output",
         f"  estimate: ${result.cost_usd:.4f} (upper ${result.upper_usd:.4f} at +10%)",
     ]
     if result.rate_limit_floor_s is not None:

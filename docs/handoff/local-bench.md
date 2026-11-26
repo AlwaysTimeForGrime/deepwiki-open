@@ -226,22 +226,37 @@ separate; the packed run does not reuse pointwise scores.
 ### Cost preflight
 
 `scripts/cost.py` holds the price registry (`PRICING_AS_OF` = 2026-11-26) and
-quotes a run before it starts. The two Decider eval scripts accept `--quote`
-and `--max-cost`:
+quotes a run before it starts. All three eval scripts accept `--quote` and
+`--max-cost`:
 
 ```powershell
-# print the quote and exit without calling the API
+# Decider pointwise
 api\.venv\Scripts\python.exe scripts\eval_decider_rerank.py --arm pplx `
   --topk 100 --quote
 
-# refuse to start if the upper bound exceeds $0.05
+# packed Decider
 api\.venv\Scripts\python.exe scripts\eval_decider_packed.py --arm pplx `
-  --topk 100 --group-size 25 --max-cost 0.05
+  --topk 100 --group-size 25 --quote
+
+# embedding run (local pplx; set PPLX_CONTEXT_URL first)
+api\.venv\Scripts\python.exe scripts\eval_retrieval.py C:\Projects\codex\codex-rs `
+  --stride 20 --queries 100 --budget 1400 `
+  --provider voyage-context --voyage-model pplx-embed-v2-context-0.6b `
+  --voyage-dimensions 1024 --questions scripts\.cache\questions.json --quote
 ```
 
-The quote counts only uncached requests, estimates input tokens from the exact
-texts (`3.6` chars/token pointwise, `4.0` packed), and adds a 10% upper bound.
-After the run it prints quoted vs actual. Standalone:
+`--max-cost` refuses to start when the combined upper bound is over budget.
+The quote counts only uncached units: Decider pairs, packed groups, or
+embedding texts. Decider tokens use `3.6` chars/token pointwise and `4.0`
+packed; embeddings use the project's cl100k tokenizer. Every quote adds a 10%
+upper bound. After a run each script prints quoted vs actual.
+
+For embeddings the caches are all-or-nothing per text set, so a cached corpus
+shows `0 new` and `$0`; a fresh budget shows the full corpus. Queries are
+counted once across the two chunker variants. Voyage's 200M free tokens are
+noted but not subtracted; the quote is list price.
+
+Standalone:
 
 ```powershell
 api\.venv\Scripts\python.exe scripts\cost.py --list
