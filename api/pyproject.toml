@@ -40,6 +40,15 @@ dependencies = [
     "tree-sitter-powershell>=0.26.4",
     "pathspec>=1.1.1",
     "gitignore-parser>=0.1.13",
+    "voyageai>=0.6.0",
+    "qdrant-client>=1.20.0",
+    "litellm>=1.111.0",
+    "huggingface-hub>=2.4.0",
+    "treesitter-chunker>=2.2.23",
+    "lmstudio>=1.5.0",
+    "scikit-base>=1.2.1",
+    "scikit-learn>=1.9.1",
+    "langgraph>=1.2.24",
 ]
 
 [project.optional-dependencies]
