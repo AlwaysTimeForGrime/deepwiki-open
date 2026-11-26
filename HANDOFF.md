@@ -1,8 +1,9 @@
 # HANDOFF — structure-aware chunking experiment
 
 **Branch:** `exp/ast-chunking` (based on `c118393`, main)
-**Status:** Phase 1 complete; Phase 2 diagnostic complete — graph retrieval not
-justified. No production defaults changed.
+**Status:** Phase 1 complete; Phase 2 diagnostic complete — graph work not
+justified for module pages, other graph use cases remain open. No production
+defaults changed.
 **Entry point for:** anyone picking this up, including a future session with no
 context.
 
@@ -97,9 +98,12 @@ Full-repo index at `codex-rs` `f67868d050`. Four of five modules drew all eight
 context chunks from their own files; the fifth mixed three parent-file chunks
 with related protocol code. Pages were grounded and every citation valid. The
 computed symbol gaps are unmentioned submodule/large-file items, not symbols a
-page claim needed. **Decision: do not build graph retrieval.** The next lever,
-if comprehensive pages are wanted, is page length and including the page's own
-file set — not relationship context. Details in `docs/handoff/diagnostic-a.md`.
+page claim needed. **Decision: do not build graph retrieval for module-page
+generation.** The next lever, if comprehensive pages are wanted, is page length
+and including the page's own file set — not relationship context. This is
+scoped: the diagnostic did not test multi-hop Q&A, change impact, or cross-file
+architecture synthesis. Those remain separate questions with their own gates.
+Details in `docs/handoff/diagnostic-a.md`.
 
 ## Decisions and why
 
