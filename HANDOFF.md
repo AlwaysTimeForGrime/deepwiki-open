@@ -1,7 +1,8 @@
 # HANDOFF — structure-aware chunking experiment
 
 **Branch:** `exp/ast-chunking` (based on `c118393`, main)
-**Status:** Phase 1 complete, reranker measured, no production defaults changed.
+**Status:** Phase 1 complete; Phase 2 diagnostic complete — graph retrieval not
+justified. No production defaults changed.
 **Entry point for:** anyone picking this up, including a future session with no
 context.
 
@@ -13,6 +14,7 @@ Read this page first, then the note you need.
 | [`docs/handoff/method.md`](docs/handoff/method.md) | how each number was produced, the controls, and how to reproduce it |
 | [`docs/handoff/findings.md`](docs/handoff/findings.md) | what was learned, which hypotheses died, what cannot be claimed |
 | [`docs/handoff/phase2-eval.md`](docs/handoff/phase2-eval.md) | design for the graph-retrieval evaluation, if that work is greenlit |
+| [`docs/handoff/diagnostic-a.md`](docs/handoff/diagnostic-a.md) | Phase 2 gate result: page quality is not retrieval-limited |
 
 ## What this branch does
 
@@ -88,6 +90,16 @@ Runtime toggles: `DEEPWIKI_RERANK_ENABLED=1` turns on post-retrieval reranking
 - Generated docs: the apparent citation advantage (27/53 vs 75/75) was the
   upstream off-by-one; after the fix, 80/80 vs 85/85. Prose preference: 4 vs 3,
   3 ties — no signal. Impl-heavy modules show the same: 59/59 vs 46/46, 1-1-3.
+
+## Phase 2 diagnostic
+
+Full-repo index at `codex-rs` `f67868d050`. Four of five modules drew all eight
+context chunks from their own files; the fifth mixed three parent-file chunks
+with related protocol code. Pages were grounded and every citation valid. The
+earlier missing-context runs were corpus-sampling artifacts, not retrieval
+failures. **Decision: do not build graph retrieval.** The remaining lever is
+page length/coverage, not relationship context. Details in
+`docs/handoff/diagnostic-a.md`.
 
 ## Decisions and why
 

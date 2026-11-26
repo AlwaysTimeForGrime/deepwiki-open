@@ -4,17 +4,21 @@ The current bench answers "did we find `fn foo`". Graph retrieval returns sets o
 related symbols, so grading it with the existing metric would make it look worse
 by construction. This note defines the smallest honest replacement.
 
-## 0. Cheap diagnostic before building anything
+## 0. Cheap diagnostic before building anything — DONE
 
-**Is page quality actually retrieval-limited?** Generate five module pages with
-the current best stack (`voyage-context-4` + `rerank-3-lite`, 1,400 chars), read
-them, and classify each failure:
+**Outcome (2026-11-25): page quality is not retrieval-limited; do not build
+graph retrieval.** See [`diagnostic-a.md`](diagnostic-a.md).
 
-- *missing context* — the page is wrong because the prompt lacked a symbol or file
-- *bad synthesis* — the right code was present but the page is shallow or wrong
+With a full-repo index, four of five module pages drew all eight context chunks
+from their own files; the fifth mixed three parent-file chunks with related
+code. Pages were grounded and every citation valid. Earlier missing-context
+runs were corpus-sampling artifacts: a 1/20 sample omitted the modules, and a
+union corpus over-focused on them. The remaining limitation is page
+length/coverage, not missing relationships.
 
-If failures are mostly synthesis, graph retrieval will not help and the project
-should not start. One hour, and it de-risks the phase.
+Original gate, kept for the record: generate five module pages with the current
+best stack, classify each failure as *missing context* or *bad synthesis*; if
+mostly synthesis, do not start Phase 2.
 
 ## 1. Relation questions with graph-derived ground truth
 
