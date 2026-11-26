@@ -8,6 +8,7 @@ from scripts.cost import (
     format_quote,
     get_price,
     quote,
+    quote_embedding_units,
     quote_texts,
 )
 
@@ -135,3 +136,62 @@ def test_openai_small_cost():
         input_tokens=1_000_000,
     )
     assert result.cost_usd == pytest.approx(0.02)
+
+
+def test_quote_embedding_units_counts_query_once_and_cached_corpus():
+    result = quote_embedding_units(
+        "voyage",
+        "voyage-context-4",
+        query_texts=["q" * 36],
+        corpus_texts={"naive": ["a" * 360, "b" * 360], "structured": ["c" * 360]},
+        query_cached=False,
+        corpus_cached={"naive": False, "structured": True},
+    )
+    assert result.requests == 3
+    assert result.cached_requests == 1
+    assert result.input_tokens == 210
+    assert result.cached_input_tokens == 100
+    assert result.cost_usd == pytest.approx(210 / 1_000_000 * 0.12)
+
+
+def test_quote_embedding_units_all_cached_is_free():
+    result = quote_embedding_units(
+        "voyage",
+        "voyage-context-4",
+        query_texts=["q" * 36],
+        corpus_texts={"naive": ["a" * 360]},
+        query_cached=True,
+        corpus_cached={"naive": True},
+    )
+    assert result.requests == 0
+    assert result.cached_requests == 2
+    assert result.input_tokens == 0
+    assert result.cached_input_tokens == 110
+    assert result.cost_usd == 0.0
+
+
+def test_quote_embedding_units_accepts_token_estimator():
+    result = quote_embedding_units(
+        "voyage",
+        "voyage-context-4",
+        query_texts=["abcdefghij"],
+        corpus_texts={"naive": ["abcdefghij"]},
+        query_cached=False,
+        corpus_cached={"naive": False},
+        token_estimator=lambda text: 7,
+    )
+    assert result.input_tokens == 14
+    assert result.requests == 2
+
+
+def test_format_quote_shows_cached_input():
+    result = quote_embedding_units(
+        "voyage",
+        "voyage-context-4",
+        query_texts=["q" * 36],
+        corpus_texts={"naive": ["a" * 360]},
+        query_cached=True,
+        corpus_cached={"naive": True},
+    )
+    text = format_quote(result)
+    assert "cached input" in text

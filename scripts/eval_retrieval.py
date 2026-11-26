@@ -36,8 +36,9 @@ from collections import Counter
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
+for entry in (ROOT, ROOT / "scripts"):
+    if str(entry) not in sys.path:
+        sys.path.insert(0, str(entry))
 
 import numpy as np
 import tiktoken
@@ -48,9 +49,12 @@ from dotenv import load_dotenv
 load_dotenv(ROOT / ".env")
 load_dotenv()
 
+from cost import Quote, format_quote, get_price, quote_embedding_units  # noqa: E402
+
 PARSER = ts.Parser(language=ts.Language(tsr.language()))
 TOKEN_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 ENC = tiktoken.get_encoding("cl100k_base")
+USAGE = {"tokens": 0}
 
 
 # --------------------------------------------------------------------------
@@ -209,9 +213,11 @@ def embed(
                 time.sleep(wait)
         usage = getattr(response, "usage", None)
         actual = getattr(usage, "total_tokens", None) if usage else None
-        if actual and sent:
-            # Replace the estimate with what the API actually charged.
-            sent[-1] = (sent[-1][0], int(actual))
+        if actual:
+            USAGE["tokens"] += int(actual)
+            if sent:
+                # Replace the estimate with what the API actually charged.
+                sent[-1] = (sent[-1][0], int(actual))
         vectors.extend(item.embedding for item in response.data)
         print(f"  embedded {min(i + batch, len(texts))}/{len(texts)}", end="\r")
     print()
@@ -225,6 +231,18 @@ CONTEXT_URL = os.environ.get(
     "PPLX_CONTEXT_URL",
     "https://api.voyageai.com/v1/contextualizedembeddings",
 )
+
+
+def cost_provider_for_run(provider: str) -> str:
+    if provider == "openai":
+        return "openai"
+    if provider == "voyage":
+        return "voyage"
+    if "api.voyageai.com" in CONTEXT_URL:
+        return "voyage"
+    if "api.perplexity.ai" in CONTEXT_URL:
+        return "perplexity"
+    return "local"
 
 
 def model_cache_suffix(model: str) -> str:
@@ -331,8 +349,10 @@ def voyage_context_embed(
             raise RuntimeError("Voyage request failed after retries")
 
         usage = payload.get("usage", {}).get("total_tokens")
-        if usage and sent:
-            sent[-1] = (sent[-1][0], int(usage))
+        if usage:
+            USAGE["tokens"] += int(usage)
+            if sent:
+                sent[-1] = (sent[-1][0], int(usage))
         for offset, document in enumerate(payload["data"]):
             owner = parts[start + offset][0]
             items = sorted(document["data"], key=lambda item: item["index"])
@@ -351,6 +371,31 @@ def group_corpus(corpus: list[dict]) -> list[list[int]]:
     return list(groups.values())
 
 
+def groups_cache_path(
+    key: str, groups: list[list[str]], output_dimension: int | None
+) -> Path:
+    digest = hashlib.sha1(
+        "\x01".join("\x00".join(group) for group in groups).encode("utf8")
+    ).hexdigest()[:16]
+    return (
+        ROOT
+        / "scripts"
+        / ".cache"
+        / f"{key}-context-d{output_dimension}-{digest}.pkl"
+    )
+
+
+def texts_cache_path(
+    key: str,
+    texts: list[str],
+    provider: str,
+    voyage_dimensions: int | None,
+) -> Path:
+    digest = hashlib.sha1("\x00".join(texts).encode("utf8")).hexdigest()[:16]
+    suffix = "" if provider == "openai" else f"-{provider}-d{voyage_dimensions}"
+    return ROOT / "scripts" / ".cache" / f"{key}{suffix}-{digest}.npz"
+
+
 def embed_groups_cached(
     key: str,
     groups: list[list[str]],
@@ -359,10 +404,7 @@ def embed_groups_cached(
     tpm: int,
     output_dimension: int | None = None,
 ) -> list[list[list[float]]]:
-    digest = hashlib.sha1(
-        "\x01".join("\x00".join(group) for group in groups).encode("utf8")
-    ).hexdigest()[:16]
-    path = ROOT / "scripts" / ".cache" / f"{key}-context-d{output_dimension}-{digest}.pkl"
+    path = groups_cache_path(key, groups, output_dimension)
     if path.exists():
         print(f"  cached {path.name}")
         with path.open("rb") as handle:
@@ -439,8 +481,10 @@ def voyage_embed(
             payload = response.json()
             break
         usage = payload.get("usage", {}).get("total_tokens")
-        if usage and sent:
-            sent[-1] = (sent[-1][0], int(usage))
+        if usage:
+            USAGE["tokens"] += int(usage)
+            if sent:
+                sent[-1] = (sent[-1][0], int(usage))
         ordered = sorted(payload["data"], key=lambda item: item["index"])
         vectors.extend(item["embedding"] for item in ordered)
         print(f"  embedded {min(i + batch, len(texts))}/{len(texts)}", end="\r")
@@ -459,9 +503,7 @@ def embed_cached(
     input_type: str = "document",
     voyage_dimensions: int | None = None,
 ) -> np.ndarray:
-    digest = hashlib.sha1("\x00".join(texts).encode("utf8")).hexdigest()[:16]
-    suffix = "" if provider == "openai" else f"-{provider}-d{voyage_dimensions}"
-    path = ROOT / "scripts" / ".cache" / f"{key}{suffix}-{digest}.npz"
+    path = texts_cache_path(key, texts, provider, voyage_dimensions)
     if path.exists():
         print(f"  cached {path.name}")
         return np.load(path)["vectors"]
@@ -616,6 +658,15 @@ def main() -> int:
     parser.add_argument("--questions", type=Path, default=None,
                         help="use a JSON query set instead of doc comments")
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument(
+        "--quote", action="store_true", help="print embedding cost quotes and exit"
+    )
+    parser.add_argument(
+        "--max-cost",
+        type=float,
+        default=None,
+        help="abort if the combined upper-bound quote exceeds this many dollars",
+    )
     args = parser.parse_args()
 
     files = rust_files(args.path, args.stride)
@@ -642,6 +693,7 @@ def main() -> int:
 
     perm = np.random.default_rng(1).permutation(len(queries))
 
+    corpora: dict[str, list[dict]] = {}
     for variant in ("naive", "structured"):
         corpus: list[dict] = []
         for file in files:
@@ -653,7 +705,81 @@ def main() -> int:
             for chunk in raw:
                 chunk["file"] = str(file)
                 corpus.append(chunk)
+        corpora[variant] = corpus
 
+    model = args.model if args.provider == "openai" else args.voyage_model
+    dims = args.dimensions if args.provider == "openai" else None
+    model_suffix = (
+        model_cache_suffix(args.voyage_model)
+        if args.provider == "voyage-context"
+        else ""
+    )
+    cache_keys = {
+        "naive": f"corpus-naive-overlap{args.naive_overlap}",
+        "structured": f"corpus-structured-{args.budget}",
+    }
+
+    cost_provider = cost_provider_for_run(args.provider)
+    query_texts = [q["query"] for q in queries]
+    if args.provider == "voyage-context":
+        query_path = groups_cache_path(
+            f"queries{model_suffix}",
+            [[q["query"]] for q in queries],
+            args.voyage_dimensions,
+        )
+    else:
+        query_path = texts_cache_path(
+            "queries", query_texts, args.provider, args.voyage_dimensions
+        )
+    query_cached = query_path.exists()
+
+    quotes: list[Quote] = []
+    for variant, corpus in corpora.items():
+        if args.provider == "voyage-context":
+            index_groups = group_corpus(corpus)
+            corpus_path = groups_cache_path(
+                f"{cache_keys[variant]}-{args.budget}{model_suffix}",
+                [[corpus[i]["text"] for i in group] for group in index_groups],
+                args.voyage_dimensions,
+            )
+        else:
+            corpus_path = texts_cache_path(
+                cache_keys[variant],
+                [chunk["text"] for chunk in corpus],
+                args.provider,
+                args.voyage_dimensions,
+            )
+        quote_result = quote_embedding_units(
+            cost_provider,
+            model,
+            query_texts=query_texts,
+            corpus_texts={variant: [chunk["text"] for chunk in corpus]},
+            query_cached=query_cached,
+            corpus_cached={variant: corpus_path.exists()},
+            # cl100k is the project's comparison tokenizer; Voyage/Perplexity
+            # tokenizers differ, but this is closer than chars/3.6 for code.
+            token_estimator=lambda text: len(ENC.encode(text)),
+        )
+        quotes.append(quote_result)
+        print(f"  quote ({variant}):")
+        print(format_quote(quote_result))
+        # The first variant pays for the query cache; later variants reuse it.
+        query_cached = True
+
+    total_cost = sum(quote.cost_usd for quote in quotes)
+    total_upper = sum(quote.upper_usd for quote in quotes)
+    print(f"  combined quote: ${total_cost:.4f} (upper ${total_upper:.4f})")
+    if args.max_cost is not None and total_upper > args.max_cost:
+        print(
+            f"  BUDGET: upper estimate ${total_upper:.4f}"
+            f" exceeds max ${args.max_cost:.4f}"
+        )
+        return 2
+    if args.quote:
+        return 0
+
+    USAGE["tokens"] = 0
+    for variant, corpus in corpora.items():
         print(f"\n{variant}: {len(corpus)} chunks")
         if args.provider != "openai":
             token_sizes = [len(ENC.encode(chunk["text"])) for chunk in corpus]
@@ -674,22 +800,6 @@ def main() -> int:
         if args.lexical_only or args.dry_run:
             continue
 
-        model = args.model if args.provider == "openai" else args.voyage_model
-        dims = args.dimensions if args.provider == "openai" else None
-        model_suffix = (
-            model_cache_suffix(args.voyage_model)
-            if args.provider == "voyage-context"
-            else ""
-        )
-
-        # Naive output does not depend on the structural budget, so keep its
-        # cache key independent of it; the content hash already separates runs.
-        cache_key = (
-            f"corpus-naive-overlap{args.naive_overlap}"
-            if variant == "naive"
-            else f"corpus-structured-{args.budget}"
-        )
-
         if args.provider == "voyage-context":
             q_groups = embed_groups_cached(
                 f"queries{model_suffix}",
@@ -703,7 +813,7 @@ def main() -> int:
 
             index_groups = group_corpus(corpus)
             c_groups = embed_groups_cached(
-                f"{cache_key}-{args.budget}{model_suffix}",
+                f"{cache_keys[variant]}-{args.budget}{model_suffix}",
                 [[corpus[i]["text"] for i in group] for group in index_groups],
                 model,
                 "document",
@@ -727,8 +837,8 @@ def main() -> int:
                 args.voyage_dimensions,
             )
             cvecs = embed_cached(
-                cache_key,
-                [c["text"] for c in corpus],
+                cache_keys[variant],
+                [chunk["text"] for chunk in corpus],
                 model,
                 dims,
                 args.tpm,
@@ -740,6 +850,14 @@ def main() -> int:
         print(f"  embeddings ({model}, provider {args.provider}):")
         report("embed", rank_metrics(corpus, queries, qvecs @ cvecs.T), queries)
 
+    if not (args.lexical_only or args.dry_run):
+        actual_tokens = USAGE["tokens"]
+        price = get_price(cost_provider, model)
+        actual_cost = actual_tokens * price.input_per_million / 1_000_000
+        print(
+            f"\n  quote ${total_cost:.4f} (upper ${total_upper:.4f})"
+            f" | actual ${actual_cost:.4f} ({actual_tokens:,} new tokens)"
+        )
     return 0
 
 
