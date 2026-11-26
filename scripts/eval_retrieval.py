@@ -221,7 +221,18 @@ def embed(
 
 
 
-CONTEXT_URL = "https://api.voyageai.com/v1/contextualizedembeddings"
+CONTEXT_URL = os.environ.get(
+    "PPLX_CONTEXT_URL",
+    "https://api.voyageai.com/v1/contextualizedembeddings",
+)
+
+
+def model_cache_suffix(model: str) -> str:
+    """Keep non-default contextual models in their own cache namespace."""
+    if model == "voyage-context-4":
+        return ""
+    slug = re.sub(r"[^A-Za-z0-9]+", "-", model).strip("-")
+    return f"-{slug}" if slug else ""
 
 
 def voyage_context_embed(
@@ -241,7 +252,11 @@ def voyage_context_embed(
 
     key = os.environ.get("VOYAGE_API_KEY")
     if not key:
-        raise RuntimeError("VOYAGE_API_KEY is not set; add it to .env or the environment")
+        if "api.voyageai.com" in CONTEXT_URL:
+            raise RuntimeError(
+                "VOYAGE_API_KEY is not set; add it to .env or the environment"
+            )
+        key = "local"
 
     results: list[list[list[float]]] = [[] for _ in groups]
     sent: list[tuple[float, int]] = []
@@ -661,6 +676,11 @@ def main() -> int:
 
         model = args.model if args.provider == "openai" else args.voyage_model
         dims = args.dimensions if args.provider == "openai" else None
+        model_suffix = (
+            model_cache_suffix(args.voyage_model)
+            if args.provider == "voyage-context"
+            else ""
+        )
 
         # Naive output does not depend on the structural budget, so keep its
         # cache key independent of it; the content hash already separates runs.
@@ -672,7 +692,7 @@ def main() -> int:
 
         if args.provider == "voyage-context":
             q_groups = embed_groups_cached(
-                "queries",
+                f"queries{model_suffix}",
                 [[q["query"]] for q in queries],
                 model,
                 "query",
@@ -683,7 +703,7 @@ def main() -> int:
 
             index_groups = group_corpus(corpus)
             c_groups = embed_groups_cached(
-                f"{cache_key}-{args.budget}",
+                f"{cache_key}-{args.budget}{model_suffix}",
                 [[corpus[i]["text"] for i in group] for group in index_groups],
                 model,
                 "document",

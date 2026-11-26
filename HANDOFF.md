@@ -2,8 +2,8 @@
 
 **Branch:** `exp/ast-chunking` (based on `c118393`, main)
 **Status:** Phase 1 complete; Phase 2 diagnostic complete — graph work not
-justified for module pages, other graph use cases remain open. No production
-defaults changed.
+justified for module pages, other graph use cases remain open. Local bench
+calibrated as a directional stand-in. No production defaults changed.
 **Entry point for:** anyone picking this up, including a future session with no
 context.
 
@@ -16,6 +16,7 @@ Read this page first, then the note you need.
 | [`docs/handoff/findings.md`](docs/handoff/findings.md) | what was learned, which hypotheses died, what cannot be claimed |
 | [`docs/handoff/phase2-eval.md`](docs/handoff/phase2-eval.md) | design for the graph-retrieval evaluation, if that work is greenlit |
 | [`docs/handoff/diagnostic-a.md`](docs/handoff/diagnostic-a.md) | Phase 2 gate result: gaps are page scope, not missing relationships |
+| [`docs/handoff/local-bench.md`](docs/handoff/local-bench.md) | local `pplx-0.6b` calibration: setup, memory fix, directional verdict |
 
 ## What this branch does
 
@@ -104,6 +105,15 @@ and including the page's own file set — not relationship context. This is
 scoped: the diagnostic did not test multi-hop Q&A, change impact, or cross-file
 architecture synthesis. Those remain separate questions with their own gates.
 Details in `docs/handoff/diagnostic-a.md`.
+
+## Local test bench
+
+`pplx-embed-v2-context-0.6b` served over HTTP on the 1080 Ti, calibrated against
+the cached `voyage-context-4` numbers. It preserves the direction (cAST +9 over
+word at 12 chunks; BM25 10%, shuffled 1%) but is 10–15 points lower in absolute
+recall and its effect sizes are noisy. Use it to screen ideas; keep context-4
+for final numbers. Memory: 1.2 GB VRAM idle, 3.37 GB peak on a 52-chunk file,
+1.37 GB host RSS. Details in `docs/handoff/local-bench.md`.
 
 ## Decisions and why
 
