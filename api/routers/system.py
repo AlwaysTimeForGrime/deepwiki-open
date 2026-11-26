@@ -42,7 +42,7 @@ async def get_model_config():
 
         # Create providers from the config file
         providers = []
-        default_provider = configs.get("default_provider", "google")
+        default_provider = configs.get("default_provider", "openai")
 
         # Add provider configuration based on config.py
         for provider_id, provider_config in configs["providers"].items():
@@ -74,11 +74,11 @@ async def get_model_config():
         return ModelConfig(
             providers=[
                 Provider(
-                    id="google",
-                    name="Google",
+                    id="openai",
+                    name="OpenAI",
                     supportsCustomModel=True,
-                    models=[Model(id="gemini-2.5-flash", name="Gemini 2.5 Flash")],
+                    models=[Model(id="gpt-5.4-nano", name="GPT-5.4 Nano")],
                 )
             ],
-            defaultProvider="google",
+            defaultProvider="openai",
         )

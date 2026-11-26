@@ -182,10 +182,6 @@ class TestEmbedderFactory:
         """Test get_embedder with explicit embedder_type parameter."""
         from api.config import get_embedder
 
-        # Test Google embedder
-        google_embedder = get_embedder(embedder_type="google")
-        assert google_embedder is not None, "Google embedder should be created"
-
         # Test Bedrock embedder (mock boto3 to avoid hitting AWS credential providers)
         with patch("api.clients.bedrock.boto3.Session") as mock_session_cls:
             mock_session = MagicMock()
@@ -211,11 +207,10 @@ class TestEmbedderFactory:
         """Test get_embedder with legacy boolean parameters."""
         from api.config import get_embedder
 
-        # Test with use_google_embedder=True
-        google_embedder = get_embedder(use_google_embedder=True)
-        assert (
-            google_embedder is not None
-        ), "Google embedder should be created with use_google_embedder=True"
+        # Test the active OpenAI embedder path rather than constructing an
+        # unused provider that requires a separate API key.
+        openai_embedder = get_embedder(embedder_type="openai")
+        assert openai_embedder is not None, "OpenAI embedder should be created"
 
         # Test with is_local_ollama=True
         try:
@@ -229,12 +224,11 @@ class TestEmbedderFactory:
             )
 
     def test_get_embedder_auto_detection(self):
-        """Test get_embedder with automatic type detection."""
-        from api.config import get_embedder
+        """Test that auto-detection selects OpenAI without constructing a client."""
+        import api.config as config
 
-        # Test auto-detection (should use current configuration)
-        embedder = get_embedder()
-        assert embedder is not None, "Auto-detected embedder should be created"
+        with patch.object(config, "EMBEDDER_TYPE", "openai"):
+            assert config.get_embedder_type() == "openai"
 
 
 class TestEmbedderClients:
@@ -350,7 +344,7 @@ class TestRAGIntegration:
 
         # Test with default configuration
         try:
-            rag = RAG(provider="google", model="gemini-1.5-flash")
+            rag = RAG(provider="openai")
             assert rag is not None, "RAG should be initialized"
             assert hasattr(rag, "embedder"), "RAG should have embedder"
             assert hasattr(

@@ -177,8 +177,8 @@ O DeepWiki agora implementa um sistema flexível de seleção de modelos baseado
 
 ### Provedores e Modelos Suportados
 
-- **Google**: Padrão `gemini-2.5-flash`, também suporta `gemini-2.5-flash-lite`, `gemini-2.5-pro`, etc.
-- **OpenAI**: Padrão `gpt-5-nano`, também suporta `gpt-5`, `4o`, etc.
+- **Google**: Suporta `gemini-2.5-flash`, `gemini-2.5-flash-lite`, `gemini-2.5-pro`, etc.; não é o provedor padrão.
+- **OpenAI**: Padrão `gpt-5.4-nano`, também suporta `gpt-5`, `4o`, etc.
 - **OpenRouter**: Acesso a múltiplos modelos via uma API unificada, incluindo Claude, Llama, Mistral, etc.
 - **Ollama**: Suporte para modelos de código aberto executados localmente como `llama3`
 

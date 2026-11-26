@@ -4,7 +4,7 @@ import sys
 import requests
 
 
-def test_streaming_endpoint(repo_url, query):
+def streaming_endpoint(repo_url, query):
     """
     Test the streaming endpoint with a given repository URL and query.
 
@@ -60,4 +60,4 @@ if __name__ == "__main__":
     repo_url = sys.argv[1]
     query = sys.argv[2]
 
-    test_streaming_endpoint(repo_url, query)
+    streaming_endpoint(repo_url, query)

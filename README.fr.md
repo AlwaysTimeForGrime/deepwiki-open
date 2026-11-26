@@ -188,8 +188,8 @@ DeepWiki implémente désormais un système de sélection de modèles flexible, 
 
 ### Fournisseurs et modèles pris en charge
 
-- **Google** : Par défaut `gemini-2.5-flash`, prend également en charge `gemini-2.5-flash-lite`, `gemini-2.5-pro`, etc.
-- **OpenAI** : Par défaut `gpt-5-nano`, prend également en charge `gpt-5`, `4o`, etc.
+- **Google** : Prend en charge `gemini-2.5-flash`, `gemini-2.5-flash-lite`, `gemini-2.5-pro`, etc. ; ce n'est pas le fournisseur par défaut.
+- **OpenAI** : Par défaut `gpt-5.4-nano`, prend également en charge `gpt-5`, `4o`, etc.
 - **OpenRouter** : Accès à plusieurs modèles via une API unifiée, notamment Claude, Llama, Mistral, etc.
 - **Azure OpenAI** : Par défaut `gpt-4o`, prend également en charge `o4-mini`, etc.
 - **Ollama** : Prise en charge des modèles open source exécutés localement, tels que `llama3`.
