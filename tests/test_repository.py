@@ -35,7 +35,7 @@ def test_repo_download_no_git(tmpdir, monkeypatch):
         repo.download()
 
 
-def test_repo_download_path_exists(tmpdir, mocker):
+def test_repo_download_path_exists(tmpdir, monkeypatch):
     repo = Repo(
         repo_url="https://github.com/AsyncFuncAI/deepwiki-open",
         repo_type="github",
@@ -46,14 +46,14 @@ def test_repo_download_path_exists(tmpdir, mocker):
         tmp_file = os.path.join(repo.save_path, "touch")
         with open(tmp_file, "w") as f:
             f.write("")
-    mocker.patch.object(git.Repo, "clone_from", return_value=None, side_effect=touch_file)
+    monkeypatch.setattr(git.Repo, "clone_from", touch_file)
 
     repo.download()
     assert repo.downloaded
     assert os.path.exists(repo.save_path)
 
 
-def test_repo_git_clone_message_masking(tmpdir, mocker):
+def test_repo_git_clone_message_masking(tmpdir, monkeypatch):
     repo = Repo(
         repo_url="https://github.com/AsyncFuncAI/deepwiki-open",
         repo_type="github",
@@ -64,13 +64,17 @@ def test_repo_git_clone_message_masking(tmpdir, mocker):
     def raise_error(*args, **kwargs):
         raise git.GitCommandError(command="git clone", stderr="123456789 is not a valid token")
 
-    mocker.patch.object(git.Repo, "clone_from", return_value=None, side_effect=raise_error)
+    monkeypatch.setattr(git.Repo, "clone_from", raise_error)
 
     with pytest.raises(ValueError, match=re.escape("***TOKEN*** is not a valid token")):
         repo.download()
 
 
 @pytest.mark.network
+@pytest.mark.skipif(
+    os.environ.get("RUN_NETWORK_TESTS") != "1",
+    reason="Network repository tests require RUN_NETWORK_TESTS=1",
+)
 @pytest.mark.parametrize(
     "repo_url, repo_type",
     [

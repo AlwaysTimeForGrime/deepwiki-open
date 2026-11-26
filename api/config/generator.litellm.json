@@ -41,7 +41,7 @@
       }
     },
     "openai": {
-      "default_model": "gpt-5-nano",
+      "default_model": "gpt-5.4-nano",
       "supportsCustomModel": true,
       "models": {
         "gpt-5": {

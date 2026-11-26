@@ -355,7 +355,7 @@ lang_config = load_lang_config()
 
 # Update configuration
 if generator_config:
-    configs["default_provider"] = generator_config.get("default_provider", "google")
+    configs["default_provider"] = generator_config.get("default_provider", "openai")
     configs["providers"] = generator_config.get("providers", {})
 
 # Update embedder configuration
@@ -382,7 +382,7 @@ if lang_config:
     configs["lang_config"] = lang_config
 
 
-def get_model_config(provider="google", model=None):
+def get_model_config(provider="openai", model=None):
     """
     Get configuration for the specified provider and model
 
