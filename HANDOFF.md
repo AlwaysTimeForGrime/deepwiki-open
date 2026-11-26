@@ -1,7 +1,9 @@
 # HANDOFF — structure-aware chunking experiment
 
 **Branch:** `exp/ast-chunking` (based on `c118393`, main)
-**Status:** Phase 1 complete, reranker measured, no production defaults changed.
+**Status:** Phase 1 complete; Phase 2 diagnostic complete — graph work not
+justified for module pages, other graph use cases remain open. Local bench
+calibrated as a directional stand-in. No production defaults changed.
 **Entry point for:** anyone picking this up, including a future session with no
 context.
 
@@ -13,6 +15,8 @@ Read this page first, then the note you need.
 | [`docs/handoff/method.md`](docs/handoff/method.md) | how each number was produced, the controls, and how to reproduce it |
 | [`docs/handoff/findings.md`](docs/handoff/findings.md) | what was learned, which hypotheses died, what cannot be claimed |
 | [`docs/handoff/phase2-eval.md`](docs/handoff/phase2-eval.md) | design for the graph-retrieval evaluation, if that work is greenlit |
+| [`docs/handoff/diagnostic-a.md`](docs/handoff/diagnostic-a.md) | Phase 2 gate result: gaps are page scope, not missing relationships |
+| [`docs/handoff/local-bench.md`](docs/handoff/local-bench.md) | local `pplx-0.6b` calibration: setup, memory fix, directional verdict |
 
 ## What this branch does
 
@@ -88,6 +92,30 @@ Runtime toggles: `DEEPWIKI_RERANK_ENABLED=1` turns on post-retrieval reranking
 - Generated docs: the apparent citation advantage (27/53 vs 75/75) was the
   upstream off-by-one; after the fix, 80/80 vs 85/85. Prose preference: 4 vs 3,
   3 ties — no signal. Impl-heavy modules show the same: 59/59 vs 46/46, 1-1-3.
+
+## Phase 2 diagnostic
+
+Full-repo index at `codex-rs` `f67868d050`. Four of five modules drew all eight
+context chunks from their own files; the fifth mixed three parent-file chunks
+with related protocol code. Pages were grounded and every citation valid. The
+computed symbol gaps are unmentioned submodule/large-file items, not symbols a
+page claim needed. **Decision: do not build graph retrieval for module-page
+generation.** The next lever, if comprehensive pages are wanted, is page length
+and including the page's own file set — not relationship context. This is
+scoped: the diagnostic did not test multi-hop Q&A, change impact, or cross-file
+architecture synthesis. Those remain separate questions with their own gates.
+Details in `docs/handoff/diagnostic-a.md`.
+
+## Local test bench
+
+`pplx-embed-v2-context-0.6b` served over HTTP on the 1080 Ti, calibrated against
+the cached `voyage-context-4` numbers. It preserves the direction (cAST +9 over
+word at 12 chunks; BM25 10%, shuffled 1%) but is 10–15 points lower in absolute
+recall and its effect sizes are noisy. Use it to screen ideas; keep context-4
+for final numbers. Settled server interface: `model.encode` (not
+`encode_documents`), fixed 1024-d, 12 chunks / 4,608 tokens. Memory: 1.2 GB
+VRAM idle, 2.51 GB peak on a 52-chunk file, 1.37 GB host RSS. Details in
+`docs/handoff/local-bench.md`.
 
 ## Decisions and why
 
