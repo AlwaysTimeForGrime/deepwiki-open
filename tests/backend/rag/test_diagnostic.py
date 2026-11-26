@@ -3,6 +3,8 @@
 import sys
 from pathlib import Path
 
+import numpy as np
+
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "scripts"))
 
@@ -45,3 +47,60 @@ def test_symbol_matching_is_identifier_exact():
 
     assert rows[0]["in_context"] is False
     assert rows[0]["in_page"] is False
+
+
+def test_module_query_names_the_module_and_files(tmp_path):
+    module = tmp_path / "core" / "src"
+    module.mkdir(parents=True)
+    (module / "b.rs").write_text("", encoding="utf8")
+    (module / "a.rs").write_text("", encoding="utf8")
+
+    query = eval_generation.module_query(tmp_path, module)
+
+    assert "Module: core/src" in query
+    assert "- core/src/a.rs" in query
+    assert query.index("a.rs") < query.index("b.rs")
+
+
+def test_rank_chunks_orders_by_cosine_and_caps_candidates():
+    corpus = [{"text": "a"}, {"text": "b"}, {"text": "c"}]
+    vectors = np.array([[1.0, 0.0], [0.0, 1.0], [0.7, 0.7]], dtype=np.float32)
+
+    order = eval_generation.rank_chunks(
+        corpus, vectors, np.array([1.0, 0.0], dtype=np.float32), candidates=2
+    )
+
+    assert order == [0, 2]
+
+
+def test_apply_rerank_keeps_configured_prefix():
+    chunks = [{"text": "a"}, {"text": "b"}, {"text": "c"}]
+
+    class Fake:
+        def reorder(self, query, documents):
+            return [2, 0, 1]
+
+    kept = eval_generation.apply_rerank("q", chunks, [0, 1, 2], Fake(), keep=2)
+
+    assert [chunk["text"] for chunk in kept] == ["c", "a"]
+
+
+def test_apply_rerank_falls_back_to_order_without_reranker():
+    chunks = [{"text": "a"}, {"text": "b"}]
+
+    kept = eval_generation.apply_rerank("q", chunks, [1, 0], None, keep=1)
+
+    assert [chunk["text"] for chunk in kept] == ["b"]
+
+
+def test_assemble_context_stops_at_the_token_budget():
+    chunks = [
+        {"text": "x" * 40, "file": "a.rs", "start": 1, "end": 2},
+        {"text": "y" * 40, "file": "b.rs", "start": 3, "end": 4},
+    ]
+
+    context, used = eval_generation.assemble_context(chunks, budget=25)
+
+    assert "## a.rs:1-2" in context
+    assert "b.rs" not in context
+    assert used <= 25

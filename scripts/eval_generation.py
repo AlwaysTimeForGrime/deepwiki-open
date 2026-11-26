@@ -20,6 +20,9 @@ import json
 import re
 import sys
 from pathlib import Path
+from types import SimpleNamespace
+
+import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
 for entry in (ROOT, ROOT / "scripts"):
@@ -137,6 +140,59 @@ def symbol_coverage(symbols: list[dict], context: str, page: str) -> list[dict]:
             {**symbol, "in_context": in_context, "in_page": in_page, "status": status}
         )
     return rows
+
+
+def module_query(repo: Path, module: Path) -> str:
+    """Approximate the production page prompt with a module and its files."""
+    relative = module.relative_to(repo).as_posix()
+    lines = [f"Module: {relative}"]
+    lines.extend(
+        f"- {file.relative_to(repo).as_posix()}" for file in sorted(module.glob("*.rs"))
+    )
+    return "\n".join(lines)
+
+
+def rank_chunks(
+    corpus: list[dict], vectors, query_vector, candidates: int = 20
+) -> list[int]:
+    """Indices of the most cosine-similar chunks, best first."""
+    matrix = np.asarray(vectors, dtype=np.float32)
+    norms = np.linalg.norm(matrix, axis=1, keepdims=True)
+    norms[norms == 0] = 1.0
+    matrix = matrix / norms
+    query = np.asarray(query_vector, dtype=np.float32)
+    query = query / max(float(np.linalg.norm(query)), 1e-12)
+    scores = matrix @ query
+    return [int(index) for index in np.argsort(-scores)[:candidates]]
+
+
+def apply_rerank(
+    query: str, chunks: list[dict], order: list[int], reranker, keep: int = 8
+) -> list[dict]:
+    """Rerank the candidate order, falling back to cosine order."""
+    documents = [chunks[index] for index in order]
+    if reranker is None:
+        return documents[:keep]
+    wrapped = [SimpleNamespace(text=document["text"]) for document in documents]
+    positions = reranker.reorder(query, wrapped)
+    return [documents[position] for position in positions[:keep]]
+
+
+def assemble_context(chunks: list[dict], budget: int) -> tuple[str, int]:
+    """Format ordered chunks until the token budget is exhausted."""
+    parts: list[str] = []
+    used = 0
+    for chunk in chunks:
+        body = (
+            f"## {chunk['file']}:{chunk['start']}-{chunk['end']}\n"
+            f"{chunk['text']}\n"
+        )
+        cost = len(ENC.encode(body))
+        if used + cost > budget:
+            break
+        parts.append(body)
+        used += cost
+    return "\n".join(parts), used
 
 
 def pick_modules(repo: Path, count: int, min_impl: float = 0.0) -> list[Path]:
