@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import argparse
-import glob
 import hashlib
 import json
 import os
@@ -23,7 +22,6 @@ import numpy as np
 import requests
 from dotenv import load_dotenv
 
-load_dotenv(Path(r"C:\Projects\deepwiki-open\.env"))
 load_dotenv(ROOT / ".env")
 
 from cost import (  # noqa: E402
@@ -36,10 +34,12 @@ from eval_decider_rerank import (  # noqa: E402
     CACHE_PATHS,
     DECISIONS_URL,
     MODEL,
+    PROMPT_VERSION,
     QUESTION,
     RateLimiter,
     load_groups,
     load_scores,
+    run_digest,
     session_for,
 )
 from eval_rerank import evaluate, hit_first_line, hit_strict  # noqa: E402
@@ -203,23 +203,37 @@ def main() -> int:
     sims = qvecs @ normalise(cvecs).T
     cosine_orders = [np.argsort(-sims[i]).tolist() for i in range(len(queries))]
 
-    pointwise_path = sorted(
-        glob.glob(
-            str(
-                ROOT
-                / "scripts"
-                / ".cache"
-                / f"decider-pplx-decider-v1-3-{args.arm}-top{args.topk}-*.jsonl"
-            )
-        )
+    run_id = run_digest(
+        corpus,
+        queries,
+        arm=args.arm,
+        variant="structured",
+        topk=args.topk,
+        stride=args.stride,
+        budget=args.budget,
+        naive_overlap=0,
     )
-    if not pointwise_path:
-        raise SystemExit("no cached pointwise scores for this arm/topk")
+    pointwise_prompt_id = hashlib.sha1(
+        json.dumps(
+            {"model": MODEL, "question": QUESTION, "version": PROMPT_VERSION},
+            sort_keys=True,
+        ).encode("utf8")
+    ).hexdigest()[:10]
+    pointwise_path = (
+        ROOT
+        / "scripts"
+        / ".cache"
+        / f"decider-pplx-decider-v1-3-{args.arm}-top{args.topk}-"
+        f"{pointwise_prompt_id}-{run_id}.jsonl"
+    )
+    if not pointwise_path.exists():
+        raise SystemExit(
+            f"no cached pointwise scores for this run: {pointwise_path.name}"
+        )
     pointwise = {
-        key: value[0]
-        for key, value in load_scores(Path(pointwise_path[-1])).items()
+        key: value[0] for key, value in load_scores(pointwise_path).items()
     }
-    print(f"pointwise cache {Path(pointwise_path[-1]).name}: {len(pointwise)} pairs")
+    print(f"pointwise cache {pointwise_path.name}: {len(pointwise)} pairs")
 
     pid = prompt_id(args.group_size)
     cache_path = (

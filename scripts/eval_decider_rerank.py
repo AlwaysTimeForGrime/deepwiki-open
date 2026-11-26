@@ -35,9 +35,6 @@ import numpy as np
 import requests
 from dotenv import load_dotenv
 
-# The working tree's .env has the Voyage/OpenAI keys; the main checkout has the
-# Perplexity key. Load the main one first so importing eval_rerank cannot hide it.
-load_dotenv(Path(r"C:\Projects\deepwiki-open\.env"))
 load_dotenv(ROOT / ".env")
 
 from cost import (  # noqa: E402
@@ -189,6 +186,52 @@ def append_score(path: Path, q: int, idx: int, score: float, tokens: int) -> Non
         )
 
 
+def run_digest(
+    corpus: list[dict],
+    queries: list[dict],
+    *,
+    arm: str,
+    variant: str,
+    topk: int,
+    stride: int,
+    budget: int,
+    naive_overlap: int,
+) -> str:
+    """Identify the exact corpus, queries, and run configuration for a cache."""
+    digest = hashlib.sha1()
+    digest.update(
+        json.dumps(
+            {
+                "arm": arm,
+                "variant": variant,
+                "topk": topk,
+                "stride": stride,
+                "budget": budget,
+                "naive_overlap": naive_overlap,
+                "prompt": QUESTION,
+            },
+            sort_keys=True,
+        ).encode("utf8")
+    )
+    for query in queries:
+        digest.update(json.dumps(query, sort_keys=True).encode("utf8"))
+        digest.update(b"\0")
+    for chunk in corpus:
+        digest.update(
+            json.dumps(
+                {
+                    "file": str(chunk.get("file", "")),
+                    "start": chunk.get("start"),
+                    "end": chunk.get("end"),
+                    "text": chunk.get("text", ""),
+                },
+                sort_keys=True,
+            ).encode("utf8")
+        )
+        digest.update(b"\0")
+    return digest.hexdigest()[:12]
+
+
 def rerank_orders(
     cosine_orders: list[list[int]],
     scores: dict[tuple[int, int], tuple[float, int]],
@@ -299,11 +342,21 @@ def main() -> int:
         ).encode("utf8")
     ).hexdigest()[:10]
     model_slug = MODEL.replace(".", "-")
+    run_id = run_digest(
+        corpus,
+        queries,
+        arm=args.arm,
+        variant=args.variant,
+        topk=args.topk,
+        stride=args.stride,
+        budget=args.budget,
+        naive_overlap=args.naive_overlap,
+    )
     score_path = (
         ROOT
         / "scripts"
         / ".cache"
-        / f"decider-{model_slug}-{args.arm}-top{args.topk}-{prompt_id}.jsonl"
+        / f"decider-{model_slug}-{args.arm}-top{args.topk}-{prompt_id}-{run_id}.jsonl"
     )
     scores = load_scores(score_path)
 
