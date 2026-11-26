@@ -8,9 +8,10 @@ after.
 
     api\\.venv\\Scripts\\python.exe scripts\\eval_decider_rerank.py --arm pplx --dry-run
     api\\.venv\\Scripts\\python.exe scripts\\eval_decider_rerank.py --arm pplx --limit 3 --topk 10
-    api\\.venv\\Scripts\\python.exe scripts\\eval_decider_rerank.py --arm pplx --topk 50
+    api\\.venv\\Scripts\\python.exe scripts\\eval_decider_rerank.py --arm pplx --topk 50 --live
 
 Scores are cached per (query, chunk) in scripts/.cache, so a rerun resumes.
+New API requests require the explicit --live flag.
 """
 
 from __future__ import annotations
@@ -190,6 +191,7 @@ def run_digest(
     corpus: list[dict],
     queries: list[dict],
     *,
+    candidate_orders: list[list[int]],
     arm: str,
     variant: str,
     topk: int,
@@ -197,7 +199,7 @@ def run_digest(
     budget: int,
     naive_overlap: int,
 ) -> str:
-    """Identify the exact corpus, queries, and run configuration for a cache."""
+    """Identify the exact candidate set and run configuration for a cache."""
     digest = hashlib.sha1()
     digest.update(
         json.dumps(
@@ -207,8 +209,9 @@ def run_digest(
                 "topk": topk,
                 "stride": stride,
                 "budget": budget,
-                "naive_overlap": naive_overlap,
+                "naive_overlap": naive_overlap if variant == "naive" else 0,
                 "prompt": QUESTION,
+                "candidate_orders": [order[:topk] for order in candidate_orders],
             },
             sort_keys=True,
         ).encode("utf8")
@@ -270,6 +273,16 @@ def main() -> int:
     parser.add_argument("--workers", type=int, default=6)
     parser.add_argument("--rps", type=float, default=8.0)
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument(
+        "--live",
+        action="store_true",
+        help="allow new Perplexity requests; otherwise require cached scores",
+    )
+    parser.add_argument(
+        "--reuse-legacy-cache",
+        action="store_true",
+        help="reuse the pre-isolation cache for this model/arm/top-k (unverified)",
+    )
     parser.add_argument(
         "--quote", action="store_true", help="print the preflight quote and exit"
     )
@@ -345,6 +358,7 @@ def main() -> int:
     run_id = run_digest(
         corpus,
         queries,
+        candidate_orders=cosine_orders,
         arm=args.arm,
         variant=args.variant,
         topk=args.topk,
@@ -358,6 +372,21 @@ def main() -> int:
         / ".cache"
         / f"decider-{model_slug}-{args.arm}-top{args.topk}-{prompt_id}-{run_id}.jsonl"
     )
+    if not score_path.exists() and args.reuse_legacy_cache:
+        legacy_candidates = list(
+            (ROOT / "scripts" / ".cache").glob(
+                f"decider-{model_slug}-{args.arm}-top{args.topk}-{prompt_id}.jsonl"
+            )
+        )
+        if legacy_candidates:
+            legacy_path = max(
+                legacy_candidates, key=lambda path: path.stat().st_mtime_ns
+            )
+            score_path.write_text(legacy_path.read_text(encoding="utf8"), encoding="utf8")
+            print(
+                f"  WARNING: migrated unverified legacy cache {legacy_path.name} "
+                f"to {score_path.name}"
+            )
     scores = load_scores(score_path)
 
     todo: list[tuple[tuple[int, int], str, str]] = []
@@ -396,9 +425,14 @@ def main() -> int:
         for key, query, chunk in todo[:3]:
             print(f"  would score q{key[0]} idx{key[1]}: {query[:60]!r}")
         return 0
+    if todo and not args.live:
+        raise SystemExit(
+            "missing cached scores; refusing live requests by default. "
+            "Re-run with --live (and optionally --max-cost) to score them."
+        )
 
-    api_key = os.environ.get("PERPLEXITY_API_KEY")
-    if not api_key:
+    api_key = os.environ.get("PERPLEXITY_API_KEY") or ""
+    if todo and not api_key:
         raise SystemExit("PERPLEXITY_API_KEY is not set")
 
     limiter = RateLimiter(args.rps)

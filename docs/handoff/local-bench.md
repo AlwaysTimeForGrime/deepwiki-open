@@ -208,20 +208,28 @@ api\.venv\Scripts\python.exe scripts\eval_retrieval.py C:\Projects\codex\codex-r
 
 ### Decider reranker
 
-`PERPLEXITY_API_KEY` must be in `.env`.
+`PERPLEXITY_API_KEY` must be exported in the environment or placed in the
+`.env` at the repository root from which the script is being run. A worktree
+needs its own `.env` or an exported key; the evaluator does not read a sibling
+checkout's credentials.
 
 ```powershell
 # pointwise, top-100
-api\.venv\Scripts\python.exe scripts\eval_decider_rerank.py --arm pplx --topk 100
+api\.venv\Scripts\python.exe scripts\eval_decider_rerank.py --arm pplx --topk 100 --live --reuse-legacy-cache
 
 # packed, four groups of 25
 api\.venv\Scripts\python.exe scripts\eval_decider_packed.py --arm pplx `
-  --topk 100 --group-size 25
+  --topk 100 --group-size 25 --live --reuse-legacy-cache
 ```
 
 Both scripts resume from their own score files under `scripts\.cache`. Use
 `--arm context4` for the reference arm. Pointwise and packed caches are
-separate; the packed run does not reuse pointwise scores.
+separate, and packed evaluation requires the matching pointwise cache as a
+comparison source. New API requests are disabled unless `--live` is supplied.
+Pre-`run_id` caches can be migrated explicitly with
+`--reuse-legacy-cache`; the evaluator copies them into the new run-specific
+path, marks the migration as unverified, and writes any new scores only to the
+new path. After migration, omit that flag on normal cache-only runs.
 
 ### Cost preflight
 
