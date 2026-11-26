@@ -40,6 +40,12 @@ from dotenv import load_dotenv
 load_dotenv(Path(r"C:\Projects\deepwiki-open\.env"))
 load_dotenv(ROOT / ".env")
 
+from cost import (  # noqa: E402
+    BudgetExceeded,
+    budget_guard,
+    format_quote,
+    quote_texts,
+)
 from eval_rerank import (  # noqa: E402
     bootstrap_delta,
     evaluate,
@@ -221,6 +227,15 @@ def main() -> int:
     parser.add_argument("--workers", type=int, default=6)
     parser.add_argument("--rps", type=float, default=8.0)
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument(
+        "--quote", action="store_true", help="print the preflight quote and exit"
+    )
+    parser.add_argument(
+        "--max-cost",
+        type=float,
+        default=None,
+        help="abort if the upper-bound quote exceeds this many dollars",
+    )
     args = parser.parse_args()
 
     if args.variant != "structured":
@@ -298,10 +313,31 @@ def main() -> int:
             key = (i, int(idx))
             if key not in scores:
                 todo.append((key, query["query"], corpus[int(idx)]["text"]))
+    cached_pairs = len(queries) * args.topk - len(todo)
     print(
-        f"  pairs {len(queries) * args.topk} | cached {len(scores)}"
+        f"  pairs {len(queries) * args.topk} | cached {cached_pairs}"
         f" | to score {len(todo)}"
     )
+
+    quote_result = quote_texts(
+        "perplexity",
+        MODEL,
+        [
+            query + "\n" + chunk + "\n" + json.dumps(QUESTION)
+            for _, query, chunk in todo
+        ],
+        cached_requests=cached_pairs,
+        output_tokens_per_request=1,
+    )
+    print("  quote:")
+    print(format_quote(quote_result))
+    try:
+        budget_guard(quote_result, args.max_cost)
+    except BudgetExceeded as exc:
+        print(f"  BUDGET: {exc}")
+        return 2
+    if args.quote:
+        return 0
 
     if args.dry_run:
         for key, query, chunk in todo[:3]:
@@ -314,6 +350,7 @@ def main() -> int:
 
     limiter = RateLimiter(args.rps)
     errors = 0
+    new_tokens = 0
     if todo:
         with ThreadPoolExecutor(max_workers=args.workers) as pool:
             futures = {
@@ -329,6 +366,7 @@ def main() -> int:
                     print(f"\n  error q{key[0]} idx{key[1]}: {exc}")
                     continue
                 scores[key] = (probability, tokens)
+                new_tokens += tokens
                 append_score(score_path, key[0], key[1], probability, tokens)
                 if done % 100 == 0 or done == len(todo):
                     print(f"  scored {done}/{len(todo)} | errors {errors}", end="\r")
@@ -356,9 +394,15 @@ def main() -> int:
         for idx in cosine_orders[i][: args.topk]
         if (i, int(idx)) not in scores
     )
+    actual_cost = new_tokens * PRICE_PER_MILLION / 1_000_000
     print(
         f"  decider usage: {len(scores)} pairs | {tokens:,} input tokens"
         f" | ${cost:.4f} | missing {missing} | errors {errors}"
+    )
+    print(
+        f"  quote ${quote_result.cost_usd:.4f}"
+        f" (upper ${quote_result.upper_usd:.4f})"
+        f" | actual ${actual_cost:.4f} ({new_tokens:,} new tokens)"
     )
 
     summary = {
@@ -376,6 +420,10 @@ def main() -> int:
         "delta_r5_ci": [low, high],
         "tokens": tokens,
         "cost_usd": cost,
+        "quoted_cost_usd": quote_result.cost_usd,
+        "quoted_upper_usd": quote_result.upper_usd,
+        "run_tokens": new_tokens,
+        "actual_cost_usd": actual_cost,
         "missing": missing,
         "errors": errors,
     }
