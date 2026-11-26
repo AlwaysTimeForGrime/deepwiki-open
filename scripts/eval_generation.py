@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -37,7 +38,14 @@ from dotenv import load_dotenv
 load_dotenv(ROOT / ".env")
 load_dotenv()
 
-from eval_retrieval import naive_chunks, structural_chunks  # noqa: E402
+from eval_retrieval import (  # noqa: E402
+    embed_groups_cached,
+    group_corpus,
+    naive_chunks,
+    normalise,
+    rust_files,
+    structural_chunks,
+)
 
 ENC = tiktoken.get_encoding("cl100k_base")
 PARSER = ts.Parser(language=ts.Language(tsr.language()))
@@ -195,6 +203,62 @@ def assemble_context(chunks: list[dict], budget: int) -> tuple[str, int]:
     return "\n".join(parts), used
 
 
+def build_diagnostic_corpus(
+    repo: Path, stride: int, chunk_budget: int
+) -> list[dict]:
+    """Structured chunks for the repo, with repo-relative paths."""
+    corpus: list[dict] = []
+    for file in rust_files(repo, stride):
+        text = file.read_text(encoding="utf8", errors="replace")
+        for chunk in structural_chunks(text, file, chunk_budget):
+            chunk["file"] = file.relative_to(repo).as_posix()
+            corpus.append(chunk)
+    return corpus
+
+
+def corpus_vectors(
+    corpus: list[dict],
+    model: str,
+    dimensions: int,
+    tpm: int,
+    chunk_budget: int,
+) -> np.ndarray:
+    """Load or compute the contextual document vectors for a corpus."""
+    groups = group_corpus(corpus)
+    key = f"corpus-structured-{chunk_budget}-{chunk_budget}"
+    cache_dir = ROOT / "scripts" / ".cache"
+    pattern = f"{key}-context-d{dimensions}-*.pkl"
+    before = set(cache_dir.glob(pattern))
+    grouped = embed_groups_cached(
+        key,
+        [[corpus[index]["text"] for index in group] for group in groups],
+        model,
+        "document",
+        tpm,
+        dimensions,
+    )
+    after = set(cache_dir.glob(pattern))
+    if before and not (after - before):
+        print(f"loaded {len(corpus)} chunks (cache hit)")
+    else:
+        print(f"embedded {len(corpus)} chunks (cache miss)")
+
+    vectors = np.zeros((len(corpus), dimensions), dtype=np.float32)
+    for group_vectors, indices in zip(grouped, groups):
+        for vector, index in zip(group_vectors, indices):
+            vectors[index] = vector
+    return normalise(vectors)
+
+
+def query_vector(text: str, model: str, dimensions: int, tpm: int) -> np.ndarray:
+    """Embed one retrieval query with the contextual endpoint's query role."""
+    grouped = embed_groups_cached(
+        "diagnostic-queries", [[text]], model, "query", tpm, dimensions
+    )
+    vector = np.asarray([grouped[0][0]], dtype=np.float32)
+    return normalise(vector)[0]
+
+
 def pick_modules(repo: Path, count: int, min_impl: float = 0.0) -> list[Path]:
     """Directories with enough Rust to document, deterministic selection."""
     candidates: list[Path] = []
@@ -305,8 +369,23 @@ def main() -> int:
         help="only modules where at least this share of items are impl blocks",
     )
     parser.add_argument("--budget", type=int, default=6000)
-    parser.add_argument("--out", type=Path, default=ROOT / "scripts" / ".cache" / "generation.json")
+    parser.add_argument("--out", type=Path, default=None)
+    parser.add_argument(
+        "--retrieval",
+        action="store_true",
+        help="build context from retrieved chunks instead of module files",
+    )
+    parser.add_argument("--stride", type=int, default=20)
+    parser.add_argument("--chunk-budget", type=int, default=1400)
+    parser.add_argument("--voyage-model", default="voyage-context-4")
+    parser.add_argument("--voyage-dimensions", type=int, default=1024)
+    parser.add_argument(
+        "--tpm", type=int, default=int(os.environ.get("EMBED_TPM", "600000"))
+    )
     args = parser.parse_args()
+    if args.out is None:
+        name = "diagnostic.json" if args.retrieval else "generation.json"
+        args.out = ROOT / "scripts" / ".cache" / name
 
     from openai import OpenAI
 
@@ -316,9 +395,62 @@ def main() -> int:
         print("no suitable modules found")
         return 1
 
+    corpus: list[dict] = []
+    vectors = None
+    reranker = None
+    if args.retrieval:
+        corpus = build_diagnostic_corpus(
+            args.path, args.stride, args.chunk_budget
+        )
+        vectors = corpus_vectors(
+            corpus,
+            args.voyage_model,
+            args.voyage_dimensions,
+            args.tpm,
+            args.chunk_budget,
+        )
+        if os.environ.get("VOYAGE_API_KEY"):
+            from api.rag.reranker import VoyageReranker
+
+            reranker = VoyageReranker(
+                model="rerank-3-lite", candidates=20, top_n=8
+            )
+        print(f"reranker: {'on' if reranker else 'off'}")
+
     results = []
     for module in modules:
         print(f"\n=== {module.relative_to(args.path)} ===")
+        if args.retrieval:
+            symbols = module_symbols(module)
+            query = module_query(args.path, module)
+            qvec = query_vector(
+                query, args.voyage_model, args.voyage_dimensions, args.tpm
+            )
+            order = rank_chunks(corpus, vectors, qvec, candidates=20)
+            kept = apply_rerank(query, corpus, order, reranker, keep=8)
+            context, used = assemble_context(kept, args.budget)
+            page = generate(client, module, context)
+            coverage = symbol_coverage(symbols, context, page)
+            valid, total = groundedness(args.path, page)
+            covered = sum(1 for row in coverage if row["status"] == "covered")
+            print(
+                f"  retrieval  context {used} tok"
+                f" | symbols {covered}/{len(coverage)}"
+                f" | citations {valid}/{total}"
+                f" | {len(page.split())} words"
+            )
+            results.append(
+                {
+                    "module": str(module.relative_to(args.path)),
+                    "context": context,
+                    "page": page,
+                    "symbols": coverage,
+                    "groundedness": [valid, total],
+                    "rerank": reranker is not None,
+                }
+            )
+            continue
+
         texts = {}
         for variant in ("naive", "structured"):
             context, used = build_context(args.path, module, variant, args.budget)
@@ -351,6 +483,10 @@ def main() -> int:
 
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(results, indent=2), encoding="utf8")
+
+    if args.retrieval:
+        print(f"wrote {args.out}")
+        return 0
 
     wins = {"naive": 0, "structured": 0, "tie": 0}
     for result in results:
