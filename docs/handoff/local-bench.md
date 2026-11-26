@@ -152,9 +152,13 @@ in one POST. 100 queries × 4 groups = 400 requests.
   1.5–2.2% of top answers. The hosted grouped API is documented the same way
   (one pass, state billed once, questions do not see each other), consistent
   with the isolated layout. Our 1-point r@5 loss is consistent with that scale.
-- `locate` can be mixed with decision questions, but the model card says mixed
-  requests use separate forward passes per type; it is not one shared forward
-  pass. It is not part of the measured retrieval path.
+- `locate` can be mixed with decision questions, but it requires a **string**
+  `state`; the pointwise path uses an object, so locate cannot be added there
+  without changing the state shape. The packed path uses a string, but its
+  ~10K-token state is above the 8K training range, and the model card says
+  mixed locate/decision requests use separate forward passes per type. Locate
+  is not part of the measured retrieval path. API reference:
+  <https://docs.perplexity.ai/api-reference/decisions-post>
 - Prices are as of 2026-11-26: `pplx-decider-v1.3` $0.02/M input, output free,
   no per-request fee. A fresh pointwise top-100 run is $0.098 per 100 queries.
   Actual spend for the experiment was about **$0.28**, because the top-100
