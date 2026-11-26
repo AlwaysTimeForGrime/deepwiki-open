@@ -1,6 +1,6 @@
-# Diagnostic A — is page quality retrieval-limited?
+# Diagnostic A — is page quality relationship-limited?
 
-**Result: no. The graph-retrieval gate does not open.**
+**Result: no. The gaps are page scope and coverage, not missing relationships.**
 
 Run: five modules from `codex-rs` at `f67868d050`, full-repo index (6,183
 files), `voyage-context-4` at 1024d, `rerank-3-lite` (top 20 → 8), 1,400-char
@@ -8,30 +8,44 @@ chunks, 6,000-token generation budget, `gpt-5.4-mini`. Full-index embedding
 cache: `corpus-structured-1400-1400-context-d1024-03b0f7d31be0e75c.pkl`
 (597 MB). The diagnostic JSON is `scripts/.cache/diagnostic-full.json`.
 
-| module | own-module chunks in top 8 | symbols named in page | valid citations |
-|---|---|---|---|
-| `agent-graph-store/src` | 8/8 | 8/11 | 7/7 |
-| `core/src/thread_manager` | 8/8 | 16/94 | 3/3 |
-| `ext/mcp/src/plugin` | 7/8 | 7/26 | 5/5 |
-| `protocol/src/openai_models` | 3/8 | 26/98 | 3/3 |
-| `tui/src/resume_picker` | 8/8 | 11/206 | 6/6 |
+| module | own-module chunks | covered | in context, not named | not in context | valid citations |
+|---|---|---|---|---|---|
+| `agent-graph-store/src` | 8/8 | 10 | 1 | 0 | 8/8 |
+| `core/src/thread_manager` | 8/8 | 15 | 28 | 51 | 8/8 |
+| `ext/mcp/src/plugin` | 7/8 | 7 | 5 | 14 | 6/6 |
+| `protocol/src/openai_models` | 3/8 | 15 | 25 | 58 | 8/8 |
+| `tui/src/resume_picker` | 8/8 | 9 | 24 | 173 | 7/7 |
 
 "Own-module chunks" counts context headers inside the page unit (`foo.rs` plus
-`foo/`). "Symbols named" is diagnostic only: a 200-word page cannot mention a
-94- or 206-item module.
+`foo/`). The three symbol columns count every top-level item: *covered* means
+named in the page, *in context, not named* means available but omitted, and
+*not in context* means it was never retrieved. **None of these columns is an
+error count.** A 200-word page cannot name 94–206 items.
 
 ## What the pages show
 
-Retrieval reached the module's own definitions in every case: four modules
-filled all eight context slots from their own files, and `openai_models` mixed
-three parent-file chunks with related protocol code. The pages are grounded —
-every citation is valid, and spot checks match the source (for example,
-`ReasoningEffort`'s variants and `ThreadManagerState`'s fields). No page failed
-because a needed symbol was absent from the context.
+Every page is grounded: all citations resolve, and spot checks match the source
+(for example `ReasoningEffort`'s variants and `ThreadManagerState`'s fields).
+No page makes a claim that requires a symbol absent from its context.
 
-The dominant limit is page length, not retrieval: a 200-word page cannot cover
-94–206 top-level items. That is a synthesis/coverage question, not a
-relationship-context question.
+The residual gap is coverage, not relationships:
+
+- `agent-graph-store` is effectively complete at 10/11.
+- `thread_manager`, `plugin` and `resume_picker` retrieve their module's own
+  file(s); the unseen items are unmentioned submodule, helper or test items in
+  a 200-word overview.
+- `openai_models` is the weakest: only three of eight chunks come from the
+  module, and the page leans on the parent file's re-exports and core types.
+  The 58 unseen items are mostly submodule items. That is still within-module
+  scope, not a cross-file relationship gap.
+
+## Decision
+
+The diagnostic does **not** justify graph retrieval. If comprehensive module
+pages are the goal, the cheap levers are page length, including the page's own
+file set (or its submodules), and path-aware retrieval — none of which require
+a code graph. Phase 2 should stop unless a different question (multi-hop code
+Q&A, change impact) creates demand.
 
 ## Why the first runs were wrong
 
@@ -44,15 +58,6 @@ Two earlier runs are not evidence:
    ranking under competition.
 
 Only the full index lets the module files compete with the whole repository.
-It is the run above.
-
-## Decision
-
-The diagnostic does **not** justify graph retrieval. If documentation quality
-needs work, the cheap levers are page budget/length and, if retrieval still
-misses files in longer prompts, path-aware metadata or a guaranteed page-file
-prefix — none of which require a code graph. Phase 2 should stop here unless a
-different question (multi-hop code Q&A, change impact) creates demand.
 
 ## Limits
 

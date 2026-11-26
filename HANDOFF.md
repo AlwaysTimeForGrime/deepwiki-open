@@ -14,7 +14,7 @@ Read this page first, then the note you need.
 | [`docs/handoff/method.md`](docs/handoff/method.md) | how each number was produced, the controls, and how to reproduce it |
 | [`docs/handoff/findings.md`](docs/handoff/findings.md) | what was learned, which hypotheses died, what cannot be claimed |
 | [`docs/handoff/phase2-eval.md`](docs/handoff/phase2-eval.md) | design for the graph-retrieval evaluation, if that work is greenlit |
-| [`docs/handoff/diagnostic-a.md`](docs/handoff/diagnostic-a.md) | Phase 2 gate result: page quality is not retrieval-limited |
+| [`docs/handoff/diagnostic-a.md`](docs/handoff/diagnostic-a.md) | Phase 2 gate result: gaps are page scope, not missing relationships |
 
 ## What this branch does
 
@@ -96,10 +96,10 @@ Runtime toggles: `DEEPWIKI_RERANK_ENABLED=1` turns on post-retrieval reranking
 Full-repo index at `codex-rs` `f67868d050`. Four of five modules drew all eight
 context chunks from their own files; the fifth mixed three parent-file chunks
 with related protocol code. Pages were grounded and every citation valid. The
-earlier missing-context runs were corpus-sampling artifacts, not retrieval
-failures. **Decision: do not build graph retrieval.** The remaining lever is
-page length/coverage, not relationship context. Details in
-`docs/handoff/diagnostic-a.md`.
+computed symbol gaps are unmentioned submodule/large-file items, not symbols a
+page claim needed. **Decision: do not build graph retrieval.** The next lever,
+if comprehensive pages are wanted, is page length and including the page's own
+file set — not relationship context. Details in `docs/handoff/diagnostic-a.md`.
 
 ## Decisions and why
 
