@@ -104,3 +104,30 @@ def test_assemble_context_stops_at_the_token_budget():
     assert "## a.rs:1-2" in context
     assert "b.rs" not in context
     assert used <= 25
+
+
+def test_build_diagnostic_corpus_uses_relative_paths(tmp_path):
+    (tmp_path / "a.rs").write_text("pub fn alpha() {}\n", encoding="utf8")
+    (tmp_path / "skip.txt").write_text("not rust\n", encoding="utf8")
+
+    corpus = eval_generation.build_diagnostic_corpus(
+        tmp_path, stride=1, chunk_budget=1400
+    )
+
+    assert corpus
+    assert all(chunk["file"] == "a.rs" for chunk in corpus)
+    assert all("text" in chunk for chunk in corpus)
+
+
+def test_empty_module_has_no_symbols(tmp_path):
+    assert eval_generation.module_symbols(tmp_path) == []
+
+
+def test_build_diagnostic_corpus_handles_non_utf8(tmp_path):
+    (tmp_path / "a.rs").write_bytes(b"pub fn alpha() {} // \xff\xfe\n")
+
+    corpus = eval_generation.build_diagnostic_corpus(
+        tmp_path, stride=1, chunk_budget=1400
+    )
+
+    assert corpus
