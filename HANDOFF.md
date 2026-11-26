@@ -112,8 +112,10 @@ Details in `docs/handoff/diagnostic-a.md`.
 the cached `voyage-context-4` numbers. It preserves the direction (cAST +9 over
 word at 12 chunks; BM25 10%, shuffled 1%) but is 10–15 points lower in absolute
 recall and its effect sizes are noisy. Use it to screen ideas; keep context-4
-for final numbers. Memory: 1.2 GB VRAM idle, 3.37 GB peak on a 52-chunk file,
-1.37 GB host RSS. Details in `docs/handoff/local-bench.md`.
+for final numbers. Settled server interface: `model.encode` (not
+`encode_documents`), fixed 1024-d, 12 chunks / 4,608 tokens. Memory: 1.2 GB
+VRAM idle, 2.51 GB peak on a 52-chunk file, 1.37 GB host RSS. Details in
+`docs/handoff/local-bench.md`.
 
 ## Decisions and why
 

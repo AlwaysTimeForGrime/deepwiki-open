@@ -52,8 +52,8 @@ except Exception:  # psutil is optional
 MODEL_PATH = os.environ.get("PPLX_MODEL", "")
 HOST = os.environ.get("PPLX_HOST", "0.0.0.0")
 PORT = int(os.environ.get("PPLX_PORT", "8000"))
-MAX_CHUNKS = int(os.environ.get("PPLX_MAX_CHUNKS", "16"))
-MAX_TOKENS = int(os.environ.get("PPLX_MAX_TOKENS", "8192"))
+MAX_CHUNKS = int(os.environ.get("PPLX_MAX_CHUNKS", "12"))
+MAX_TOKENS = int(os.environ.get("PPLX_MAX_TOKENS", "4608"))
 MODEL_NAME = "pplx-embed-v2-context-0.6b"
 
 model = None
