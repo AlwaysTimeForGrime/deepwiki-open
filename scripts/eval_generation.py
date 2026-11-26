@@ -78,6 +78,67 @@ def impl_share(directory: Path) -> float:
     return impls / items if items else 0.0
 
 
+SYMBOL_TYPES = {
+    "function_item",
+    "struct_item",
+    "enum_item",
+    "trait_item",
+    "type_item",
+    "const_item",
+    "static_item",
+    "union_item",
+    "macro_definition",
+}
+
+
+def module_symbols(directory: Path) -> list[dict]:
+    """Top-level Rust items in the module's direct files."""
+    symbols: list[dict] = []
+    for file in sorted(directory.glob("*.rs")):
+        try:
+            root = PARSER.parse(file.read_bytes()).root_node
+        except OSError:
+            continue
+        for node in root.named_children:
+            if node.type not in SYMBOL_TYPES and node.type != "impl_item":
+                continue
+            field = "type" if node.type == "impl_item" else "name"
+            name = node.child_by_field_name(field)
+            if name is None:
+                continue
+            symbols.append(
+                {
+                    "name": name.text.decode("utf8", errors="replace"),
+                    "file": file.name,
+                    "start": node.start_point.row + 1,
+                    "end": node.end_point.row + 1,
+                }
+            )
+    return symbols
+
+
+def symbol_coverage(symbols: list[dict], context: str, page: str) -> list[dict]:
+    """Where each symbol appears: both, context only, or neither."""
+    rows: list[dict] = []
+    for symbol in symbols:
+        pattern = re.compile(
+            rf"(?<![A-Za-z0-9_]){re.escape(symbol['name'])}(?![A-Za-z0-9_])"
+        )
+        in_context = bool(pattern.search(context))
+        in_page = bool(pattern.search(page))
+        status = (
+            "covered"
+            if in_context and in_page
+            else "bad_synthesis"
+            if in_context
+            else "missing_context"
+        )
+        rows.append(
+            {**symbol, "in_context": in_context, "in_page": in_page, "status": status}
+        )
+    return rows
+
+
 def pick_modules(repo: Path, count: int, min_impl: float = 0.0) -> list[Path]:
     """Directories with enough Rust to document, deterministic selection."""
     candidates: list[Path] = []
