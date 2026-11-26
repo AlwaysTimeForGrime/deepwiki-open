@@ -38,6 +38,7 @@ class VoyageReranker:
         self.candidates = max(1, int(candidates))
         self.timeout = timeout
         self.api_key = api_key or os.environ.get("VOYAGE_API_KEY", "")
+        self.last_call_ok = True
 
     @property
     def available(self) -> bool:
@@ -51,6 +52,7 @@ class VoyageReranker:
         """
         count = len(documents)
         if count <= 1:
+            self.last_call_ok = True
             return list(range(count))
 
         head = min(self.candidates, count)
@@ -87,6 +89,7 @@ class VoyageReranker:
                         payload["data"], key=lambda item: -item["relevance_score"]
                     )
                 ]
+                self.last_call_ok = True
                 return order + list(range(head, count))
             except Exception as exc:  # network, auth, malformed response
                 logger.warning("Rerank attempt %d failed: %s", attempt + 1, exc)
@@ -95,6 +98,7 @@ class VoyageReranker:
                 time.sleep(2**attempt + 0.5)
 
         logger.warning("Reranking unavailable, keeping retrieval order")
+        self.last_call_ok = False
         return list(range(count))
 
 

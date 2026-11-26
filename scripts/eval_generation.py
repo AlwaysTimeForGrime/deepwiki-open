@@ -17,9 +17,13 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import sys
 from pathlib import Path
+from types import SimpleNamespace
+
+import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
 for entry in (ROOT, ROOT / "scripts"):
@@ -34,7 +38,14 @@ from dotenv import load_dotenv
 load_dotenv(ROOT / ".env")
 load_dotenv()
 
-from eval_retrieval import naive_chunks, structural_chunks  # noqa: E402
+from eval_retrieval import (  # noqa: E402
+    embed_groups_cached,
+    group_corpus,
+    naive_chunks,
+    normalise,
+    rust_files,
+    structural_chunks,
+)
 
 ENC = tiktoken.get_encoding("cl100k_base")
 PARSER = ts.Parser(language=ts.Language(tsr.language()))
@@ -76,6 +87,218 @@ def impl_share(directory: Path) -> float:
                     impls += 1
             stack.extend(node.children)
     return impls / items if items else 0.0
+
+
+SYMBOL_TYPES = {
+    "function_item",
+    "struct_item",
+    "enum_item",
+    "trait_item",
+    "type_item",
+    "const_item",
+    "static_item",
+    "union_item",
+    "macro_definition",
+}
+
+
+def module_files(module: Path) -> list[Path]:
+    """A Rust module's files: its package directory plus the sibling .rs file."""
+    files = set(module.glob("*.rs"))
+    parent = module.parent / f"{module.name}.rs"
+    if parent.is_file():
+        files.add(parent)
+    return sorted(files)
+
+
+def module_symbols(directory: Path) -> list[dict]:
+    """Top-level Rust items in the module's files."""
+    symbols: list[dict] = []
+    for file in module_files(directory):
+        try:
+            root = PARSER.parse(file.read_bytes()).root_node
+        except OSError:
+            continue
+        for node in root.named_children:
+            if node.type not in SYMBOL_TYPES and node.type != "impl_item":
+                continue
+            field = "type" if node.type == "impl_item" else "name"
+            name = node.child_by_field_name(field)
+            if name is None:
+                continue
+            symbols.append(
+                {
+                    "name": name.text.decode("utf8", errors="replace"),
+                    "file": file.name,
+                    "start": node.start_point.row + 1,
+                    "end": node.end_point.row + 1,
+                }
+            )
+    return symbols
+
+
+def symbol_coverage(symbols: list[dict], context: str, page: str) -> list[dict]:
+    """Where each symbol appears: both, context only, or neither."""
+    rows: list[dict] = []
+    for symbol in symbols:
+        pattern = re.compile(
+            rf"(?<![A-Za-z0-9_]){re.escape(symbol['name'])}(?![A-Za-z0-9_])"
+        )
+        in_context = bool(pattern.search(context))
+        in_page = bool(pattern.search(page))
+        status = (
+            "covered"
+            if in_context and in_page
+            else "bad_synthesis"
+            if in_context
+            else "missing_context"
+        )
+        rows.append(
+            {**symbol, "in_context": in_context, "in_page": in_page, "status": status}
+        )
+    return rows
+
+
+def module_query(repo: Path, module: Path) -> str:
+    """Approximate the production page prompt with a module and its files."""
+    relative = module.relative_to(repo).as_posix()
+    lines = [f"Module: {relative}"]
+    lines.extend(
+        f"- {file.relative_to(repo).as_posix()}" for file in module_files(module)
+    )
+    return "\n".join(lines)
+
+
+def rank_chunks(
+    corpus: list[dict], vectors, query_vector, candidates: int = 20
+) -> list[int]:
+    """Indices of the most cosine-similar chunks, best first."""
+    matrix = np.asarray(vectors, dtype=np.float32)
+    norms = np.linalg.norm(matrix, axis=1, keepdims=True)
+    norms[norms == 0] = 1.0
+    matrix = matrix / norms
+    query = np.asarray(query_vector, dtype=np.float32)
+    query = query / max(float(np.linalg.norm(query)), 1e-12)
+    scores = matrix @ query
+    return [int(index) for index in np.argsort(-scores)[:candidates]]
+
+
+def apply_rerank(
+    query: str, chunks: list[dict], order: list[int], reranker, keep: int = 8
+) -> tuple[list[dict], bool]:
+    """Rerank the candidate order, falling back to cosine order.
+
+    Returns the kept chunks and whether the reranker actually reordered them.
+    """
+    documents = [chunks[index] for index in order]
+    if reranker is None:
+        return documents[:keep], False
+    wrapped = [SimpleNamespace(text=document["text"]) for document in documents]
+    try:
+        positions = reranker.reorder(query, wrapped)
+        used = bool(getattr(reranker, "last_call_ok", True))
+    except Exception:
+        positions = list(range(len(documents)))
+        used = False
+    if not used:
+        return documents[:keep], False
+    return [documents[position] for position in positions[:keep]], True
+
+
+def assemble_context(chunks: list[dict], budget: int) -> tuple[str, int]:
+    """Format ordered chunks until the token budget is exhausted."""
+    parts: list[str] = []
+    used = 0
+    for chunk in chunks:
+        body = (
+            f"## {chunk['file']}:{chunk['start']}-{chunk['end']}\n"
+            f"{chunk['text']}\n"
+        )
+        cost = len(ENC.encode(body))
+        if used + cost > budget:
+            break
+        parts.append(body)
+        used += cost
+    return "\n".join(parts), used
+
+
+DEFAULT_VOYAGE_MODEL = "voyage-context-4"
+
+
+def model_cache_suffix(model: str) -> str:
+    """Separate cache entries for non-default embedding models."""
+    if model == DEFAULT_VOYAGE_MODEL:
+        return ""
+    slug = re.sub(r"[^A-Za-z0-9]+", "-", model).strip("-")
+    return f"-{slug}" if slug else ""
+
+
+def build_diagnostic_corpus(
+    repo: Path, stride: int, chunk_budget: int, focus: list[Path] | None = None
+) -> list[dict]:
+    """Structured chunks for the repo, with repo-relative paths.
+
+    ``focus`` modules are always indexed, even when the stride sample omits
+    them; without that, a page can be asked to retrieve code that is not in
+    the corpus at all.
+    """
+    files = set(rust_files(repo, stride))
+    for module in focus or []:
+        files.update(module_files(module))
+    corpus: list[dict] = []
+    for file in sorted(files):
+        text = file.read_text(encoding="utf8", errors="replace")
+        for chunk in structural_chunks(text, file, chunk_budget):
+            chunk["file"] = file.relative_to(repo).as_posix()
+            corpus.append(chunk)
+    return corpus
+
+
+def corpus_vectors(
+    corpus: list[dict],
+    model: str,
+    dimensions: int,
+    tpm: int,
+    chunk_budget: int,
+) -> np.ndarray:
+    """Load or compute the contextual document vectors for a corpus."""
+    groups = group_corpus(corpus)
+    key = (
+        f"corpus-structured-{chunk_budget}-{chunk_budget}"
+        f"{model_cache_suffix(model)}"
+    )
+    cache_dir = ROOT / "scripts" / ".cache"
+    pattern = f"{key}-context-d{dimensions}-*.pkl"
+    before = set(cache_dir.glob(pattern))
+    grouped = embed_groups_cached(
+        key,
+        [[corpus[index]["text"] for index in group] for group in groups],
+        model,
+        "document",
+        tpm,
+        dimensions,
+    )
+    after = set(cache_dir.glob(pattern))
+    if before and not (after - before):
+        print(f"loaded {len(corpus)} chunks (cache hit)")
+    else:
+        print(f"embedded {len(corpus)} chunks (cache miss)")
+
+    vectors = np.zeros((len(corpus), dimensions), dtype=np.float32)
+    for group_vectors, indices in zip(grouped, groups):
+        for vector, index in zip(group_vectors, indices):
+            vectors[index] = vector
+    return normalise(vectors)
+
+
+def query_vector(text: str, model: str, dimensions: int, tpm: int) -> np.ndarray:
+    """Embed one retrieval query with the contextual endpoint's query role."""
+    key = f"diagnostic-queries{model_cache_suffix(model)}"
+    grouped = embed_groups_cached(
+        key, [[text]], model, "query", tpm, dimensions
+    )
+    vector = np.asarray([grouped[0][0]], dtype=np.float32)
+    return normalise(vector)[0]
 
 
 def pick_modules(repo: Path, count: int, min_impl: float = 0.0) -> list[Path]:
@@ -188,8 +411,23 @@ def main() -> int:
         help="only modules where at least this share of items are impl blocks",
     )
     parser.add_argument("--budget", type=int, default=6000)
-    parser.add_argument("--out", type=Path, default=ROOT / "scripts" / ".cache" / "generation.json")
+    parser.add_argument("--out", type=Path, default=None)
+    parser.add_argument(
+        "--retrieval",
+        action="store_true",
+        help="build context from retrieved chunks instead of module files",
+    )
+    parser.add_argument("--stride", type=int, default=20)
+    parser.add_argument("--chunk-budget", type=int, default=1400)
+    parser.add_argument("--voyage-model", default="voyage-context-4")
+    parser.add_argument("--voyage-dimensions", type=int, default=1024)
+    parser.add_argument(
+        "--tpm", type=int, default=int(os.environ.get("EMBED_TPM", "600000"))
+    )
     args = parser.parse_args()
+    if args.out is None:
+        name = "diagnostic.json" if args.retrieval else "generation.json"
+        args.out = ROOT / "scripts" / ".cache" / name
 
     from openai import OpenAI
 
@@ -199,9 +437,65 @@ def main() -> int:
         print("no suitable modules found")
         return 1
 
+    corpus: list[dict] = []
+    vectors = None
+    reranker = None
+    if args.retrieval:
+        corpus = build_diagnostic_corpus(
+            args.path, args.stride, args.chunk_budget, focus=modules
+        )
+        vectors = corpus_vectors(
+            corpus,
+            args.voyage_model,
+            args.voyage_dimensions,
+            args.tpm,
+            args.chunk_budget,
+        )
+        if os.environ.get("VOYAGE_API_KEY"):
+            from api.rag.reranker import VoyageReranker
+
+            reranker = VoyageReranker(
+                model="rerank-3-lite", candidates=20, top_n=8
+            )
+        print(f"reranker: {'on' if reranker else 'off'}")
+
     results = []
     for module in modules:
         print(f"\n=== {module.relative_to(args.path)} ===")
+        if args.retrieval:
+            symbols = module_symbols(module)
+            query = module_query(args.path, module)
+            qvec = query_vector(
+                query, args.voyage_model, args.voyage_dimensions, args.tpm
+            )
+            order = rank_chunks(corpus, vectors, qvec, candidates=20)
+            kept, reranked = apply_rerank(
+                query, corpus, order, reranker, keep=8
+            )
+            context, used = assemble_context(kept, args.budget)
+            page = generate(client, module, context)
+            coverage = symbol_coverage(symbols, context, page)
+            valid, total = groundedness(args.path, page)
+            covered = sum(1 for row in coverage if row["status"] == "covered")
+            print(
+                f"  retrieval  context {used} tok"
+                f" | symbols {covered}/{len(coverage)}"
+                f" | citations {valid}/{total}"
+                f" | rerank {'on' if reranked else 'off'}"
+                f" | {len(page.split())} words"
+            )
+            results.append(
+                {
+                    "module": str(module.relative_to(args.path)),
+                    "context": context,
+                    "page": page,
+                    "symbols": coverage,
+                    "groundedness": [valid, total],
+                    "rerank": reranked,
+                }
+            )
+            continue
+
         texts = {}
         for variant in ("naive", "structured"):
             context, used = build_context(args.path, module, variant, args.budget)
@@ -234,6 +528,10 @@ def main() -> int:
 
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(results, indent=2), encoding="utf8")
+
+    if args.retrieval:
+        print(f"wrote {args.out}")
+        return 0
 
     wins = {"naive": 0, "structured": 0, "tie": 0}
     for result in results:
