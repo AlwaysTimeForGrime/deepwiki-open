@@ -167,6 +167,16 @@ def main() -> int:
     parser.add_argument("--rps", type=float, default=8.0)
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument(
+        "--live",
+        action="store_true",
+        help="allow new Perplexity requests; otherwise require cached scores",
+    )
+    parser.add_argument(
+        "--reuse-legacy-cache",
+        action="store_true",
+        help="reuse pre-isolation pointwise/packed caches (unverified)",
+    )
+    parser.add_argument(
         "--quote", action="store_true", help="print the preflight quote and exit"
     )
     parser.add_argument(
@@ -206,6 +216,7 @@ def main() -> int:
     run_id = run_digest(
         corpus,
         queries,
+        candidate_orders=cosine_orders,
         arm=args.arm,
         variant="structured",
         topk=args.topk,
@@ -226,9 +237,28 @@ def main() -> int:
         / f"decider-pplx-decider-v1-3-{args.arm}-top{args.topk}-"
         f"{pointwise_prompt_id}-{run_id}.jsonl"
     )
+    if not pointwise_path.exists() and args.reuse_legacy_cache:
+        legacy_candidates = list(
+            (ROOT / "scripts" / ".cache").glob(
+                f"decider-pplx-decider-v1-3-{args.arm}-top{args.topk}-"
+                f"{pointwise_prompt_id}.jsonl"
+            )
+        )
+        if legacy_candidates:
+            legacy_path = max(
+                legacy_candidates, key=lambda path: path.stat().st_mtime_ns
+            )
+            pointwise_path.write_text(
+                legacy_path.read_text(encoding="utf8"), encoding="utf8"
+            )
+            print(
+                f"WARNING: migrated unverified legacy pointwise cache "
+                f"{legacy_path.name} to {pointwise_path.name}"
+            )
     if not pointwise_path.exists():
         raise SystemExit(
-            f"no cached pointwise scores for this run: {pointwise_path.name}"
+            f"no cached pointwise scores for this run: {pointwise_path.name}; "
+            "run pointwise with --live first"
         )
     pointwise = {
         key: value[0] for key, value in load_scores(pointwise_path).items()
@@ -240,8 +270,24 @@ def main() -> int:
         ROOT
         / "scripts"
         / ".cache"
-        / f"decider-packed-{args.arm}-top{args.topk}-g{args.group_size}-{pid}.jsonl"
+        / f"decider-packed-{args.arm}-top{args.topk}-g{args.group_size}-"
+        f"{pid}-{run_id}.jsonl"
     )
+    if not cache_path.exists() and args.reuse_legacy_cache:
+        legacy_cache_path = (
+            ROOT
+            / "scripts"
+            / ".cache"
+            / f"decider-packed-{args.arm}-top{args.topk}-g{args.group_size}-{pid}.jsonl"
+        )
+        if legacy_cache_path.exists():
+            cache_path.write_text(
+                legacy_cache_path.read_text(encoding="utf8"), encoding="utf8"
+            )
+            print(
+                f"WARNING: migrated unverified legacy packed cache "
+                f"{legacy_cache_path.name} to {cache_path.name}"
+            )
 
     packed: dict[tuple[int, int], float] = {}
     group_rows: list[dict] = []
@@ -300,9 +346,14 @@ def main() -> int:
         for i, g, group in todo[:3]:
             print(f"  q{i} group {g}: {len(group)} candidates")
         return 0
+    if todo and not args.live:
+        raise SystemExit(
+            "missing cached packed scores; refusing live requests by default. "
+            "Re-run with --live (and optionally --max-cost) to score them."
+        )
 
-    api_key = os.environ.get("PERPLEXITY_API_KEY")
-    if not api_key:
+    api_key = os.environ.get("PERPLEXITY_API_KEY") or ""
+    if todo and not api_key:
         raise SystemExit("PERPLEXITY_API_KEY is not set")
 
     limiter = RateLimiter(args.rps)
