@@ -1,8 +1,0 @@
-resources:
-  requests:
-    cpu: 100m
-    memory: 512Mi
-  limits:
-    memory: 4Gi
-persistence:
-  size: 1Gi
