@@ -17,6 +17,7 @@ Read this page first, then the note you need.
 | [`docs/handoff/phase2-eval.md`](docs/handoff/phase2-eval.md) | design for the graph-retrieval evaluation, if that work is greenlit |
 | [`docs/handoff/diagnostic-a.md`](docs/handoff/diagnostic-a.md) | Phase 2 gate result: gaps are page scope, not missing relationships |
 | [`docs/handoff/local-bench.md`](docs/handoff/local-bench.md) | local `pplx-0.6b` calibration: setup, memory fix, directional verdict |
+| [`docs/handoff/decider-rerank.md`](docs/handoff/decider-rerank.md) | local PPLX versus context-4 with Decider reranking |
 
 ## What this branch does
 

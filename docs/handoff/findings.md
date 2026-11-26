@@ -24,6 +24,12 @@ This page is the honest summary. Numbers are in `results.md`; method in
 7. **Budget dominates boundaries.** Purity swings ~24 points across 600/1,000/
    1,400 chars; boundaries swing ~19 at fixed budget. Coverage moves the other
    way: 73/84/89%.
+8. **A larger candidate pool plus pointwise judging can erase the local embedder gap.**
+   On the 100-question `codex-rs` benchmark, local `pplx-embed-v2-context-0.6b`
+   plus Decider reached 94% r@5 / 0.882 MRR at pool 100, versus 95% / 0.898
+   for context-4 plus Decider. At pool 50, the gap remained 85% versus 94%.
+   This is operational comparability under a larger pool, not dense-retrieval
+   equivalence. Full details are in [`decider-rerank.md`](decider-rerank.md).
 
 ## Hypotheses that died
 
