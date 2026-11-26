@@ -131,3 +131,28 @@ def test_build_diagnostic_corpus_handles_non_utf8(tmp_path):
     )
 
     assert corpus
+
+
+def test_module_files_includes_parent_module_file(tmp_path):
+    package = tmp_path / "thread_manager"
+    package.mkdir()
+    (package / "managed.rs").write_text("", encoding="utf8")
+    (tmp_path / "thread_manager.rs").write_text(
+        "pub struct ThreadManager;\n", encoding="utf8"
+    )
+
+    names = {path.name for path in eval_generation.module_files(package)}
+
+    assert names == {"managed.rs", "thread_manager.rs"}
+
+
+def test_module_query_includes_parent_module_file(tmp_path):
+    module = tmp_path / "core" / "thread_manager"
+    module.mkdir(parents=True)
+    (module / "managed.rs").write_text("", encoding="utf8")
+    (tmp_path / "core" / "thread_manager.rs").write_text("", encoding="utf8")
+
+    query = eval_generation.module_query(tmp_path, module)
+
+    assert "- core/thread_manager.rs" in query
+    assert "- core/thread_manager/managed.rs" in query
