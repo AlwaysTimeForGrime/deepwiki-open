@@ -6,8 +6,10 @@ by construction. This note defines the smallest honest replacement.
 
 ## 0. Cheap diagnostic before building anything — DONE
 
-**Outcome (2026-11-25): gaps are page scope/coverage, not missing
-relationships; do not build graph retrieval.** See
+**Outcome (2026-11-25): for module-page generation, gaps are page
+scope/coverage, not missing relationships; graph retrieval is not the fix
+there.** This is scoped — multi-hop Q&A, change impact, and cross-file
+synthesis remain separate questions with their own gates. See
 [`diagnostic-a.md`](diagnostic-a.md).
 
 With a full-repo index, four of five module pages drew all eight context chunks

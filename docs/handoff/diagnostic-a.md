@@ -1,6 +1,8 @@
 # Diagnostic A — is page quality relationship-limited?
 
-**Result: no. The gaps are page scope and coverage, not missing relationships.**
+**Result: no, not for module-page generation. The gaps are page scope and
+coverage, not missing relationships.** This is a scoped result: it does not
+test multi-hop Q&A, change impact, or cross-file architecture synthesis.
 
 Run: five modules from `codex-rs` at `f67868d050`, full-repo index (6,183
 files), `voyage-context-4` at 1024d, `rerank-3-lite` (top 20 → 8), 1,400-char
@@ -41,11 +43,16 @@ The residual gap is coverage, not relationships:
 
 ## Decision
 
-The diagnostic does **not** justify graph retrieval. If comprehensive module
-pages are the goal, the cheap levers are page length, including the page's own
-file set (or its submodules), and path-aware retrieval — none of which require
-a code graph. Phase 2 should stop unless a different question (multi-hop code
-Q&A, change impact) creates demand.
+The diagnostic does **not** justify graph retrieval *for this page task*. It
+does not show that graphs are a dead end; it shows that the current page
+failures are not relationship-shaped. If comprehensive module pages are the
+goal, the cheap levers are page length, including the page's own file set (or
+its submodules), and path-aware retrieval — none of which require a code graph.
+
+Other tasks — multi-hop code Q&A, change impact, cross-file architecture
+synthesis — remain separate questions. Do not start Phase 2 from this evidence;
+start it when one of those tasks creates relationship-shaped demand, and give it
+its own gate.
 
 ## Why the first runs were wrong
 
