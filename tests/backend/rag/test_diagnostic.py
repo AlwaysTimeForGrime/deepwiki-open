@@ -77,20 +77,59 @@ def test_apply_rerank_keeps_configured_prefix():
     chunks = [{"text": "a"}, {"text": "b"}, {"text": "c"}]
 
     class Fake:
+        last_call_ok = True
+
         def reorder(self, query, documents):
             return [2, 0, 1]
 
-    kept = eval_generation.apply_rerank("q", chunks, [0, 1, 2], Fake(), keep=2)
+    kept, used = eval_generation.apply_rerank("q", chunks, [0, 1, 2], Fake(), keep=2)
 
     assert [chunk["text"] for chunk in kept] == ["c", "a"]
+    assert used is True
 
 
 def test_apply_rerank_falls_back_to_order_without_reranker():
     chunks = [{"text": "a"}, {"text": "b"}]
 
-    kept = eval_generation.apply_rerank("q", chunks, [1, 0], None, keep=1)
+    kept, used = eval_generation.apply_rerank("q", chunks, [1, 0], None, keep=1)
 
     assert [chunk["text"] for chunk in kept] == ["b"]
+    assert used is False
+
+
+def test_apply_rerank_reports_a_failed_rerank():
+    chunks = [{"text": "a"}, {"text": "b"}, {"text": "c"}]
+
+    class Failing:
+        last_call_ok = False
+
+        def reorder(self, query, documents):
+            return [2, 0, 1]
+
+    kept, used = eval_generation.apply_rerank("q", chunks, [2, 0, 1], Failing(), keep=2)
+
+    assert [chunk["text"] for chunk in kept] == ["c", "a"]
+    assert used is False
+
+
+def test_apply_rerank_survives_a_rerank_exception():
+    chunks = [{"text": "a"}, {"text": "b"}]
+
+    class Exploding:
+        last_call_ok = True
+
+        def reorder(self, query, documents):
+            raise RuntimeError("boom")
+
+    kept, used = eval_generation.apply_rerank("q", chunks, [1, 0], Exploding(), keep=1)
+
+    assert [chunk["text"] for chunk in kept] == ["b"]
+    assert used is False
+
+
+def test_model_cache_suffix_keeps_default_and_separates_others():
+    assert eval_generation.model_cache_suffix("voyage-context-4") == ""
+    assert eval_generation.model_cache_suffix("voyage-code-4") == "-voyage-code-4"
 
 
 def test_assemble_context_stops_at_the_token_budget():

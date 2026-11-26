@@ -41,6 +41,20 @@ def test_reorder_sorts_by_score_and_keeps_the_tail(monkeypatch) -> None:
     order = reranker.reorder("q", [doc("a"), doc("b"), doc("c"), doc("d")])
 
     assert order == [1, 2, 0, 3]
+    assert reranker.last_call_ok is True
+
+
+def test_failed_reorder_is_marked(monkeypatch) -> None:
+    def boom(*args, **kwargs):
+        raise requests.ConnectionError("offline")
+
+    monkeypatch.setattr(requests, "post", boom)
+    monkeypatch.setattr("api.rag.reranker.time.sleep", lambda _seconds: None)
+    reranker = VoyageReranker(api_key="test")
+
+    reranker.reorder("q", [doc("a"), doc("b")])
+
+    assert reranker.last_call_ok is False
 
 
 def test_reorder_fails_open(monkeypatch) -> None:
