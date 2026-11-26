@@ -156,3 +156,16 @@ def test_module_query_includes_parent_module_file(tmp_path):
 
     assert "- core/thread_manager.rs" in query
     assert "- core/thread_manager/managed.rs" in query
+
+
+def test_build_diagnostic_corpus_includes_focus_modules(tmp_path):
+    (tmp_path / "a.rs").write_text("pub fn alpha() {}\n", encoding="utf8")
+    module = tmp_path / "focus"
+    module.mkdir()
+    (module / "lib.rs").write_text("pub fn beta() {}\n", encoding="utf8")
+
+    corpus = eval_generation.build_diagnostic_corpus(
+        tmp_path, stride=10, chunk_budget=1400, focus=[module]
+    )
+
+    assert any(chunk["file"] == "focus/lib.rs" for chunk in corpus)

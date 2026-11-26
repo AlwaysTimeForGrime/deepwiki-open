@@ -213,11 +213,19 @@ def assemble_context(chunks: list[dict], budget: int) -> tuple[str, int]:
 
 
 def build_diagnostic_corpus(
-    repo: Path, stride: int, chunk_budget: int
+    repo: Path, stride: int, chunk_budget: int, focus: list[Path] | None = None
 ) -> list[dict]:
-    """Structured chunks for the repo, with repo-relative paths."""
+    """Structured chunks for the repo, with repo-relative paths.
+
+    ``focus`` modules are always indexed, even when the stride sample omits
+    them; without that, a page can be asked to retrieve code that is not in
+    the corpus at all.
+    """
+    files = set(rust_files(repo, stride))
+    for module in focus or []:
+        files.update(module_files(module))
     corpus: list[dict] = []
-    for file in rust_files(repo, stride):
+    for file in sorted(files):
         text = file.read_text(encoding="utf8", errors="replace")
         for chunk in structural_chunks(text, file, chunk_budget):
             chunk["file"] = file.relative_to(repo).as_posix()
@@ -409,7 +417,7 @@ def main() -> int:
     reranker = None
     if args.retrieval:
         corpus = build_diagnostic_corpus(
-            args.path, args.stride, args.chunk_budget
+            args.path, args.stride, args.chunk_budget, focus=modules
         )
         vectors = corpus_vectors(
             corpus,
