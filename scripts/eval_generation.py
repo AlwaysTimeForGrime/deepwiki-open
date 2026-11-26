@@ -185,14 +185,24 @@ def rank_chunks(
 
 def apply_rerank(
     query: str, chunks: list[dict], order: list[int], reranker, keep: int = 8
-) -> list[dict]:
-    """Rerank the candidate order, falling back to cosine order."""
+) -> tuple[list[dict], bool]:
+    """Rerank the candidate order, falling back to cosine order.
+
+    Returns the kept chunks and whether the reranker actually reordered them.
+    """
     documents = [chunks[index] for index in order]
     if reranker is None:
-        return documents[:keep]
+        return documents[:keep], False
     wrapped = [SimpleNamespace(text=document["text"]) for document in documents]
-    positions = reranker.reorder(query, wrapped)
-    return [documents[position] for position in positions[:keep]]
+    try:
+        positions = reranker.reorder(query, wrapped)
+        used = bool(getattr(reranker, "last_call_ok", True))
+    except Exception:
+        positions = list(range(len(documents)))
+        used = False
+    if not used:
+        return documents[:keep], False
+    return [documents[position] for position in positions[:keep]], True
 
 
 def assemble_context(chunks: list[dict], budget: int) -> tuple[str, int]:
@@ -210,6 +220,17 @@ def assemble_context(chunks: list[dict], budget: int) -> tuple[str, int]:
         parts.append(body)
         used += cost
     return "\n".join(parts), used
+
+
+DEFAULT_VOYAGE_MODEL = "voyage-context-4"
+
+
+def model_cache_suffix(model: str) -> str:
+    """Separate cache entries for non-default embedding models."""
+    if model == DEFAULT_VOYAGE_MODEL:
+        return ""
+    slug = re.sub(r"[^A-Za-z0-9]+", "-", model).strip("-")
+    return f"-{slug}" if slug else ""
 
 
 def build_diagnostic_corpus(
@@ -242,7 +263,10 @@ def corpus_vectors(
 ) -> np.ndarray:
     """Load or compute the contextual document vectors for a corpus."""
     groups = group_corpus(corpus)
-    key = f"corpus-structured-{chunk_budget}-{chunk_budget}"
+    key = (
+        f"corpus-structured-{chunk_budget}-{chunk_budget}"
+        f"{model_cache_suffix(model)}"
+    )
     cache_dir = ROOT / "scripts" / ".cache"
     pattern = f"{key}-context-d{dimensions}-*.pkl"
     before = set(cache_dir.glob(pattern))
@@ -269,8 +293,9 @@ def corpus_vectors(
 
 def query_vector(text: str, model: str, dimensions: int, tpm: int) -> np.ndarray:
     """Embed one retrieval query with the contextual endpoint's query role."""
+    key = f"diagnostic-queries{model_cache_suffix(model)}"
     grouped = embed_groups_cached(
-        "diagnostic-queries", [[text]], model, "query", tpm, dimensions
+        key, [[text]], model, "query", tpm, dimensions
     )
     vector = np.asarray([grouped[0][0]], dtype=np.float32)
     return normalise(vector)[0]
@@ -444,7 +469,9 @@ def main() -> int:
                 query, args.voyage_model, args.voyage_dimensions, args.tpm
             )
             order = rank_chunks(corpus, vectors, qvec, candidates=20)
-            kept = apply_rerank(query, corpus, order, reranker, keep=8)
+            kept, reranked = apply_rerank(
+                query, corpus, order, reranker, keep=8
+            )
             context, used = assemble_context(kept, args.budget)
             page = generate(client, module, context)
             coverage = symbol_coverage(symbols, context, page)
@@ -454,6 +481,7 @@ def main() -> int:
                 f"  retrieval  context {used} tok"
                 f" | symbols {covered}/{len(coverage)}"
                 f" | citations {valid}/{total}"
+                f" | rerank {'on' if reranked else 'off'}"
                 f" | {len(page.split())} words"
             )
             results.append(
@@ -463,7 +491,7 @@ def main() -> int:
                     "page": page,
                     "symbols": coverage,
                     "groundedness": [valid, total],
-                    "rerank": reranker is not None,
+                    "rerank": reranked,
                 }
             )
             continue
