@@ -26,6 +26,12 @@ from dotenv import load_dotenv
 load_dotenv(Path(r"C:\Projects\deepwiki-open\.env"))
 load_dotenv(ROOT / ".env")
 
+from cost import (  # noqa: E402
+    BudgetExceeded,
+    budget_guard,
+    format_quote,
+    quote_texts,
+)
 from eval_decider_rerank import (  # noqa: E402
     CACHE_PATHS,
     DECISIONS_URL,
@@ -160,6 +166,15 @@ def main() -> int:
     parser.add_argument("--workers", type=int, default=4)
     parser.add_argument("--rps", type=float, default=8.0)
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument(
+        "--quote", action="store_true", help="print the preflight quote and exit"
+    )
+    parser.add_argument(
+        "--max-cost",
+        type=float,
+        default=None,
+        help="abort if the upper-bound quote exceeds this many dollars",
+    )
     args = parser.parse_args()
 
     files = rust_files(args.repo, args.stride)
@@ -227,13 +242,45 @@ def main() -> int:
     print(f"packed cache {cache_path.name}: {len(group_rows)} groups")
 
     todo: list[tuple[int, int, list[int]]] = []
+    cached_groups = 0
     for i in range(len(queries)):
         candidates = cosine_orders[i][: args.topk]
         for start in range(0, len(candidates), args.group_size):
             group = candidates[start : start + args.group_size]
             if not all((i, int(idx)) in packed for idx in group):
                 todo.append((i, start // args.group_size, group))
-    print(f"groups to score: {len(todo)}")
+            else:
+                cached_groups += 1
+    print(f"groups to score: {len(todo)} | cached: {cached_groups}")
+
+    quote_result = quote_texts(
+        "perplexity",
+        MODEL,
+        [
+            build_state(
+                queries[i]["query"],
+                [corpus[int(idx)]["text"] for idx in group],
+            )
+            + "\n"
+            + json.dumps(build_questions(len(group)))
+            for i, _, group in todo
+        ],
+        cached_requests=cached_groups,
+        output_tokens_per_request=args.group_size,
+        # Packed label/JSON text tokenizes more efficiently than code. The
+        # 100-query run measured ~4.1 chars/token; 4.0 keeps the quote slightly
+        # conservative without the 20% overshoot of the pointwise 3.6 ratio.
+        chars_per_token=4.0,
+    )
+    print("  quote:")
+    print(format_quote(quote_result))
+    try:
+        budget_guard(quote_result, args.max_cost)
+    except BudgetExceeded as exc:
+        print(f"  BUDGET: {exc}")
+        return 2
+    if args.quote:
+        return 0
 
     if args.dry_run:
         for i, g, group in todo[:3]:
@@ -246,6 +293,7 @@ def main() -> int:
 
     limiter = RateLimiter(args.rps)
     errors = 0
+    new_tokens = 0
     if todo:
         with ThreadPoolExecutor(max_workers=args.workers) as pool:
             futures = {
@@ -266,6 +314,7 @@ def main() -> int:
                     errors += 1
                     print(f"\n  error q{i} group {g}: {exc}")
                     continue
+                new_tokens += tokens
                 row = {
                     "q": i,
                     "group": g,
@@ -353,11 +402,17 @@ def main() -> int:
     elapsed = [row["elapsed"] for row in group_rows]
     tokens = sum(row["tokens"] for row in group_rows)
     cost = tokens * 0.02 / 1_000_000
+    actual_cost = new_tokens * 0.02 / 1_000_000
     print(
         f"  groups {len(group_rows)} | tokens {tokens:,} | ${cost:.4f}"
         f" | latency mean {np.mean(elapsed):.2f}s"
         f" p95 {np.percentile(elapsed, 95):.2f}s"
         f" | errors {errors}"
+    )
+    print(
+        f"  quote ${quote_result.cost_usd:.4f}"
+        f" (upper ${quote_result.upper_usd:.4f})"
+        f" | actual ${actual_cost:.4f} ({new_tokens:,} new tokens)"
     )
 
     summary = {
@@ -373,6 +428,10 @@ def main() -> int:
         "packed_norm": evaluate(packed_norm_orders, corpus, queries, hit_strict),
         "tokens": tokens,
         "cost_usd": cost,
+        "quoted_cost_usd": quote_result.cost_usd,
+        "quoted_upper_usd": quote_result.upper_usd,
+        "run_tokens": new_tokens,
+        "actual_cost_usd": actual_cost,
         "latency_mean_s": float(np.mean(elapsed)),
         "latency_p95_s": float(np.percentile(elapsed, 95)),
         "errors": errors,

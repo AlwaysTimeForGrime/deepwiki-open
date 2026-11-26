@@ -223,6 +223,36 @@ Both scripts resume from their own score files under `scripts\.cache`. Use
 `--arm context4` for the reference arm. Pointwise and packed caches are
 separate; the packed run does not reuse pointwise scores.
 
+### Cost preflight
+
+`scripts/cost.py` holds the price registry (`PRICING_AS_OF` = 2026-11-26) and
+quotes a run before it starts. The two Decider eval scripts accept `--quote`
+and `--max-cost`:
+
+```powershell
+# print the quote and exit without calling the API
+api\.venv\Scripts\python.exe scripts\eval_decider_rerank.py --arm pplx `
+  --topk 100 --quote
+
+# refuse to start if the upper bound exceeds $0.05
+api\.venv\Scripts\python.exe scripts\eval_decider_packed.py --arm pplx `
+  --topk 100 --group-size 25 --max-cost 0.05
+```
+
+The quote counts only uncached requests, estimates input tokens from the exact
+texts (`3.6` chars/token pointwise, `4.0` packed), and adds a 10% upper bound.
+After the run it prints quoted vs actual. Standalone:
+
+```powershell
+api\.venv\Scripts\python.exe scripts\cost.py --list
+api\.venv\Scripts\python.exe scripts\cost.py --provider voyage `
+  --model voyage-context-4 --requests 1 --input-tokens 1000000
+```
+
+Prices come from the provider pages; an unknown model raises instead of
+guessing. Add new models to `PRICING` in `scripts/cost.py` and update
+`PRICING_AS_OF`.
+
 The settled server defaults are **12 chunks / 4,608 tokens**; a plain restart
 uses them. To reproduce the 16/8,192 sensitivity check, set
 `PPLX_MAX_CHUNKS=16` and `PPLX_MAX_TOKENS=8192`, and use `--voyage-model
