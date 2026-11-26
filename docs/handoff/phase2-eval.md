@@ -6,15 +6,16 @@ by construction. This note defines the smallest honest replacement.
 
 ## 0. Cheap diagnostic before building anything — DONE
 
-**Outcome (2026-11-25): page quality is not retrieval-limited; do not build
-graph retrieval.** See [`diagnostic-a.md`](diagnostic-a.md).
+**Outcome (2026-11-25): gaps are page scope/coverage, not missing
+relationships; do not build graph retrieval.** See
+[`diagnostic-a.md`](diagnostic-a.md).
 
 With a full-repo index, four of five module pages drew all eight context chunks
 from their own files; the fifth mixed three parent-file chunks with related
-code. Pages were grounded and every citation valid. Earlier missing-context
-runs were corpus-sampling artifacts: a 1/20 sample omitted the modules, and a
-union corpus over-focused on them. The remaining limitation is page
-length/coverage, not missing relationships.
+code. Pages were grounded and every citation valid. The computed symbol gaps
+are unmentioned submodule/large-file items, not symbols a page claim needed.
+Earlier missing-context runs were corpus-sampling artifacts: a 1/20 sample
+omitted the modules, and a union corpus over-focused on them.
 
 Original gate, kept for the record: generate five module pages with the current
 best stack, classify each failure as *missing context* or *bad synthesis*; if
