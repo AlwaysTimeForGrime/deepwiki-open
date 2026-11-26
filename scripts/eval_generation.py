@@ -102,10 +102,19 @@ SYMBOL_TYPES = {
 }
 
 
+def module_files(module: Path) -> list[Path]:
+    """A Rust module's files: its package directory plus the sibling .rs file."""
+    files = set(module.glob("*.rs"))
+    parent = module.parent / f"{module.name}.rs"
+    if parent.is_file():
+        files.add(parent)
+    return sorted(files)
+
+
 def module_symbols(directory: Path) -> list[dict]:
-    """Top-level Rust items in the module's direct files."""
+    """Top-level Rust items in the module's files."""
     symbols: list[dict] = []
-    for file in sorted(directory.glob("*.rs")):
+    for file in module_files(directory):
         try:
             root = PARSER.parse(file.read_bytes()).root_node
         except OSError:
@@ -155,7 +164,7 @@ def module_query(repo: Path, module: Path) -> str:
     relative = module.relative_to(repo).as_posix()
     lines = [f"Module: {relative}"]
     lines.extend(
-        f"- {file.relative_to(repo).as_posix()}" for file in sorted(module.glob("*.rs"))
+        f"- {file.relative_to(repo).as_posix()}" for file in module_files(module)
     )
     return "\n".join(lines)
 
