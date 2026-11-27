@@ -114,6 +114,11 @@ def write_config_snapshot(run_dir: Path, spec: RunSpec) -> Path:
         f"extensions = {list(spec.parameters.get('extensions', ['.rs'])) if not isinstance(spec.parameters.get('extensions'), str) else [spec.parameters.get('extensions')]}",
         f"exclude = {list(spec.parameters.get('exclude', []))}",
         f"stride = {spec.stride}",
+        *(
+            [f"max_files = {int(spec.parameters['max_files'])}"]
+            if spec.parameters.get("max_files") is not None
+            else []
+        ),
         "",
         "[queries]",
         f"path = {value(spec.questions)}",

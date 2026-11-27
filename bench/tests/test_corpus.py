@@ -14,6 +14,9 @@ def test_discover_files_is_sorted_and_applies_stride(tmp_path: Path):
         tmp_path / "b.rs",
     ]
     assert discover_files(tmp_path, suffixes=(".rs",), stride=2) == [tmp_path / "a.rs"]
+    assert discover_files(tmp_path, suffixes=(".rs",), max_files=1) == [
+        tmp_path / "a.rs"
+    ]
 
 
 def test_build_corpus_loads_and_chunks_discovered_files(tmp_path: Path):

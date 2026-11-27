@@ -474,6 +474,7 @@ def cli(
 @click.option("--top-k", type=int, default=None, help="Retrieved chunks per query.")
 @click.option("--k", "k_values", type=int, multiple=True, help="Recall cutoffs.")
 @click.option("--stride", type=int, default=None, help="Deterministic file stride.")
+@click.option("--max-files", type=int, default=None, help="Cap discovered source files.")
 @click.option("--max-cost", type=float, default=None, help="Upper-bound USD ceiling.")
 @click.option("--dry-run", is_flag=True, help="Preflight only; no network.")
 @click.option("--out", "out_dir", type=click.Path(path_type=str), default=None)
@@ -502,6 +503,7 @@ def retrieve(
     top_k: int | None,
     k_values: tuple[int, ...],
     stride: int | None,
+    max_files: int | None,
     max_cost: float | None,
     dry_run: bool,
     out_dir: str | None,
@@ -543,6 +545,11 @@ def retrieve(
         if stride is not None
         else int(_cfg(settings.config, "corpus.stride", _cfg(settings.config, "bench.stride", 1)))
     )
+    selected_max_files = (
+        max_files
+        if max_files is not None
+        else _cfg(settings.config, "corpus.max_files")
+    )
     selected_max_cost = max_cost if max_cost is not None else float(_cfg(settings.config, "cost.max_usd", 5.0))
     selected_out = _path(out_dir, Path.cwd()) if out_dir else settings.runs_dir
 
@@ -568,6 +575,11 @@ def retrieve(
             "dimensions": selected_dims,
             "extensions": _cfg(settings.config, "corpus.extensions", [".rs"]),
             "exclude": _cfg(settings.config, "corpus.exclude", []),
+            "max_files": (
+                int(selected_max_files)
+                if selected_max_files is not None
+                else None
+            ),
         },
     )
 
@@ -867,6 +879,11 @@ def _node_from_command(
                 )
             ),
             "top_k": int(_cfg(settings.config, "retrieval.top_k", 10)),
+            "max_files": (
+                int(_cfg(settings.config, "corpus.max_files"))
+                if _cfg(settings.config, "corpus.max_files") is not None
+                else None
+            ),
             "k_values": configured_k,
             "extensions": (
                 (raw_extensions,)
