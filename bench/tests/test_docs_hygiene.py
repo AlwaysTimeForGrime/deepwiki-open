@@ -66,6 +66,28 @@ def test_agents_root_and_chain_caps() -> None:
     assert violations == [], f"AGENTS.md cap violations: {violations}"
 
 
+def test_root_agents_cap_is_enforced(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    checker = load_script("check_agents_md_size")
+    (tmp_path / "AGENTS.md").write_text("x" * 12_101, encoding="utf-8")
+    monkeypatch.setattr(checker, "tracked_agents_files", lambda _repo: ["AGENTS.md"])
+
+    assert any("AGENTS.md" in violation for violation in checker.check(tmp_path))
+
+
+def test_agents_chain_cap_is_enforced(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    checker = load_script("check_agents_md_size")
+    (tmp_path / "AGENTS.md").write_text("x" * 12_000, encoding="utf-8")
+    child = tmp_path / "bench" / "AGENTS.md"
+    child.parent.mkdir()
+    child.write_text("x" * 19_000, encoding="utf-8")
+    monkeypatch.setattr(
+        checker, "tracked_agents_files", lambda _repo: ["AGENTS.md", "bench/AGENTS.md"]
+    )
+
+    violations = checker.check(tmp_path)
+    assert any("chain cap" in violation for violation in violations)
+
+
 def test_generated_docs_check_is_clean() -> None:
     """check_generated_docs.py must exit 0 on clean tree."""
     res = subprocess.run([sys.executable, str(REPO_ROOT / "scripts" / "check_generated_docs.py"), "--repo", str(REPO_ROOT)], capture_output=True, text=True)
