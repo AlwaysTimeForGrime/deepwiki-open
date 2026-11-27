@@ -167,9 +167,7 @@ def _load_parent(run_dir: Path) -> _ParentRun:
 
 
 def _load_queries(run_dir: Path) -> tuple[Query, ...]:
-    path = run_dir / "queries.jsonl"
-    if not path.exists():
-        raise ValueError(f"parent run has no queries.jsonl: {run_dir}")
+    path = runio.resolve_run_artifact(run_dir, "queries.jsonl")
     queries: list[Query] = []
     seen: set[str] = set()
     for line_number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):

@@ -18,6 +18,7 @@ from typing import Any
 
 from pydantic import ValidationError
 
+from . import runio
 from .metrics import first_line_hit as _first_line_hit
 from .metrics import strict_hit as _strict_hit
 from .models import Chunk, Query, RankedResult
@@ -97,10 +98,13 @@ def load_run_bundle(run_dir: Path) -> RunBundle:
 
     directory = _run_directory(run_dir)
     manifest = _read_manifest(directory)
+    queries_path = runio.resolve_run_artifact(directory, QUERIES_NAME)
+    chunks_path = runio.resolve_run_artifact(directory, CHUNKS_NAME)
+    ranked_path = runio.resolve_run_artifact(directory, RANKED_NAME)
 
     queries: list[Query] = []
     query_lines: dict[str, int] = {}
-    for number, payload in _read_jsonl(directory / QUERIES_NAME):
+    for number, payload in _read_jsonl(queries_path):
         try:
             query = Query.model_validate(payload)
         except ValidationError as exc:
@@ -116,7 +120,7 @@ def load_run_bundle(run_dir: Path) -> RunBundle:
         queries.append(query)
 
     chunks: list[Chunk] = []
-    for number, payload in _read_jsonl(directory / CHUNKS_NAME):
+    for number, payload in _read_jsonl(chunks_path):
         try:
             chunk = Chunk.model_validate(payload)
         except ValidationError as exc:
@@ -127,7 +131,7 @@ def load_run_bundle(run_dir: Path) -> RunBundle:
 
     grouped: dict[str, list[RankedResult]] = {query.id: [] for query in queries}
     ranked_lines: dict[tuple[str, int], int] = {}
-    for number, payload in _read_jsonl(directory / RANKED_NAME):
+    for number, payload in _read_jsonl(ranked_path):
         try:
             result = RankedResult.model_validate(payload)
         except ValidationError as exc:

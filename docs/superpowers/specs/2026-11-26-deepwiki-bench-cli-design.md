@@ -39,11 +39,11 @@ These are deliberately absent from v1. Do not add hidden support for them.
 
 Implemented: `init`, `doctor`, `config`, `scan`, `chunks`, `questions`, `retrieve`, `rerank`, `purity`, `generate`, `inspect`, `compare`, `runs list|show|path|delete`, `report`, `completion`.
 
-Partial: `--format jsonl|csv` is reserved and exits 2; only `table` and `json` are implemented. `run <recipe>` is specified but not registered. Manifest lifecycle writes `running` at creation for retrieval and marks `cancelled` on Ctrl-C; child runners write running/final/failed but not `cancelled`, and exit code 5 is not emitted. `doctor` checks imports, not full parser/encoding probes. `report.html` has metric cards and per-query results, not CI bars or a chunk viewer. `compare` shows deltas and a direction-aware verdict, not CI-overlap significance. Provider preflight still counts texts rather than batches, though live transports batch requests.
+Partial: `--format jsonl|csv` is reserved and exits 2; only `table` and `json` are implemented. `run <recipe>` is registered for command, stages, and explicit node recipes, including the Pydantic-node workflow kernel. Manifest lifecycle writes `running` at creation for retrieval and workflow runs and marks `cancelled` on Ctrl-C; child runners write running/final/failed but not `cancelled`, and exit code 5 is not emitted. `doctor` checks imports, not full parser/encoding probes. `report.html` has metric cards and per-query results, not CI bars or a chunk viewer. `compare` shows deltas and a direction-aware verdict, not CI-overlap significance. Provider preflight still counts texts rather than batches, though live transports batch requests.
 
 Fixed after the slice-1 review: exit codes 0/1/2/3/4/130 now propagate; gate failures emit one document; contextual embedding vectors are mapped back to chunk indices; retrieval writes a running manifest before provider work; `report --out` writes the requested file; baseline accepts run IDs; purity copies its input artifacts; `corpus.extensions`, `corpus.exclude`, and `corpus.stride` are honored; audit uses word-boundary matches and skips keywords.
 
-Deferred: `run <recipe>`, `questions generate`, `decider`, and any platform commands.
+Deferred: `questions generate` and any platform commands. `run <recipe>` and the pointwise/packed decider node are implemented.
 
 ## 3. Vocabulary
 
@@ -490,7 +490,7 @@ deepwiki-bench run <recipe> [--set KEY=VALUE ...]
 
 v1 recipes: `retrieval`, `retrieval-rerank`, `retrieval-purity`, `full`.
 
-**Status:** specified but not registered in slice 1. It is the one remaining composition command.
+**Status:** registered. Recipes may use a legacy `command`/`base`/`stages` shape or an explicit `nodes`/`edges` graph. `--plan` never requires API keys and shows unpriced nodes as `n/a`; live runs enforce the unpriced and upper-bound cost gates before execution.
 
 ### 8.12 `runs`
 
@@ -753,9 +753,7 @@ Acceptance for the slice:
 
 Not in v1, not registered in help:
 
-- `run <recipe>` (the remaining composition command);
 - `questions generate`;
-- `decider pointwise|packed`;
 - `platform status|submit` and any Prefect, Postgres, Redis/Memurai, MLflow, SQL Server, gRPC, or FastMCP commands;
 - multi-repository runs;
 - negative, shuffled, graph-derived, and versioned-memory datasets;

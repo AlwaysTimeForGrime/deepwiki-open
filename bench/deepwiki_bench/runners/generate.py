@@ -67,10 +67,12 @@ class GenerateRunner:
 
         parent_dir = Path(parent_run_dir)
         parent_manifest = runio.load_manifest(parent_dir)
-        queries = tuple(Query.model_validate(record) for record in _read_jsonl(parent_dir / "queries.jsonl"))
+        queries_path = runio.resolve_run_artifact(parent_dir, "queries.jsonl")
+        ranked_path = runio.resolve_run_artifact(parent_dir, "ranked.jsonl")
+        queries = tuple(Query.model_validate(record) for record in _read_jsonl(queries_path))
         if not queries:
             raise ValueError("parent run has no queries")
-        ranked = tuple(RankedResult.model_validate(record) for record in _read_jsonl(parent_dir / "ranked.jsonl"))
+        ranked = tuple(RankedResult.model_validate(record) for record in _read_jsonl(ranked_path))
         results_by_query = _results_by_query(ranked)
         selected = queries[:modules]
 
