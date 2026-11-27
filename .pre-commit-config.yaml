@@ -1,4 +1,4 @@
-# Pre-commit hooks for deepwiki-open (Next.js frontend + FastAPI backend)
+# Pre-commit hooks for deepwiki-open's Python backend and evaluation tooling
 #
 # Setup:
 #   pipx install pre-commit        # or: pip install pre-commit
@@ -16,9 +16,6 @@ exclude: |
     .*\.bak|
     api/logs/.*|
     .*/__pycache__/.*|
-    public/.*\.svg|
-    yarn\.lock|
-    package-lock\.json|
     uv\.lock|
     api/poetry\.lock
   )$
@@ -42,8 +39,8 @@ repos:
       - id: check-yaml
       - id: check-toml
       - id: check-json
-        # .vscode/*.json and tsconfig.json are JSONC (allow comments) -> skip
-        exclude: ^(\.vscode/|tsconfig\.json$)
+        # .vscode/*.json may contain JSONC (allow comments) -> skip
+        exclude: ^\.vscode/
       - id: detect-private-key
 
   # ---------------------------------------------------------------------------
