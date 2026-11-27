@@ -50,10 +50,13 @@ class RetrievalRunner:
             raise ValueError("retrieval requires a questions file")
         if progress:
             progress("scan", 0, 1)
+        raw_max_files = spec.parameters.get("max_files")
+        max_files = int(raw_max_files) if raw_max_files is not None else None
         files = discover_files(
             spec.repository,
             suffixes=_extensions(spec),
             stride=spec.stride,
+            max_files=max_files,
             exclude=tuple(str(item) for item in spec.parameters.get("exclude", ())),
         )
         if not files:

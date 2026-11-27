@@ -23,6 +23,7 @@ class ProviderResponseError(RuntimeError):
 
 MAX_BATCH_TEXTS = 128
 MAX_BATCH_CHARS = 200_000
+MAX_CONTEXT_TOKENS = 24_000
 
 
 def _batch_texts(texts: Sequence[str]) -> list[list[str]]:
@@ -39,6 +40,26 @@ def _batch_texts(texts: Sequence[str]) -> list[list[str]]:
     if current:
         batches.append(current)
     return batches
+
+
+def _split_context_group(
+    group: Sequence[str], *, max_tokens: int = MAX_CONTEXT_TOKENS
+) -> list[list[str]]:
+    """Split a file-level group so no contextual example exceeds the model window."""
+    sub_groups: list[list[str]] = []
+    current: list[str] = []
+    tokens = 0
+    for text in group:
+        estimate = max(1, len(text) // 4)
+        if current and tokens + estimate > max_tokens:
+            sub_groups.append(current)
+            current = []
+            tokens = 0
+        current.append(text)
+        tokens += estimate
+    if current:
+        sub_groups.append(current)
+    return sub_groups
 
 
 def _batch_groups(groups: Sequence[Sequence[str]]) -> list[list[list[str]]]:
@@ -87,7 +108,12 @@ class LiveEmbeddingProvider:
 
         client = voyageai.Client()
         vectors: list[list[float]] = []
-        for batch in _batch_groups(groups):
+        prepared_groups = [
+            sub_group
+            for group in groups
+            for sub_group in _split_context_group(group)
+        ]
+        for batch in _batch_groups(prepared_groups):
             response = client.contextualized_embed(
                 inputs=batch,
                 model=self.model,

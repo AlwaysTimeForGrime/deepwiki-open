@@ -45,6 +45,7 @@ def discover_files(
     *,
     suffixes: Sequence[str] = (".rs",),
     stride: int = 1,
+    max_files: int | None = None,
     exclude: Sequence[str] = (),
 ) -> list[Path]:
     """Discover source files in deterministic path order.
@@ -54,6 +55,8 @@ def discover_files(
     """
     if stride < 1:
         raise ValueError("stride must be positive")
+    if max_files is not None and max_files < 1:
+        raise ValueError("max_files must be positive")
     root = Path(repository).resolve()
     if not root.is_dir():
         raise ValueError(f"repository is not a directory: {root}")
@@ -78,7 +81,8 @@ def discover_files(
             if path.is_file() and not path.is_symlink():
                 files.append(path)
 
-    return files[::stride]
+    selected = files[::stride]
+    return selected[:max_files] if max_files is not None else selected
 
 
 def _excluded(path: Path, root: Path, patterns: Sequence[str]) -> bool:

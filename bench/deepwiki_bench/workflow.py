@@ -142,6 +142,7 @@ class RetrieveNode(BaseStageNode):
     word_budget: int = 350
     word_overlap: int = 100
     stride: int = 1
+    max_files: int | None = None
     top_k: int = 10
     k_values: tuple[int, ...] = (1, 5, 10)
     extensions: tuple[str, ...] = (".rs",)
@@ -165,6 +166,8 @@ class RetrieveNode(BaseStageNode):
             raise ValueError("chunk budgets must be positive")
         if self.stride < 1:
             raise ValueError("stride must be positive")
+        if self.max_files is not None and self.max_files < 1:
+            raise ValueError("max_files must be positive")
         if self.word_overlap < 0 or self.word_overlap >= self.word_budget:
             raise ValueError("word_overlap must be in [0, word_budget)")
         return self
@@ -1209,6 +1212,7 @@ def _retrieval_spec(ctx: RunContext, node: RetrieveNode) -> RunSpec:
             "dimensions": node.dimensions,
             "extensions": list(node.extensions),
             "exclude": list(node.exclude),
+            "max_files": node.max_files,
         },
     )
 
