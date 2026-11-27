@@ -1,6 +1,6 @@
 # ADR 0002: Documentation hygiene: generated docs, AGENTS.md caps, and llms.txt
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-11-27
 - **Decision owner:** deepwiki-open
 - **Supersedes:** none
