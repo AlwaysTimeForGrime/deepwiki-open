@@ -252,10 +252,10 @@ One canonical record per run. Proposed fields:
   "created_at": "2026-11-27T11:21:33Z",
   "repo": {
     "name": "codex-rs",
-    "path": "C:/Projects/codex/codex-rs",
+    "relative_path": "codex-rs",
     "revision": "f67868d05034d989bcda1503795039cd7ac8e6a3",
     "dirty": false,
-    "worktree_digest": "clean"
+    "tree_digest": "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
   },
   "campaign": "decider-quality",
   "experiment": "packed-vs-pointwise",
@@ -290,11 +290,13 @@ One canonical record per run. Proposed fields:
     "cost_usd": 0.12808
   },
   "artifacts": {
-    "source_run_dir": "C:/Users/.../bench-codex-rs/runs/...",
-    "artifact_root": "docs/bench-results/.artifacts/codex-rs/...",
+    "retention_mode": "local_gitignored",
+    "artifact_uri": "file://docs/bench-results/.artifacts/codex-rs/decider-quality/packed-vs-pointwise/voyage-context-4__pplx-packed5-min0.5/2026-11-27T1121Z",
     "workflow_manifest_sha256": "...",
     "questions_sha256": "...",
     "decisions_sha256": "...",
+    "chunks_sha256": "...",
+    "ranked_sha256": "...",
     "inline_decisions": true
   },
   "notes": "Single live sample; not a statistical benchmark."
@@ -309,13 +311,15 @@ Rules:
 - Metrics are copied from child `metrics.csv`; none are invented.
 - `headline` defaults to the decider node’s `first_line_recall@1`, falling back
   to retrieval; the selector is recorded.
-- Per-node `run_dir` is absent. `source_run_dir` identifies the workflow run;
-  archived child runs live at `artifact_root/<node_id>/`.
-- Unknown fields are rejected by the Pydantic model.
+- All stored filesystem references are repository-relative POSIX paths or uniform
+  URIs (`file://...`, `s3://...`). Host-local absolute paths are never committed.
+- Unknown fields are rejected during write (`extra="forbid"`), but readers ignore
+  newer non-breaking fields for forward-compatibility.
+- `usage` reflects provider-billed token totals.
 
 ### 7. Artifact policy
 
-Committed per run:
+Committed to Git per run:
 
 - `run.json`
 - `questions.json` when the source query file is available
@@ -323,7 +327,7 @@ Committed per run:
 - `decisions.jsonl` when `<= 1 MiB`
 - `AGENTS.md`, `INDEX.md`
 
-Never committed:
+Never committed to Git:
 
 - `chunks.jsonl` (source text)
 - `ranked.jsonl` (source text, regenerable)
@@ -333,13 +337,14 @@ Never committed:
 
 Durable raw retention:
 
+By default, raw artifacts are archived into the repository-local gitignored store:
 ```
 docs/bench-results/.artifacts/<repo>/<campaign>/<experiment>/<variant>/<run_id>/
 ```
-
-`.artifacts/` is ignored by Git. `publish --archive-artifacts` copies full child
-run directories into that store; without it, `run.json` records the temporary
-source path and hashes.
+`.artifacts/` is ignored by Git and verified by blob-size guards.
+Optionally, an external blob store URI may be provided via `--artifact-root` (e.g.
+`s3://my-bucket/...` or `gs://...`). If archival is skipped, `retention_mode` is
+`metadata_only`, `artifact_uri` is `null`, and hashes are still recorded.
 
 ### 8. Generated indexes
 
@@ -348,7 +353,6 @@ source path and hashes.
 ```json
 {
   "schema_version": 1,
-  "generated_at": "2026-11-27T12:00:00Z",
   "runs": [
     {
       "run_id": "2026-11-27T1121Z",
@@ -365,8 +369,10 @@ source path and hashes.
 }
 ```
 
-`index.json` is generated from `run.json`; it is never hand-edited. Per-level
-`index.json` files are omitted; `INDEX.md` is the browsing surface.
+`index.json` is generated from `run.json`; it is never hand-edited. Volatile
+non-deterministic timestamps (`generated_at`) are omitted so byte-for-byte
+`--check` remains reproducible. Per-level `index.json` files are omitted;
+`INDEX.md` is the browsing surface.
 
 ## Code outline
 

@@ -134,13 +134,12 @@ Generate two files from the same docs enumeration:
 
 Enumeration rules:
 
-- include `docs/**/*.md` (and `.mdx` if introduced);
+- include all documentation pages in the repository docs tree (`docs/**/*.md`);
 - exclude `docs/archive/**` by default (historical, not current guidance);
-- exclude generated skill catalogs or other generated pages whose parent index
-  already summarizes them;
-- `SECTIONS` controls order and grouping; `ABSORB` assigns every uncurated page
-  to a fallback section;
-- no page may be missing from both outputs.
+- exclude generated skill catalogs or internal build artifacts whose parent index already summarizes them;
+- the set of included documents is strictly defined as `included_corpus = all_docs - exclusions`;
+- `SECTIONS` controls order and grouping; `ABSORB` assigns every uncurated page in `included_corpus` to a fallback section;
+- every page in `included_corpus` must appear in both outputs; tests verify that no page is missing.
 
 `llms-full.txt` is for external LLM ingestion, not for `AGENTS.md` context. It
 can be large; it is generated, compressed by the consumer, and never loaded
@@ -155,7 +154,7 @@ scripts/generate_llms_txt.py --check
 deepwiki-bench results index --check     # ADR 0001
 ```
 
-`--check` renders in memory, compares bytes, prints stale paths, and exits 1
+`--check` renders in memory, compares bytes (with CRLF normalized to LF), prints stale paths, and exits 1
 without writing. A precommit hook runs the check; CI runs the same check. The
 generator itself writes atomically (`tmp` then `replace`) so a failed run does
 not leave a half-written index.
@@ -181,28 +180,34 @@ This repository uses `.pre-commit-config.yaml`, not lefthook. Add local hooks:
         name: AGENTS.md size and chain caps
         entry: python scripts/check_agents_md_size.py
         language: system
+        always_run: true
         pass_filenames: false
-        files: '(^|/)AGENTS\.md$'
       - id: generated-docs
         name: generated docs are current
         entry: python scripts/check_generated_docs.py
         language: system
+        always_run: true
         pass_filenames: false
-        files: '^(docs/|bench/)'
 ```
 
-`check_generated_docs.py` runs the registered generators with `--check`:
+`check_agents_md_size.py` uses Python standard library only and normalizes all line endings
+(`CRLF` -> `LF`) before calculating character budgets.
+
+`check_generated_docs.py` runs the registered generators with `--check`. To guarantee
+compatibility across environments where `deepwiki-bench` may not be on the global `PATH`,
+the checker discovers the repo's virtual environment python (`.venv/Scripts/python.exe` on Windows,
+`.venv/bin/python` on POSIX) or falls back with a diagnostic message:
 
 ```python
 GENERATORS = (
-    ("llms", ("python", "scripts/generate_llms_txt.py", "--check")),
-    ("bench-results", ("deepwiki-bench", "results", "index", "--check")),
+    ("llms", (sys.executable, "scripts/generate_llms_txt.py", "--check")),
+    ("bench-results", (bench_python, "-m", "deepwiki_bench.cli", "results", "index", "--check")),
 )
 ```
 
-CI runs the same commands in a `docs` job. The reference’s `scripts/check
---only agents-md` and `repo-guards.yml` are the model; this repo does not need
-to copy the whole guard framework.
+CI runs the same commands in a `docs` job. Rolling out the checks is phased: ADR 0002 introduces
+the harness and registers `generate_llms_txt.py`; ADR 0001 registers `deepwiki-bench results index`
+once the bench module lands, preventing CI deadlocks during development.
 
 ### 5. Bench-results integration
 
