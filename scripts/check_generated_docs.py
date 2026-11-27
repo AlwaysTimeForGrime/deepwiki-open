@@ -17,23 +17,37 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 
+def python_can_import_bench(python: Path, repo: Path) -> bool:
+    """Return whether an interpreter can load the bench CLI and dependencies."""
+    try:
+        proc = subprocess.run(
+            [str(python), "-c", "import deepwiki_bench.cli"],
+            cwd=repo,
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return proc.returncode == 0
+
+
 def find_bench_python(repo: Path) -> Path | None:
-    """Find the venv python interpreter across Windows and POSIX."""
+    """Find the first candidate interpreter that can run the bench CLI."""
     candidates = [
         repo / "api" / ".venv" / "Scripts" / "python.exe",
         repo / "api" / ".venv" / "bin" / "python",
         repo / ".venv" / "Scripts" / "python.exe",
         repo / ".venv" / "bin" / "python",
+        Path(sys.executable),
     ]
-    for c in candidates:
-        if c.is_file():
-            return c
-    # If the current interpreter has deepwiki_bench available, use it
-    try:
-        import deepwiki_bench  # noqa: F401
-        return Path(sys.executable)
-    except ImportError:
-        pass
+    seen: set[Path] = set()
+    for candidate in candidates:
+        if candidate in seen or (candidate != Path(sys.executable) and not candidate.is_file()):
+            continue
+        seen.add(candidate)
+        if python_can_import_bench(candidate, repo):
+            return candidate
     return None
 
 
@@ -58,7 +72,7 @@ def main(argv: list[str] | None = None) -> int:
                 ("bench-results", [str(bench_py), "-m", "deepwiki_bench.cli", "results", "index", "--check", "--root", str(repo / "docs" / "bench-results")])
             )
     else:
-        msg = "WARNING: deepwiki-bench virtualenv not found; skipping bench-results index check."
+        msg = "No usable Python interpreter found for deepwiki-bench; skipping bench-results index check."
         if args.strict or os.environ.get("CI"):
             print(f"ERROR: {msg} In CI or strict mode, this is required.", file=sys.stderr)
             return 1

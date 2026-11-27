@@ -2,18 +2,19 @@
 
 from __future__ import annotations
 
-import csv
 import hashlib
 import json
+import os
 import re
 import shutil
+import tempfile
 from collections import defaultdict
 from collections.abc import Sequence
 from datetime import datetime
 from pathlib import Path, PurePosixPath
 from typing import Any, Literal
 
-from pydantic import Field, field_validator
+from pydantic import Field
 
 from . import runio
 from .models import BenchModel
@@ -117,8 +118,11 @@ class RunRecord(BenchModel):
     notes: str | None = None
 
 
+MetaKind = Literal["root", "repo", "campaign", "experiment", "variant"]
+
+
 class LevelMeta(BenchModel):
-    kind: Literal["root", "repo", "campaign", "experiment", "variant"]
+    kind: MetaKind
     title: str
     description: str = ""
     question: str | None = None
@@ -133,7 +137,7 @@ def _read_json(path: Path) -> dict[str, Any]:
         return json.load(f)
 
 
-def load_meta(path: Path, *, kind: str, fallback_title: str) -> LevelMeta:
+def load_meta(path: Path, *, kind: MetaKind, fallback_title: str) -> LevelMeta:
     meta_file = path / "meta.json"
     if meta_file.is_file():
         data = _read_json(meta_file)
@@ -141,7 +145,7 @@ def load_meta(path: Path, *, kind: str, fallback_title: str) -> LevelMeta:
     return LevelMeta(kind=kind, title=fallback_title)
 
 
-def ensure_meta(path: Path, *, kind: str, title: str) -> LevelMeta:
+def ensure_meta(path: Path, *, kind: MetaKind, title: str) -> LevelMeta:
     meta_file = path / "meta.json"
     if meta_file.is_file():
         return LevelMeta.model_validate(_read_json(meta_file))
@@ -316,6 +320,81 @@ def write_if_changed(path: Path, content: str, *, check: bool) -> bool:
     return True
 
 
+def _snapshot_generated_indexes(root: Path) -> dict[Path, bytes]:
+    """Capture generated catalog files so a failed publish can restore them exactly."""
+    if not root.exists():
+        return {}
+    paths = {root / "index.json", *root.rglob("AGENTS.md"), *root.rglob("INDEX.md")}
+    return {path: path.read_bytes() for path in paths if path.is_file()}
+
+
+def _restore_generated_indexes(root: Path, snapshots: dict[Path, bytes]) -> None:
+    """Remove new catalog files and restore previous bytes with per-file atomic replaces."""
+    if root.exists():
+        current = {root / "index.json", *root.rglob("AGENTS.md"), *root.rglob("INDEX.md")}
+        for path in current - snapshots.keys():
+            if path.is_file():
+                path.unlink()
+    for path, content in snapshots.items():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        fd, name = tempfile.mkstemp(prefix=f".{path.name}.rollback-", dir=path.parent)
+        tmp = Path(name)
+        try:
+            with os.fdopen(fd, "wb") as stream:
+                stream.write(content)
+            tmp.replace(path)
+        finally:
+            tmp.unlink(missing_ok=True)
+
+
+def _reserve_sibling(path: Path, *, prefix: str, parent: Path | None = None) -> Path:
+    reserved = Path(tempfile.mkdtemp(prefix=prefix, dir=parent or path.parent))
+    reserved.rmdir()
+    return reserved
+
+
+def _rollback_directory(
+    destination: Path,
+    backup: Path | None,
+    *,
+    installed: bool,
+    label: str,
+    parking_parent: Path | None = None,
+) -> list[str]:
+    """Restore a backup; retain both paths if restoration itself fails."""
+    errors: list[str] = []
+    parked: Path | None = None
+    backup_restored = backup is None or not backup.exists()
+    if installed and destination.exists():
+        try:
+            if backup is not None and backup.exists():
+                parked = _reserve_sibling(
+                    destination,
+                    prefix=f".{destination.name}.failed-",
+                    parent=parking_parent,
+                )
+                os.replace(destination, parked)
+            else:
+                shutil.rmtree(destination)
+        except Exception as exc:
+            errors.append(f"Could not move/remove failed {label} {destination}: {exc}")
+    if backup is not None and backup.exists() and not destination.exists():
+        try:
+            os.replace(backup, destination)
+            backup_restored = True
+        except Exception as exc:
+            errors.append(f"Could not restore previous {label} from {backup} to {destination}: {exc}")
+    if parked is not None and parked.exists():
+        if backup_restored:
+            try:
+                shutil.rmtree(parked)
+            except Exception as exc:
+                errors.append(f"Could not remove failed {label} candidate at {parked}: {exc}")
+        else:
+            errors.append(f"Retained failed {label} candidate at {parked}; previous copy remains at {backup}")
+    return errors
+
+
 def _latest_run_id(runs: Sequence[RunRecord]) -> str:
     """Return the most recent run ID by created_at, or 'none' if empty."""
     if not runs:
@@ -476,10 +555,8 @@ def publish_run(
     validate_run_id(assigned_id)
 
     target_dir = root / repo_slug / campaign_slug / experiment_slug / variant_slug / "runs" / assigned_id
-    if target_dir.exists():
-        if force:
-            shutil.rmtree(target_dir)
-        elif not run_id:
+    if target_dir.exists() and not force:
+        if not run_id:
             # Append replicate suffix -r2, -r3...
             idx = 2
             while (root / repo_slug / campaign_slug / experiment_slug / variant_slug / "runs" / f"{assigned_id}-r{idx}").exists():
@@ -489,10 +566,15 @@ def publish_run(
         else:
             raise ResultsError(f"Target run directory already exists: {target_dir}. Pass --force to overwrite.")
 
-    target_dir.mkdir(parents=True, exist_ok=True)
+    # Stage outside the indexed tree so discovery cannot mistake staging for a run.
+    root.parent.mkdir(parents=True, exist_ok=True)
+    target_dir.parent.mkdir(parents=True, exist_ok=True)
+    staging_parent = tempfile.TemporaryDirectory(prefix=f".{assigned_id}.staging-", dir=root.parent)
+    staging_dir = Path(staging_parent.name) / "run"
+    staging_dir.mkdir()
 
     # 1. Copy small metric files
-    metrics_dir = target_dir / "metrics"
+    metrics_dir = staging_dir / "metrics"
     metrics_dir.mkdir(exist_ok=True)
     for m in workflow_run_dir.glob("*.csv"):
         shutil.copy2(m, metrics_dir / m.name)
@@ -500,35 +582,47 @@ def publish_run(
     # 2. Questions
     questions_sha256 = None
     if questions and questions.is_file():
-        shutil.copy2(questions, target_dir / "questions.json")
-        questions_sha256 = sha256_file(target_dir / "questions.json")
+        shutil.copy2(questions, staging_dir / "questions.json")
+        questions_sha256 = sha256_file(staging_dir / "questions.json")
     elif (workflow_run_dir / "questions.json").is_file():
-        shutil.copy2(workflow_run_dir / "questions.json", target_dir / "questions.json")
-        questions_sha256 = sha256_file(target_dir / "questions.json")
+        shutil.copy2(workflow_run_dir / "questions.json", staging_dir / "questions.json")
+        questions_sha256 = sha256_file(staging_dir / "questions.json")
 
     # 3. Decisions if <= 1 MiB
     decisions_sha256 = None
     inline_decisions = False
     source_decisions = workflow_run_dir / "decisions.jsonl"
     if source_decisions.is_file() and source_decisions.stat().st_size <= 1024 * 1024:
-        shutil.copy2(source_decisions, target_dir / "decisions.jsonl")
-        decisions_sha256 = sha256_file(target_dir / "decisions.jsonl")
+        shutil.copy2(source_decisions, staging_dir / "decisions.jsonl")
+        decisions_sha256 = sha256_file(staging_dir / "decisions.jsonl")
         inline_decisions = True
 
     # 4. Hash heavy artifacts without copying to git
     chunks_sha256 = sha256_file(workflow_run_dir / "chunks.jsonl") if (workflow_run_dir / "chunks.jsonl").is_file() else None
     ranked_sha256 = sha256_file(workflow_run_dir / "ranked.jsonl") if (workflow_run_dir / "ranked.jsonl").is_file() else None
 
-    # 5. Archive raw store
+    # 5. Stage raw artifacts separately; install them only during the commit phase.
     retention_mode = "metadata_only"
     artifact_uri = None
+    dest_archive: Path | None = None
+    staged_archive: Path | None = None
+    archive_stage_parent: tempfile.TemporaryDirectory | None = None
     if archive_artifacts:
-        dest_archive = artifact_root or (root / ".artifacts" / repo_slug / campaign_slug / experiment_slug / variant_slug / assigned_id)
-        dest_archive.mkdir(parents=True, exist_ok=True)
+        dest_archive = (
+            artifact_root.expanduser().resolve()
+            if artifact_root is not None
+            else root / ".artifacts" / repo_slug / campaign_slug / experiment_slug / variant_slug / assigned_id
+        )
+        dest_archive.parent.mkdir(parents=True, exist_ok=True)
+        archive_stage_parent = tempfile.TemporaryDirectory(
+            prefix=f".{assigned_id}.artifacts-staging-", dir=dest_archive.parent
+        )
+        staged_archive = Path(archive_stage_parent.name) / "artifacts"
+        staged_archive.mkdir()
         for f in workflow_run_dir.iterdir():
             if f.is_file():
-                shutil.copy2(f, dest_archive / f.name)
-        retention_mode = "local_gitignored" if not artifact_root else "external"
+                shutil.copy2(f, staged_archive / f.name)
+        retention_mode = "local_gitignored" if artifact_root is None else "external"
         try:
             rel_artifact = PurePosixPath(dest_archive.relative_to(root)).as_posix()
             artifact_uri = f"file://{rel_artifact}"
@@ -605,15 +699,79 @@ def publish_run(
         notes=notes,
     )
 
-    runio.write_json(target_dir / "run.json", run_record.model_dump(mode="json"))
+    runio.write_json(staging_dir / "run.json", run_record.model_dump(mode="json"))
+    RunRecord.model_validate(_read_json(staging_dir / "run.json"))
 
-    # Ensure level metadata
-    ensure_meta(root / repo_slug, kind="repo", title=repo_slug)
-    ensure_meta(root / repo_slug / campaign_slug, kind="campaign", title=campaign_slug)
-    ensure_meta(root / repo_slug / campaign_slug / experiment_slug, kind="experiment", title=experiment_slug)
-    ensure_meta(root / repo_slug / campaign_slug / experiment_slug / variant_slug, kind="variant", title=variant_slug)
+    metadata_paths = (
+        root / repo_slug / "meta.json",
+        root / repo_slug / campaign_slug / "meta.json",
+        root / repo_slug / campaign_slug / experiment_slug / "meta.json",
+        root / repo_slug / campaign_slug / experiment_slug / variant_slug / "meta.json",
+    )
+    existing_metadata = {path for path in metadata_paths if path.is_file()}
+    index_snapshots = _snapshot_generated_indexes(root)
+    backup_dir: Path | None = None
+    archive_backup_dir: Path | None = None
+    run_installed = False
+    archive_installed = False
 
-    # Refresh entire index
-    index_results(root)
+    try:
+        if dest_archive is not None and staged_archive is not None:
+            if dest_archive.exists():
+                archive_backup_dir = _reserve_sibling(
+                    dest_archive, prefix=f".{assigned_id}.artifacts-backup-"
+                )
+                os.replace(dest_archive, archive_backup_dir)
+            os.replace(staged_archive, dest_archive)
+            archive_installed = True
+
+        if target_dir.exists():
+            backup_dir = _reserve_sibling(
+                target_dir, prefix=f".{assigned_id}.backup-", parent=root.parent
+            )
+            os.replace(target_dir, backup_dir)
+        os.replace(staging_dir, target_dir)
+        run_installed = True
+
+        ensure_meta(root / repo_slug, kind="repo", title=repo_slug)
+        ensure_meta(root / repo_slug / campaign_slug, kind="campaign", title=campaign_slug)
+        ensure_meta(root / repo_slug / campaign_slug / experiment_slug, kind="experiment", title=experiment_slug)
+        ensure_meta(root / repo_slug / campaign_slug / experiment_slug / variant_slug, kind="variant", title=variant_slug)
+        index_results(root)
+    except BaseException as publish_error:
+        rollback_errors = _rollback_directory(
+            target_dir,
+            backup_dir,
+            installed=run_installed,
+            label="run",
+            parking_parent=root.parent,
+        )
+        if dest_archive is not None:
+            rollback_errors.extend(
+                _rollback_directory(
+                    dest_archive,
+                    archive_backup_dir,
+                    installed=archive_installed,
+                    label="artifact archive",
+                )
+            )
+        for metadata_path in metadata_paths:
+            if metadata_path not in existing_metadata:
+                try:
+                    metadata_path.unlink(missing_ok=True)
+                except Exception as rollback_error:
+                    rollback_errors.append(f"Could not remove new metadata {metadata_path}: {rollback_error}")
+        try:
+            _restore_generated_indexes(root, index_snapshots)
+        except Exception as rollback_error:
+            rollback_errors.append(f"Index rollback failed: {rollback_error}")
+        for rollback_error in rollback_errors:
+            publish_error.add_note(rollback_error)
+        raise
+    else:
+        if backup_dir is not None and backup_dir.exists():
+            shutil.rmtree(backup_dir)
+        if archive_backup_dir is not None and archive_backup_dir.exists():
+            shutil.rmtree(archive_backup_dir)
 
     return target_dir

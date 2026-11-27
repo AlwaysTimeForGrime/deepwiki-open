@@ -177,3 +177,180 @@ def test_slug_validation_rejects_traversal() -> None:
         results.validate_slug("has/slash", field="repo")
     with pytest.raises(results.ResultsError):
         results.validate_slug("UppercaseNotAllowed", field="repo")
+
+
+def test_force_failure_restores_run_artifacts_and_partial_indexes(
+    fake_workflow_run: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bench_root = tmp_path / "bench-results"
+    args = {
+        "root": bench_root,
+        "repo": "codex-rs",
+        "campaign": "decider-quality",
+        "experiment": "packed-vs-pointwise",
+        "variant": "voyage-context-4__pplx",
+        "run_id": "2026-11-27T1121Z",
+    }
+    published = results.publish_run(fake_workflow_run, **args)
+    original_record = (published / "run.json").read_bytes()
+    archived_chunks = bench_root / ".artifacts" / "codex-rs" / "decider-quality" / "packed-vs-pointwise" / "voyage-context-4__pplx" / "2026-11-27T1121Z" / "chunks.jsonl"
+    original_chunks = archived_chunks.read_bytes()
+    indexes = {p for pattern in ("AGENTS.md", "INDEX.md") for p in bench_root.rglob(pattern)}
+    indexes.add(bench_root / "index.json")
+    original_indexes = {p: p.read_bytes() for p in indexes if p.is_file()}
+
+    real_index = results.index_results
+    fail_once = True
+
+    def partial_then_fail(root: Path, *, check: bool = False):
+        nonlocal fail_once
+        if fail_once:
+            fail_once = False
+            (root / "INDEX.md").write_text("partial candidate output\n", encoding="utf-8")
+            extra = root / "partial" / "INDEX.md"
+            extra.parent.mkdir(parents=True)
+            extra.write_text("new index\n", encoding="utf-8")
+            raise RuntimeError("simulated index failure")
+        return real_index(root, check=check)
+
+    monkeypatch.setattr(results, "index_results", partial_then_fail)
+    real_rmtree = results.shutil.rmtree
+
+    def reject_target_deletion(path, *args, **kwargs):
+        if Path(path) == published:
+            raise OSError("target must be parked, not deleted")
+        return real_rmtree(path, *args, **kwargs)
+
+    monkeypatch.setattr(results.shutil, "rmtree", reject_target_deletion)
+    (fake_workflow_run / "chunks.jsonl").write_text('{"chunk": "replacement"}\n', encoding="utf-8")
+    with pytest.raises(RuntimeError, match="simulated index failure"):
+        results.publish_run(fake_workflow_run, **args, force=True)
+
+    assert (published / "run.json").read_bytes() == original_record
+    assert archived_chunks.read_bytes() == original_chunks
+    restored = {p for pattern in ("AGENTS.md", "INDEX.md") for p in bench_root.rglob(pattern)}
+    restored.add(bench_root / "index.json")
+    assert {p for p in restored if p.is_file()} == set(original_indexes)
+    assert {p: p.read_bytes() for p in original_indexes} == original_indexes
+    assert not (bench_root / "partial" / "INDEX.md").exists()
+
+
+def test_failed_backup_restore_retains_recovery_copies(
+    fake_workflow_run: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bench_root = tmp_path / "bench-results"
+    args = {
+        "root": bench_root,
+        "repo": "codex-rs",
+        "campaign": "decider-quality",
+        "experiment": "packed-vs-pointwise",
+        "variant": "voyage-context-4__pplx",
+        "run_id": "2026-11-27T1121Z",
+    }
+    published = results.publish_run(fake_workflow_run, **args)
+    previous_record = (published / "run.json").read_bytes()
+    real_replace = results.os.replace
+
+    def fail_index(root: Path, *, check: bool = False):
+        raise RuntimeError("simulated index failure")
+
+    def fail_backup_restore(source, destination):
+        source_path = Path(source)
+        if Path(destination) == published and ".backup-" in source_path.name:
+            raise OSError("simulated backup restore failure")
+        return real_replace(source, destination)
+
+    monkeypatch.setattr(results, "index_results", fail_index)
+    monkeypatch.setattr(results.os, "replace", fail_backup_restore)
+    with pytest.raises(RuntimeError, match="simulated index failure") as exc_info:
+        results.publish_run(fake_workflow_run, **args, force=True)
+
+    backups = list(tmp_path.glob(".2026-11-27T1121Z.backup-*"))
+    parked = list(tmp_path.glob(".runs.failed-*")) + list(tmp_path.glob(".2026-11-27T1121Z.failed-*"))
+    assert len(backups) == 1
+    assert (backups[0] / "run.json").read_bytes() == previous_record
+    assert parked and any("Retained failed run candidate" in note for note in exc_info.value.__notes__)
+
+    # The saved prior run remains intact in the reported backup path for recovery.
+    assert (backups[0] / "run.json").read_bytes() == previous_record
+
+
+def test_failed_first_publish_removes_new_metadata_and_indexes(
+    fake_workflow_run: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bench_root = tmp_path / "bench-results"
+    real_index = results.index_results
+    fail_once = True
+
+    def fail_once_after_index_start(root: Path, *, check: bool = False):
+        nonlocal fail_once
+        if fail_once:
+            fail_once = False
+            (root / "INDEX.md").write_text("partial\n", encoding="utf-8")
+            raise RuntimeError("simulated index failure")
+        return real_index(root, check=check)
+
+    monkeypatch.setattr(results, "index_results", fail_once_after_index_start)
+    with pytest.raises(RuntimeError, match="simulated index failure"):
+        results.publish_run(
+            fake_workflow_run,
+            root=bench_root,
+            repo="codex-rs",
+            campaign="decider-quality",
+            experiment="packed-vs-pointwise",
+            variant="voyage-context-4__pplx",
+        )
+    assert not list((bench_root / "codex-rs").rglob("meta.json"))
+    assert not list(bench_root.rglob("run.json"))
+    assert not (bench_root / "AGENTS.md").exists()
+    assert not (bench_root / "INDEX.md").exists()
+    assert not (bench_root / "index.json").exists()
+
+
+def test_relative_artifact_root_is_resolved(
+    fake_workflow_run: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    published = results.publish_run(
+        fake_workflow_run,
+        root=tmp_path / "bench-results",
+        repo="codex-rs",
+        campaign="decider-quality",
+        experiment="packed-vs-pointwise",
+        variant="voyage-context-4__pplx",
+        artifact_root=Path("external-artifacts"),
+        run_id="2026-11-27T1121Z",
+    )
+    record = json.loads((published / "run.json").read_text(encoding="utf-8"))
+    assert (tmp_path / "external-artifacts" / "chunks.jsonl").is_file()
+    assert record["artifacts"]["artifact_uri"].startswith("file:///")
+
+
+def test_staging_copy_failure_preserves_existing_publication(
+    fake_workflow_run: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bench_root = tmp_path / "bench-results"
+    args = {
+        "root": bench_root,
+        "repo": "codex-rs",
+        "campaign": "decider-quality",
+        "experiment": "packed-vs-pointwise",
+        "variant": "voyage-context-4__pplx",
+        "run_id": "2026-11-27T1121Z",
+    }
+    published = results.publish_run(fake_workflow_run, **args)
+    original = (published / "run.json").read_bytes()
+    real_copy = results.shutil.copy2
+
+    def fail_chunks(source, destination, *args, **kwargs):
+        if Path(source).name == "chunks.jsonl":
+            raise OSError("simulated staging copy failure")
+        return real_copy(source, destination, *args, **kwargs)
+
+    monkeypatch.setattr(results.shutil, "copy2", fail_chunks)
+    with pytest.raises(OSError, match="simulated staging copy failure"):
+        results.publish_run(fake_workflow_run, **args, force=True)
+    assert (published / "run.json").read_bytes() == original
+    assert not list(tmp_path.glob(".2026-11-27T1121Z.staging-*"))
+    archive_parent = bench_root / ".artifacts" / "codex-rs" / "decider-quality" / "packed-vs-pointwise" / "voyage-context-4__pplx"
+    assert not list(archive_parent.glob(".2026-11-27T1121Z.artifacts-staging-*"))
