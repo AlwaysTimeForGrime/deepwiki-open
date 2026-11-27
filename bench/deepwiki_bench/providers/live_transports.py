@@ -121,7 +121,28 @@ class LiveEmbeddingProvider:
                 vectors.extend([[float(value) for value in item.embedding] for item in ordered])
             return vectors
 
-        if self.provider in {"voyage", "voyage-context"}:
+        if self.provider == "voyage-context":
+            self._require_key("VOYAGE_API_KEY")
+            import voyageai
+
+            client = voyageai.Client()
+            vectors: list[list[float]] = []
+            for batch in _batch_texts(values):
+                response = client.contextualized_embed(
+                    inputs=batch,
+                    model=self.model,
+                    input_type=input_type,
+                    output_dimension=self.dimensions,
+                )
+                self.requests += 1
+                self.input_tokens += int(getattr(response, "total_tokens", 0) or 0)
+                for result in sorted(response.results, key=lambda item: item.index):
+                    vectors.extend(
+                        [[float(value) for value in vector] for vector in result.embeddings]
+                    )
+            return vectors
+
+        if self.provider == "voyage":
             self._require_key("VOYAGE_API_KEY")
             import voyageai
 
@@ -291,7 +312,12 @@ class LiveDecisionProvider:
                 payload = {
                     "model": self.model,
                     "state": candidate,
-                    "questions": [{"id": "q0", "question": question}],
+                    "questions": {
+                        "relevant": {
+                            "type": "noul",
+                            "instructions": question,
+                        }
+                    },
                 }
                 response = client.post(
                     f"{self.base_url}/v1/decisions", json=payload
@@ -307,7 +333,7 @@ class LiveDecisionProvider:
                 self.input_tokens += tokens
                 results.append(
                     DecisionScore(
-                        score=_extract_prob(body, "q0"),
+                        score=_extract_prob(body, "relevant"),
                         tokens=tokens,
                     )
                 )
@@ -329,16 +355,16 @@ class LiveDecisionProvider:
                     f"[chunk_{index + 1:02d}]\n{text}"
                     for index, text in enumerate(group)
                 )
-                questions = [
-                    {
-                        "id": f"chunk_{index + 1:02d}",
-                        "question": prompt_template.format(
+                questions = {
+                    f"chunk_{index + 1:02d}": {
+                        "type": "noul",
+                        "instructions": prompt_template.format(
                             query=query,
                             chunk_id=f"chunk_{index + 1:02d}",
                         ),
                     }
                     for index in range(len(group))
-                ]
+                }
                 payload = {
                     "model": self.model,
                     "state": numbered_state,
@@ -372,19 +398,30 @@ class LiveDecisionProvider:
 
 
 def _extract_prob(body: dict[str, Any], qid: str) -> float:
-    decisions = body.get("decisions") or body.get("results") or []
-    for item in decisions:
-        if item.get("id") == qid:
-            value = item.get("probability", item.get("score"))
-            if isinstance(value, bool) or not isinstance(value, (int, float)):
-                raise ProviderResponseError(f"missing numeric score for {qid}")
-            score = float(value)
-            if not (0.0 <= score <= 1.0):
-                raise ProviderResponseError(
-                    f"decision probability {score} out of range [0, 1] for {qid}"
-                )
-            return score
-    raise ProviderResponseError(f"decision response missing id {qid!r}")
+    value: Any = None
+    answers = body.get("answers")
+    if isinstance(answers, dict):
+        item = answers.get(qid)
+        if isinstance(item, dict):
+            value = item.get("noul")
+            if value is None:
+                value = item.get("probability", item.get("score"))
+    if value is None:
+        decisions = body.get("decisions") or body.get("results") or []
+        for item in decisions:
+            if isinstance(item, dict) and item.get("id") == qid:
+                value = item.get("noul")
+                if value is None:
+                    value = item.get("probability", item.get("score"))
+                break
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ProviderResponseError(f"missing numeric score for {qid}")
+    score = float(value)
+    if not (0.0 <= score <= 1.0):
+        raise ProviderResponseError(
+            f"decision probability {score} out of range [0, 1] for {qid}"
+        )
+    return score
 
 
 def build_embedding_provider(

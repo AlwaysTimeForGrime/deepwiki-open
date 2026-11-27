@@ -13,6 +13,7 @@ from deepwiki_bench.cli import CliError, Settings, _compile_recipe
 from deepwiki_bench.providers.live_transports import (
     DecisionScore,
     ProviderAuthError,
+    _extract_prob,
 )
 from deepwiki_bench.runio import resolve_run_artifact
 from deepwiki_bench.workflow import (
@@ -119,6 +120,20 @@ def _context(repo: Path, questions: Path, out_dir: Path, **providers) -> RunCont
         out_dir=out_dir,
         providers=dict(providers),
     )
+
+
+def test_extract_prob_reads_perplexity_answers_schema():
+    body = {
+        "answers": {"relevant": {"type": "noul", "noul": 0.87}},
+        "usage": {"input_tokens": 12},
+    }
+    assert _extract_prob(body, "relevant") == 0.87
+
+    with pytest.raises(Exception, match="out of range"):
+        _extract_prob(
+            {"answers": {"relevant": {"type": "noul", "noul": 1.5}}},
+            "relevant",
+        )
 
 
 def test_generate_to_decider_rejected_at_construction():
