@@ -1,0 +1,16 @@
+[
+  {
+    "query": "Return the record after a multiline body.",
+    "file": "rust_boundary.rs",
+    "doc_start": 10,
+    "start": 12,
+    "end": 14
+  },
+  {
+    "query": "Unicode and attributes must remain attached to this item.",
+    "file": "rust_boundary.rs",
+    "doc_start": 5,
+    "start": 6,
+    "end": 7
+  }
+]

@@ -48,3 +48,6 @@ certs/
 
 # local experiment caches
 scripts/.cache/
+
+# benchmark run artifacts
+/runs/

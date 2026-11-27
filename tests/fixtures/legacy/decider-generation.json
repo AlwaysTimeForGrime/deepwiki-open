@@ -1,0 +1,32 @@
+{
+  "score_rows": [
+    {"q": 0, "idx": 0, "score": 0.21, "tokens": 23},
+    {"q": 0, "idx": 1, "score": 0.91, "tokens": 24},
+    {"q": 0, "idx": 2, "score": 0.91, "tokens": 25}
+  ],
+  "cosine_orders": [[0, 1, 2, 3]],
+  "queries": [{"query": "find the relevant item"}],
+  "corpus": [
+    {"file": "rust_boundary.rs", "start": 1, "end": 4, "text": "first chunk"},
+    {"file": "rust_boundary.rs", "start": 5, "end": 7, "text": "second chunk"}
+  ],
+  "symbols": [
+    {"name": "covered_symbol", "file": "rust_boundary.rs", "start": 1, "end": 2},
+    {"name": "bad_symbol", "file": "rust_boundary.rs", "start": 3, "end": 4},
+    {"name": "missing_symbol", "file": "rust_boundary.rs", "start": 5, "end": 6}
+  ],
+  "context": "covered_symbol bad_symbol",
+  "page": "covered_symbol",
+  "expected_symbol_coverage": [
+    {"name": "covered_symbol", "file": "rust_boundary.rs", "start": 1, "end": 2, "in_context": true, "in_page": true, "status": "covered"},
+    {"name": "bad_symbol", "file": "rust_boundary.rs", "start": 3, "end": 4, "in_context": true, "in_page": false, "status": "bad_synthesis"},
+    {"name": "missing_symbol", "file": "rust_boundary.rs", "start": 5, "end": 6, "in_context": false, "in_page": false, "status": "missing_context"}
+  ],
+  "citation_text": "See rust_boundary.rs:1-2 and rust_boundary.rs:10-14; ignore rust_boundary.rs:99.",
+  "chunks": [
+    {"id": "a", "file": "rust_boundary.rs", "start": 1, "end": 2, "text": "first"},
+    {"id": "b", "file": "rust_boundary.rs", "start": 3, "end": 4, "text": "second"},
+    {"id": "c", "file": "rust_boundary.rs", "start": 5, "end": 6, "text": "third"}
+  ],
+  "cosine_order": [0, 1, 2]
+}
