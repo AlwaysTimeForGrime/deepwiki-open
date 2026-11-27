@@ -32,6 +32,10 @@ def test_every_docs_page_is_indexed() -> None:
     for p in pages:
         assert p.rel_path in llms_txt, f"{p.rel_path} is missing from docs/llms.txt"
 
+    required_page = "ADR/0002-documentation-hygiene.md"
+    assert (docs_dir / required_page).is_file()
+    assert required_page in llms_txt, f"Required page {required_page} is missing from docs/llms.txt"
+
 
 def test_every_indexed_link_resolves() -> None:
     """Every link in llms.txt must point to a real file in docs/."""
