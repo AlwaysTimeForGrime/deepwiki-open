@@ -1,6 +1,6 @@
 # ADR 0001: Hierarchical bench-results records
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-11-27
 - **Decision owner:** deepwiki-open research bench
 - **Supersedes:** none
