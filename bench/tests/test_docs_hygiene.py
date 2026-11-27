@@ -102,6 +102,24 @@ def test_docs_guards_are_wired_into_precommit_and_ci() -> None:
     assert "python scripts/check_generated_docs.py --strict" in workflow
 
 
+def test_generated_docs_check_detects_stale_output(tmp_path: Path) -> None:
+    checker = load_script("generate_llms_txt")
+    output = tmp_path / "llms.txt"
+    output.write_text("stale", encoding="utf-8")
+
+    assert checker.write_or_check(output, "current", check=True) is True
+
+
+def test_strict_check_fails_without_bench_interpreter(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    checker = load_script("check_generated_docs")
+    monkeypatch.setattr(checker, "find_bench_python", lambda _repo: None)
+    monkeypatch.delenv("CI", raising=False)
+
+    assert checker.main(["--repo", str(REPO_ROOT), "--strict"]) == 1
+
+
 def test_generated_docs_check_is_clean() -> None:
     """check_generated_docs.py must exit 0 on clean tree."""
     res = subprocess.run([sys.executable, str(REPO_ROOT / "scripts" / "check_generated_docs.py"), "--repo", str(REPO_ROOT)], capture_output=True, text=True)
