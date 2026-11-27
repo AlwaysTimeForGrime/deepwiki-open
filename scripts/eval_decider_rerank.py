@@ -28,7 +28,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-for entry in (ROOT, ROOT / "scripts"):
+for entry in (ROOT, ROOT / "scripts", ROOT / "bench"):
     if str(entry) not in sys.path:
         sys.path.insert(0, str(entry))
 
@@ -44,6 +44,8 @@ from cost import (  # noqa: E402
     format_quote,
     quote_texts,
 )
+from deepwiki_bench.cache_compat import read_decider_jsonl  # noqa: E402
+from deepwiki_bench.providers import CacheOnlyEmbeddingProvider  # noqa: E402
 from eval_rerank import (  # noqa: E402
     bootstrap_delta,
     evaluate,
@@ -164,19 +166,30 @@ def load_groups(name: str) -> list:
         return pickle.load(handle)
 
 
+def materialize_group_vectors(groups: list, index_groups: list[list[int]], size: int) -> np.ndarray:
+    """Materialize legacy grouped vectors through the offline provider boundary."""
+    cached = {
+        str(index): vector
+        for rows, indices in zip(groups, index_groups)
+        for vector, index in zip(rows, indices)
+    }
+    provider = CacheOnlyEmbeddingProvider(cached)
+    vectors = provider.embed_documents([str(index) for index in range(size)])
+    dimensions = len(vectors[0]) if vectors else 0
+    return np.asarray(vectors, dtype=np.float32).reshape((size, dimensions))
+
+
 def load_scores(path: Path) -> dict[tuple[int, int], tuple[float, int]]:
-    scores: dict[tuple[int, int], tuple[float, int]] = {}
     if not path.exists():
-        return scores
-    for line in path.read_text(encoding="utf8").splitlines():
-        if not line.strip():
-            continue
-        row = json.loads(line)
-        scores[(int(row["q"]), int(row["idx"]))] = (
-            float(row["score"]),
-            int(row["tokens"]),
-        )
-    return scores
+        return {}
+    return read_decider_jsonl(path)
+
+
+def require_cached_scores(path: Path, *, packed: bool = False) -> dict[tuple[int, int], tuple[float, int]]:
+    if not path.exists():
+        label = "cached packed scores" if packed else "cached scores"
+        raise SystemExit(f"missing {label}: {path.name}")
+    return load_scores(path)
 
 
 def append_score(path: Path, q: int, idx: int, score: float, tokens: int) -> None:
@@ -322,11 +335,7 @@ def main() -> int:
         raise SystemExit(
             f"cache mismatch: {len(corpus_groups)} groups vs {len(index_groups)} files"
         )
-    dims = len(corpus_groups[0][0])
-    cvecs = np.zeros((len(corpus), dims), dtype=np.float32)
-    for vectors, indices in zip(corpus_groups, index_groups):
-        for vector, index in zip(vectors, indices):
-            cvecs[index] = vector
+    cvecs = materialize_group_vectors(corpus_groups, index_groups, len(corpus))
     cvecs = normalise(cvecs)
 
     query_groups = load_groups(query_name)[: len(queries)]

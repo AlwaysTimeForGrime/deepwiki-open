@@ -1,0 +1,46 @@
+{
+  "model": "rerank-test",
+  "documents": [
+    "unrelated prelude",
+    "unicode and attributes",
+    "target record after multiline body"
+  ],
+  "queries": [
+    {
+      "query": "Return the record after a multiline body.",
+      "file": "rust_boundary.rs",
+      "start": 12,
+      "end": 14
+    }
+  ],
+  "corpus": [
+    {
+      "file": "rust_boundary.rs",
+      "start": 1,
+      "end": 4,
+      "text": "fn prelude() {}"
+    },
+    {
+      "file": "rust_boundary.rs",
+      "start": 5,
+      "end": 7,
+      "text": "#[derive(Debug)] struct Other;"
+    },
+    {
+      "file": "rust_boundary.rs",
+      "start": 10,
+      "end": 14,
+      "text": "fn target() { return record; }"
+    }
+  ],
+  "candidates": [
+    0,
+    1,
+    2
+  ],
+  "cached_order": [
+    1,
+    2,
+    0
+  ]
+}
