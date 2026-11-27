@@ -1,17 +1,29 @@
 from __future__ import annotations
 
+import importlib.util
 import subprocess
 import sys
 from pathlib import Path
+from types import ModuleType
+
+import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-if str(REPO_ROOT) not in sys.path:
-    sys.path.insert(0, str(REPO_ROOT))
+
+
+def load_script(name: str) -> ModuleType:
+    spec = importlib.util.spec_from_file_location(name, REPO_ROOT / "scripts" / f"{name}.py")
+    if spec is None or spec.loader is None:
+        raise ImportError(f"Cannot load repository script: {name}")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
 
 
 def test_every_docs_page_is_indexed() -> None:
     """Every non-archived docs page must appear in llms.txt."""
-    from scripts.generate_llms_txt import iter_docs
+    iter_docs = load_script("generate_llms_txt").iter_docs
 
     docs_dir = REPO_ROOT / "docs"
     pages = iter_docs(docs_dir)
@@ -36,7 +48,7 @@ def test_every_indexed_link_resolves() -> None:
 
 def test_llms_full_contains_every_page() -> None:
     """Every non-archived docs page must appear in llms-full.txt."""
-    from scripts.generate_llms_txt import iter_docs
+    iter_docs = load_script("generate_llms_txt").iter_docs
 
     docs_dir = REPO_ROOT / "docs"
     pages = iter_docs(docs_dir)
@@ -49,8 +61,7 @@ def test_llms_full_contains_every_page() -> None:
 
 def test_agents_root_and_chain_caps() -> None:
     """Current AGENTS.md files must satisfy size caps."""
-    from scripts.check_agents_md_size import check
-
+    check = load_script("check_agents_md_size").check
     violations = check(REPO_ROOT)
     assert violations == [], f"AGENTS.md cap violations: {violations}"
 
@@ -59,3 +70,25 @@ def test_generated_docs_check_is_clean() -> None:
     """check_generated_docs.py must exit 0 on clean tree."""
     res = subprocess.run([sys.executable, str(REPO_ROOT / "scripts" / "check_generated_docs.py"), "--repo", str(REPO_ROOT)], capture_output=True, text=True)
     assert res.returncode == 0, f"check_generated_docs failed:\n{res.stdout}\n{res.stderr}"
+
+
+def test_find_bench_python_skips_unusable_venv(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An existing API venv without bench imports must not mask a usable interpreter."""
+    checker = load_script("check_generated_docs")
+    unusable = tmp_path / "api" / ".venv" / "Scripts" / "python.exe"
+    unusable.parent.mkdir(parents=True)
+    unusable.touch()
+    usable = tmp_path / "python.exe"
+    usable.touch()
+    monkeypatch.setattr(checker.sys, "executable", str(usable))
+    attempted: list[str] = []
+
+    def fake_run(command, **kwargs):
+        attempted.append(command[0])
+        return subprocess.CompletedProcess(command, returncode=1 if command[0] == str(unusable) else 0)
+
+    monkeypatch.setattr(checker.subprocess, "run", fake_run)
+    assert checker.find_bench_python(tmp_path) == usable
+    assert attempted == [str(unusable), str(usable)]
