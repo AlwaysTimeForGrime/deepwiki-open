@@ -29,7 +29,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-for entry in (ROOT, ROOT / "scripts"):
+for entry in (ROOT, ROOT / "bench", ROOT / "scripts"):
     if str(entry) not in sys.path:
         sys.path.insert(0, str(entry))
 
@@ -47,6 +47,8 @@ from eval_retrieval import (  # noqa: E402
     rust_files,
     structural_chunks,
 )
+from deepwiki_bench.evaluators import PurityEvaluator  # noqa: E402
+from deepwiki_bench.models import Chunk, CodeSpan, Query, RankedResult  # noqa: E402
 
 ENC = tiktoken.get_encoding("cl100k_base")
 
@@ -89,54 +91,54 @@ def measure(corpus: list[dict], queries: list[dict], orders: list[list[int]], k:
     recall. The conditional numbers look only at the chunk that actually
     contains the target: that is where boundary bleed shows up.
     """
-    lines = tokens = inside_tokens = target_lines = 0
-    chunks_seen = spill = 0
-    cond_lines = cond_target = cond_tokens = cond_inside = 0
-    hits = cond_spill = 0
-    covered_total = 0
+    query_models = [
+        Query(
+            id=str(index),
+            text=query["query"],
+            target=CodeSpan(file=query["file"], start_line=query["start"], end_line=query["end"]),
+        )
+        for index, query in enumerate(queries)
+    ]
+    ranked = {}
+    for query_index, order in enumerate(orders):
+        ranked[str(query_index)] = tuple(
+            RankedResult(
+                query_id=str(query_index),
+                chunk=Chunk(
+                    text=corpus[index]["text"],
+                    file=corpus[index]["file"],
+                    start_line=corpus[index]["start"],
+                    end_line=corpus[index]["end"],
+                    variant="legacy",
+                ),
+                score=0.0,
+                rank=rank + 1,
+            )
+            for rank, index in enumerate(order[:k])
+            if corpus[index]["start"] is not None and corpus[index]["end"] is not None
+        )
 
-    for order, query in zip(orders, queries):
-        first_hit = None
-        covered = set()
-        for index in order[:k]:
-            chunk = corpus[index]
-            pair = overlap_of(chunk, query)
-            if pair is None:
-                continue
-            overlap, span = pair
-            chunk_tokens = len(ENC.encode(chunk["text"]))
-            lines += span
-            target_lines += overlap
-            tokens += chunk_tokens
-            inside_tokens += chunk_tokens * overlap / span
-            chunks_seen += 1
-            if overlap < span:
-                spill += 1
-            if overlap > 0:
-                covered.update(range(max(chunk["start"], query["start"]), min(chunk["end"], query["end"]) + 1))
-            if overlap > 0 and first_hit is None:
-                first_hit = (overlap, span, chunk_tokens)
-        covered_total += len(covered) / max(query["end"] - query["start"] + 1, 1)
-        if first_hit:
-            overlap, span, chunk_tokens = first_hit
-            hits += 1
-            cond_lines += span
-            cond_target += overlap
-            cond_tokens += chunk_tokens
-            cond_inside += chunk_tokens * overlap / span
-            if overlap < span:
-                cond_spill += 1
-
+    result, _ = PurityEvaluator(k_values=(k,), tokenizer=lambda text: ENC.encode(text)).evaluate(
+        query_models, ranked
+    )
+    values = result.metrics
+    tokens = sum(
+        len(ENC.encode(corpus[index]["text"]))
+        for order in orders
+        for index in order[:k]
+        if corpus[index]["start"] is not None and corpus[index]["end"] is not None
+    )
+    per_query = result.per_query
     return {
-        "line_purity": target_lines / max(lines, 1),
-        "token_purity": inside_tokens / max(tokens, 1),
-        "spill_rate": spill / max(chunks_seen, 1),
+        "line_purity": values[f"line_purity@{k}"],
+        "token_purity": values[f"token_purity@{k}"],
+        "spill_rate": values[f"spill_rate@{k}"],
         "tokens": tokens,
-        "hits": hits,
-        "hit_line_purity": cond_target / max(cond_lines, 1),
-        "hit_token_purity": cond_inside / max(cond_tokens, 1),
-        "hit_spill": cond_spill / max(hits, 1),
-        "coverage": covered_total / max(len(queries), 1),
+        "hits": sum(per_query[str(index)][f"hit_line_purity@{k}"] > 0 for index in range(len(queries))),
+        "hit_line_purity": values[f"hit_line_purity@{k}"],
+        "hit_token_purity": values[f"hit_token_purity@{k}"],
+        "hit_spill": values[f"hit_spill@{k}"],
+        "coverage": values[f"coverage@{k}"],
     }
 
 

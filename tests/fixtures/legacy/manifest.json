@@ -1,0 +1,51 @@
+{
+  "schema_version": 1,
+  "purpose": "Phase 0 offline compatibility baseline",
+  "source": "tests/fixtures/legacy/rust_boundary.rs",
+  "historical_config": {
+    "repository_profile": "Rust-first",
+    "stride": 20,
+    "word_chunk_budget": 350,
+    "word_chunk_overlap": 100,
+    "cast_chunk_budget": 1400,
+    "queries": 100,
+    "rerank_top_k": 20,
+    "bootstrap_resamples": 2000,
+    "network": "disabled"
+  },
+  "legacy_surfaces": {
+    "scripts/eval_retrieval.py": {
+      "query_shape": ["query", "file", "doc_start", "start", "end"],
+      "chunk_shape": ["text", "start", "end", "file"],
+      "metrics": ["first_line", "strict", "unit", "recall@1", "recall@5", "recall@10", "mrr"]
+    },
+    "scripts/eval_rerank.py": {
+      "cache_pattern": "scripts/.cache/rerank-{model}-{digest}.json",
+      "order_shape": "list[int]"
+    },
+    "scripts/eval_decider_rerank.py": {
+      "cache_shape": ["q", "idx", "score", "tokens"]
+    },
+    "scripts/eval_generation.py": {
+      "symbol_shape": ["name", "file", "start", "end", "in_context", "in_page", "status"]
+    },
+    "scripts/cost.py": {
+      "quote_fields": ["provider", "model", "requests", "cached_requests", "input_tokens", "output_tokens", "cost_usd", "upper_usd"]
+    }
+  },
+  "golden_boundaries": [
+    "1-based inclusive line spans",
+    "strict overlap versus opening-line hit",
+    "doc-comment unit overlap",
+    "Unicode and attributes preserved",
+    "trailing newline does not create an EOF-overrun span",
+    "rerank order preserves candidate indices",
+    "cached requests are excluded from billing",
+    "offline mode never calls providers or mutates repository cache"
+  ],
+  "fixtures": [
+    "questions.json",
+    "rerank-order.json",
+    "decider-pointwise.jsonl"
+  ]
+}

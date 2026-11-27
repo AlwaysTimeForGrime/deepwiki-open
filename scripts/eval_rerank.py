@@ -45,6 +45,12 @@ from eval_retrieval import (  # noqa: E402
     rust_files,
     structural_chunks,
 )
+from deepwiki_bench.legacy import OfflineOnlyError, evaluate_rerank  # noqa: E402
+from deepwiki_bench.models import Chunk, CodeSpan, Query, RankedResult  # noqa: E402
+
+
+class LegacyOfflineOnlyError(OfflineOnlyError, AssertionError):
+    """Preserve the legacy assertion-shaped cache-miss failure."""
 
 RERANK_URL = "https://api.voyageai.com/v1/rerank"
 
@@ -62,7 +68,13 @@ def load_pickle_groups(pattern: str, expected: int, exact: bool = True) -> list:
 
 
 def rerank(
-    key: str, query: str, documents: list[str], model: str, cache: Path
+    key: str,
+    query: str,
+    documents: list[str],
+    model: str,
+    cache: Path,
+    *,
+    allow_live: bool = False,
 ) -> list[int]:
     """Return corpus indices ordered by relevance."""
     digest = hashlib.sha1(
@@ -71,6 +83,14 @@ def rerank(
     cached = ROOT / "scripts" / ".cache" / f"rerank-{model}-{digest}.json"
     if cached.exists():
         return json.loads(cached.read_text(encoding="utf8"))
+
+    if not allow_live:
+        try:
+            evaluate_rerank([], None)
+        except OfflineOnlyError as exc:
+            raise LegacyOfflineOnlyError(
+                f"legacy cache miss must not call HTTP: {exc}"
+            ) from exc
 
     import requests
 
@@ -115,6 +135,33 @@ def hit_first_line(chunk: dict, query: dict) -> bool:
 
 
 def evaluate(orders: list[list[int]], corpus: list[dict], queries: list[dict], hit) -> dict:
+    package_queries = [
+        Query(
+            id=str(index),
+            text=query["query"],
+            target=CodeSpan(file=query["file"], start_line=query["start"], end_line=query["end"]),
+        )
+        for index, query in enumerate(queries)
+    ]
+    ranked = {
+        str(index): [
+            RankedResult(
+                query_id=str(index),
+                chunk=Chunk(
+                    text=corpus[corpus_index]["text"],
+                    file=corpus[corpus_index]["file"],
+                    start_line=corpus[corpus_index]["start"],
+                    end_line=corpus[corpus_index]["end"],
+                    variant="legacy",
+                ),
+                score=float(len(order) - position),
+                rank=position,
+            )
+            for position, corpus_index in enumerate(order, start=1)
+        ]
+        for index, order in enumerate(orders)
+    }
+    evaluate_rerank(package_queries, ranked)
     ranks = []
     for order, query in zip(orders, queries):
         rank = 0
@@ -155,10 +202,11 @@ def main() -> int:
     parser.add_argument("--naive-overlap", type=int, default=0)
     parser.add_argument("--models", default="rerank-3,rerank-3-lite")
     parser.add_argument("--limit", type=int, default=0, help="limit queries (debug)")
+    parser.add_argument("--live", action="store_true", help="allow rerank provider requests on cache misses")
     args = parser.parse_args()
 
-    key = os.environ.get("VOYAGE_API_KEY")
-    if not key:
+    key = os.environ.get("VOYAGE_API_KEY", "")
+    if args.live and not key:
         raise SystemExit("VOYAGE_API_KEY is not set")
 
     files = rust_files(args.path, args.stride)
@@ -217,6 +265,7 @@ def main() -> int:
                 [corpus[j]["text"] for j in candidates],
                 model,
                 ROOT / "scripts" / ".cache",
+                allow_live=args.live,
             )
             reranked_orders.append([candidates[pos] for pos in order])
         after = evaluate(reranked_orders, corpus, queries, hit_strict)

@@ -1,0 +1,354 @@
+{
+  "schema_version": 1,
+  "purpose": "Phase 0 sanitized CLI, output, cache, and migration compatibility manifest for legacy evaluation entry points",
+  "source": "docs/handoff/phase0-baseline.md",
+  "sanitization": {
+    "credentials": "omitted",
+    "absolute_paths": "replaced with <repo> or relative paths",
+    "live_provider_values": "omitted",
+    "production_artifacts": "not included"
+  },
+  "global_contract": {
+    "working_directory": "repository root unless an entry point documents otherwise",
+    "default_profile": {
+      "repository": "Rust-first",
+      "stride": 20,
+      "word_chunk_budget": 350,
+      "word_chunk_overlap": 100,
+      "structural_chunk_budget": 1400,
+      "queries": 100,
+      "rerank_top_k": 20,
+      "bootstrap_resamples": 2000
+    },
+    "network_policy": {
+      "default": "offline_or_cache_only",
+      "live_calls": "never implicit; require an explicit live-capable path where supported",
+      "cache_miss": "fail, or skip/fallback only where the entry point explicitly documents that behavior",
+      "credentials": "read from environment only; never persisted in this fixture"
+    },
+    "common_cache_root": "scripts/.cache",
+    "common_query_shape": {
+      "type": "array<object>",
+      "fields": {
+        "query": "string",
+        "file": "string",
+        "doc_start": "integer",
+        "start": "integer",
+        "end": "integer"
+      }
+    },
+    "common_chunk_shape": {
+      "type": "object",
+      "fields": {
+        "text": "string",
+        "start": "integer|null",
+        "end": "integer|null",
+        "file": "string"
+      }
+    }
+  },
+  "entry_points": {
+    "eval_retrieval.py": {
+      "script": "scripts/eval_retrieval.py",
+      "cli": {
+        "positionals": [
+          {"name": "path", "type": "path", "required": true}
+        ],
+        "options": [
+          {"name": "--stride", "type": "integer", "default": 20},
+          {"name": "--queries", "type": "integer", "default": 100},
+          {"name": "--budget", "type": "integer", "default": 2000},
+          {"name": "--model", "type": "string", "default": "text-embedding-3-small"},
+          {"name": "--dimensions", "type": "integer", "default": 256},
+          {"name": "--provider", "type": "enum", "values": ["openai", "voyage", "voyage-context"], "default": "openai"},
+          {"name": "--voyage-model", "type": "string", "default": "voyage-code-4"},
+          {"name": "--voyage-dimensions", "type": "integer", "default": 1024},
+          {"name": "--tpm", "type": "integer", "default": 600000},
+          {"name": "--lexical-only", "type": "flag", "default": false},
+          {"name": "--naive-overlap", "type": "integer|null", "default": null},
+          {"name": "--export", "type": "path|null", "default": null},
+          {"name": "--questions", "type": "path|null", "default": null},
+          {"name": "--dry-run", "type": "flag", "default": false},
+          {"name": "--quote", "type": "flag", "default": false},
+          {"name": "--max-cost", "type": "number|null", "default": null}
+        ]
+      },
+      "outputs": {
+        "stdout": "human-readable file/query counts, lexical BM25 and shuffled-control metrics, optional embedding metrics, cost quotes, and budget status",
+        "artifacts": [
+          {"kind": "json", "path": "--export value", "shape": "array of query objects"},
+          {"kind": "numpy_or_pickle_cache", "path": "scripts/.cache/queries* and corpus-*", "shape": "embedding vectors or file-grouped embedding vectors"}
+        ],
+        "metrics": ["recall@1", "recall@5", "recall@10", "mrr", "misses", "bootstrap_ci", "shuffled_control"]
+      },
+      "cache_families": [
+        "queries[-<provider/model>]-<dimension>-<content-digest>",
+        "corpus-naive-overlap<overlap>-<dimension>-<content-digest>",
+        "corpus-structured-<budget>-<dimension>-<content-digest>",
+        "<key>-context-d<dimension>-<content-digest>"
+      ],
+      "network_policy": "lexical-only, dry-run, quote, and cache hits are offline; embedding cache misses perform provider requests only when not restricted to offline modes",
+      "migration_risk": "high: cache identity depends on provider/model, dimensions, chunk variant and budget, overlap, query content, and corpus content; preserve first-line versus strict hit semantics and do not reuse embeddings across changed inputs"
+    },
+    "eval_rerank.py": {
+      "script": "scripts/eval_rerank.py",
+      "cli": {
+        "positionals": [
+          {"name": "path", "type": "path", "required": true}
+        ],
+        "options": [
+          {"name": "--variant", "type": "enum", "values": ["naive", "structured"], "default": "structured"},
+          {"name": "--stride", "type": "integer", "default": 20},
+          {"name": "--budget", "type": "integer", "default": 1400},
+          {"name": "--naive-overlap", "type": "integer", "default": 0},
+          {"name": "--models", "type": "comma-separated strings", "default": "rerank-3,rerank-3-lite"},
+          {"name": "--limit", "type": "integer", "default": 0}
+        ]
+      },
+      "outputs": {
+        "stdout": "cosine baseline and reranked recall@5/8/20, MRR, opening-line recall, and bootstrap delta confidence interval",
+        "artifacts": [
+          {"kind": "json", "path": "scripts/.cache/rerank-<model>-<request-digest>.json", "shape": "array of candidate positions/indices in reranked order"}
+        ],
+        "metrics": ["recall@5", "recall@8", "recall@20", "mrr", "opening_line_recall@5", "delta_recall@5", "bootstrap_ci"]
+      },
+      "cache_families": [
+        "corpus-naive-overlap<overlap>-<budget>-context-d1024-<digest>.pkl",
+        "corpus-structured-<budget>-<budget>-context-d1024-<digest>.pkl",
+        "queries-context-d1024-<digest>.pkl",
+        "rerank-<model>-<request-digest>.json"
+      ],
+      "network_policy": "requires cached embeddings; rerank cache hits are offline, while a rerank cache miss calls the Voyage rerank endpoint and writes the returned order",
+      "migration_risk": "high: rerank output stores candidate positions, not standalone corpus IDs; preserve the exact candidate list, model, query, and document ordering in the cache digest"
+    },
+    "eval_purity.py": {
+      "script": "scripts/eval_purity.py",
+      "cli": {
+        "positionals": [
+          {"name": "path", "type": "path", "required": true}
+        ],
+        "options": [
+          {"name": "--variant", "type": "enum", "values": ["naive", "structured"], "required": true},
+          {"name": "--stride", "type": "integer", "default": 20},
+          {"name": "--budget", "type": "integer", "default": 1400},
+          {"name": "--naive-overlap", "type": "integer", "default": 0},
+          {"name": "--models", "type": "comma-separated strings", "default": "none,rerank-3,rerank-3-lite"}
+        ]
+      },
+      "outputs": {
+        "stdout": "per-model k=5 and k=8 line purity, token purity, hit purity, spill, and target coverage",
+        "artifacts": [],
+        "metric_shape": {
+          "line_purity": "number",
+          "token_purity": "number",
+          "spill_rate": "number",
+          "tokens": "integer",
+          "hits": "integer",
+          "hit_line_purity": "number",
+          "hit_token_purity": "number",
+          "hit_spill": "number",
+          "coverage": "number"
+        }
+      },
+      "cache_families": [
+        "corpus-naive-overlap<overlap>-<budget>-context-d1024-<digest>.pkl",
+        "corpus-structured-<budget>-<budget>-context-d1024-<digest>.pkl",
+        "queries-context-d1024-<digest>.pkl",
+        "rerank-<model>-<request-digest>.json"
+      ],
+      "network_policy": "offline and cache-only; missing rerank files fall back to cosine order and are reported, never fetched",
+      "migration_risk": "medium: purity is boundary-sensitive and depends on 1-based inclusive spans, tokenizer behavior, top-k candidate order, and whether missing rerank caches silently use cosine order"
+    },
+    "eval_decider_rerank.py": {
+      "script": "scripts/eval_decider_rerank.py",
+      "cli": {
+        "positionals": [],
+        "options": [
+          {"name": "--arm", "type": "enum", "values": ["pplx", "context4"], "default": "pplx"},
+          {"name": "--variant", "type": "enum", "values": ["structured", "naive"], "default": "structured"},
+          {"name": "--repo", "type": "path", "default": "<repository>"},
+          {"name": "--stride", "type": "integer", "default": 20},
+          {"name": "--budget", "type": "integer", "default": 1400},
+          {"name": "--naive-overlap", "type": "integer", "default": 0},
+          {"name": "--topk", "type": "integer", "default": 50},
+          {"name": "--limit", "type": "integer", "default": 0},
+          {"name": "--workers", "type": "integer", "default": 6},
+          {"name": "--rps", "type": "number", "default": 8.0},
+          {"name": "--dry-run", "type": "flag", "default": false},
+          {"name": "--live", "type": "flag", "default": false},
+          {"name": "--reuse-legacy-cache", "type": "flag", "default": false},
+          {"name": "--quote", "type": "flag", "default": false},
+          {"name": "--max-cost", "type": "number|null", "default": null}
+        ]
+      },
+      "outputs": {
+        "stdout": "baseline and Decider reranked metrics, pair/cache counts, quote and actual usage/cost, errors",
+        "artifacts": [
+          {"kind": "jsonl", "path": "scripts/.cache/decider-<model>-<arm>-top<topk>-<prompt-id>-<run-id>.jsonl", "shape": "one object per scored pair: q, idx, score, tokens"},
+          {"kind": "json", "path": "scripts/.cache/decider-summary-<arm>-<variant>-top<topk>.json", "shape": "summary metrics, ranks, costs, token counts, missing and errors"}
+        ],
+        "metrics": ["baseline_strict", "baseline_first_line", "reranked_strict", "reranked_first_line", "delta_r5_ci", "missing", "errors"]
+      },
+      "cache_families": [
+        "corpus/query embedding group caches selected by arm and variant",
+        "decider-<model>-<arm>-top<topk>-<prompt-id>-<run-id>.jsonl",
+        "decider-summary-<arm>-<variant>-top<topk>.json",
+        "legacy pre-isolation decider cache without <run-id> when --reuse-legacy-cache is explicit"
+      ],
+      "network_policy": "cache-only by default; --live explicitly permits Perplexity requests; --quote and --dry-run do not score missing pairs; legacy-cache reuse is an explicit unverified migration escape hatch",
+      "migration_risk": "very high: pointwise rows are keyed by query/corpus indices and run identity; changing candidate order, prompt, model, arm, top-k, corpus, or query set invalidates reuse; preserve copy-before-load migration and never append to the legacy source"
+    },
+    "eval_decider_packed.py": {
+      "script": "scripts/eval_decider_packed.py",
+      "cli": {
+        "positionals": [],
+        "options": [
+          {"name": "--arm", "type": "enum", "values": ["pplx", "context4"], "default": "pplx"},
+          {"name": "--repo", "type": "path", "default": "<repository>"},
+          {"name": "--stride", "type": "integer", "default": 20},
+          {"name": "--budget", "type": "integer", "default": 1400},
+          {"name": "--topk", "type": "integer", "default": 100},
+          {"name": "--group-size", "type": "integer", "default": 25},
+          {"name": "--limit", "type": "integer", "default": 0},
+          {"name": "--workers", "type": "integer", "default": 4},
+          {"name": "--rps", "type": "number", "default": 8.0},
+          {"name": "--dry-run", "type": "flag", "default": false},
+          {"name": "--live", "type": "flag", "default": false},
+          {"name": "--reuse-legacy-cache", "type": "flag", "default": false},
+          {"name": "--quote", "type": "flag", "default": false},
+          {"name": "--max-cost", "type": "number|null", "default": null}
+        ]
+      },
+      "outputs": {
+        "stdout": "pointwise/packed ranking comparison, correlations, top-5 overlap, group latency, quote and actual usage/cost",
+        "artifacts": [
+          {"kind": "jsonl", "path": "scripts/.cache/decider-pplx-decider-v1-3-<arm>-top<topk>-<prompt-id>-<run-id>.jsonl", "shape": "one object per pointwise pair: q, idx, score, tokens"},
+          {"kind": "jsonl", "path": "scripts/.cache/decider-packed-<arm>-top<topk>-g<group-size>-<prompt-id>-<run-id>.jsonl", "shape": "one object per group: q, group, indices[], scores[], tokens, elapsed"},
+          {"kind": "json", "path": "scripts/.cache/packed-summary-<arm>-top<topk>-g<group-size>.json", "shape": "correlation, overlap, ranking metrics, costs, latency, errors"}
+        ],
+        "metrics": ["spearman_mean", "top5_overlap_mean", "pointwise", "packed_raw", "packed_norm", "latency_mean_s", "latency_p95_s", "errors"]
+      },
+      "cache_families": [
+        "pointwise decider JSONL cache keyed by arm, top-k, prompt-id, and run-id",
+        "packed decider JSONL cache keyed by arm, top-k, group-size, prompt-id, and run-id",
+        "packed-summary-<arm>-top<topk>-g<group-size>.json",
+        "legacy pointwise/packed cache without <run-id> when --reuse-legacy-cache is explicit"
+      ],
+      "network_policy": "cache-only by default; --live explicitly permits Perplexity requests; --quote and --dry-run do not score missing groups; legacy-cache reuse is explicit and unverified",
+      "migration_risk": "very high: packed rows depend on group membership and order, and pointwise scores are imported from a separate cache; preserve group-size, candidate indices, score normalization, prompt identity, and copy-before-load migration"
+    },
+    "eval_generation.py": {
+      "script": "scripts/eval_generation.py",
+      "cli": {
+        "positionals": [
+          {"name": "path", "type": "path", "required": true}
+        ],
+        "options": [
+          {"name": "--modules", "type": "integer", "default": 5},
+          {"name": "--min-impl-ratio", "type": "number", "default": 0.0},
+          {"name": "--budget", "type": "integer", "default": 6000},
+          {"name": "--out", "type": "path|null", "default": "scripts/.cache/generation.json or diagnostic.json"},
+          {"name": "--retrieval", "type": "flag", "default": false},
+          {"name": "--stride", "type": "integer", "default": 20},
+          {"name": "--chunk-budget", "type": "integer", "default": 1400},
+          {"name": "--voyage-model", "type": "string", "default": "voyage-context-4"},
+          {"name": "--voyage-dimensions", "type": "integer", "default": 1024},
+          {"name": "--tpm", "type": "integer", "default": "EMBED_TPM or 600000"}
+        ]
+      },
+      "outputs": {
+        "stdout": "per-module context, symbol coverage, citation groundedness, reranker state, judge votes, and preference totals",
+        "artifacts": [
+          {"kind": "json", "path": "--out or scripts/.cache/generation.json", "shape": "array of module results with texts/page, symbols, groundedness, rerank, and judge fields"},
+          {"kind": "json", "path": "scripts/.cache/diagnostic.json when --retrieval", "shape": "array of module results with context, page, symbols, groundedness, rerank"}
+        ],
+        "symbol_shape": ["name", "file", "start", "end", "in_context", "in_page", "status"],
+        "groundedness_shape": "[valid_citations, total_citations]"
+      },
+      "cache_families": [
+        "scripts/.cache/generation.json",
+        "scripts/.cache/diagnostic.json",
+        "retrieval embedding/group caches used by --retrieval"
+      ],
+      "network_policy": "always provider-backed for generation and judging; --retrieval additionally uses embedding/reranking providers; no offline switch is defined, so compatibility tests must stub clients or exercise helpers only",
+      "migration_risk": "high: output shape differs between normal and retrieval modes; preserve module-relative identifiers, naive/structured text keys, swapped judge semantics, citation tuple shape, and fallback reranker-off behavior"
+    },
+    "gen_questions.py": {
+      "script": "scripts/gen_questions.py",
+      "cli": {
+        "positionals": [
+          {"name": "path", "type": "path", "required": true}
+        ],
+        "options": [
+          {"name": "--count", "type": "integer", "default": 100},
+          {"name": "--stride", "type": "integer", "default": 20},
+          {"name": "--out", "type": "path", "default": "scripts/.cache/questions.json"}
+        ]
+      },
+      "outputs": {
+        "stdout": "accepted/rejected question progress and final attempt counts",
+        "artifacts": [
+          {"kind": "json", "path": "--out", "shape": "array of {query, file, start, end, doc_start}"}
+        ],
+        "query_shape": ["query", "file", "start", "end", "doc_start"]
+      },
+      "cache_families": [
+        "scripts/.cache/questions.json"
+      ],
+      "network_policy": "always uses the OpenAI chat client to generate questions; identifier-leakage rejection retries once per function; no offline switch is defined",
+      "migration_risk": "high: query acceptance depends on AST identifier extraction, leakage filtering, function span semantics, sampling stride, model behavior, and stable query field names; generated questions must not be treated as deterministic without a frozen fixture"
+    },
+    "chunk_lab.py": {
+      "script": "scripts/chunk_lab.py",
+      "cli": {
+        "positionals": [
+          {"name": "path", "type": "path", "required": true}
+        ],
+        "options": [
+          {"name": "--variant", "type": "enum", "values": ["naive", "current", "cast", "all"], "default": "all"},
+          {"name": "--budget", "type": "integer", "default": 2000},
+          {"name": "--show", "type": "flag", "default": false},
+          {"name": "--summary", "type": "flag", "default": false},
+          {"name": "--max-files", "type": "integer", "default": 5},
+          {"name": "--largest", "type": "flag", "default": false},
+          {"name": "--every", "type": "integer", "default": 0}
+        ]
+      },
+      "outputs": {
+        "stdout": "chunk tables or CSV summary rows followed by aggregate per-variant statistics; chunk failures are reported and processing continues",
+        "artifacts": [],
+        "summary_csv_header": ["file", "variant", "chunks", "tok_mean", "tok_p95", "coverage_pct", "comments", "attributes"],
+        "chunk_shape": "variant-specific chunk records with text and line/span metadata"
+      },
+      "cache_families": [],
+      "network_policy": "fully offline; reads source files only and does not create caches or call providers",
+      "migration_risk": "medium: preserve variant names, deterministic file sampling, cAST non-whitespace budget, CSV column order, and continued reporting after one variant fails"
+    },
+    "cost.py": {
+      "script": "scripts/cost.py",
+      "cli": {
+        "positionals": [],
+        "options": [
+          {"name": "--provider", "type": "string", "required": "unless --list"},
+          {"name": "--model", "type": "string", "required": "unless --list"},
+          {"name": "--requests", "type": "integer", "default": 0},
+          {"name": "--input-tokens", "type": "integer", "default": 0},
+          {"name": "--output-tokens", "type": "integer", "default": 0},
+          {"name": "--cached-requests", "type": "integer", "default": 0},
+          {"name": "--max-cost", "type": "number|null", "default": null},
+          {"name": "--json", "type": "flag", "default": false},
+          {"name": "--list", "type": "flag", "default": false}
+        ]
+      },
+      "outputs": {
+        "stdout": "pricing table for --list, or text quote; JSON mode emits a structured quote",
+        "artifacts": [],
+        "json_shape": ["provider", "model", "requests", "cached_requests", "input_tokens", "output_tokens", "cost_usd", "upper_usd", "rate_limit_floor_s", "pricing_as_of"],
+        "accounting": "cached requests and cached input tokens are reported separately and excluded from billable cost"
+      },
+      "cache_families": [],
+      "network_policy": "fully offline deterministic calculation; pricing is embedded metadata and no provider request is made",
+      "migration_risk": "medium: preserve cached-request accounting, upper-bound margin, budget exit behavior, JSON field names, and pricing metadata without embedding live credentials or environment-specific values"
+    }
+  }
+}
