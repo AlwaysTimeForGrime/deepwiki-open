@@ -316,6 +316,14 @@ def write_if_changed(path: Path, content: str, *, check: bool) -> bool:
     return True
 
 
+def _latest_run_id(runs: Sequence[RunRecord]) -> str:
+    """Return the most recent run ID by created_at, or 'none' if empty."""
+    if not runs:
+        return "none"
+    latest = max(runs, key=lambda r: r.created_at)
+    return latest.run_id
+
+
 def index_results(root: Path, *, check: bool = False) -> tuple[Path, ...]:
     """Regenerate all AGENTS.md, INDEX.md, and index.json across the hierarchy."""
     runs = discover_runs(root)
@@ -335,7 +343,10 @@ def index_results(root: Path, *, check: bool = False) -> tuple[Path, ...]:
     if write_if_changed(root / "AGENTS.md", root_agents, check=check):
         stale_paths.append(root / "AGENTS.md")
 
-    root_sub = [(repo, repo, sum(len(v) for c in tree[repo].values() for e in c.values() for v in e.values()), "latest") for repo in tree]
+    root_sub = []
+    for repo in tree:
+        repo_runs = [r for c in tree[repo].values() for e in c.values() for v in e.values() for r in v]
+        root_sub.append((repo, repo, len(repo_runs), _latest_run_id(repo_runs)))
     root_index = render_index(level="repository", meta=root_meta, runs=(), sub_levels=root_sub)
     if write_if_changed(root / "INDEX.md", root_index, check=check):
         stale_paths.append(root / "INDEX.md")
@@ -370,7 +381,10 @@ def index_results(root: Path, *, check: bool = False) -> tuple[Path, ...]:
         if write_if_changed(repo_dir / "AGENTS.md", render_agents(level="campaign", meta=repo_meta, children=repo_children), check=check):
             stale_paths.append(repo_dir / "AGENTS.md")
 
-        repo_sub = [(camp, camp, sum(len(v) for e in campaigns[camp].values() for v in e.values()), "latest") for camp in campaigns]
+        repo_sub = []
+        for camp in campaigns:
+            camp_runs = [r for e in campaigns[camp].values() for v in e.values() for r in v]
+            repo_sub.append((camp, camp, len(camp_runs), _latest_run_id(camp_runs)))
         if write_if_changed(repo_dir / "INDEX.md", render_index(level="campaign", meta=repo_meta, runs=(), sub_levels=repo_sub), check=check):
             stale_paths.append(repo_dir / "INDEX.md")
 
@@ -381,7 +395,10 @@ def index_results(root: Path, *, check: bool = False) -> tuple[Path, ...]:
             if write_if_changed(camp_dir / "AGENTS.md", render_agents(level="experiment", meta=camp_meta, children=camp_children), check=check):
                 stale_paths.append(camp_dir / "AGENTS.md")
 
-            camp_sub = [(exp, exp, sum(len(v) for v in experiments[exp].values()), "latest") for exp in experiments]
+            camp_sub = []
+            for exp in experiments:
+                exp_runs = [r for v in experiments[exp].values() for r in v]
+                camp_sub.append((exp, exp, len(exp_runs), _latest_run_id(exp_runs)))
             if write_if_changed(camp_dir / "INDEX.md", render_index(level="experiment", meta=camp_meta, runs=(), sub_levels=camp_sub), check=check):
                 stale_paths.append(camp_dir / "INDEX.md")
 
@@ -392,7 +409,9 @@ def index_results(root: Path, *, check: bool = False) -> tuple[Path, ...]:
                 if write_if_changed(exp_dir / "AGENTS.md", render_agents(level="variant", meta=exp_meta, children=exp_children), check=check):
                     stale_paths.append(exp_dir / "AGENTS.md")
 
-                exp_sub = [(var, var, len(variants[var]), "latest") for var in variants]
+                exp_sub = []
+                for var, var_runs in variants.items():
+                    exp_sub.append((var, var, len(var_runs), _latest_run_id(var_runs)))
                 if write_if_changed(exp_dir / "INDEX.md", render_index(level="variant", meta=exp_meta, runs=(), sub_levels=exp_sub), check=check):
                     stale_paths.append(exp_dir / "INDEX.md")
 
@@ -457,8 +476,10 @@ def publish_run(
     validate_run_id(assigned_id)
 
     target_dir = root / repo_slug / campaign_slug / experiment_slug / variant_slug / "runs" / assigned_id
-    if target_dir.exists() and not force:
-        if not run_id:
+    if target_dir.exists():
+        if force:
+            shutil.rmtree(target_dir)
+        elif not run_id:
             # Append replicate suffix -r2, -r3...
             idx = 2
             while (root / repo_slug / campaign_slug / experiment_slug / variant_slug / "runs" / f"{assigned_id}-r{idx}").exists():
@@ -466,7 +487,7 @@ def publish_run(
             assigned_id = f"{assigned_id}-r{idx}"
             target_dir = root / repo_slug / campaign_slug / experiment_slug / variant_slug / "runs" / assigned_id
         else:
-            raise ResultsError(f"Target run directory already exists: {target_dir}")
+            raise ResultsError(f"Target run directory already exists: {target_dir}. Pass --force to overwrite.")
 
     target_dir.mkdir(parents=True, exist_ok=True)
 
@@ -507,9 +528,13 @@ def publish_run(
         for f in workflow_run_dir.iterdir():
             if f.is_file():
                 shutil.copy2(f, dest_archive / f.name)
-        retention_mode = "local_gitignored"
-        rel_artifact = PurePosixPath(dest_archive.relative_to(root)).as_posix()
-        artifact_uri = f"file://{rel_artifact}"
+        retention_mode = "local_gitignored" if not artifact_root else "external"
+        try:
+            rel_artifact = PurePosixPath(dest_archive.relative_to(root)).as_posix()
+            artifact_uri = f"file://{rel_artifact}"
+        except ValueError:
+            # Handle external path / different drive
+            artifact_uri = dest_archive.as_uri()
 
     # 6. Extract nodes and headline metric (prefer decider node over retrieval)
     nodes_list: list[NodeRecord] = []

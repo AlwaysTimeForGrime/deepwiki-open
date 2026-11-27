@@ -82,6 +82,48 @@ def test_publish_creates_hierarchy_and_records(fake_workflow_run: Path, tmp_path
     assert record["headline"]["value"] == 0.675
     assert record["artifacts"]["retention_mode"] == "local_gitignored"
 
+    # Verify INDEX.md computes the real latest run ID rather than literal "latest"
+    repo_index = (bench_root / "codex-rs" / "INDEX.md").read_text(encoding="utf-8")
+    assert "2026-11-27T1121Z" in repo_index
+
+
+def test_force_clears_stale_files_and_external_artifact_root(fake_workflow_run: Path, tmp_path: Path) -> None:
+    bench_root = tmp_path / "bench-results"
+    external_artifacts = tmp_path / "external_artifacts"
+
+    # 1. Publish with external artifact root
+    published = results.publish_run(
+        fake_workflow_run,
+        root=bench_root,
+        repo="codex-rs",
+        campaign="decider-quality",
+        experiment="packed-vs-pointwise",
+        variant="voyage-context-4__pplx",
+        artifact_root=external_artifacts,
+        run_id="2026-11-27T1121Z",
+    )
+    record = json.loads((published / "run.json").read_text(encoding="utf-8"))
+    assert record["artifacts"]["retention_mode"] == "external"
+    assert "file://" in record["artifacts"]["artifact_uri"]
+
+    # 2. Add an extra dirty file in the run directory
+    dirty_file = published / "leftover_junk.txt"
+    dirty_file.write_text("old data", encoding="utf-8")
+    assert dirty_file.exists()
+
+    # 3. Republish with --force
+    published_again = results.publish_run(
+        fake_workflow_run,
+        root=bench_root,
+        repo="codex-rs",
+        campaign="decider-quality",
+        experiment="packed-vs-pointwise",
+        variant="voyage-context-4__pplx",
+        run_id="2026-11-27T1121Z",
+        force=True,
+    )
+    assert not (published_again / "leftover_junk.txt").exists(), "--force should clear old run files"
+
 
 def test_agents_router_contains_no_tables_or_metrics(fake_workflow_run: Path, tmp_path: Path) -> None:
     bench_root = tmp_path / "bench-results"

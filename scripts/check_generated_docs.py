@@ -9,6 +9,7 @@ Supported generators:
 from __future__ import annotations
 
 import argparse
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -27,12 +28,19 @@ def find_bench_python(repo: Path) -> Path | None:
     for c in candidates:
         if c.is_file():
             return c
+    # If the current interpreter has deepwiki_bench available, use it
+    try:
+        import deepwiki_bench  # noqa: F401
+        return Path(sys.executable)
+    except ImportError:
+        pass
     return None
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Check generated documentation freshness.")
     parser.add_argument("--repo", type=Path, default=None, help="Repository root path.")
+    parser.add_argument("--strict", action="store_true", help="Fail if bench virtualenv is not found.")
     args = parser.parse_args(argv)
 
     repo = args.repo or REPO_ROOT
@@ -49,6 +57,12 @@ def main(argv: list[str] | None = None) -> int:
             generators.append(
                 ("bench-results", [str(bench_py), "-m", "deepwiki_bench.cli", "results", "index", "--check", "--root", str(repo / "docs" / "bench-results")])
             )
+    else:
+        msg = "WARNING: deepwiki-bench virtualenv not found; skipping bench-results index check."
+        if args.strict or os.environ.get("CI"):
+            print(f"ERROR: {msg} In CI or strict mode, this is required.", file=sys.stderr)
+            return 1
+        print(msg, file=sys.stderr)
 
     failed = False
     for name, cmd in generators:

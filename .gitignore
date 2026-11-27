@@ -51,3 +51,5 @@ scripts/.cache/
 
 # benchmark run artifacts
 /runs/
+docs/bench-results/.artifacts/
+.artifacts/
