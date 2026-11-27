@@ -239,6 +239,47 @@ def load_manifest(run: str | Path) -> dict[str, Any]:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+def resolve_run_artifact(run_dir: str | Path, name: str) -> Path:
+    """Locate ``name`` in ``run_dir`` or walk ``parent_run_id`` ancestors."""
+    current = Path(run_dir)
+    visited: set[Path] = set()
+    while True:
+        resolved = current.resolve()
+        if resolved in visited:
+            raise ValueError(f"cycle detected in parent_run_id chain at {current}")
+        visited.add(resolved)
+
+        candidate = current / name
+        if candidate.is_file():
+            return candidate
+
+        manifest_path = current / "manifest.json"
+        if not manifest_path.is_file():
+            break
+        try:
+            manifest = load_manifest(manifest_path)
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise ValueError(
+                f"malformed parent manifest at {manifest_path}: {exc}"
+            ) from exc
+        if not isinstance(manifest, dict):
+            raise ValueError(
+                f"malformed parent manifest at {manifest_path}: expected JSON object"
+            )
+
+        parent_id = manifest.get("parent_run_id")
+        if not isinstance(parent_id, str) or not parent_id:
+            break
+        parent_path = Path(parent_id)
+        current = (
+            parent_path if parent_path.is_dir() else current.parent / parent_id
+        )
+
+    raise ValueError(
+        f"missing required artifact {name!r} in {run_dir} or its parent runs"
+    )
+
+
 def list_run_dirs(root: str | Path) -> list[Path]:
     runs_root = Path(root)
     if not runs_root.exists():

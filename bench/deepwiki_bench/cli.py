@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tomllib
 import webbrowser
+from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
@@ -20,11 +21,10 @@ from rich.syntax import Syntax
 from rich.table import Table
 from rich.text import Text
 
-from . import cli_render, cost, runio, stats
+from . import cli_render, cost, runio
 from .chunking import build_chunker
 from .config import RunSpec
 from .corpus import build_corpus, discover_files
-from .evaluators.purity import PurityEvaluator
 from .inspection import inspect_chunk, inspect_query, source_excerpt
 from .logging_setup import add_run_log, remove_run_log, setup_logging
 from .models import Query, RankedResult
@@ -36,9 +36,22 @@ from .providers.live_transports import (
 )
 from .queries import QueryDataset
 from .runners.generate import GenerateRunner
+from .runners.purity import PurityRunner
 from .runners.rerank import RerankRunner
 from .runners.retrieval import RetrievalRunner
 from .source import SourceLoader
+from .workflow import (
+    BenchWorkflow,
+    DeciderNode,
+    FunctionNode,
+    GenerateNode,
+    PurityNode,
+    RerankNode,
+    RetrieveNode,
+    RunContext,
+    WorkflowEdge,
+    WorkflowRunError,
+)
 
 FORMATS = ("table", "json", "jsonl", "csv")
 
@@ -333,7 +346,7 @@ class BenchGroup(click.Group):
     sections = {
         "Start here": ("init", "doctor", "config"),
         "Prepare": ("scan", "chunks", "questions"),
-        "Evaluate": ("retrieve", "rerank", "purity", "generate"),
+        "Evaluate": ("run", "retrieve", "rerank", "purity", "generate"),
         "Explore": ("compare", "inspect", "runs", "report"),
         "Utility": ("completion",),
     }
@@ -757,6 +770,639 @@ def _check_fail_under(gates: tuple[str, ...], metrics: dict[str, float]) -> None
                 code="gate_failed",
                 exit_code=1,
             )
+
+
+# ---------------------------------------------------------------------------
+# recipes and the workflow kernel
+
+
+@dataclass(frozen=True)
+class CompiledRecipe:
+    workflow: BenchWorkflow
+    repo: Path | None = None
+    questions: Path | None = None
+    out_dir: Path | None = None
+
+
+def _extract_context_overrides(
+    raw: Mapping[str, Any], base_dir: Path
+) -> dict[str, Path]:
+    overrides: dict[str, Path] = {}
+    params = raw.get("params")
+    sources = [raw]
+    if isinstance(params, Mapping):
+        sources.append(params)
+    for source in sources:
+        for key in ("repo", "questions", "out_dir"):
+            value = source.get(key)
+            if isinstance(value, str) and value.strip():
+                resolved = _path(value, base_dir)
+                if resolved is not None:
+                    overrides[key] = resolved
+    return overrides
+
+
+def _parse_k_values(value: Any) -> list[int]:
+    if isinstance(value, bool):
+        raise ValueError("k values must be integers")
+    if isinstance(value, int):
+        return [value]
+    if isinstance(value, str):
+        return [int(part.strip()) for part in value.split(",") if part.strip()]
+    return [int(item) for item in value]
+
+
+def _node_from_command(
+    settings: Settings,
+    node_id: str,
+    command: str,
+    params: Mapping[str, Any],
+) -> Any:
+    normalized = command.strip().lower()
+    node_cls_map = {
+        "retrieve": RetrieveNode,
+        "retrieval": RetrieveNode,
+        "rerank": RerankNode,
+        "purity": PurityNode,
+        "generate": GenerateNode,
+        "decider": DeciderNode,
+        "function": FunctionNode,
+    }
+    cls = node_cls_map.get(normalized)
+    if cls is None:
+        raise CliError(
+            f"unsupported recipe command/stage: {command}",
+            code="config_error",
+            exit_code=2,
+        )
+
+    raw_k = _cfg(settings.config, "queries.k", (1, 5, 10))
+    configured_k = tuple(
+        _parse_k_values(raw_k) if isinstance(raw_k, str) else raw_k
+    )
+
+    defaults: dict[str, Any] = {}
+    if cls is RetrieveNode:
+        raw_extensions = _cfg(settings.config, "corpus.extensions", [".rs"])
+        raw_exclude = _cfg(settings.config, "corpus.exclude", [])
+        defaults = {
+            "provider": str(
+                _cfg(settings.config, "embedding.provider", "voyage-context")
+            ),
+            "model": str(
+                _cfg(settings.config, "embedding.model", "voyage-context-4")
+            ),
+            "dimensions": _cfg(settings.config, "embedding.dimensions", 1024),
+            "chunker": str(_cfg(settings.config, "chunking.strategy", "cast")),
+            "budget": int(_cfg(settings.config, "chunking.budget", 1400)),
+            "word_budget": int(_cfg(settings.config, "chunking.word_budget", 350)),
+            "word_overlap": int(
+                _cfg(settings.config, "chunking.word_overlap", 100)
+            ),
+            "stride": int(
+                _cfg(
+                    settings.config,
+                    "corpus.stride",
+                    _cfg(settings.config, "bench.stride", 1),
+                )
+            ),
+            "top_k": int(_cfg(settings.config, "retrieval.top_k", 10)),
+            "k_values": configured_k,
+            "extensions": (
+                (raw_extensions,)
+                if isinstance(raw_extensions, str)
+                else tuple(raw_extensions)
+            ),
+            "exclude": (
+                (raw_exclude,)
+                if isinstance(raw_exclude, str)
+                else tuple(raw_exclude)
+            ),
+        }
+    elif cls is RerankNode:
+        defaults = {
+            "model": str(_cfg(settings.config, "rerank.model", "rerank-3")),
+            "top_k": int(_cfg(settings.config, "rerank.top_k", 20)),
+        }
+    elif cls is PurityNode:
+        defaults = {
+            "k_values": configured_k,
+            "tokenizer": str(
+                _cfg(settings.config, "purity.tokenizer", "tiktoken")
+            ),
+        }
+    elif cls is GenerateNode:
+        defaults = {
+            "model": str(
+                _cfg(settings.config, "generation.model", "gpt-5.4-mini")
+            ),
+            "modules": int(_cfg(settings.config, "generation.modules", 10)),
+        }
+    elif cls is DeciderNode:
+        defaults = {
+            "provider": str(
+                _cfg(settings.config, "decider.provider", "perplexity")
+            ),
+            "model": str(
+                _cfg(settings.config, "decider.model", "pplx-decider-v1.3")
+            ),
+            "mode": str(_cfg(settings.config, "decider.mode", "pointwise")),
+            "top_k": int(_cfg(settings.config, "decider.top_k", 100)),
+            "pack_size": int(_cfg(settings.config, "decider.pack_size", 25)),
+            "k_values": configured_k,
+        }
+        min_score = _cfg(settings.config, "decider.min_score", None)
+        if min_score is not None:
+            defaults["min_score"] = float(min_score)
+        base_url = _cfg(settings.config, "decider.base_url", None)
+        if base_url:
+            defaults["base_url"] = str(base_url)
+        prompt_template = _cfg(settings.config, "decider.prompt_template", None)
+        if prompt_template:
+            defaults["prompt_template"] = str(prompt_template)
+
+    mapped = dict(params)
+    if "strategy" in mapped and "chunker" not in mapped:
+        mapped["chunker"] = mapped.pop("strategy")
+    if "k" in mapped and "k_values" not in mapped:
+        mapped["k_values"] = _parse_k_values(mapped.pop("k"))
+    if "threshold" in mapped and "min_score" not in mapped:
+        mapped["min_score"] = mapped.pop("threshold")
+
+    allowed = set(cls.model_fields) - {"id", "kind", "version"}
+    filtered = {key: value for key, value in mapped.items() if key in allowed}
+    merged = {**defaults, **filtered, "id": node_id}
+    try:
+        return cls.model_validate(merged)
+    except ValueError as exc:
+        raise CliError(
+            f"invalid recipe node '{node_id}': {exc}",
+            code="config_error",
+            exit_code=2,
+        ) from exc
+
+
+def _apply_recipe_override(raw: dict[str, Any], item: str) -> None:
+    if "=" not in item:
+        raise CliError(
+            f"invalid --set override: {item}", code="usage_error", exit_code=2
+        )
+    dotted, raw_value = item.split("=", 1)
+    try:
+        value: Any = json.loads(raw_value)
+    except json.JSONDecodeError:
+        value = raw_value
+
+    parts = dotted.split(".")
+    cursor: Any = raw
+    for part in parts[:-1]:
+        if isinstance(cursor, list):
+            try:
+                cursor = cursor[int(part)]
+            except (ValueError, IndexError) as exc:
+                raise CliError(
+                    f"invalid --set path: {dotted}", code="usage_error", exit_code=2
+                ) from exc
+        elif isinstance(cursor, dict):
+            cursor = cursor.setdefault(part, {})
+        else:
+            raise CliError(
+                f"invalid --set path: {dotted}", code="usage_error", exit_code=2
+            )
+    last = parts[-1]
+    if isinstance(cursor, list):
+        try:
+            cursor[int(last)] = value
+        except (ValueError, IndexError) as exc:
+            raise CliError(
+                f"invalid --set path: {dotted}", code="usage_error", exit_code=2
+            ) from exc
+    elif isinstance(cursor, dict):
+        cursor[last] = value
+    else:
+        raise CliError(
+            f"invalid --set path: {dotted}", code="usage_error", exit_code=2
+        )
+
+
+def _compile_recipe(
+    settings: Settings,
+    recipe_name: str,
+    overrides: tuple[str, ...] = (),
+    *,
+    _seen: frozenset[str] = frozenset(),
+) -> CompiledRecipe:
+    if recipe_name in _seen:
+        raise CliError(
+            f"cyclic recipe inheritance involving '{recipe_name}'",
+            code="config_error",
+            exit_code=2,
+        )
+    recipes = _cfg(settings.config, "recipes", {})
+    if not isinstance(recipes, dict) or recipe_name not in recipes:
+        raise CliError(
+            f"unknown recipe: {recipe_name}",
+            hint="Run `deepwiki-bench run --list` to see configured recipes.",
+            code="config_error",
+            exit_code=2,
+        )
+    recipe_value = recipes[recipe_name]
+    if not isinstance(recipe_value, Mapping):
+        raise CliError(
+            f"invalid recipe '{recipe_name}': expected a table",
+            code="config_error",
+            exit_code=2,
+        )
+    raw = dict(recipe_value)
+    for item in overrides:
+        _apply_recipe_override(raw, item)
+
+    config_parent = settings.config_path.parent
+    base_dir = (
+        config_parent.resolve() if config_parent != Path("") else Path.cwd()
+    )
+    context_overrides = _extract_context_overrides(raw, base_dir)
+    shared_params = (
+        dict(raw.get("params")) if isinstance(raw.get("params"), Mapping) else {}
+    )
+
+    if "command" in raw:
+        node = _node_from_command(
+            settings, recipe_name, str(raw["command"]), shared_params
+        )
+        base_name = raw.get("base")
+        if base_name:
+            base = _compile_recipe(
+                settings, str(base_name), (), _seen=_seen | {recipe_name}
+            )
+            merged_context = {
+                "repo": context_overrides.get("repo", base.repo),
+                "questions": context_overrides.get("questions", base.questions),
+                "out_dir": context_overrides.get("out_dir", base.out_dir),
+            }
+            terminals = base.workflow.terminal_node_ids()
+            if len(terminals) != 1:
+                raise CliError(
+                    f"recipe '{recipe_name}' cannot implicitly attach to base"
+                    f" '{base_name}' with {len(terminals)} terminal nodes:"
+                    f" {', '.join(terminals)}.",
+                    hint="Define explicit 'nodes' and 'edges' instead of 'base'.",
+                    code="config_error",
+                    exit_code=2,
+                )
+            edges = list(base.workflow.effective_edges())
+            edges.append(
+                WorkflowEdge(src=terminals[0], dst=node.id, slot="parent")
+            )
+            try:
+                workflow = BenchWorkflow(
+                    name=recipe_name,
+                    nodes=(*base.workflow.nodes, node),
+                    edges=tuple(edges),
+                )
+            except ValueError as exc:
+                raise CliError(
+                    f"invalid recipe '{recipe_name}': {exc}",
+                    code="config_error",
+                    exit_code=2,
+                ) from exc
+            return CompiledRecipe(workflow=workflow, **merged_context)
+        return CompiledRecipe(
+            workflow=BenchWorkflow(name=recipe_name, nodes=(node,)),
+            **context_overrides,
+        )
+
+    if "nodes" not in raw and "stages" in raw:
+        stages = raw["stages"]
+        if not isinstance(stages, list) or not stages:
+            raise CliError(
+                f"invalid recipe '{recipe_name}': stages must be a non-empty list",
+                code="config_error",
+                exit_code=2,
+            )
+        counts: dict[str, int] = {}
+        for stage in stages:
+            name = str(stage)
+            counts[name] = counts.get(name, 0) + 1
+        seen: dict[str, int] = {}
+        nodes = []
+        for stage in stages:
+            name = str(stage)
+            index = seen.get(name, 0)
+            seen[name] = index + 1
+            node_id = name if counts[name] == 1 else f"{name}-{index + 1}"
+            nodes.append(
+                _node_from_command(settings, node_id, name, shared_params)
+            )
+        return CompiledRecipe(
+            workflow=BenchWorkflow(name=recipe_name, nodes=tuple(nodes)),
+            **context_overrides,
+        )
+
+    if "nodes" in raw:
+        raw_nodes = raw["nodes"]
+        if not isinstance(raw_nodes, list) or not raw_nodes:
+            raise CliError(
+                f"invalid recipe '{recipe_name}': nodes must be a non-empty list",
+                code="config_error",
+                exit_code=2,
+            )
+        nodes = []
+        for index, item in enumerate(raw_nodes):
+            if not isinstance(item, Mapping):
+                raise CliError(
+                    f"invalid recipe '{recipe_name}': node {index} is not a table",
+                    code="config_error",
+                    exit_code=2,
+                )
+            data = dict(item)
+            if "command" in data and "kind" not in data:
+                command = str(data.pop("command"))
+                node_id = str(data.pop("id", f"{command}-{index + 1}"))
+                nested = data.pop("params", {})
+                params = dict(shared_params)
+                if isinstance(nested, Mapping):
+                    params.update(nested)
+                params.update(
+                    {
+                        key: value
+                        for key, value in data.items()
+                        if key not in {"id", "kind", "version"}
+                    }
+                )
+                nodes.append(
+                    _node_from_command(settings, node_id, command, params)
+                )
+                continue
+            if "kind" not in data:
+                raise CliError(
+                    f"invalid recipe '{recipe_name}': node {index} needs"
+                    " 'kind' or 'command'",
+                    code="config_error",
+                    exit_code=2,
+                )
+            if data["kind"] == "retrieval":
+                data["kind"] = "retrieve"
+            data.setdefault("id", f"node-{index + 1}")
+            nodes.append(data)
+
+        edges = raw.get("edges", [])
+        if not isinstance(edges, list):
+            raise CliError(
+                f"invalid recipe '{recipe_name}': edges must be a list",
+                code="config_error",
+                exit_code=2,
+            )
+        try:
+            workflow = BenchWorkflow.model_validate(
+                {"name": recipe_name, "nodes": nodes, "edges": edges}
+            )
+        except ValueError as exc:
+            raise CliError(
+                f"invalid recipe '{recipe_name}': {exc}",
+                code="config_error",
+                exit_code=2,
+            ) from exc
+        return CompiledRecipe(workflow=workflow, **context_overrides)
+
+    raise CliError(
+        f"invalid recipe '{recipe_name}': expected command, stages, or nodes",
+        code="config_error",
+        exit_code=2,
+    )
+
+
+def _recipe_summary(raw: Mapping[str, Any]) -> str:
+    if "stages" in raw and isinstance(raw["stages"], list):
+        return " -> ".join(str(stage) for stage in raw["stages"])
+    if "command" in raw:
+        suffix = f" (base {raw['base']})" if raw.get("base") else ""
+        return f"{raw['command']}{suffix}"
+    if "nodes" in raw and isinstance(raw["nodes"], list):
+        labels = []
+        for node in raw["nodes"]:
+            if isinstance(node, Mapping):
+                labels.append(
+                    str(node.get("id") or node.get("kind") or node.get("command"))
+                )
+        return " -> ".join(labels)
+    return "?"
+
+
+@cli.command("run")
+@common_options
+@click.argument("recipe", required=False)
+@click.option("--list", "list_recipes", is_flag=True, help="List configured recipes.")
+@click.option("--plan", "plan_only", is_flag=True, help="Plan only; no network.")
+@click.option("--dry-run", is_flag=True, help="Alias for --plan.")
+@click.option("--set", "overrides", multiple=True, metavar="KEY=VALUE")
+@click.option("--out", "out_dir", type=click.Path(path_type=str), default=None)
+@click.option("--name", default=None)
+@click.option("--max-cost", type=float, default=None)
+@click.option("--allow-unpriced", is_flag=True)
+@click.pass_context
+def run_recipe(
+    ctx: click.Context,
+    json_flag: bool,
+    format_value: str | None,
+    plain_flag: bool,
+    yes_flag: bool,
+    no_input_flag: bool,
+    recipe: str | None,
+    list_recipes: bool,
+    plan_only: bool,
+    dry_run: bool,
+    overrides: tuple[str, ...],
+    out_dir: str | None,
+    name: str | None,
+    max_cost: float | None,
+    allow_unpriced: bool,
+) -> None:
+    """Execute a configured recipe as a child-run workflow."""
+    settings = _merged(
+        ctx.obj,
+        plain_flag=plain_flag,
+        yes_flag=yes_flag,
+        no_input_flag=no_input_flag,
+    )
+    fmt = _fmt(settings, format_value, json_flag)
+
+    if list_recipes:
+        recipes = _cfg(settings.config, "recipes", {})
+        if not isinstance(recipes, Mapping):
+            recipes = {}
+        if fmt == "json":
+            _emit_json(
+                _envelope(
+                    "run",
+                    "listed",
+                    data={
+                        name: _recipe_summary(value)
+                        for name, value in recipes.items()
+                        if isinstance(value, Mapping)
+                    },
+                )
+            )
+        else:
+            table = Table(
+                box=cli_render.ASCII if settings.plain else cli_render.ROUNDED,
+                border_style="cyan",
+                header_style="bold cyan",
+            )
+            table.add_column("recipe")
+            table.add_column("stages")
+            for name, value in recipes.items():
+                if isinstance(value, Mapping):
+                    table.add_row(str(name), _recipe_summary(value))
+            cli_render.console(plain=settings.plain).print(table)
+        return
+
+    if recipe is None:
+        raise CliError(
+            "missing recipe name.",
+            hint="Pass a recipe name or use `run --list`.",
+            code="usage_error",
+            exit_code=2,
+        )
+
+    compiled = _compile_recipe(settings, recipe, overrides)
+    workflow = compiled.workflow
+    selected_out = (
+        _path(out_dir, Path.cwd())
+        if out_dir
+        else compiled.out_dir or settings.runs_dir
+    )
+    context = RunContext(
+        repo=compiled.repo or _repo(settings),
+        questions=compiled.questions or _questions(settings, None),
+        out_dir=selected_out,
+    )
+    try:
+        plan = workflow.plan(context)
+    except (ValueError, OSError) as exc:
+        raise CliError(str(exc), code="validation_error", exit_code=2) from exc
+
+    if plan_only or dry_run:
+        if fmt == "json":
+            _emit_json(
+                _envelope(
+                    "run", "planned", data=plan.model_dump(mode="json")
+                )
+            )
+        else:
+            table = Table(
+                box=cli_render.ASCII if settings.plain else cli_render.ROUNDED,
+                border_style="cyan",
+                header_style="bold cyan",
+            )
+            for column in (
+                "node",
+                "kind",
+                "model",
+                "reqs",
+                "tokens",
+                "est ($)",
+                "upper ($)",
+                "priced",
+            ):
+                table.add_column(column)
+            for node in plan.nodes:
+                table.add_row(
+                    node.node_id,
+                    node.kind,
+                    node.model or "-",
+                    str(node.requests),
+                    f"{node.input_tokens:,}",
+                    f"${node.estimated_cost_usd:.4f}"
+                    if node.price_available
+                    else "n/a",
+                    f"${node.upper_cost_usd:.4f}"
+                    if node.price_available
+                    else "n/a",
+                    "yes" if node.price_available else "no",
+                )
+            cli_render.console(plain=settings.plain).print(table)
+        return
+
+    if plan.has_unpriced and not allow_unpriced:
+        unpriced = [
+            node.node_id for node in plan.nodes if not node.price_available
+        ]
+        raise CliError(
+            "Unpriced node(s) cannot be checked against --max-cost:"
+            f" {', '.join(unpriced)}.",
+            hint="Add pricing to cost.py or pass --allow-unpriced.",
+            code="cost_exceeded",
+            exit_code=3,
+        )
+
+    ceiling = (
+        max_cost
+        if max_cost is not None
+        else float(_cfg(settings.config, "cost.max_usd", 5.0))
+    )
+    if plan.total_upper_usd > ceiling:
+        raise CliError(
+            f"Workflow upper-bound cost ${plan.total_upper_usd:.4f} exceeds"
+            f" --max-cost ${ceiling:.2f}.",
+            hint="Raise --max-cost or reduce corpus/query scope.",
+            code="cost_exceeded",
+            exit_code=3,
+        )
+
+    _confirm_live(settings, f"workflow '{recipe}'")
+    try:
+        result = workflow.run(context, plan=plan, name=name)
+    except WorkflowRunError as exc:
+        cause = exc.__cause__
+        exit_code = 2 if isinstance(cause, ValueError) else 4
+        code = "validation_error" if exit_code == 2 else "provider_error"
+        raise CliError(str(exc), code=code, exit_code=exit_code) from exc
+    except ProviderAuthError as exc:
+        raise CliError(
+            str(exc),
+            hint="Set the provider key in the environment.",
+            code="missing_api_key",
+            exit_code=3,
+        ) from exc
+    except ValueError as exc:
+        raise CliError(str(exc), code="validation_error", exit_code=2) from exc
+    except Exception as exc:
+        raise CliError(str(exc), code="provider_error", exit_code=4) from exc
+
+    if fmt == "json":
+        _emit_json(
+            _envelope(
+                "run",
+                result.status,
+                run_id=result.run_id,
+                data=result.model_dump(mode="json"),
+            )
+        )
+        return
+
+    table = Table(
+        box=cli_render.ASCII if settings.plain else cli_render.ROUNDED,
+        border_style="cyan",
+        header_style="bold cyan",
+    )
+    for column in ("node", "kind", "status", "metrics", "cost ($)"):
+        table.add_column(column)
+    for node in result.node_runs:
+        table.add_row(
+            node.node_id,
+            node.kind,
+            node.status,
+            str(len(node.metrics)),
+            f"{node.usage.cost_usd:.4f}",
+        )
+    cli_render.console(plain=settings.plain).print(table)
+    click.echo(f"workflow run: {result.run_dir}")
+    click.echo(
+        f"usage: {result.total_usage.requests} requests, "
+        f"{result.total_usage.input_tokens:,} input tokens, "
+        f"${result.total_usage.cost_usd:.4f}"
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -2012,11 +2658,6 @@ def _load_ranked(run_dir: Path) -> dict[str, list[RankedResult]]:
     return grouped
 
 
-def _load_metric_payload(run_dir: Path) -> dict[str, Any]:
-    path = run_dir / "metrics.json"
-    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
-
-
 @cli.command()
 @common_options
 @click.argument("run")
@@ -2043,140 +2684,70 @@ def purity(
     fail_under: tuple[str, ...],
 ) -> None:
     """Score chunk purity and coverage from a completed run."""
-    settings = _merged(ctx.obj, plain_flag=plain_flag, yes_flag=yes_flag, no_input_flag=no_input_flag)
+    settings = _merged(
+        ctx.obj,
+        plain_flag=plain_flag,
+        yes_flag=yes_flag,
+        no_input_flag=no_input_flag,
+    )
     run_dir = _run_dir(settings, run)
-    parent = runio.load_manifest(run_dir)
-    queries = _load_queries(run_dir)
-    ranked = _load_ranked(run_dir)
     selected_k = k_values or (1, 5, 10)
+    try:
+        result = PurityRunner().run(
+            run_dir,
+            out_dir=_path(out_dir, Path.cwd()) if out_dir else settings.runs_dir,
+            k_values=selected_k,
+            tokenizer=tokenizer,
+            name=name,
+            baseline=_baseline_path(settings, baseline),
+        )
+    except ValueError as exc:
+        raise CliError(str(exc), code="validation_error", exit_code=2) from exc
 
-    if tokenizer == "tiktoken":
-        import tiktoken
-
-        encoder = tiktoken.get_encoding("cl100k_base")
-        token_fn = encoder.encode
-    else:
-        token_fn = lambda text: text.split()
-
-    result, _ = PurityEvaluator(k_values=selected_k, tokenizer=token_fn).evaluate(queries, ranked)
-    intervals = {
-        name: stats.bootstrap_ci([row[name] for row in result.per_query.values()])
-        for name in result.metrics
-    }
-    baseline_metrics: dict[str, Any] = {}
-    if baseline:
-        baseline_path = _baseline_path(settings, baseline)
-        assert baseline_path is not None
-        if baseline_path.is_dir():
-            baseline_path = baseline_path / "metrics.json"
-        baseline_metrics = _load_metric_payload(baseline_path).get("metrics", {})
-
-    child = runio.create_run_dir(
-        _path(out_dir, Path.cwd()) if out_dir else settings.runs_dir,
-        recipe="purity",
-        repository=parent.get("repo", {}).get("path", ""),
-        name=name,
-    )
-    metric_rows = [
-        {
-            "metric": key,
-            "value": value,
-            "ci_low": intervals.get(key, (0.0, 0.0))[0],
-            "ci_high": intervals.get(key, (0.0, 0.0))[1],
-            "baseline": baseline_metrics.get(key, ""),
-        }
-        for key, value in sorted(result.metrics.items())
-    ]
-    runio.write_json(
-        child / "metrics.json",
-        {
-            "metrics": result.metrics,
-            "intervals": {key: list(value) for key, value in intervals.items()},
-            "baseline": baseline_metrics,
-        },
-    )
-    runio.write_csv(child / "metrics.csv", metric_rows, ["metric", "value", "ci_low", "ci_high", "baseline"])
-    per_query_rows = []
-    for query_id in sorted(result.per_query):
-        row: dict[str, Any] = {"query_id": query_id}
-        row.update(result.per_query[query_id])
-        per_query_rows.append(row)
-    columns = ["query_id"] + sorted({key for row in per_query_rows for key in row if key != "query_id"})
-    runio.write_csv(child / "per_query.csv", per_query_rows, columns)
-    copied_inputs: list[str] = []
-    for name in ("config.toml", "chunks.jsonl", "queries.jsonl", "ranked.jsonl"):
-        source = run_dir / name
-        if source.exists():
-            shutil.copyfile(source, child / name)
-            copied_inputs.append(name)
-    runio.write_report(
-        child,
-        manifest=parent,
-        metrics=result.metrics,
-        intervals=intervals,
-        per_query=result.per_query,
-        query_text={query.id: query.text for query in queries},
-    )
-    artifacts = [
-        runio.artifact_ref(child, child / name)
-        for name in ("metrics.json", "metrics.csv", "per_query.csv", "report.html", *copied_inputs)
-    ]
-    manifest = {
-        "schema_version": 1,
-        "run_id": child.name,
-        "recipe": "purity",
-        "created_at": runio.datetime.now(runio.timezone.utc).isoformat(),
-        "status": "succeeded",
-        "parent_run_id": parent.get("run_id"),
-        "repo": parent.get("repo", {}),
-        "queries": parent.get("queries", {}),
-        "chunking": parent.get("chunking", {}),
-        "provider": parent.get("provider", {}),
-        "config_digest": parent.get("config_digest"),
-        "package_version": parent.get("package_version"),
-        "python_version": parent.get("python_version"),
-        "usage": {"requests": 0, "input_tokens": 0, "output_tokens": 0, "cost_usd": 0.0},
-        "metrics": result.metrics,
-        "intervals": {key: list(value) for key, value in intervals.items()},
-        "baseline": {
-            "metrics": baseline_metrics,
-            "deltas": {
-                key: value - baseline_metrics[key]
-                for key, value in result.metrics.items()
-                if key in baseline_metrics
-            },
-        },
-        "artifacts": artifacts,
-        "errors": [],
-    }
-    runio.write_json(child / "manifest.json", manifest)
     _check_fail_under(fail_under, result.metrics)
+    baseline_metrics = {
+        key: float(value)
+        for key, value in result.manifest.get("baseline", {})
+        .get("metrics", {})
+        .items()
+        if isinstance(value, (int, float))
+    }
 
     if _fmt(settings, format_value, json_flag) == "json":
         _emit_json(
             _envelope(
                 "purity",
                 "succeeded",
-                run_id=child.name,
+                run_id=result.child_dir.name,
                 data={
-                    "parent_run_id": parent.get("run_id"),
+                    "parent_run_id": result.manifest.get("parent_run_id"),
                     "metrics": result.metrics,
-                    "intervals": {key: list(value) for key, value in intervals.items()},
-                    "baseline": manifest["baseline"],
-                    "artifacts": artifacts,
-                    "run_dir": str(child),
+                    "intervals": {
+                        key: list(value) for key, value in result.intervals.items()
+                    },
+                    "baseline": result.manifest.get("baseline", {}),
+                    "artifacts": result.manifest.get("artifacts", []),
+                    "run_dir": str(result.child_dir),
                 },
             )
         )
     else:
         cli_render.results(
             metrics=result.metrics,
-            intervals=intervals,
-            baseline={key: float(value) for key, value in baseline_metrics.items() if isinstance(value, (int, float))},
+            intervals=result.intervals,
+            baseline=baseline_metrics,
             explain=False,
             plain=settings.plain,
         )
-        cli_render.artifacts(child, [str(item["name"]) for item in artifacts] + ["manifest.json"], plain=settings.plain)
+        cli_render.artifacts(
+            result.child_dir,
+            [
+                str(item["name"])
+                for item in result.manifest.get("artifacts", [])
+            ]
+            + ["manifest.json"],
+            plain=settings.plain,
+        )
 
 
 @cli.command("compare")

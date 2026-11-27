@@ -110,6 +110,16 @@ PRICING: dict[tuple[str, str], Price] = {
         "local", "pplx-embed-v2-context-0.6b", 0.0,
         source="offline local pricing", notes="API cost $0.",
     ),
+    ("local", "pplx-decider-v1.3"): _price(
+        "local", "pplx-decider-v1.3", 0.0,
+        source="offline local pricing",
+        notes="Local GPU inference; API cost $0.",
+    ),
+    ("local", "pplx-decider-flash-v1.3"): _price(
+        "local", "pplx-decider-flash-v1.3", 0.0,
+        source="offline local pricing",
+        notes="Local GPU inference; API cost $0.",
+    ),
 }
 
 

@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import os
 from collections.abc import Sequence
+from dataclasses import dataclass
+from typing import Any, Literal, Protocol
 
 
 class ProviderAuthError(RuntimeError):
@@ -201,6 +203,188 @@ class LiveReranker:
         self.requests += 1
         self.input_tokens += int(getattr(response, "total_tokens", 0) or 0)
         return [int(result.index) for result in response.results]
+
+
+@dataclass(frozen=True)
+class DecisionScore:
+    score: float
+    tokens: int = 0
+
+
+class DecisionProvider(Protocol):
+    """Protocol for pointwise/packed decision providers and test fakes."""
+
+    def decide_pointwise(
+        self,
+        query: str,
+        candidates: Sequence[str],
+        *,
+        prompt_template: str,
+    ) -> Sequence[DecisionScore]:
+        ...
+
+    def decide_packed(
+        self,
+        query: str,
+        groups: Sequence[Sequence[str]],
+        *,
+        prompt_template: str,
+    ) -> Sequence[Sequence[DecisionScore]]:
+        ...
+
+
+class LiveDecisionProvider:
+    """HTTP transport for Perplexity Decisions or a local 1080 Ti server."""
+
+    def __init__(
+        self,
+        *,
+        provider: Literal["perplexity", "local"] = "perplexity",
+        model: str = "pplx-decider-v1.3",
+        base_url: str | None = None,
+        timeout: float = 60.0,
+    ) -> None:
+        self.provider = provider
+        self.model = model
+        self.timeout = timeout
+        if base_url:
+            self.base_url = base_url.rstrip("/")
+        elif provider == "local":
+            self.base_url = os.environ.get(
+                "PPLX_DECIDER_URL", "http://localhost:8000"
+            ).rstrip("/")
+        else:
+            self.base_url = os.environ.get(
+                "PERPLEXITY_API_BASE", "https://api.perplexity.ai"
+            ).rstrip("/")
+        self.requests = 0
+        self.input_tokens = 0
+
+    def validate_auth(self) -> None:
+        if self.provider == "perplexity" and not os.environ.get(
+            "PERPLEXITY_API_KEY"
+        ):
+            raise ProviderAuthError("PERPLEXITY_API_KEY is not set.")
+
+    def _headers(self) -> dict[str, str]:
+        self.validate_auth()
+        headers = {"Content-Type": "application/json"}
+        if self.provider == "perplexity":
+            headers["Authorization"] = (
+                f"Bearer {os.environ['PERPLEXITY_API_KEY']}"
+            )
+        return headers
+
+    def decide_pointwise(
+        self,
+        query: str,
+        candidates: Sequence[str],
+        *,
+        prompt_template: str,
+    ) -> list[DecisionScore]:
+        import httpx
+
+        results: list[DecisionScore] = []
+        with httpx.Client(timeout=self.timeout, headers=self._headers()) as client:
+            for candidate in candidates:
+                question = prompt_template.format(query=query)
+                payload = {
+                    "model": self.model,
+                    "state": candidate,
+                    "questions": [{"id": "q0", "question": question}],
+                }
+                response = client.post(
+                    f"{self.base_url}/v1/decisions", json=payload
+                )
+                response.raise_for_status()
+                body = response.json()
+                self.requests += 1
+                usage = body.get("usage") or {}
+                tokens = int(
+                    usage.get("input_tokens")
+                    or max(1, (len(candidate) + len(question)) // 4)
+                )
+                self.input_tokens += tokens
+                results.append(
+                    DecisionScore(
+                        score=_extract_prob(body, "q0"),
+                        tokens=tokens,
+                    )
+                )
+        return results
+
+    def decide_packed(
+        self,
+        query: str,
+        groups: Sequence[Sequence[str]],
+        *,
+        prompt_template: str,
+    ) -> list[list[DecisionScore]]:
+        import httpx
+
+        all_groups: list[list[DecisionScore]] = []
+        with httpx.Client(timeout=self.timeout, headers=self._headers()) as client:
+            for group in groups:
+                numbered_state = "\n\n".join(
+                    f"[chunk_{index + 1:02d}]\n{text}"
+                    for index, text in enumerate(group)
+                )
+                questions = [
+                    {
+                        "id": f"chunk_{index + 1:02d}",
+                        "question": prompt_template.format(
+                            query=query,
+                            chunk_id=f"chunk_{index + 1:02d}",
+                        ),
+                    }
+                    for index in range(len(group))
+                ]
+                payload = {
+                    "model": self.model,
+                    "state": numbered_state,
+                    "questions": questions,
+                }
+                response = client.post(
+                    f"{self.base_url}/v1/decisions", json=payload
+                )
+                response.raise_for_status()
+                body = response.json()
+                self.requests += 1
+                usage = body.get("usage") or {}
+                total_tokens = int(
+                    usage.get("input_tokens")
+                    or max(1, len(numbered_state) // 4)
+                )
+                self.input_tokens += total_tokens
+                per_item_tokens = total_tokens // max(1, len(group))
+                all_groups.append(
+                    [
+                        DecisionScore(
+                            score=_extract_prob(
+                                body, f"chunk_{index + 1:02d}"
+                            ),
+                            tokens=per_item_tokens,
+                        )
+                        for index in range(len(group))
+                    ]
+                )
+        return all_groups
+
+
+def _extract_prob(body: dict[str, Any], qid: str) -> float:
+    decisions = body.get("decisions") or body.get("results") or []
+    for item in decisions:
+        if item.get("id") == qid:
+            value = item.get("probability", item.get("score"))
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                raise ProviderResponseError(f"missing numeric score for {qid}")
+            score = float(value)
+            if not (0.0 <= score <= 1.0):
+                raise ProviderResponseError(
+                    f"decision probability {score} out of range [0, 1] for {qid}"
+                )
+            return score
+    raise ProviderResponseError(f"decision response missing id {qid!r}")
 
 
 def build_embedding_provider(
