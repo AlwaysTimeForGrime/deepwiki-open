@@ -14,7 +14,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-for entry in (ROOT, ROOT / "scripts"):
+for entry in (ROOT, ROOT / "scripts", ROOT / "bench"):
     if str(entry) not in sys.path:
         sys.path.insert(0, str(entry))
 
@@ -30,6 +30,7 @@ from cost import (  # noqa: E402
     format_quote,
     quote_texts,
 )
+from deepwiki_bench.cache_compat import read_decider_jsonl  # noqa: E402
 from eval_decider_rerank import (  # noqa: E402
     CACHE_PATHS,
     DECISIONS_URL,
@@ -39,6 +40,7 @@ from eval_decider_rerank import (  # noqa: E402
     RateLimiter,
     load_groups,
     load_scores,
+    materialize_group_vectors,
     run_digest,
     session_for,
 )
@@ -52,6 +54,19 @@ from eval_retrieval import (  # noqa: E402
 
 PACKED_VERSION = "packed-code-relevance-v1"
 CRITERIA = QUESTION["criteria"]
+
+
+def load_scores(path: Path) -> dict[tuple[int, int], tuple[float, int]]:
+    if not path.exists():
+        return {}
+    return read_decider_jsonl(path)
+
+
+def require_cached_scores(path: Path, *, packed: bool = False) -> dict[tuple[int, int], tuple[float, int]]:
+    if not path.exists():
+        label = "cached packed scores" if packed else "cached scores"
+        raise SystemExit(f"missing {label}: {path.name}")
+    return load_scores(path)
 
 
 def prompt_id(group_size: int) -> str:
@@ -203,11 +218,7 @@ def main() -> int:
 
     index_groups = group_corpus(corpus)
     corpus_groups = load_groups(CACHE_PATHS[(args.arm, "structured")][0])
-    dims = len(corpus_groups[0][0])
-    cvecs = np.zeros((len(corpus), dims), dtype=np.float32)
-    for rows, indices in zip(corpus_groups, index_groups):
-        for row, index in zip(rows, indices):
-            cvecs[index] = row
+    cvecs = materialize_group_vectors(corpus_groups, index_groups, len(corpus))
     q_groups = load_groups(CACHE_PATHS[(args.arm, "structured")][1])[: len(queries)]
     qvecs = normalise(np.asarray([g[0] for g in q_groups], dtype=np.float32))
     sims = qvecs @ normalise(cvecs).T

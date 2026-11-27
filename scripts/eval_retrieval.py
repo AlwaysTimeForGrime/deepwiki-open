@@ -50,6 +50,11 @@ load_dotenv(ROOT / ".env")
 load_dotenv()
 
 from cost import Quote, format_quote, get_price, quote_embedding_units  # noqa: E402
+from deepwiki_bench.legacy import (  # noqa: E402
+    OfflineOnlyError,
+    evaluate_retrieval,
+)
+from deepwiki_bench.models import Chunk, CodeSpan, Query, RankedResult  # noqa: E402
 
 PARSER = ts.Parser(language=ts.Language(tsr.language()))
 TOKEN_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
@@ -403,12 +408,15 @@ def embed_groups_cached(
     input_type: str,
     tpm: int,
     output_dimension: int | None = None,
+    allow_live: bool = False,
 ) -> list[list[list[float]]]:
     path = groups_cache_path(key, groups, output_dimension)
     if path.exists():
         print(f"  cached {path.name}")
         with path.open("rb") as handle:
             return pickle.load(handle)
+    if not allow_live:
+        raise OfflineOnlyError("retrieval embedding cache miss requires explicit live mode")
     groups_out = voyage_context_embed(
         groups, model, input_type, output_dimension=output_dimension, tpm=tpm
     )
@@ -502,11 +510,14 @@ def embed_cached(
     provider: str = "openai",
     input_type: str = "document",
     voyage_dimensions: int | None = None,
+    allow_live: bool = False,
 ) -> np.ndarray:
     path = texts_cache_path(key, texts, provider, voyage_dimensions)
     if path.exists():
         print(f"  cached {path.name}")
         return np.load(path)["vectors"]
+    if not allow_live:
+        raise OfflineOnlyError("retrieval embedding cache miss requires explicit live mode")
     if provider == "voyage":
         vectors = voyage_embed(
             texts, model, input_type, output_dimension=voyage_dimensions, tpm=tpm
@@ -570,8 +581,36 @@ def first_hit(query: dict, order, corpus: list[dict], span_start: int, span_end:
 
 def rank_metrics(corpus: list[dict], queries: list[dict], similarities: np.ndarray) -> dict:
     ranks = {"first_line": [], "strict": [], "unit": []}
+    package_queries = [
+        Query(
+            id=str(index),
+            text=query["query"],
+            target=CodeSpan(
+                file=query["file"],
+                start_line=query["start"],
+                end_line=query["end"],
+            ),
+        )
+        for index, query in enumerate(queries)
+    ]
+    package_ranked: dict[str, list[RankedResult]] = {}
     for i, query in enumerate(queries):
         order = np.argsort(-similarities[i])
+        package_ranked[str(i)] = [
+            RankedResult(
+                query_id=str(i),
+                chunk=Chunk(
+                    text=corpus[int(idx)].get("text", ""),
+                    file=corpus[int(idx)].get("file", query["file"]),
+                    start_line=corpus[int(idx)]["start"],
+                    end_line=corpus[int(idx)]["end"],
+                    variant="legacy",
+                ),
+                score=float(similarities[i, int(idx)]),
+                rank=position,
+            )
+            for position, idx in enumerate(order, start=1)
+        ]
         for mode in ranks:
             span_start = (
                 query["start"]
@@ -595,7 +634,19 @@ def rank_metrics(corpus: list[dict], queries: list[dict], similarities: np.ndarr
             "values": values,
         }
 
-    return {mode: summarise(values) for mode, values in ranks.items()}
+    result = {mode: summarise(values) for mode, values in ranks.items()}
+    strict_result, _ = evaluate_retrieval(
+        package_queries, package_ranked, k_values=(1, 5, 10)
+    )
+    result["strict"].update(strict_result.metrics)
+    return result
+
+
+def _legacy_retrieval_result(queries, ranked, *, k_values=(1, 5, 10)):
+    """Call the package wrapper; kept as a small seam for parity tests."""
+    from deepwiki_bench.legacy import evaluate_retrieval as package_evaluate_retrieval
+
+    return package_evaluate_retrieval(queries, ranked, k_values=k_values)
 
 
 def bootstrap_ci(values: list[int], k: int, samples: int = 2000) -> tuple[float, float]:
@@ -658,6 +709,9 @@ def main() -> int:
     parser.add_argument("--questions", type=Path, default=None,
                         help="use a JSON query set instead of doc comments")
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument(
+        "--live", action="store_true", help="allow provider requests on embedding cache misses"
+    )
     parser.add_argument(
         "--quote", action="store_true", help="print embedding cost quotes and exit"
     )
@@ -808,6 +862,7 @@ def main() -> int:
                 "query",
                 args.tpm,
                 args.voyage_dimensions,
+                args.live,
             )
             qvecs = normalise(np.asarray([group[0] for group in q_groups], dtype=np.float32))
 
@@ -819,6 +874,7 @@ def main() -> int:
                 "document",
                 args.tpm,
                 args.voyage_dimensions,
+                args.live,
             )
             cvecs = np.zeros((len(corpus), qvecs.shape[1]), dtype=np.float32)
             for vectors, indices in zip(c_groups, index_groups):
@@ -835,6 +891,7 @@ def main() -> int:
                 args.provider,
                 "query",
                 args.voyage_dimensions,
+                args.live,
             )
             cvecs = embed_cached(
                 cache_keys[variant],
@@ -845,6 +902,7 @@ def main() -> int:
                 args.provider,
                 "document",
                 args.voyage_dimensions,
+                args.live,
             )
 
         print(f"  embeddings ({model}, provider {args.provider}):")

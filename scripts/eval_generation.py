@@ -26,7 +26,7 @@ from types import SimpleNamespace
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
-for entry in (ROOT, ROOT / "scripts"):
+for entry in (ROOT, ROOT / "bench", ROOT / "scripts"):
     if str(entry) not in sys.path:
         sys.path.insert(0, str(entry))
 
@@ -45,6 +45,11 @@ from eval_retrieval import (  # noqa: E402
     normalise,
     rust_files,
     structural_chunks,
+)
+from deepwiki_bench.evaluators.generation import (  # noqa: E402
+    GenerationEvaluator,
+    cited_symbol_coverage,
+    extract_citations,
 )
 
 ENC = tiktoken.get_encoding("cl100k_base")
@@ -141,16 +146,15 @@ def symbol_coverage(symbols: list[dict], context: str, page: str) -> list[dict]:
     """Where each symbol appears: both, context only, or neither."""
     rows: list[dict] = []
     for symbol in symbols:
-        pattern = re.compile(
-            rf"(?<![A-Za-z0-9_]){re.escape(symbol['name'])}(?![A-Za-z0-9_])"
-        )
+        pattern = re.compile(rf"(?<![A-Za-z0-9_]){re.escape(symbol['name'])}(?![A-Za-z0-9_])")
         in_context = bool(pattern.search(context))
         in_page = bool(pattern.search(page))
+        symbol_result = cited_symbol_coverage(page, context, [symbol])
         status = (
             "covered"
-            if in_context and in_page
+            if symbol_result["covered"]
             else "bad_synthesis"
-            if in_context
+            if symbol_result["context_only"]
             else "missing_context"
         )
         rows.append(
@@ -386,18 +390,21 @@ def judge(client, module: Path, left: str, right: str) -> dict:
 
 def groundedness(repo: Path, text: str) -> tuple[int, int]:
     """How many citations point at a real file and a real line range."""
-    total = valid = 0
-    for match in CITATION_RE.finditer(text):
-        total += 1
-        path = repo / match.group(1).replace("\\", "/")
-        start = int(match.group(2))
-        end = int(match.group(3) or start)
-        if not path.is_file():
-            continue
-        lines = len(path.read_text(encoding="utf8", errors="replace").splitlines())
-        if 1 <= start <= end <= lines:
-            valid += 1
-    return valid, total
+    citations = extract_citations(text)
+    context = {}
+    for citation in citations:
+        path = repo / citation["file"]
+        if path.is_file():
+            context[citation["file"]] = {"line_count": len(path.read_text(encoding="utf8", errors="replace").splitlines())}
+    result = GenerationEvaluator().evaluate(
+        text,
+        expected_symbols=(),
+        expected_citations=citations,
+        cached_context=context,
+    )
+    total = len(citations)
+    invalid = int(result.metrics["unsupported_citations"])
+    return total - invalid, total
 
 
 def main() -> int:
