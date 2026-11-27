@@ -92,6 +92,16 @@ def test_agents_chain_cap_is_enforced(tmp_path: Path, monkeypatch: pytest.Monkey
     assert any("chain cap" in violation for violation in violations)
 
 
+def test_docs_guards_are_wired_into_precommit_and_ci() -> None:
+    precommit = (REPO_ROOT / ".pre-commit-config.yaml").read_text(encoding="utf-8")
+    workflow = (REPO_ROOT / ".github" / "workflows" / "docs-hygiene.yml").read_text(encoding="utf-8")
+
+    assert "id: generated-docs" in precommit
+    assert "entry: python scripts/check_generated_docs.py" in precommit
+    assert "python scripts/check_agents_md_size.py" in workflow
+    assert "python scripts/check_generated_docs.py --strict" in workflow
+
+
 def test_generated_docs_check_is_clean() -> None:
     """check_generated_docs.py must exit 0 on clean tree."""
     res = subprocess.run([sys.executable, str(REPO_ROOT / "scripts" / "check_generated_docs.py"), "--repo", str(REPO_ROOT)], capture_output=True, text=True)
