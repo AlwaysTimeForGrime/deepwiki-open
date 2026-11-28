@@ -25,7 +25,7 @@ jobs:
 
       - name: Install deepwiki-bench into environment
         run: |
-          uv pip install --system -e ./bench
+          uv pip install --system -e './bench[test]'
 
       - name: Check AGENTS.md size caps
         run: |
@@ -34,3 +34,6 @@ jobs:
       - name: Check generated documentation freshness
         run: |
           python scripts/check_generated_docs.py --strict
+
+      - name: Test documentation hygiene regressions
+        run: python -m pytest bench/tests/test_docs_hygiene.py -q
