@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib.util
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -21,16 +22,23 @@ def load_script(name: str) -> ModuleType:
     return module
 
 
-def test_every_docs_page_is_indexed() -> None:
-    """Every non-archived docs page must appear in llms.txt."""
-    iter_docs = load_script("generate_llms_txt").iter_docs
+def expected_docs_pages(docs_dir: Path) -> list[str]:
+    """Walk the public documentation tree independently of the generator."""
+    return sorted(
+        rel.as_posix()
+        for path in docs_dir.rglob("*.md")
+        if path.is_file()
+        and (rel := path.relative_to(docs_dir)).parts[0] not in {"archive", "bench-results"}
+    )
 
+
+def test_every_docs_page_is_indexed() -> None:
+    """Every eligible docs page must appear in llms.txt."""
     docs_dir = REPO_ROOT / "docs"
-    pages = iter_docs(docs_dir)
     llms_txt = (docs_dir / "llms.txt").read_text(encoding="utf-8")
 
-    for p in pages:
-        assert p.rel_path in llms_txt, f"{p.rel_path} is missing from docs/llms.txt"
+    for rel in expected_docs_pages(docs_dir):
+        assert f"]({rel})" in llms_txt, f"{rel} is missing from docs/llms.txt"
 
     required_page = "ADR/0002-documentation-hygiene.md"
     assert (docs_dir / required_page).is_file()
@@ -39,8 +47,6 @@ def test_every_docs_page_is_indexed() -> None:
 
 def test_every_indexed_link_resolves() -> None:
     """Every link in llms.txt must point to a real file in docs/."""
-    import re
-
     docs_dir = REPO_ROOT / "docs"
     llms_txt = (docs_dir / "llms.txt").read_text(encoding="utf-8")
 
@@ -50,17 +56,34 @@ def test_every_indexed_link_resolves() -> None:
         assert target_path.exists(), f"Target {target} in llms.txt does not exist on disk"
 
 
+def test_archive_is_excluded(tmp_path: Path) -> None:
+    generator = load_script("generate_llms_txt")
+    docs_dir = tmp_path / "docs"
+    archive = docs_dir / "archive" / "nested"
+    archive.mkdir(parents=True)
+    (archive / "old.md").write_text("# Archived page\n", encoding="utf-8")
+    (docs_dir / "current.md").write_text("# Current page\n", encoding="utf-8")
+
+    assert generator.main(["--repo", str(tmp_path)]) == 0
+    index = (docs_dir / "llms.txt").read_text(encoding="utf-8")
+    full = (docs_dir / "llms-full.txt").read_text(encoding="utf-8")
+    assert "](current.md)" in index
+    assert "<!-- source: docs/current.md -->" in full
+    assert "](archive/nested/old.md)" not in index
+    assert "<!-- source: docs/archive/nested/old.md -->" not in full
+
+
 def test_llms_full_contains_every_page() -> None:
-    """Every non-archived docs page must appear in llms-full.txt."""
-    iter_docs = load_script("generate_llms_txt").iter_docs
-
+    """Each full-reference source marker must be followed by that page's body."""
     docs_dir = REPO_ROOT / "docs"
-    pages = iter_docs(docs_dir)
     llms_full = (docs_dir / "llms-full.txt").read_text(encoding="utf-8")
+    _, *sections = re.split(r"^<!-- source: docs/(.+?) -->$", llms_full, flags=re.MULTILINE)
+    bodies = dict(zip(sections[::2], sections[1::2], strict=True))
 
-    for p in pages:
-        marker = f"<!-- source: docs/{p.rel_path} -->"
-        assert marker in llms_full, f"Marker {marker} missing from llms-full.txt"
+    for rel in expected_docs_pages(docs_dir):
+        assert rel in bodies, f"Source marker for {rel} missing from docs/llms-full.txt"
+        expected = (docs_dir / rel).read_text(encoding="utf-8-sig").strip()
+        assert bodies[rel].strip() == expected, f"Body for {rel} differs in docs/llms-full.txt"
 
 
 def test_agents_root_and_chain_caps() -> None:
@@ -92,6 +115,22 @@ def test_agents_chain_cap_is_enforced(tmp_path: Path, monkeypatch: pytest.Monkey
     assert any("chain cap" in violation for violation in violations)
 
 
+def test_agents_chain_cap_includes_intermediate_ancestor(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    checker = load_script("check_agents_md_size")
+    sizes = {"AGENTS.md": 10_000, "area/AGENTS.md": 11_000, "area/nested/AGENTS.md": 10_000}
+    for rel, size in sizes.items():
+        path = tmp_path / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("x" * size, encoding="utf-8")
+    monkeypatch.setattr(checker, "tracked_agents_files", lambda _repo: list(sizes))
+
+    assert checker.check(tmp_path) == [
+        "AGENTS.md + area/AGENTS.md + area/nested/AGENTS.md: 31,000 chars > 30,600 chain cap"
+    ]
+
+
 def test_docs_guards_are_wired_into_precommit_and_ci() -> None:
     precommit = (REPO_ROOT / ".pre-commit-config.yaml").read_text(encoding="utf-8")
     workflow = (REPO_ROOT / ".github" / "workflows" / "docs-hygiene.yml").read_text(encoding="utf-8")
@@ -100,6 +139,16 @@ def test_docs_guards_are_wired_into_precommit_and_ci() -> None:
     assert "entry: python scripts/check_generated_docs.py" in precommit
     assert "python scripts/check_agents_md_size.py" in workflow
     assert "python scripts/check_generated_docs.py --strict" in workflow
+
+
+def test_docs_guards_run_on_pull_requests() -> None:
+    workflow = (REPO_ROOT / ".github" / "workflows" / "docs-hygiene.yml").read_text(encoding="utf-8")
+    # Match the workflow's block-style `on:` mapping, not mentions in jobs or comments.
+    trigger_block = re.search(r"^on:[ \t]*(?:#[^\n]*)?\n((?:[ \t]+[^\n]*\n|\n)*)", workflow, re.MULTILINE)
+    assert trigger_block, "Documentation hygiene workflow is missing its on: mapping"
+    assert re.search(r"^  pull_request:", trigger_block[1], re.MULTILINE), (
+        "Documentation hygiene workflow must run on pull requests"
+    )
 
 
 def test_generated_docs_check_detects_stale_output(tmp_path: Path) -> None:
