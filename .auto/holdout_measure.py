@@ -57,6 +57,7 @@ def mutate_deep_chain_skips_intermediate(repo: Path) -> None:
     (repo / "AGENTS.md").write_text("r" * 10_000, encoding="utf-8")
     (repo / "docs/AGENTS.md").write_text("d" * 11_000, encoding="utf-8")
     (repo / "docs/bench-results/AGENTS.md").write_text("b" * 10_000, encoding="utf-8")
+    regenerate(repo)
 
 
 HOLDOUT: tuple[tuple[str, Callable[[Path], None]], ...] = (
