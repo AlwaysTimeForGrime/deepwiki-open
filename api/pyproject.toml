@@ -49,6 +49,12 @@ dependencies = [
     "scikit-base>=1.2.1",
     "scikit-learn>=1.9.1",
     "langgraph>=1.2.24",
+    "win32-setctime>=1.2.1",
+    "pytrec-eval-terrier>=0.5.11",
+    "loguru>=0.8.0",
+    "ir-measures>=0.4.3",
+    "deepwiki-bench",
+    "arize-phoenix>=22.1.0",
 ]
 
 [project.optional-dependencies]
@@ -58,4 +64,7 @@ dev = [
     "pytest-asyncio>=0.24",
     "httpx>=0.27",
 ]
+
+[tool.uv.sources]
+deepwiki-bench = { path = "../bench" }
 
