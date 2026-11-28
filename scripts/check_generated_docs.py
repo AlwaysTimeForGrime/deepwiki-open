@@ -35,10 +35,10 @@ def python_can_import_bench(python: Path, repo: Path) -> bool:
 def find_bench_python(repo: Path) -> Path | None:
     """Find the first candidate interpreter that can run the bench CLI."""
     candidates = [
-        repo / "api" / ".venv" / "Scripts" / "python.exe",
-        repo / "api" / ".venv" / "bin" / "python",
         repo / ".venv" / "Scripts" / "python.exe",
         repo / ".venv" / "bin" / "python",
+        repo / "api" / ".venv" / "Scripts" / "python.exe",
+        repo / "api" / ".venv" / "bin" / "python",
         Path(sys.executable),
     ]
     seen: set[Path] = set()

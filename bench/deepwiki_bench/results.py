@@ -10,7 +10,7 @@ import shutil
 import tempfile
 from collections import defaultdict
 from collections.abc import Sequence
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
 from typing import Any, Literal
 
@@ -112,7 +112,7 @@ class RunRecord(BenchModel):
     input: InputStats = Field(default_factory=InputStats)
     code: CodeRef = Field(default_factory=CodeRef)
     nodes: tuple[NodeRecord, ...] = ()
-    headline: Headline
+    headline: Headline | None
     usage: dict[str, Any] = Field(default_factory=dict)
     artifacts: ArtifactRecord
     notes: str | None = None
@@ -264,8 +264,10 @@ def render_index(
         ])
         for r in sorted(runs, key=lambda x: x.created_at, reverse=True):
             cost_str = f"${r.usage.get('cost_usd', 0.0):.5f}"
+            metric = r.headline.metric if r.headline else "—"
+            value = f"{r.headline.value:.4f}" if r.headline else "—"
             out.append(
-                f"| [{r.run_id}](runs/{r.run_id}/INDEX.md) | {r.created_at.strftime('%Y-%m-%d %H:%M')} | {r.headline.metric} | {r.headline.value:.4f} | {cost_str} | Completed |"
+                f"| [{r.run_id}](runs/{r.run_id}/INDEX.md) | {r.created_at.strftime('%Y-%m-%d %H:%M')} | {metric} | {value} | {cost_str} | Completed |"
             )
         out.append("")
 
@@ -284,7 +286,8 @@ def render_run_index(run: RunRecord) -> str:
         f"- **Experiment:** {run.experiment}",
         f"- **Variant:** {run.variant}",
         f"- **Created At:** {run.created_at.isoformat()}",
-        f"- **Headline:** `{run.headline.metric}` = `{run.headline.value:.4f}`",
+        (f"- **Headline:** `{run.headline.metric}` = `{run.headline.value:.4f}`"
+         if run.headline else "- **Headline:** not available"),
         f"- **Cost:** {cost_str}",
         "",
         "### Node Results",
@@ -441,7 +444,7 @@ def index_results(root: Path, *, check: bool = False) -> tuple[Path, ...]:
                 "experiment": r.experiment,
                 "variant": r.variant,
                 "created_at": r.created_at.isoformat(),
-                "headline": {"metric": r.headline.metric, "value": r.headline.value},
+                "headline": r.headline.model_dump(mode="json") if r.headline else None,
                 "usage": {"cost_usd": r.usage.get("cost_usd", 0.0)},
                 "path": f"{r.repo.name}/{r.campaign}/{r.experiment}/{r.variant}/runs/{r.run_id}",
             }
@@ -548,8 +551,8 @@ def publish_run(
     if manifest.get("status") != "succeeded":
         raise ResultsError(f"Cannot publish non-succeeded run: status={manifest.get('status')}")
 
-    created_at_str = manifest.get("created_at")
-    created_at = datetime.fromisoformat(created_at_str) if created_at_str else datetime.utcnow()
+    created_at_str = manifest.get("created_at") or manifest.get("started_at")
+    created_at = datetime.fromisoformat(created_at_str) if created_at_str else datetime.now(UTC)
 
     assigned_id = run_id or created_at.strftime("%Y-%m-%dT%H%MZ")
     validate_run_id(assigned_id)
@@ -622,6 +625,17 @@ def publish_run(
         for f in workflow_run_dir.iterdir():
             if f.is_file():
                 shutil.copy2(f, staged_archive / f.name)
+        raw_child_nodes = manifest.get("node_runs", [])
+        if isinstance(raw_child_nodes, list):
+            for index, child in enumerate(raw_child_nodes):
+                child_dir = Path(child["run_dir"])
+                if not child_dir.is_dir():
+                    raise ResultsError(f"Workflow child run not found: {child_dir}")
+                archive_child = staged_archive / "nodes" / str(index)
+                archive_child.mkdir(parents=True)
+                for child_file in child_dir.iterdir():
+                    if child_file.is_file():
+                        shutil.copy2(child_file, archive_child / child_file.name)
         retention_mode = "local_gitignored" if artifact_root is None else "external"
         try:
             rel_artifact = PurePosixPath(dest_archive.relative_to(root)).as_posix()
@@ -632,10 +646,12 @@ def publish_run(
 
     # 6. Extract nodes and headline metric (prefer decider node over retrieval)
     nodes_list: list[NodeRecord] = []
-    headline_metric = "recall@1"
+    headline_metric: str | None = None
     headline_val = 0.0
 
     raw_nodes = manifest.get("node_runs", {})
+    if isinstance(raw_nodes, list):
+        raw_nodes = {node["node_id"]: node for node in raw_nodes}
     if isinstance(raw_nodes, dict):
         for node_id, node_data in raw_nodes.items():
             metrics = node_data.get("metrics", {})
@@ -672,7 +688,8 @@ def publish_run(
         campaign=campaign_slug,
         experiment=experiment_slug,
         variant=variant_slug,
-        recipe=manifest.get("recipe", {}),
+        recipe=({"name": manifest["recipe"]} if isinstance(manifest.get("recipe"), str)
+                else manifest.get("recipe", {})),
         input=InputStats(
             files=manifest.get("input", {}).get("files", 0),
             bytes=manifest.get("input", {}).get("bytes", 0),
@@ -684,7 +701,7 @@ def publish_run(
             code_digest=sha256_file(manifest_path),
         ),
         nodes=tuple(nodes_list),
-        headline=Headline(metric=headline_metric, value=headline_val),
+        headline=Headline(metric=headline_metric, value=headline_val) if headline_metric else None,
         usage=manifest.get("total_usage", {}),
         artifacts=ArtifactRecord(
             retention_mode=retention_mode,
