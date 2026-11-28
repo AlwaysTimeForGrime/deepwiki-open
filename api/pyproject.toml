@@ -66,5 +66,5 @@ dev = [
 ]
 
 [tool.uv.sources]
-deepwiki-bench = { path = "../bench" }
+deepwiki-bench = { workspace = true }
 
