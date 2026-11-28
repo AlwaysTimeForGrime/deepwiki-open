@@ -1,11 +1,43 @@
 from __future__ import annotations
 
 import json
+from datetime import datetime
 from pathlib import Path
 
 import pytest
 
 from deepwiki_bench import results, runio
+
+
+def test_publish_real_function_workflow_preserves_result(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from deepwiki_bench.workflow import BenchWorkflow, FunctionNode, RunContext
+
+    module = tmp_path / "completion_example.py"
+    module.write_text(
+        'def run(*, context, params, parent_run_dir, out_dir):\n'
+        '    return {"false_completions": 2, "total": 4}\n',
+        encoding="utf-8",
+    )
+    monkeypatch.syspath_prepend(str(tmp_path))
+    workflow = BenchWorkflow(
+        name="completion_probe",
+        nodes=(FunctionNode(id="evaluate", callable_ref="completion_example:run"),),
+    )
+    run = workflow.run(RunContext(repo=tmp_path, out_dir=tmp_path / "runs"))
+    artifacts = tmp_path / "artifacts"
+    published = results.publish_run(
+        run.run_dir, root=tmp_path / "catalog", artifact_root=artifacts,
+        repo="sample", campaign="safety", experiment="completion", variant="baseline",
+    )
+    record = json.loads((published / "run.json").read_text(encoding="utf-8"))
+    assert record["recipe"] == {"name": "completion_probe"}
+    assert datetime.fromisoformat(record["created_at"]) == datetime.fromisoformat(run.started_at)
+    assert record["headline"] is None
+    assert record["nodes"][0]["node_id"] == "evaluate"
+    assert record["artifacts"]["artifact_uri"] == artifacts.resolve().as_uri()
+    saved = json.loads((artifacts / "nodes" / "0" / "result.json").read_text(encoding="utf-8"))
+    assert saved["result"] == {"false_completions": 2, "total": 4}
+    assert "recall@1" not in (published / "INDEX.md").read_text(encoding="utf-8")
 
 
 @pytest.fixture
