@@ -175,6 +175,20 @@ def test_generated_docs_check_is_clean() -> None:
     assert res.returncode == 0, f"check_generated_docs failed:\n{res.stdout}\n{res.stderr}"
 
 
+def test_find_bench_python_prefers_workspace_venv(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    checker = load_script("check_generated_docs")
+    workspace = tmp_path / ".venv" / "Scripts" / "python.exe"
+    legacy = tmp_path / "api" / ".venv" / "Scripts" / "python.exe"
+    for interpreter in (workspace, legacy):
+        interpreter.parent.mkdir(parents=True)
+        interpreter.touch()
+    monkeypatch.setattr(checker, "python_can_import_bench", lambda _python, _repo: True)
+
+    assert checker.find_bench_python(tmp_path) == workspace
+
+
 def test_find_bench_python_skips_unusable_venv(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
