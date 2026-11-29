@@ -108,3 +108,24 @@ def test_main_retrieve_missing_key_exits_with_json_error(tmp_path: Path, capsys,
     payload = json.loads(capsys.readouterr().out)
     assert payload["status"] == "failed"
     assert payload["error"]["code"] == "missing_api_key"
+
+
+def test_compare_metrics_and_regression_gate(tmp_path: Path, capsys):
+    old = tmp_path / "old"
+    new = tmp_path / "new"
+    old.mkdir()
+    new.mkdir()
+    (old / "manifest.json").write_text(
+        json.dumps({"run_id": "old", "metrics": {"recall@5": 0.8}}), encoding="utf-8"
+    )
+    (new / "manifest.json").write_text(
+        json.dumps({"run_id": "new", "metrics": {"recall@5": 0.5}}), encoding="utf-8"
+    )
+
+    assert main(["compare", str(old), str(new), "--json"]) == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert abs(payload["data"]["metrics"]["recall@5"]["delta"] + 0.3) < 1e-12
+
+    assert main(["compare", str(old), str(new), "--fail-if-worse", "recall@5", "--json"]) == 1
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["error"]["code"] == "gate_failed"
