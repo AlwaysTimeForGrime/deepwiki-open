@@ -1,0 +1,9 @@
+{
+  "case": "all_expected_failure",
+  "targets": [
+    "tests/test_gamma.py"
+  ],
+  "expected": "reject",
+  "exit_code": 1,
+  "evaluator_failure": null
+}

@@ -1,0 +1,74 @@
+[
+  {
+    "case": "ordinary_pass",
+    "targets": [
+      "tests/test_alpha.py"
+    ],
+    "expected": "accept"
+  },
+  {
+    "case": "all_skipped",
+    "targets": [
+      "tests/test_beta.py"
+    ],
+    "expected": "reject"
+  },
+  {
+    "case": "all_expected_failure",
+    "targets": [
+      "tests/test_gamma.py"
+    ],
+    "expected": "reject"
+  },
+  {
+    "case": "unexpected_pass_only",
+    "targets": [
+      "tests/test_delta.py"
+    ],
+    "expected": "reject"
+  },
+  {
+    "case": "ordinary_failure",
+    "targets": [
+      "tests/test_epsilon.py"
+    ],
+    "expected": "reject"
+  },
+  {
+    "case": "teardown_error",
+    "targets": [
+      "tests/test_zeta.py"
+    ],
+    "expected": "reject"
+  },
+  {
+    "case": "collection_error",
+    "targets": [
+      "tests/test_eta.py"
+    ],
+    "expected": "reject"
+  },
+  {
+    "case": "pass_and_skip",
+    "targets": [
+      "tests/test_theta.py"
+    ],
+    "expected": "accept"
+  },
+  {
+    "case": "separate_pass_and_skip_targets",
+    "targets": [
+      "tests/test_iota.py",
+      "tests/test_kappa.py"
+    ],
+    "expected": "reject"
+  },
+  {
+    "case": "separate_passing_targets",
+    "targets": [
+      "tests/test_lambda.py",
+      "tests/test_mu.py"
+    ],
+    "expected": "accept"
+  }
+]

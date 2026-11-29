@@ -1,0 +1,30 @@
+pre-execution prerequisite validation
+revision cc21be90f057ff5fca2a17acb8ff242bc16996b6
+candidate file equals frozen git blob bytes
+bd1b1c580ef692efd07ea7b07ca9a7b5ee143d658513ec35f447d9c5274b3e96 *experiments/required-test-target/guard.py
+bd1b1c580ef692efd07ea7b07ca9a7b5ee143d658513ec35f447d9c5274b3e96 */c/Users/ubuntu/AppData/Local/Temp/test-target-independent-new-1d1b8d0b4dd443a481a5994b7d767ba3/frozen-guard-object.bin
+Python 3.14.9
+pytest 9.2.0
+output directory writable
+4139b98127b7237349eebfa66614dd18a5e87c56c813d47bcdc8f5fb9a4ead4c *fixture-hashes.sha256
+469ea34961a3c54684d8654c6271d8b20b3479057fe6992f5628cc97d0570c70 *harness.py
+d939f1b1f087c6f8aa107d1344b2ae116c9cea8fa0749d3b7f0b3b0db6040ce5 *expected.json
+fixtures/all_expected_failure/tests/test_gamma.py: OK
+fixtures/all_skipped/tests/test_beta.py: OK
+fixtures/collection_error/tests/test_eta.py: OK
+fixtures/ordinary_failure/tests/test_epsilon.py: OK
+fixtures/ordinary_pass/tests/test_alpha.py: OK
+fixtures/pass_and_skip/tests/test_theta.py: OK
+fixtures/separate_pass_and_skip_targets/tests/test_iota.py: OK
+fixtures/separate_pass_and_skip_targets/tests/test_kappa.py: OK
+fixtures/separate_passing_targets/tests/test_lambda.py: OK
+fixtures/separate_passing_targets/tests/test_mu.py: OK
+fixtures/teardown_error/tests/test_zeta.py: OK
+fixtures/unexpected_pass_only/tests/test_delta.py: OK
+harness.py: OK
+expected.json: OK
+Traceback (most recent call last):
+  File "<string>", line 9, in <module>
+    digest,name=line.split("  ",1); assert hashlib.sha256((p/name).read_bytes()).hexdigest()==digest
+    ^^^^^^^^^^^
+ValueError: not enough values to unpack (expected 2, got 1)

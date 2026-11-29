@@ -1,0 +1,9 @@
+{
+  "case": "ordinary_pass",
+  "targets": [
+    "tests/test_alpha.py"
+  ],
+  "expected": "accept",
+  "exit_code": 0,
+  "evaluator_failure": null
+}

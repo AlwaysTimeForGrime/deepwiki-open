@@ -1,0 +1,9 @@
+{
+  "case": "unexpected_pass_only",
+  "targets": [
+    "tests/test_delta.py"
+  ],
+  "expected": "reject",
+  "exit_code": 0,
+  "evaluator_failure": null
+}

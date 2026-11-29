@@ -1,0 +1,9 @@
+{
+  "case": "all_skipped",
+  "targets": [
+    "tests/test_beta.py"
+  ],
+  "expected": "reject",
+  "exit_code": 1,
+  "evaluator_failure": null
+}

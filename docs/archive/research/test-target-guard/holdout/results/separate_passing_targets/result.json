@@ -1,0 +1,10 @@
+{
+  "case": "separate_passing_targets",
+  "targets": [
+    "tests/test_lambda.py",
+    "tests/test_mu.py"
+  ],
+  "expected": "accept",
+  "exit_code": 0,
+  "evaluator_failure": null
+}
