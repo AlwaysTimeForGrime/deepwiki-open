@@ -16,5 +16,11 @@
 
 ## Other Documentation
 
+- [ADR 0002: Documentation hygiene: generated docs, AGENTS.md caps, and llms.txt](ADR/0002-documentation-hygiene.myst.md)
+- [ADR 0003: Refactor bench in isolated mini-sprints](ADR/0003-bench-refactoring-sprints.md)
+- [These are optional metadata elements. Feel free to remove any of them.](ADR/adr-template-full.md): status: "{proposed | rejected | accepted | deprecated | … | superseded by ADR-0123"
 - [Architecture Decision Records](ADR/AGENTS.md): This directory contains architectural and research decision records. Read the relevant ADR before work that may affect its decision. Check each record’s **Status**, **Supersedes**, and **Related** fields; distinguish accepted decisions from proposals and open questions. Preserve decision history and cross-references when updating records.
 - [Documentation Compiler/AST Spike Plan](documentation-compiler-spike-plan.md): **Status:** Proposed experiment; no documentation-format migration is decided.
+- [Draft redesign of ADR 0001: Keep benchmark results traceable and navigable](scratchpad/adr-0001-bench-results-hierarchy-redesign.md): > Scratchpad draft only. The accepted [`docs/ADR/0001-bench-results-hierarchy.md`](../ADR/0001-bench-results-hierarchy.md) remains in force. This draft does not supersede it; confirm the current implementation and owners before considering any canonical update.
+- [Draft redesign of ADR 0002: Make documentation policy executable and consistent](scratchpad/adr-0002-documentation-hygiene-redesign.md): > Scratchpad draft only. The accepted [`docs/ADR/0002-documentation-hygiene.md`](../ADR/0002-documentation-hygiene.md) and its MyST companion remain in force. This draft does not supersede them; confirm policy and implementation with documentation owners before considering a canonical update.
+- [Draft redesign of ADR 0003: Refactor bench around cohesive responsibilities](scratchpad/adr-0003-bench-refactoring-redesign.md): > Scratchpad draft only. This does not modify or supersede [`docs/ADR/0003-bench-refactoring-sprints.md`](../ADR/0003-bench-refactoring-sprints.md). Confirm current ownership and implementation state before adopting it.
