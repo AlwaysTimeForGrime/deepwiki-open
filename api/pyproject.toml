@@ -52,7 +52,6 @@ dependencies = [
     "pytrec-eval-terrier>=0.5.11",
     "loguru>=0.8.0",
     "ir-measures>=0.4.3",
-    "deepwiki-bench",
     "arize-phoenix>=22.1.0",
     "mypy>=2.4.1",
     "docutils>=0.23",
@@ -65,10 +64,8 @@ dependencies = [
     "pandoc>=2.4",
     "diagnose>=5.0.1",
     "griffe>=2.4.1",
-    "docling>=2.70.0",
     "ty>=0.0.113",
     "ruff>=0.17.6",
-    "basedpyright>=1.40.2",
     "diagnostic>=3.0.0",
 ]
 
@@ -79,7 +76,4 @@ dev = [
     "pytest-asyncio>=0.24",
     "httpx>=0.27",
 ]
-
-[tool.uv.sources]
-deepwiki-bench = { workspace = true }
 
