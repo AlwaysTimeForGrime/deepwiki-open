@@ -34,6 +34,22 @@ def test_main_help_lists_commands(capsys):
     assert "doctor" in captured.out
 
 
+
+def test_results_index_keeps_check_command_available(capsys):
+    assert main(["results", "index", "--help"]) == 0
+
+    captured = capsys.readouterr()
+    assert "results index" in captured.out
+    assert "--check" in captured.out
+
+
+def test_config_path_prints_selected_config(capsys, tmp_path: Path):
+    config_path = tmp_path / "bench.toml"
+
+    assert main(["--config", str(config_path), "config", "path"]) == 0
+
+    assert capsys.readouterr().out.strip() == str(config_path)
+
 def test_main_scan_emits_json(tmp_path: Path, capsys):
     source = tmp_path / "src"
     source.mkdir()
