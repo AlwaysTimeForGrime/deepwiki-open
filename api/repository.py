@@ -1,10 +1,11 @@
 import os
 import subprocess
-from functools import wraps
 from collections.abc import Callable
+from functools import wraps
 from urllib.parse import quote, urlparse, urlunparse
 
-from git import Repo as GitRepo, GIT_OK, GitCommandError
+from git import GIT_OK, GitCommandError
+from git import Repo as GitRepo
 
 from api.logger import get_logger
 from api.utils import deepwiki_root
@@ -133,7 +134,7 @@ def _path_is_url(path: str) -> bool:
     try:
         result = urlparse(path)
         return result.scheme in {"http", "https", "ftp"} and bool(result.netloc)
-    except Exception:
+    except ValueError:
         return False
 
 
@@ -173,16 +174,17 @@ class Repo:
     @staticmethod
     def _extract_repo_name(repo_url: str, repo_type: str | None) -> str:
         if _path_is_url(repo_url):
-            url_parts = repo_url.rstrip("/").split("/")
-            if repo_type in ["github", "gitlab", "bitbucket"] and len(url_parts) >= 5:
-                # GitHub URL format: https://github.com/owner/repo
-                # GitLab URL format: https://gitlab.com/owner/repo or https://gitlab.com/group/subgroup/repo
-                # Bitbucket URL format: https://bitbucket.org/owner/repo
-                owner = url_parts[-2]
-                repo = url_parts[-1].replace(".git", "")
+            parsed = urlparse(repo_url)
+            path_parts = [part for part in parsed.path.rstrip("/").split("/") if part]
+            repo = path_parts[-1] if path_parts else parsed.netloc
+            repo = repo.removesuffix(".git")
+
+            if repo_type in ["github", "gitlab", "bitbucket"] and len(path_parts) >= 2:
+                # GitLab subgroup URLs keep the existing final-group/repository naming.
+                owner = path_parts[-2]
                 repo_name = f"{owner}_{repo}"
             else:
-                repo_name = url_parts[-1].replace(".git", "")
+                repo_name = repo
         else:
             # This is a local repository
             repo_name = os.path.basename(repo_url)

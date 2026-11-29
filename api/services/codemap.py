@@ -21,8 +21,8 @@ from api.config import get_model_config
 from api.logger import get_logger
 from api.prompts import CODEMAP_ENRICH_PROMPT, CODEMAP_SKELETON_PROMPT
 from api.rag import RAG
-from api.schemas import CodeMap, CodeMapRequest
 from api.repository import Repo
+from api.schemas import CodeMap, CodeMapRequest
 
 logger = get_logger(__name__)
 
@@ -149,12 +149,24 @@ def _format_context(documents: list) -> str:
     return "\n\n" + ("-" * 10) + "\n\n".join(context_parts)
 
 
+def _resolve_repo_file(repo_dir: str, file_path: str) -> str:
+    """Resolve a repository-relative path and reject traversal or symlink escapes."""
+    repo_root = os.path.realpath(repo_dir)
+    target = os.path.realpath(os.path.join(repo_root, file_path))
+    try:
+        common_path = os.path.commonpath([repo_root, target])
+    except ValueError as exc:
+        # On Windows, paths on different drives have no common path.
+        raise ValueError("Resolved path escapes the repository directory") from exc
+    if os.path.normcase(common_path) != os.path.normcase(repo_root):
+        raise ValueError("Resolved path escapes the repository directory")
+    return target
+
+
 def read_repo_file(repo_url: str, repo_type: str | None, file_path: str) -> str:
     """Read a file from the cloned/local repository, guarding against traversal."""
-    repo_dir = os.path.realpath(Repo(repo_url=repo_url, repo_type=repo_type).save_path)
-    target = os.path.realpath(os.path.join(repo_dir, file_path))
-    if os.path.commonpath([repo_dir, target]) != repo_dir:
-        raise ValueError("Resolved path escapes the repository directory")
+    repo_dir = Repo(repo_url=repo_url, repo_type=repo_type).save_path
+    target = _resolve_repo_file(repo_dir, file_path)
     if not os.path.isfile(target):
         raise FileNotFoundError(file_path)
     with open(target, "r", encoding="utf-8", errors="replace") as f:
@@ -194,11 +206,12 @@ def _ground_citations(codemap: CodeMap, repo_dir: str) -> None:
             if not cit or not cit.snippet or not cit.file_path:
                 continue
             if cit.file_path not in file_cache:
-                path = os.path.join(repo_dir, cit.file_path)
                 try:
+                    path = _resolve_repo_file(repo_dir, cit.file_path)
                     with open(path, "r", encoding="utf-8") as f:
                         file_cache[cit.file_path] = f.read()
-                except (OSError, UnicodeDecodeError):
+                except (OSError, UnicodeDecodeError, ValueError):
+                    # Invalid or escaping model-provided paths produce no citation.
                     file_cache[cit.file_path] = None
             text = file_cache[cit.file_path]
             if not text:
