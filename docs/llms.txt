@@ -13,3 +13,7 @@
 
 - [Docs Router](AGENTS.md): Progressive router for docs/.
 - [Repository Links](links.md): Internal and external research links.
+
+## Other Documentation
+
+- [Architecture Decision Records](ADR/AGENTS.md): This directory contains architectural and research decision records. Read the relevant ADR before work that may affect its decision. Check each record’s **Status**, **Supersedes**, and **Related** fields; distinguish accepted decisions from proposals and open questions. Preserve decision history and cross-references when updating records.
