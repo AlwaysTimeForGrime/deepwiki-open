@@ -13,6 +13,7 @@ dependencies = [
     "httpx>=0.27",
     "ir-measures>=0.3.3",
     "loguru>=0.7",
+    "mypy>=2.4.1",
     "numpy>=1.26",
     "openai>=1.0",
     "pydantic>=2.0.0",
