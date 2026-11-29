@@ -46,8 +46,11 @@ def evaluate_ir_metrics(
         for rank, doc_id in enumerate(documents)
     ]
 
-    calculated = list(ir_measures.calc(measures, qrel_rows, run_rows))
-    aggregate, per_query_rows = calculated[0], calculated[1]
+    calculated = ir_measures.calc(measures, qrel_rows, run_rows)
+    aggregate = calculated.aggregated
+    if not isinstance(aggregate, dict):
+        raise TypeError("ir-measures returned a scalar for multiple measures")
+    per_query_rows = calculated.per_query
     metrics = {
         f"recall@{k}": float(aggregate[measure])
         for k, measure in zip(k_values, measures[:-1], strict=True)

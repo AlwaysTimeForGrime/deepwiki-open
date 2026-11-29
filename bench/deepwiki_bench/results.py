@@ -609,7 +609,7 @@ def publish_run(
     artifact_uri = None
     dest_archive: Path | None = None
     staged_archive: Path | None = None
-    archive_stage_parent: tempfile.TemporaryDirectory | None = None
+    archive_stage_parent: tempfile.TemporaryDirectory[str] | None = None
     if archive_artifacts:
         dest_archive = (
             artifact_root.expanduser().resolve()

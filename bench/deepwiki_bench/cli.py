@@ -10,7 +10,7 @@ import subprocess
 import sys
 import tomllib
 import webbrowser
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
@@ -79,15 +79,16 @@ class CliError(click.ClickException):
         super().__init__(message)
         self.hint = hint
         self.code = code
-        self.exit_code = exit_code
+        # Click declares a class default but reads this override from the instance.
+        self.__dict__["exit_code"] = exit_code
 
     def show(self, file: Any = None) -> None:
         plain = "--plain" in sys.argv or "--no-color" in sys.argv
         console = cli_render.error_console(plain=plain)
-        body = Text(str(self.message), style=None if plain else "bold red")
+        body = Text(str(self.message), style="" if plain else "bold red")
         if self.hint:
-            body.append("\n")
-            body.append(self.hint, style=None if plain else "dim")
+            _ = body.append("\n")
+            _ = body.append(self.hint, style=None if plain else "dim")
         console.print(
             Panel(
                 body,
@@ -521,7 +522,7 @@ def retrieve(
         no_input_flag=no_input_flag,
     )
     fmt = _fmt(settings, format_value, json_flag)
-    repository = _path(repo_override, Path.cwd()) if repo_override else _repo(settings)
+    repository = _path(repo_override, Path.cwd()) or _repo(settings)
     selected_provider = provider or str(_cfg(settings.config, "embedding.provider", "voyage-context"))
     default_model, default_dims = _provider_defaults(selected_provider)
     selected_model = model or str(_cfg(settings.config, "embedding.model", default_model))
@@ -551,7 +552,7 @@ def retrieve(
         else _cfg(settings.config, "corpus.max_files")
     )
     selected_max_cost = max_cost if max_cost is not None else float(_cfg(settings.config, "cost.max_usd", 5.0))
-    selected_out = _path(out_dir, Path.cwd()) if out_dir else settings.runs_dir
+    selected_out = _path(out_dir, Path.cwd()) or settings.runs_dir
 
     spec = RunSpec(
         repository=repository,
@@ -674,7 +675,7 @@ def retrieve(
     )
 
     progress_cm = None
-    progress_callback = None
+    progress_callback: Callable[[str, int, int], None] | None = None
     if fmt == "table" and not settings.quiet and not settings.plain and sys.stderr.isatty():
         from rich.progress import BarColumn, Progress, SpinnerColumn, TextColumn
 
@@ -688,13 +689,15 @@ def retrieve(
         )
         progress_cm.start()
         task = progress_cm.add_task("preparing", total=None)
-        state = {"phase": None}
+        state: dict[str, str | None] = {"phase": None}
 
-        def progress_callback(phase: str, done: int, total: int) -> None:
+        def update_progress(phase: str, done: int, total: int) -> None:
             if phase != state["phase"]:
                 state["phase"] = phase
                 progress_cm.update(task, description=phase, completed=0, total=total)
             progress_cm.update(task, completed=done, total=total)
+
+        progress_callback = update_progress
 
     run_log_handler: int | None = None
 
@@ -1039,9 +1042,8 @@ def _compile_recipe(
         config_parent.resolve() if config_parent != Path("") else Path.cwd()
     )
     context_overrides = _extract_context_overrides(raw, base_dir)
-    shared_params = (
-        dict(raw.get("params")) if isinstance(raw.get("params"), Mapping) else {}
-    )
+    raw_params = raw.get("params")
+    shared_params: dict[str, Any] = dict(raw_params) if isinstance(raw_params, Mapping) else {}
 
     if "command" in raw:
         node = _node_from_command(
@@ -1160,7 +1162,7 @@ def _compile_recipe(
                 )
             if data["kind"] == "retrieval":
                 data["kind"] = "retrieve"
-            data.setdefault("id", f"node-{index + 1}")
+            _ = data.setdefault("id", f"node-{index + 1}")
             nodes.append(data)
 
         edges = raw.get("edges", [])
@@ -1285,9 +1287,7 @@ def run_recipe(
     compiled = _compile_recipe(settings, recipe, overrides)
     workflow = compiled.workflow
     selected_out = (
-        _path(out_dir, Path.cwd())
-        if out_dir
-        else compiled.out_dir or settings.runs_dir
+        _path(out_dir, Path.cwd()) or compiled.out_dir or settings.runs_dir
     )
     context = RunContext(
         repo=compiled.repo or _repo(settings),
@@ -1532,7 +1532,7 @@ def rerank(
     try:
         result = RerankRunner().run(
             parent_dir,
-            out_dir=_path(out_dir, Path.cwd()) if out_dir else settings.runs_dir,
+            out_dir=_path(out_dir, Path.cwd()) or settings.runs_dir,
             model=model,
             top_k=top_k,
             name=name,
@@ -1700,7 +1700,7 @@ def generate(
     try:
         result = GenerateRunner().run(
             parent_dir,
-            out_dir=_path(out_dir, Path.cwd()) if out_dir else settings.runs_dir,
+            out_dir=_path(out_dir, Path.cwd()) or settings.runs_dir,
             generator=LiveGenerator(model=model),
             modules=modules,
             name=name,
@@ -1935,7 +1935,7 @@ def scan(
 ) -> None:
     """Discover corpus files."""
     settings = _merged(ctx.obj, plain_flag=plain_flag, yes_flag=yes_flag, no_input_flag=no_input_flag)
-    repository = _path(repo_override, Path.cwd()) if repo_override else _repo(settings)
+    repository = _path(repo_override, Path.cwd()) or _repo(settings)
     try:
         files = discover_files(
             repository,
@@ -1988,7 +1988,7 @@ def chunks_build(
     limit: int,
 ) -> None:
     settings = _merged(ctx.obj, plain_flag=plain_flag, yes_flag=yes_flag, no_input_flag=no_input_flag)
-    repository = _path(repo_override, Path.cwd()) if repo_override else _repo(settings)
+    repository = _path(repo_override, Path.cwd()) or _repo(settings)
     try:
         files = discover_files(
             repository,
@@ -2009,23 +2009,26 @@ def chunks_build(
     except (ValueError, OSError) as exc:
         raise CliError(str(exc), code="validation_error", exit_code=2) from exc
     sizes = [len(chunk.text) for chunk in built.chunks]
-    data = {
+    mean_chars = sum(sizes) / len(sizes) if sizes else 0.0
+    max_chars = max(sizes) if sizes else 0
+    sample = [chunk.model_dump(mode="json") for chunk in built.chunks[:limit]]
+    data: dict[str, Any] = {
         "chunks": len(built.chunks),
-        "mean_chars": sum(sizes) / len(sizes) if sizes else 0.0,
-        "max_chars": max(sizes) if sizes else 0,
-        "sample": [chunk.model_dump(mode="json") for chunk in built.chunks[:limit]],
+        "mean_chars": mean_chars,
+        "max_chars": max_chars,
+        "sample": sample,
     }
     if out_path:
-        runio.write_jsonl(out_path, (chunk.model_dump(mode="json") for chunk in built.chunks))
+        _ = runio.write_jsonl(out_path, (chunk.model_dump(mode="json") for chunk in built.chunks))
         data["out"] = str(_path(out_path, Path.cwd()))
     if _fmt(settings, format_value, json_flag) == "json":
         _emit_json(_envelope("chunks build", "succeeded", data=data))
     else:
         cli_render.chunks_summary(
             chunks=len(built.chunks),
-            mean_size=data["mean_chars"],
-            max_size=data["max_chars"],
-            sample=data["sample"],
+            mean_size=mean_chars,
+            max_size=max_chars,
+            sample=sample,
             plain=settings.plain,
         )
 
@@ -2054,7 +2057,7 @@ def chunks_show(
     word_overlap: int,
 ) -> None:
     settings = _merged(ctx.obj, plain_flag=plain_flag, yes_flag=yes_flag, no_input_flag=no_input_flag)
-    repository = _path(repo_override, Path.cwd()) if repo_override else _repo(settings)
+    repository = _path(repo_override, Path.cwd()) or _repo(settings)
     try:
         source = SourceLoader(repository).load(path)
         built = build_chunker(
@@ -2121,7 +2124,7 @@ def questions_validate(
     except Exception as exc:
         dataset = None
         errors = [str(exc)]
-    repository = _path(repo_override, Path.cwd()) if repo_override else _repo(settings)
+    repository = _path(repo_override, Path.cwd()) or _repo(settings)
     if dataset is not None:
         loader = SourceLoader(repository)
         seen: set[str] = set()
@@ -2136,13 +2139,14 @@ def questions_validate(
             if key in seen:
                 errors.append(f"query {index}: duplicate query text")
             seen.add(key)
-    data = {"queries": len(dataset.records) if dataset else 0, "valid": not errors, "errors": errors}
+    query_count = len(dataset.records) if dataset else 0
+    data = {"queries": query_count, "valid": not errors, "errors": errors}
     if _fmt(settings, format_value, json_flag) == "json":
         _emit_json(_envelope("questions validate", "succeeded" if not errors else "failed", data=data))
     else:
         cli_render.questions_summary(
             valid=not errors,
-            count=data["queries"],
+            count=query_count,
             errors=errors,
             plain=settings.plain,
         )
@@ -2170,7 +2174,7 @@ def questions_audit(
     strict: bool,
 ) -> None:
     settings = _merged(ctx.obj, plain_flag=plain_flag, yes_flag=yes_flag, no_input_flag=no_input_flag)
-    repository = _path(repo_override, Path.cwd()) if repo_override else _repo(settings)
+    repository = _path(repo_override, Path.cwd()) or _repo(settings)
     try:
         dataset = QueryDataset.load(path)
     except Exception as exc:
@@ -2425,7 +2429,7 @@ def report(
                 if line.strip():
                     record = json.loads(line)
                     query_text[str(record.get("id"))] = str(record.get("text", ""))
-        runio.write_report(
+        _ = runio.write_report(
             run_dir,
             manifest=manifest,
             metrics=metrics_payload.get("metrics", {}),
@@ -2441,9 +2445,9 @@ def report(
             ]
             artifacts.append(reference)
             manifest["artifacts"] = artifacts
-            runio.write_json(run_dir / "manifest.json", manifest)
+            _ = runio.write_json(run_dir / "manifest.json", manifest)
     if open_browser:
-        webbrowser.open(target.resolve().as_uri())
+        _ = webbrowser.open(target.resolve().as_uri())
     if _fmt(settings, format_value, json_flag) == "json":
         _emit_json(_envelope("report", "succeeded", data={"report": str(target)}))
     else:
@@ -2712,7 +2716,7 @@ def purity(
     try:
         result = PurityRunner().run(
             run_dir,
-            out_dir=_path(out_dir, Path.cwd()) if out_dir else settings.runs_dir,
+            out_dir=_path(out_dir, Path.cwd()) or settings.runs_dir,
             k_values=selected_k,
             tokenizer=tokenizer,
             name=name,
@@ -2801,26 +2805,27 @@ def compare(
     ]
     if metric_filter:
         names = [name for name in metric_filter if name in metrics_a and name in metrics_b]
+    compared_metrics = {
+        name: {
+            "a": float(metrics_a[name]),
+            "b": float(metrics_b[name]),
+            "delta": float(metrics_b[name] - metrics_a[name]),
+        }
+        for name in names
+    }
     data = {
         "run_a": manifest_a.get("run_id"),
         "run_b": manifest_b.get("run_id"),
-        "metrics": {
-            name: {
-                "a": float(metrics_a[name]),
-                "b": float(metrics_b[name]),
-                "delta": float(metrics_b[name] - metrics_a[name]),
-            }
-            for name in names
-        },
+        "metrics": compared_metrics,
     }
     if fail_if_worse:
-        if fail_if_worse not in data["metrics"]:
+        if fail_if_worse not in compared_metrics:
             raise CliError(
                 f"cannot gate on unshared metric: {fail_if_worse}",
                 code="usage_error",
                 exit_code=2,
             )
-        delta = data["metrics"][fail_if_worse]["delta"]
+        delta = compared_metrics[fail_if_worse]["delta"]
         if not _metric_improved(fail_if_worse, delta):
             raise CliError(
                 f"gate failed: {fail_if_worse} moved by {delta:+.3f}",
@@ -2837,19 +2842,19 @@ def compare(
         table.add_column("B", justify="right")
         table.add_column("delta", justify="right")
         for name in names:
-            delta = data["metrics"][name]["delta"]
+            delta = compared_metrics[name]["delta"]
             style = "green" if delta > 0 else "red" if delta < 0 else "dim"
             table.add_row(
                 name,
-                f"{data['metrics'][name]['a']:.3f}",
-                f"{data['metrics'][name]['b']:.3f}",
+                f"{compared_metrics[name]['a']:.3f}",
+                f"{compared_metrics[name]['b']:.3f}",
                 Text(f"{delta:+.3f}", style=style),
             )
         cli_render.console(plain=settings.plain).print(table)
         if names:
-            wins = sum(_metric_improved(name, data["metrics"][name]["delta"]) for name in names)
+            wins = sum(_metric_improved(name, compared_metrics[name]["delta"]) for name in names)
             losses = sum(
-                data["metrics"][name]["delta"] != 0 and not _metric_improved(name, data["metrics"][name]["delta"])
+                compared_metrics[name]["delta"] != 0 and not _metric_improved(name, compared_metrics[name]["delta"])
                 for name in names
             )
             cli_render.console(plain=settings.plain).print(
@@ -3059,7 +3064,7 @@ def main(argv: list[str] | None = None) -> int:
         reconfigure = getattr(stream, "reconfigure", None)
         if callable(reconfigure):
             try:
-                reconfigure(encoding="utf-8", errors="replace")
+                _ = reconfigure(encoding="utf-8", errors="replace")
             except (OSError, ValueError):
                 pass
     args = list(argv) if argv is not None else sys.argv[1:]
