@@ -9,12 +9,12 @@ from pathlib import Path
 
 import pytest
 
-from deepwiki_bench.cli import CliError, Settings, _compile_recipe
 from deepwiki_bench.providers.live_transports import (
     DecisionScore,
     ProviderAuthError,
     _extract_prob,
 )
+from deepwiki_bench.recipes import RecipeError, RecipeSettings, _compile_recipe
 from deepwiki_bench.runio import resolve_run_artifact
 from deepwiki_bench.workflow import (
     BenchWorkflow,
@@ -597,25 +597,8 @@ def test_resolve_run_artifact_walks_parent_and_rejects_cycles(tmp_path: Path):
         resolve_run_artifact(child, "queries.jsonl")
 
 
-def _settings(tmp_path: Path, recipes: dict) -> Settings:
-    return Settings(
-        config_path=tmp_path / "bench.toml",
-        config={"recipes": recipes},
-        profile="default",
-        repo=tmp_path / "repo",
-        runs_dir=tmp_path / "runs",
-        format=None,
-        json_flag=False,
-        plain=True,
-        color="never",
-        verbose=0,
-        quiet=True,
-        log_file=None,
-        log_json=False,
-        yes=True,
-        no_input=True,
-        debug=False,
-    )
+def _settings(tmp_path: Path, recipes: dict) -> RecipeSettings:
+    return RecipeSettings(config_path=tmp_path / "bench.toml", config={"recipes": recipes})
 
 
 def test_compile_legacy_stages_maps_params_and_k_alias(tmp_path: Path):
@@ -636,9 +619,13 @@ def test_compile_legacy_stages_maps_params_and_k_alias(tmp_path: Path):
         "rerank",
         "purity",
     ]
-    assert compiled.workflow.nodes[0].top_k == 3
-    assert compiled.workflow.nodes[1].top_k == 3
-    assert compiled.workflow.nodes[2].k_values == (1, 3)
+    retrieve, rerank, purity = compiled.workflow.nodes
+    assert isinstance(retrieve, RetrieveNode)
+    assert isinstance(rerank, RerankNode)
+    assert isinstance(purity, PurityNode)
+    assert retrieve.top_k == 3
+    assert rerank.top_k == 3
+    assert purity.k_values == (1, 3)
 
 
 def test_compile_legacy_command_with_base_attaches_to_terminal(tmp_path: Path):
@@ -687,7 +674,7 @@ def test_compile_rejects_base_with_multiple_terminals(tmp_path: Path):
         },
     )
 
-    with pytest.raises(CliError, match="terminal nodes"):
+    with pytest.raises(RecipeError, match="terminal nodes"):
         _compile_recipe(settings, "child")
 
 
@@ -711,7 +698,9 @@ def test_compile_explicit_recipe_and_context_overrides(tmp_path: Path):
 
     compiled = _compile_recipe(settings, "explicit", ("nodes.0.top_k=4",))
 
-    assert compiled.workflow.nodes[0].top_k == 4
+    node = compiled.workflow.nodes[0]
+    assert isinstance(node, RetrieveNode)
+    assert node.top_k == 4
     assert compiled.repo == (tmp_path / "repo").resolve()
     assert compiled.questions == (tmp_path / "questions.json").resolve()
     assert compiled.out_dir == (tmp_path / "custom-runs").resolve()
