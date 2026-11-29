@@ -66,6 +66,14 @@ def test_report_command_options_remain_available(capsys):
     assert "--out" in captured.out
     assert "--open" in captured.out
 
+
+def test_inspect_query_command_remains_available(capsys):
+    assert main(["inspect", "query", "--help"]) == 0
+
+    captured = capsys.readouterr()
+    assert "QUERY_ID" in captured.out
+    assert "--top" in captured.out
+
 def test_main_scan_emits_json(tmp_path: Path, capsys):
     source = tmp_path / "src"
     source.mkdir()
