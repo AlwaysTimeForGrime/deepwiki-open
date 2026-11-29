@@ -2,6 +2,7 @@
 
 <!--toc:start-->
 - [AGENTS.md](#agentsmd)
+- [bench/AGENTS.md](<bench/AGENTS.md#Evaluation bench implementation, experiments, metrics, tests, and research tooling.>)
 - [docs/AGENTS.md](<AGENTS#Where archived documents of any filetype, and purpose, is stored, and not deleted.>)
 <!--toc:end-->
 
