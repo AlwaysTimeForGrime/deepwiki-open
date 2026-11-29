@@ -5,45 +5,31 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-import re
 import shutil
 import tempfile
 from collections import defaultdict
 from collections.abc import Sequence
 from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
-from typing import Any, Literal
+from typing import Any
 
-from pydantic import Field
 
 from . import runio
-from .models import BenchModel
-
-SLUG_PATTERN = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
-RUN_ID_PATTERN = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{4}Z(?:-r[0-9]+)?$")
-
-
-class ResultsError(ValueError):
-    """Invalid slug, record, duplicate ID, or inconsistent path."""
-
-
-def validate_slug(value: str, *, field: str) -> str:
-    """Validate slug matches lowercase alphanumeric with hyphens, rejecting path traversal."""
-    val = value.strip()
-    if not val or val in (".", "..") or "/" in val or "\\" in val:
-        raise ResultsError(f"Invalid {field} slug: {value!r}. Must not contain path separators or traversals.")
-    # Allow underscores for variant config descriptions (e.g. voyage-context-4__pplx-packed5-min0.5)
-    normalized = val.replace("__", "-")
-    if not SLUG_PATTERN.match(normalized):
-        raise ResultsError(f"Invalid {field} slug: {value!r}. Must be lowercase alphanumeric with hyphens.")
-    return val
-
-
-def validate_run_id(value: str) -> str:
-    val = value.strip()
-    if not RUN_ID_PATTERN.match(val):
-        raise ResultsError(f"Invalid run_id: {val!r}. Must match YYYY-MM-DDTHHMMZ(-rN)? format.")
-    return val
+from .results_models import (
+    ArtifactRecord,
+    CodeRef,
+    Headline,
+    InputStats,
+    LevelMeta,
+    MetaKind,
+    NodeRecord,
+    RepoRef,
+    ResultsError,
+    RunRecord,
+    validate_run_id,
+    validate_slug,
+)
+from .results_render import render_agents, render_index, render_run_index
 
 
 def sha256_file(path: Path) -> str:
@@ -54,82 +40,6 @@ def sha256_file(path: Path) -> str:
     return h.hexdigest()
 
 
-class RepoRef(BenchModel):
-    name: str
-    relative_path: str
-    revision: str | None = None
-    dirty: bool | None = None
-    tree_digest: str | None = None
-
-
-class InputStats(BenchModel):
-    files: int = 0
-    bytes: int = 0
-    queries: int = 0
-    questions_digest: str | None = None
-
-
-class CodeRef(BenchModel):
-    bench_revision: str | None = None
-    bench_dirty: bool | None = None
-    code_digest: str = ""
-    package_version: str = "0.1.0"
-    python_version: str = "3.14.9"
-
-
-class NodeRecord(BenchModel):
-    node_id: str
-    kind: str
-    metrics: dict[str, float] = Field(default_factory=dict)
-    usage: dict[str, Any] = Field(default_factory=dict)
-
-
-class Headline(BenchModel):
-    metric: str
-    value: float
-
-
-class ArtifactRecord(BenchModel):
-    retention_mode: str = "local_gitignored"
-    artifact_uri: str | None = None
-    workflow_manifest_sha256: str = ""
-    questions_sha256: str | None = None
-    decisions_sha256: str | None = None
-    chunks_sha256: str | None = None
-    ranked_sha256: str | None = None
-    inline_decisions: bool = False
-
-
-class RunRecord(BenchModel):
-    schema_version: int = 1
-    run_id: str
-    created_at: datetime
-    repo: RepoRef
-    campaign: str
-    experiment: str
-    variant: str
-    recipe: dict[str, Any] = Field(default_factory=dict)
-    input: InputStats = Field(default_factory=InputStats)
-    code: CodeRef = Field(default_factory=CodeRef)
-    nodes: tuple[NodeRecord, ...] = ()
-    headline: Headline | None
-    usage: dict[str, Any] = Field(default_factory=dict)
-    artifacts: ArtifactRecord
-    notes: str | None = None
-
-
-MetaKind = Literal["root", "repo", "campaign", "experiment", "variant"]
-
-
-class LevelMeta(BenchModel):
-    kind: MetaKind
-    title: str
-    description: str = ""
-    question: str | None = None
-    success: str | None = None
-    hypothesis: str | None = None
-    notes: str | None = None
-    policy: tuple[str, ...] = ()
 
 
 def _read_json(path: Path) -> dict[str, Any]:
@@ -191,121 +101,6 @@ def discover_runs(root: Path) -> tuple[RunRecord, ...]:
     return tuple(records)
 
 
-def render_agents(
-    *,
-    level: str,
-    meta: LevelMeta,
-    children: Sequence[tuple[str, str]],  # (slug, relative_target_link)
-    run: RunRecord | None = None,
-) -> str:
-    """Prose router for AGENTS.md. STRICTLY NO TABLES, METRICS, OR ARTIFACT PATHS."""
-    out: list[str] = [
-        f"# {meta.title}",
-        "",
-    ]
-    if meta.description:
-        out.append(meta.description)
-        out.append("")
-    if meta.question:
-        out.append(f"Research question: {meta.question}")
-        out.append("")
-    if meta.hypothesis:
-        out.append(f"Hypothesis: {meta.hypothesis}")
-        out.append("")
-    if meta.notes:
-        out.append(meta.notes)
-        out.append("")
-
-    if run and run.notes:
-        out.append(f"Run notes: {run.notes}")
-        out.append("")
-
-    if children:
-        out.append(f"{level.capitalize()} navigation:")
-        for name, link in sorted(children):
-            out.append(f"- [{name}]({link})")
-        out.append("")
-
-    out.append("Current structured catalog: [INDEX.md](INDEX.md).")
-    return "\n".join(out).strip() + "\n"
-
-
-def render_index(
-    *,
-    level: str,
-    meta: LevelMeta,
-    runs: Sequence[RunRecord],
-    sub_levels: Sequence[tuple[str, str, int, str]],  # (name, title, run_count, latest_run)
-) -> str:
-    """Structured catalog for INDEX.md. Owns tables, metrics, and latest run summaries."""
-    out: list[str] = [
-        f"# {meta.title} — Catalog",
-        "",
-    ]
-    if meta.description:
-        out.append(meta.description)
-        out.append("")
-
-    if level != "run" and sub_levels:
-        out.extend([
-            f"| {level.capitalize()} | Title | Runs | Latest Run |",
-            "| :--- | :--- | :--- | :--- |",
-        ])
-        for name, title, count, latest in sorted(sub_levels):
-            out.append(f"| [{name}]({name}/INDEX.md) | {title} | {count} | {latest} |")
-        out.append("")
-
-    if runs:
-        out.extend([
-            "### Runs",
-            "",
-            "| Run ID | Created | Headline Metric | Value | Cost (USD) | Status |",
-            "| :--- | :--- | :--- | :--- | :--- | :--- |",
-        ])
-        for r in sorted(runs, key=lambda x: x.created_at, reverse=True):
-            cost_str = f"${r.usage.get('cost_usd', 0.0):.5f}"
-            metric = r.headline.metric if r.headline else "—"
-            value = f"{r.headline.value:.4f}" if r.headline else "—"
-            out.append(
-                f"| [{r.run_id}](runs/{r.run_id}/INDEX.md) | {r.created_at.strftime('%Y-%m-%d %H:%M')} | {metric} | {value} | {cost_str} | Completed |"
-            )
-        out.append("")
-
-    out.append("Navigation router: [AGENTS.md](AGENTS.md).")
-    return "\n".join(out).strip() + "\n"
-
-
-def render_run_index(run: RunRecord) -> str:
-    """Render run-level INDEX.md."""
-    cost_str = f"${run.usage.get('cost_usd', 0.0):.5f}"
-    out: list[str] = [
-        f"# Run: {run.run_id}",
-        "",
-        f"- **Repository:** {run.repo.name} ({run.repo.revision or 'untracked'})",
-        f"- **Campaign:** {run.campaign}",
-        f"- **Experiment:** {run.experiment}",
-        f"- **Variant:** {run.variant}",
-        f"- **Created At:** {run.created_at.isoformat()}",
-        (f"- **Headline:** `{run.headline.metric}` = `{run.headline.value:.4f}`"
-         if run.headline else "- **Headline:** not available"),
-        f"- **Cost:** {cost_str}",
-        "",
-        "### Node Results",
-        "",
-        "| Node ID | Kind | Metrics |",
-        "| :--- | :--- | :--- |",
-    ]
-    for n in run.nodes:
-        metrics_str = ", ".join(f"{k}: {v:.4f}" for k, v in n.metrics.items())
-        out.append(f"| {n.node_id} | {n.kind} | {metrics_str} |")
-    out.append("")
-    out.append("### Artifacts")
-    out.append(f"- Retention Mode: `{run.artifacts.retention_mode}`")
-    if run.artifacts.artifact_uri:
-        out.append(f"- URI: `{run.artifacts.artifact_uri}`")
-    out.append("")
-    out.append("Navigation router: [AGENTS.md](AGENTS.md).")
-    return "\n".join(out).strip() + "\n"
 
 
 def write_if_changed(path: Path, content: str, *, check: bool) -> bool:
