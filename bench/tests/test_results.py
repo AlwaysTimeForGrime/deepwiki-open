@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from deepwiki_bench import results, runio
+from deepwiki_bench import results, results_publish, runio
 
 
 def test_publish_real_function_workflow_preserves_result(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -231,7 +231,7 @@ def test_force_failure_restores_run_artifacts_and_partial_indexes(
     indexes.add(bench_root / "index.json")
     original_indexes = {p: p.read_bytes() for p in indexes if p.is_file()}
 
-    real_index = results.index_results
+    real_index = results_publish.index_results
     fail_once = True
 
     def partial_then_fail(root: Path, *, check: bool = False):
@@ -245,15 +245,15 @@ def test_force_failure_restores_run_artifacts_and_partial_indexes(
             raise RuntimeError("simulated index failure")
         return real_index(root, check=check)
 
-    monkeypatch.setattr(results, "index_results", partial_then_fail)
-    real_rmtree = results.shutil.rmtree
+    monkeypatch.setattr(results_publish, "index_results", partial_then_fail)
+    real_rmtree = results_publish.shutil.rmtree
 
     def reject_target_deletion(path, *args, **kwargs):
         if Path(path) == published:
             raise OSError("target must be parked, not deleted")
         return real_rmtree(path, *args, **kwargs)
 
-    monkeypatch.setattr(results.shutil, "rmtree", reject_target_deletion)
+    monkeypatch.setattr(results_publish.shutil, "rmtree", reject_target_deletion)
     (fake_workflow_run / "chunks.jsonl").write_text('{"chunk": "replacement"}\n', encoding="utf-8")
     with pytest.raises(RuntimeError, match="simulated index failure"):
         results.publish_run(fake_workflow_run, **args, force=True)
@@ -281,7 +281,7 @@ def test_failed_backup_restore_retains_recovery_copies(
     }
     published = results.publish_run(fake_workflow_run, **args)
     previous_record = (published / "run.json").read_bytes()
-    real_replace = results.os.replace
+    real_replace = results_publish.os.replace
 
     def fail_index(root: Path, *, check: bool = False):
         raise RuntimeError("simulated index failure")
@@ -292,8 +292,8 @@ def test_failed_backup_restore_retains_recovery_copies(
             raise OSError("simulated backup restore failure")
         return real_replace(source, destination)
 
-    monkeypatch.setattr(results, "index_results", fail_index)
-    monkeypatch.setattr(results.os, "replace", fail_backup_restore)
+    monkeypatch.setattr(results_publish, "index_results", fail_index)
+    monkeypatch.setattr(results_publish.os, "replace", fail_backup_restore)
     with pytest.raises(RuntimeError, match="simulated index failure") as exc_info:
         results.publish_run(fake_workflow_run, **args, force=True)
 
@@ -311,7 +311,7 @@ def test_failed_first_publish_removes_new_metadata_and_indexes(
     fake_workflow_run: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     bench_root = tmp_path / "bench-results"
-    real_index = results.index_results
+    real_index = results_publish.index_results
     fail_once = True
 
     def fail_once_after_index_start(root: Path, *, check: bool = False):
@@ -322,7 +322,7 @@ def test_failed_first_publish_removes_new_metadata_and_indexes(
             raise RuntimeError("simulated index failure")
         return real_index(root, check=check)
 
-    monkeypatch.setattr(results, "index_results", fail_once_after_index_start)
+    monkeypatch.setattr(results_publish, "index_results", fail_once_after_index_start)
     with pytest.raises(RuntimeError, match="simulated index failure"):
         results.publish_run(
             fake_workflow_run,
@@ -372,14 +372,14 @@ def test_staging_copy_failure_preserves_existing_publication(
     }
     published = results.publish_run(fake_workflow_run, **args)
     original = (published / "run.json").read_bytes()
-    real_copy = results.shutil.copy2
+    real_copy = results_publish.shutil.copy2
 
     def fail_chunks(source, destination, *args, **kwargs):
         if Path(source).name == "chunks.jsonl":
             raise OSError("simulated staging copy failure")
         return real_copy(source, destination, *args, **kwargs)
 
-    monkeypatch.setattr(results.shutil, "copy2", fail_chunks)
+    monkeypatch.setattr(results_publish.shutil, "copy2", fail_chunks)
     with pytest.raises(OSError, match="simulated staging copy failure"):
         results.publish_run(fake_workflow_run, **args, force=True)
     assert (published / "run.json").read_bytes() == original

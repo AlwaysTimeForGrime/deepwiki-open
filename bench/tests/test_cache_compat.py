@@ -62,6 +62,11 @@ def test_mapping_readers_reject_malformed_rows(reader, value, message):
         reader(value)
 
 
+
+def test_read_rerank_orders_rejects_unhashable_identifiers():
+    with pytest.raises(CacheCompatibilityError, match="unhashable identifiers"):
+        read_rerank_orders({"query": [["nested"]]})
+
 def test_read_decider_jsonl_rejects_malformed_row_with_line_number():
     with pytest.raises(CacheCompatibilityError, match=r"Decider JSONL line 2.*idx"):
         read_decider_jsonl(

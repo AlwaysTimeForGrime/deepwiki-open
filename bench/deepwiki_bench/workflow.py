@@ -11,14 +11,12 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-import platform
-import subprocess
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated, Any, ClassVar, Literal, Union
 
-from pydantic import ConfigDict, Field, field_validator, model_validator
+from pydantic import Field, field_validator, model_validator
 
 from . import cost, runio
 from .config import RunSpec
@@ -35,70 +33,30 @@ from .runners.generate import GenerateRunner
 from .runners.purity import PurityRunner
 from .runners.rerank import RerankRunner
 from .runners.retrieval import PreparedRetrieval, RetrievalRunner
+from .provenance import (
+    CodeProvenance,
+    InputProvenance,
+    capture_code_provenance,
+    capture_input_provenance,
+)
+from .workflow_types import (
+    ArtifactNodeOutput,
+    NodeCapabilities,
+    NodeOutput,
+    NodePlan,
+    NodeRunRecord,
+    RunContext,
+    RunNodeOutput,
+    WorkflowEdge,
+    WorkflowPlan,
+    WorkflowRun,
+    WorkflowRunError,
+)
 
 
 # ---------------------------------------------------------------------------
 # planning and output contracts
 
-
-class NodePlan(BenchModel):
-    node_id: str
-    kind: str
-    provider: str | None = None
-    model: str | None = None
-    requests: int = 0
-    input_tokens: int = 0
-    output_tokens: int = 0
-    estimated_cost_usd: float = 0.0
-    upper_cost_usd: float = 0.0
-    price_available: bool = True
-    estimated_queries: int = 0
-    estimated_top_k: int = 0
-    avg_chunk_tokens: int = 0
-
-
-class RunNodeOutput(BenchModel):
-    kind: Literal["run"] = "run"
-    node_id: str
-    run_dir: Path
-    parent_run_id: str | None = None
-    metrics: dict[str, float] = Field(default_factory=dict)
-    usage: Usage = Field(default_factory=Usage)
-
-
-class ArtifactNodeOutput(BenchModel):
-    kind: Literal["artifact"] = "artifact"
-    node_id: str
-    run_dir: Path
-    artifacts: tuple[str, ...] = ()
-    metrics: dict[str, float] = Field(default_factory=dict)
-    usage: Usage = Field(default_factory=Usage)
-
-
-NodeOutput = Annotated[
-    Union[RunNodeOutput, ArtifactNodeOutput],
-    Field(discriminator="kind"),
-]
-
-
-class NodeRunRecord(BenchModel):
-    node_id: str
-    kind: str
-    status: Literal["succeeded", "failed"]
-    run_dir: Path | None = None
-    parent_run_id: str | None = None
-    metrics: dict[str, float] = Field(default_factory=dict)
-    usage: Usage = Field(default_factory=Usage)
-    error: str | None = None
-
-
-# ---------------------------------------------------------------------------
-# node capabilities and graph
-
-
-class NodeCapabilities(BenchModel):
-    produces_ranked: bool = False
-    requires_ranked: bool = False
 
 
 class BaseStageNode(BenchModel):
@@ -709,100 +667,13 @@ WorkflowNode = Annotated[
 ]
 
 
-class WorkflowEdge(BenchModel):
-    src: str
-    dst: str
-    slot: str = "parent"
-
-    @field_validator("src", "dst", "slot")
-    @classmethod
-    def must_not_be_empty(cls, value: str) -> str:
-        if not value:
-            raise ValueError("edge fields must not be empty")
-        return value
 
 
 # ---------------------------------------------------------------------------
 # provenance
 
 
-class CodeProvenance(BenchModel):
-    package_version: str
-    python_version: str
-    bench_revision: str | None = None
-    bench_dirty: bool | None = None
-    bench_worktree_digest: str | None = None
-    dependency_digest: str | None = None
-    code_digest: str
 
-
-class InputProvenance(BenchModel):
-    repo_path: str
-    repo_revision: str | None = None
-    repo_dirty: bool | None = None
-    repo_worktree_digest: str | None = None
-    repo_lock_digest: str | None = None
-    questions_digest: str | None = None
-    input_digest: str
-
-
-class RunContext(BenchModel):
-    model_config = ConfigDict(
-        frozen=False, extra="forbid", arbitrary_types_allowed=True
-    )
-
-    repo: Path
-    questions: Path | None = None
-    out_dir: Path = Path("runs")
-    providers: dict[str, Any] = Field(default_factory=dict, exclude=True)
-    prepared_cache: dict[str, PreparedRetrieval] = Field(
-        default_factory=dict, exclude=True
-    )
-    code_provenance: CodeProvenance | None = Field(default=None, exclude=True)
-    input_provenance: InputProvenance | None = Field(default=None, exclude=True)
-
-
-class WorkflowPlan(BenchModel):
-    workflow: str
-    graph_digest: str
-    code_digest: str
-    input_digest: str
-    code_provenance: CodeProvenance
-    input_provenance: InputProvenance
-    order: tuple[str, ...]
-    nodes: tuple[NodePlan, ...]
-    total_requests: int
-    total_input_tokens: int
-    total_output_tokens: int
-    total_cost_usd: float
-    total_upper_usd: float
-    has_unpriced: bool
-
-
-class WorkflowRun(BenchModel):
-    workflow: str
-    run_id: str
-    run_dir: Path
-    status: Literal["succeeded", "failed"]
-    graph_digest: str
-    code_digest: str
-    input_digest: str
-    code_provenance: CodeProvenance
-    input_provenance: InputProvenance
-    node_runs: tuple[NodeRunRecord, ...]
-    outputs: dict[str, NodeOutput]
-    total_usage: Usage
-    errors: tuple[dict[str, str], ...] = ()
-    started_at: str
-    finished_at: str | None = None
-
-
-class WorkflowRunError(RuntimeError):
-    """Raised when a workflow node fails during execution."""
-
-    def __init__(self, node_id: str, cause: BaseException) -> None:
-        super().__init__(f"node '{node_id}' failed: {cause}")
-        self.node_id = node_id
 
 
 # ---------------------------------------------------------------------------
@@ -1280,156 +1151,6 @@ def _resolve_baseline(ctx: RunContext, value: str | None) -> Path | None:
 # provenance capture
 
 
-def _git_worktree_snapshot(
-    directory: Path, *, exclude_dir: Path | None = None
-) -> tuple[str | None, bool | None, str | None]:
-    root = Path(directory).resolve()
-    pathspec: list[str] = ["--", "."]
-    if exclude_dir is not None:
-        try:
-            relative = Path(exclude_dir).resolve().relative_to(root).as_posix()
-        except ValueError:
-            relative = ""
-        if relative and relative != ".":
-            pathspec.extend(
-                [f":(exclude){relative}", f":(exclude){relative}/**"]
-            )
-    try:
-        revision = subprocess.run(
-            ["git", "-C", str(root), "rev-parse", "HEAD"],
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=5,
-        )
-        head = revision.stdout.strip() or None
-        if head is None:
-            return None, None, None
-        status = subprocess.run(
-            ["git", "-C", str(root), "status", "--porcelain", *pathspec],
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=5,
-        )
-        if status.returncode != 0:
-            return head, None, None
-        dirty = bool(status.stdout.strip())
-        if not dirty:
-            return head, False, "clean"
-        diff = subprocess.run(
-            ["git", "-C", str(root), "diff", "--binary", "HEAD", *pathspec],
-            capture_output=True,
-            check=False,
-            timeout=10,
-        )
-        if diff.returncode != 0:
-            return head, True, None
-        untracked = subprocess.run(
-            [
-                "git",
-                "-C",
-                str(root),
-                "ls-files",
-                "--others",
-                "--exclude-standard",
-                *pathspec,
-            ],
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=5,
-        )
-        if untracked.returncode != 0:
-            return head, True, None
-        hasher = hashlib.sha256()
-        hasher.update(diff.stdout)
-        for line in sorted(
-            entry.strip() for entry in untracked.stdout.splitlines() if entry.strip()
-        ):
-            path = root / line
-            if path.is_file():
-                hasher.update(line.encode("utf-8"))
-                hasher.update(hashlib.sha256(path.read_bytes()).digest())
-        return head, True, hasher.hexdigest()
-    except (OSError, subprocess.SubprocessError):
-        return None, None, None
-
-
-def capture_code_provenance() -> CodeProvenance:
-    package_version = _package_version()
-    python_version = platform.python_version()
-    bench_root = Path(__file__).resolve().parents[1]
-    head, dirty, worktree = _git_worktree_snapshot(bench_root)
-
-    dependency_hasher = hashlib.sha256()
-    dependency_found = False
-    for path in (bench_root / "uv.lock", bench_root / "pyproject.toml"):
-        if path.is_file():
-            dependency_hasher.update(path.name.encode("utf-8"))
-            dependency_hasher.update(path.read_bytes())
-            dependency_found = True
-    dependency_digest = dependency_hasher.hexdigest() if dependency_found else None
-
-    payload = {
-        "package_version": package_version,
-        "python_version": python_version,
-        "bench_revision": head,
-        "bench_dirty": dirty,
-        "bench_worktree_digest": worktree,
-        "dependency_digest": dependency_digest,
-    }
-    code_digest = hashlib.sha256(
-        json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
-    ).hexdigest()
-    return CodeProvenance(
-        package_version=package_version,
-        python_version=python_version,
-        bench_revision=head,
-        bench_dirty=dirty,
-        bench_worktree_digest=worktree,
-        dependency_digest=dependency_digest,
-        code_digest=code_digest,
-    )
-
-
-def capture_input_provenance(ctx: RunContext) -> InputProvenance:
-    repo_root = Path(ctx.repo).resolve()
-    head, dirty, worktree = _git_worktree_snapshot(
-        repo_root, exclude_dir=Path(ctx.out_dir)
-    )
-    lock_path = repo_root / "uv.lock"
-    lock_digest = (
-        hashlib.sha256(lock_path.read_bytes()).hexdigest()
-        if lock_path.is_file()
-        else None
-    )
-    questions_digest = None
-    if ctx.questions is not None and Path(ctx.questions).is_file():
-        questions_digest = hashlib.sha256(
-            Path(ctx.questions).read_bytes()
-        ).hexdigest()
-    payload = {
-        "repo_revision": head,
-        "repo_dirty": dirty,
-        "repo_worktree_digest": worktree,
-        "repo_lock_digest": lock_digest,
-        "questions_digest": questions_digest,
-    }
-    input_digest = hashlib.sha256(
-        json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
-    ).hexdigest()
-    return InputProvenance(
-        repo_path=str(repo_root),
-        repo_revision=head,
-        repo_dirty=dirty,
-        repo_worktree_digest=worktree,
-        repo_lock_digest=lock_digest,
-        questions_digest=questions_digest,
-        input_digest=input_digest,
-    )
-
-
 def _ensure_provenance(
     ctx: RunContext,
 ) -> tuple[CodeProvenance, InputProvenance]:
@@ -1440,13 +1161,6 @@ def _ensure_provenance(
     return ctx.code_provenance, ctx.input_provenance
 
 
-def _package_version() -> str:
-    from importlib.metadata import PackageNotFoundError, version
-
-    try:
-        return version("deepwiki-bench")
-    except PackageNotFoundError:
-        return "0.1.0"
 
 
 __all__ = [

@@ -85,8 +85,13 @@ def _order_value(value: Any, *, identifier: Any) -> tuple[Any, ...]:
     if isinstance(value, (str, bytes, Mapping)) or not isinstance(value, Sequence):
         raise CacheCompatibilityError(f"rerank order {identifier!r} is not a sequence")
     order = tuple(value)
-    if len(set(order)) != len(order):
-        raise CacheCompatibilityError(f"rerank order {identifier!r} contains duplicate identifiers")
+    try:
+        if len(set(order)) != len(order):
+            raise CacheCompatibilityError(f"rerank order {identifier!r} contains duplicate identifiers")
+    except TypeError as exc:
+        raise CacheCompatibilityError(
+            f"rerank order {identifier!r} contains unhashable identifiers"
+        ) from exc
     return order
 
 

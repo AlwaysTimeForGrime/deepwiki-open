@@ -53,3 +53,6 @@ scripts/.cache/
 /runs/
 docs/bench-results/.artifacts/
 .artifacts/
+
+# MyST build outputs
+_build
