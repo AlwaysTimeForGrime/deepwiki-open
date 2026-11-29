@@ -7,7 +7,7 @@ This is the backend API for DeepWiki, providing smart code analysis and AI-power
 - **Streaming AI Responses**: Real-time responses using Google's Generative AI (Gemini)
 - **Smart Code Analysis**: Automatically analyzes GitHub repositories
 - **RAG Implementation**: Retrieval Augmented Generation for context-aware responses
-- **Local Storage**: All data stored locally - no cloud dependencies
+- **Local Data Storage**: Repository data, indexes, and generated wiki cache are stored locally; configured model providers may be cloud-hosted
 - **Conversation History**: Maintains context across multiple questions
 
 ## 🔧 Quick Setup
@@ -15,8 +15,8 @@ This is the backend API for DeepWiki, providing smart code analysis and AI-power
 ### Step 1: Install Dependencies
 
 ```bash
-# From the project root
-python -m pip install poetry==2.0.1 && poetry install -C api
+# From the repository root (Python 3.13 or 3.14)
+uv sync --project api
 ```
 
 ### Step 2: Set Up Environment Variables
@@ -109,8 +109,8 @@ This allows you to maintain different configurations for various environments or
 ### Step 3: Start the API Server
 
 ```bash
-# From the project root
-python -m api.main
+# From the repository root
+uv run --project api python -m api.main
 ```
 
 The API will be available at `http://localhost:8001`
@@ -195,4 +195,4 @@ All data is stored locally on your machine:
 - Embeddings and indexes: `~/.adalflow/databases/`
 - Generated wiki cache: `~/.adalflow/wikicache/`
 
-No cloud storage is used - everything runs on your computer!
+Application data is stored locally. Model inference and embeddings may use external providers, depending on your configuration.
