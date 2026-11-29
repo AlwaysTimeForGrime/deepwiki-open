@@ -1,7 +1,7 @@
 import json
 from pathlib import Path
 
-from deepwiki_bench.cli import main
+from deepwiki_bench_cli.cli import main
 
 
 def _fixture(tmp_path: Path) -> tuple[Path, Path]:

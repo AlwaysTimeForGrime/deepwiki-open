@@ -42,7 +42,11 @@ dependencies = [
 ]
 
 [project.scripts]
-deepwiki-bench = "deepwiki_bench.cli:main"
+deepwiki-bench = "deepwiki_bench_cli.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["deepwiki_bench", "deepwiki_bench.*", "deepwiki_bench_cli", "deepwiki_bench_cli.*"]
 
 [project.optional-dependencies]
 test = [
