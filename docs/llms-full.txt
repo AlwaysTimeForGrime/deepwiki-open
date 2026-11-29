@@ -1137,14 +1137,19 @@ None blocking. Two defaults to revisit:
 2. Run `llms-full.txt` generation in precommit/prebuild, or only in CI and on
    demand. The short `llms.txt` should be checked on every docs change.
 
-<!-- source: docs/AGENTS.md -->
-# Docs
+<!-- source: docs/ADR/AGENTS.md -->
+# Architecture Decision Records
 
-## Purpose
-- [ ] archive/ # Where archived documents of any filetype, and purpose, is stored, and not deleted.
-- [ ] bench-results/ # Where bench-test results are stored, along with associated data, if any.  
-- [ ] ADR/ # Where architectural decisions regarding the project, its status, and research direction are headed.
-- [ ] scratchpad/ # Where agents can store files which otherwise are not source code, and have no obvious destination.
+This directory contains architectural and research decision records. Read the relevant ADR before work that may affect its decision. Check each record’s **Status**, **Supersedes**, and **Related** fields; distinguish accepted decisions from proposals and open questions. Preserve decision history and cross-references when updating records.
+
+<!-- source: docs/AGENTS.md -->
+# Documentation router
+
+Read only the subdirectory guidance relevant to your task:
+
+- [ADR/AGENTS.md](ADR/AGENTS.md) — architectural and research decision records.
+- [archive/AGENTS.md](archive/AGENTS.md) — historical plans, handoffs, and research; preserve archival material.
+- [bench-results/AGENTS.md](bench-results/AGENTS.md) — benchmark results and their catalog.
 
 <!-- source: docs/links.md -->
 https://microsoft.github.io/multi-agent-reference-architecture/index.html
