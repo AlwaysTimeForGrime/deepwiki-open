@@ -9,7 +9,6 @@ import re
 import shutil
 import sys
 import tomllib
-import webbrowser
 from collections.abc import Callable, Mapping
 from contextlib import suppress
 from dataclasses import dataclass, replace
@@ -44,8 +43,10 @@ from deepwiki_bench.runners.retrieval import RetrievalRunner
 from deepwiki_bench.source import SourceLoader
 from deepwiki_bench.workflow import RunContext, WorkflowRunError
 from deepwiki_bench_cli import cli_render
-from deepwiki_bench_cli.cli_results import register_results_commands
 from deepwiki_bench_cli.cli_environment import register_environment_commands
+from deepwiki_bench_cli.cli_report import register_report_command
+from deepwiki_bench_cli.cli_results import register_results_commands
+from deepwiki_bench_cli.cli_runs import register_run_commands
 
 FORMATS = ("table", "json", "jsonl", "csv")
 
@@ -330,6 +331,15 @@ def _merged(settings: Settings, **kwargs: Any) -> Settings:
         yes=settings.yes or kwargs.get("yes_flag", False),
         no_input=settings.no_input or kwargs.get("no_input_flag", False),
     )
+
+
+def _run_dir(settings: Settings, run: str) -> Path:
+    path = Path(run)
+    if not path.exists():
+        path = settings.runs_dir / run
+    if not path.is_dir():
+        raise CliError(f"run not found: {run}", code="validation_error", exit_code=2)
+    return path
 
 
 # ---------------------------------------------------------------------------
@@ -1692,228 +1702,29 @@ def questions_audit(
 
 # ---------------------------------------------------------------------------
 # runs and report
+# ---------------------------------------------------------------------------
+
+register_run_commands(
+    cli,
+    common_options=common_options,
+    merged=_merged,
+    resolve_run_dir=_run_dir,
+    fmt=_fmt,
+    emit_json=_emit_json,
+    envelope=_envelope,
+    cli_error=CliError,
+)
 
 
-@cli.group()
-def runs() -> None:
-    """List, show, and locate runs."""
-
-
-@runs.command("list")
-@common_options
-@click.option("--limit", type=int, default=20)
-@click.option("--recipe", default=None)
-@click.pass_context
-def runs_list(
-    ctx: click.Context,
-    json_flag: bool,
-    format_value: str | None,
-    plain_flag: bool,
-    yes_flag: bool,
-    no_input_flag: bool,
-    limit: int,
-    recipe: str | None,
-) -> None:
-    settings = _merged(ctx.obj, plain_flag=plain_flag, yes_flag=yes_flag, no_input_flag=no_input_flag)
-    rows: list[dict[str, Any]] = []
-    for run_dir in runio.list_run_dirs(settings.runs_dir)[:limit]:
-        try:
-            manifest = runio.load_manifest(run_dir)
-        except Exception:
-            logging.getLogger(__name__).debug("Cannot load run %s", run_dir, exc_info=True)
-            continue
-        if recipe and manifest.get("recipe") != recipe:
-            continue
-        metrics = manifest.get("metrics", {})
-        headline = ""
-        if isinstance(metrics, dict) and metrics:
-            name = next((key for key in ("recall@5", "mrr") if key in metrics), next(iter(metrics)))
-            headline = f"{name}={float(metrics[name]):.3f}"
-        rows.append(
-            {
-                "run_id": manifest.get("run_id", run_dir.name),
-                "recipe": manifest.get("recipe", ""),
-                "created_at": manifest.get("created_at", ""),
-                "repo": Path(str(manifest.get("repo", {}).get("path", ""))).name,
-                "model": manifest.get("provider", {}).get("model", ""),
-                "headline": headline,
-                "status": manifest.get("status", ""),
-            }
-        )
-    if _fmt(settings, format_value, json_flag) == "json":
-        _emit_json(_envelope("runs list", "succeeded", data={"runs": rows}))
-    else:
-        cli_render.runs_table(rows, plain=settings.plain)
-
-
-@runs.command("show")
-@common_options
-@click.argument("run")
-@click.pass_context
-def runs_show(
-    ctx: click.Context,
-    json_flag: bool,
-    format_value: str | None,
-    plain_flag: bool,
-    yes_flag: bool,
-    no_input_flag: bool,
-    run: str,
-) -> None:
-    settings = _merged(ctx.obj, plain_flag=plain_flag, yes_flag=yes_flag, no_input_flag=no_input_flag)
-    try:
-        manifest = runio.load_manifest(settings.runs_dir / run if not Path(run).exists() else run)
-    except Exception as exc:
-        raise CliError(f"cannot read run: {exc}", code="validation_error", exit_code=2) from exc
-    if _fmt(settings, format_value, json_flag) == "json":
-        _emit_json(_envelope("runs show", "succeeded", run_id=manifest.get("run_id"), data=manifest))
-        return
-    table = Table(box=cli_render.ASCII if settings.plain else cli_render.ROUNDED, border_style="cyan", header_style="bold cyan")
-    table.add_column("field")
-    table.add_column("value")
-    for key in ("run_id", "recipe", "status", "created_at", "config_digest"):
-        table.add_row(key, str(manifest.get(key, "")))
-    for section in ("repo", "queries", "chunking", "provider", "usage"):
-        value = manifest.get(section, {})
-        if isinstance(value, dict):
-            for key, item in value.items():
-                table.add_row(f"{section}.{key}", str(item))
-    cli_render.console(plain=settings.plain).print(table)
-    metrics = manifest.get("metrics", {})
-    if isinstance(metrics, dict) and metrics:
-        cli_render.results(
-            metrics={key: float(value) for key, value in metrics.items()},
-            intervals={key: tuple(value) for key, value in manifest.get("intervals", {}).items()},
-            baseline={},
-            explain=False,
-            plain=settings.plain,
-        )
-    artifacts = manifest.get("artifacts", [])
-    if isinstance(artifacts, list) and artifacts:
-        table = Table(box=cli_render.ASCII if settings.plain else cli_render.ROUNDED, border_style="dim", header_style="bold")
-        table.add_column("artifact")
-        table.add_column("bytes", justify="right")
-        for item in artifacts:
-            table.add_row(str(item.get("name", "")), f"{int(item.get('bytes', 0)):,}")
-        cli_render.console(plain=settings.plain).print(table)
-
-
-@runs.command("path")
-@click.argument("run")
-@click.pass_context
-def runs_path(ctx: click.Context, run: str) -> None:
-    settings = ctx.obj
-    path = Path(run)
-    if not path.exists():
-        path = settings.runs_dir / run
-    click.echo(str(path.resolve()))
-
-
-@runs.command("delete")
-@common_options
-@click.argument("run")
-@click.pass_context
-def runs_delete(
-    ctx: click.Context,
-    json_flag: bool,
-    format_value: str | None,
-    plain_flag: bool,
-    yes_flag: bool,
-    no_input_flag: bool,
-    run: str,
-) -> None:
-    """Delete a run directory."""
-    settings = _merged(ctx.obj, plain_flag=plain_flag, yes_flag=yes_flag, no_input_flag=no_input_flag)
-    run_dir = _run_dir(settings, run)
-    if not settings.yes:
-        if settings.no_input or not sys.stdin.isatty():
-            raise CliError(
-                "delete requires confirmation.",
-                hint="Pass --yes to delete non-interactively.",
-                code="consent_required",
-                exit_code=3,
-            )
-        if not click.confirm(f"Delete {run_dir}?", default=False, err=True):
-            raise CliError("cancelled.", code="cancelled", exit_code=3)
-    shutil.rmtree(run_dir)
-    if _fmt(settings, format_value, json_flag) == "json":
-        _emit_json(_envelope("runs delete", "succeeded", data={"deleted": str(run_dir)}))
-    else:
-        cli_render.console(plain=settings.plain).print(Text(f"deleted {run_dir}", style="green"))
-
-
-@cli.command("report")
-@common_options
-@click.argument("run")
-@click.option("--out", "out_path", type=click.Path(path_type=str), default=None)
-@click.option("--open", "open_browser", is_flag=True, help="Open in the default browser.")
-@click.pass_context
-def report(
-    ctx: click.Context,
-    json_flag: bool,
-    format_value: str | None,
-    plain_flag: bool,
-    yes_flag: bool,
-    no_input_flag: bool,
-    run: str,
-    out_path: str | None,
-    open_browser: bool,
-) -> None:
-    """Render an HTML report for a completed run."""
-    if format_value is not None:
-        raise CliError("report does not accept --format.", code="usage_error", exit_code=2)
-    settings = _merged(ctx.obj, plain_flag=plain_flag, yes_flag=yes_flag, no_input_flag=no_input_flag)
-    run_dir = Path(run)
-    if not run_dir.exists():
-        run_dir = settings.runs_dir / run
-    if not run_dir.is_dir():
-        raise CliError(f"run not found: {run}", code="validation_error", exit_code=2)
-    target = Path(out_path) if out_path else run_dir / "report.html"
-    if out_path or not target.exists():
-        manifest = runio.load_manifest(run_dir)
-        metrics_path = run_dir / "metrics.json"
-        metrics_payload = json.loads(metrics_path.read_text(encoding="utf-8")) if metrics_path.exists() else {}
-        per_query: dict[str, dict[str, float]] = {}
-        per_query_path = run_dir / "per_query.csv"
-        if per_query_path.exists():
-            import csv
-
-            with per_query_path.open(encoding="utf-8", newline="") as handle:
-                for row in csv.DictReader(handle):
-                    query_id = str(row.pop("query_id"))
-                    per_query[query_id] = {
-                        key: float(value) for key, value in row.items() if value not in ("", None)
-                    }
-        query_text: dict[str, str] = {}
-        queries_path = run_dir / "queries.jsonl"
-        if queries_path.exists():
-            for line in queries_path.read_text(encoding="utf-8").splitlines():
-                if line.strip():
-                    record = json.loads(line)
-                    query_text[str(record.get("id"))] = str(record.get("text", ""))
-        _ = runio.write_report(
-            run_dir,
-            manifest=manifest,
-            metrics=metrics_payload.get("metrics", {}),
-            intervals={key: tuple(value) for key, value in metrics_payload.get("intervals", {}).items()},
-            per_query=per_query,
-            query_text=query_text,
-            out_path=target,
-        )
-        if not out_path:
-            reference = runio.artifact_ref(run_dir, target)
-            artifacts = [
-                item for item in manifest.get("artifacts", []) if item.get("name") != "report.html"
-            ]
-            artifacts.append(reference)
-            manifest["artifacts"] = artifacts
-            _ = runio.write_json(run_dir / "manifest.json", manifest)
-    if open_browser:
-        _ = webbrowser.open(target.resolve().as_uri())
-    if _fmt(settings, format_value, json_flag) == "json":
-        _emit_json(_envelope("report", "succeeded", data={"report": str(target)}))
-    else:
-        cli_render.console(plain=settings.plain).print(str(target))
-
+register_report_command(
+    cli,
+    common_options=common_options,
+    merged=_merged,
+    fmt=_fmt,
+    emit_json=_emit_json,
+    envelope=_envelope,
+    cli_error=CliError,
+)
 
 # ---------------------------------------------------------------------------
 # inspect
@@ -2111,13 +1922,6 @@ def _numbered(text: str, start_line: int) -> str:
 # purity and compare
 
 
-def _run_dir(settings: Settings, run: str) -> Path:
-    path = Path(run)
-    if not path.exists():
-        path = settings.runs_dir / run
-    if not path.is_dir():
-        raise CliError(f"run not found: {run}", code="validation_error", exit_code=2)
-    return path
 
 
 def _load_queries(run_dir: Path) -> list[Query]:

@@ -50,6 +50,22 @@ def test_config_path_prints_selected_config(capsys, tmp_path: Path):
 
     assert capsys.readouterr().out.strip() == str(config_path)
 
+
+def test_runs_list_options_remain_available(capsys):
+    assert main(["runs", "list", "--help"]) == 0
+
+    captured = capsys.readouterr()
+    assert "--limit" in captured.out
+    assert "--recipe" in captured.out
+
+
+def test_report_command_options_remain_available(capsys):
+    assert main(["report", "--help"]) == 0
+
+    captured = capsys.readouterr()
+    assert "--out" in captured.out
+    assert "--open" in captured.out
+
 def test_main_scan_emits_json(tmp_path: Path, capsys):
     source = tmp_path / "src"
     source.mkdir()
