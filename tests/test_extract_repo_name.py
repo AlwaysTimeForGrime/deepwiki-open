@@ -22,6 +22,9 @@ class TestExtractRepoNameFromUrl:
             ("https://github.com/owner/repo", "owner_repo"),
             ("https://github.com/owner/repo.git", "owner_repo"),
             ("https://github.com/owner/repo/", "owner_repo"),
+            ("https://github.com/owner/repo.git?tab=readme", "owner_repo"),
+            ("https://github.com/owner/repo#readme", "owner_repo"),
+            ("https://github.com/owner/my.git-project", "owner_my.git-project"),
             ("https://github.com/repo", "repo"),
         ],
     )
