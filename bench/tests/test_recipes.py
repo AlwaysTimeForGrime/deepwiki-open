@@ -51,3 +51,66 @@ def test_compile_recipe_applies_nested_overrides(tmp_path: Path) -> None:
     node = result.workflow.nodes[0]
     assert isinstance(node, RetrieveNode)
     assert node.top_k == 4
+
+
+def test_compile_recipe_rejects_unknown_command_parameters(tmp_path: Path) -> None:
+    config = {
+        "recipes": {
+            "basic": {
+                "command": "retrieve",
+                "params": {"top_k": 4, "top_kk": 8},
+            }
+        }
+    }
+
+    with pytest.raises(RecipeError, match="unknown parameter.*top_kk"):
+        compile_recipe(config, tmp_path / "bench.toml", "basic")
+
+
+def test_compile_recipe_rejects_parameter_for_another_command(
+    tmp_path: Path,
+) -> None:
+    config = {
+        "recipes": {
+            "basic": {
+                "command": "retrieve",
+                "params": {"pack_size": 8},
+            }
+        }
+    }
+
+    with pytest.raises(RecipeError, match="unknown parameter.*pack_size"):
+        compile_recipe(config, tmp_path / "bench.toml", "basic")
+
+
+def test_explicit_recipe_rejects_cross_stage_node_parameter(
+    tmp_path: Path,
+) -> None:
+    config = {
+        "recipes": {
+            "basic": {
+                "nodes": [
+                    {"command": "retrieve", "params": {"pack_size": 8}},
+                    {"command": "decider"},
+                ]
+            }
+        }
+    }
+
+    with pytest.raises(RecipeError, match="unknown parameter.*pack_size"):
+        compile_recipe(config, tmp_path / "bench.toml", "basic")
+
+
+def test_explicit_node_rejects_recipe_context_parameter(tmp_path: Path) -> None:
+    config = {
+        "recipes": {
+            "basic": {
+                "nodes": [
+                    {"command": "retrieve", "params": {"repo": "other-repo"}}
+                ]
+            }
+        }
+    }
+
+    with pytest.raises(RecipeError, match="unknown parameter.*repo"):
+        compile_recipe(config, tmp_path / "bench.toml", "basic")

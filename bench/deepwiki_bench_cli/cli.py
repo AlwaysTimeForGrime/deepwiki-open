@@ -44,6 +44,8 @@ from deepwiki_bench.runners.retrieval import RetrievalRunner
 from deepwiki_bench.source import SourceLoader
 from deepwiki_bench.workflow import RunContext, WorkflowRunError
 from deepwiki_bench_cli import cli_render
+from deepwiki_bench_cli.cli_results import register_results_commands
+from deepwiki_bench_cli.cli_environment import register_environment_commands
 
 FORMATS = ("table", "json", "jsonl", "csv")
 
@@ -1354,170 +1356,20 @@ def generate(
 
 
 # ---------------------------------------------------------------------------
-# doctor
-
-
-def _check(name: str, ok: bool, detail: str = "", fix: str = "", *, warn: bool = False) -> dict[str, Any]:
-    return {
-        "name": name,
-        "status": "ok" if ok else ("warn" if warn else "fail"),
-        "detail": detail,
-        "fix": "" if ok else fix,
-    }
-
-
-@cli.command()
-@common_options
-@click.pass_context
-def doctor(
-    ctx: click.Context,
-    json_flag: bool,
-    format_value: str | None,
-    plain_flag: bool,
-    yes_flag: bool,
-    no_input_flag: bool,
-) -> None:
-    """Check environment, configuration, and credentials."""
-    settings = _merged(ctx.obj, plain_flag=plain_flag, yes_flag=yes_flag, no_input_flag=no_input_flag)
-    checks: list[dict[str, Any]] = []
-    checks.append(_check("python", sys.version_info >= (3, 11), sys.version.split()[0], "Use Python 3.11+."))
-    for module in ("click", "rich", "loguru", "pydantic", "tiktoken", "tree_sitter"):
-        try:
-            __import__(module)
-            checks.append(_check(module, True, "importable"))
-        except Exception as exc:
-            checks.append(_check(module, False, str(exc), f"Install {module}."))
-    checks.append(
-        _check(
-            "config",
-            True,
-            str(settings.config_path) if settings.config_path.exists() else "defaults",
-            "Run deepwiki-bench init.",
-            warn=not settings.config_path.exists(),
-        )
-    )
-    repo = _repo(settings)
-    checks.append(_check("repo", repo.is_dir(), str(repo), "Pass --repo or set bench.repo."))
-    questions = _questions(settings, None)
-    checks.append(
-        _check(
-            "questions",
-            questions is not None and questions.exists(),
-            str(questions) if questions else "not configured",
-            "Pass --questions or set queries.path.",
-            warn=questions is None,
-        )
-    )
-    runs_dir = settings.runs_dir
-    try:
-        probe = runs_dir if runs_dir.exists() else runs_dir.parent
-        writable = probe.exists() and os.access(probe, os.W_OK)
-        checks.append(
-            _check(
-                "runs-dir",
-                bool(writable),
-                str(runs_dir),
-                "Choose a writable --runs-dir.",
-            )
-        )
-    except OSError as exc:
-        checks.append(_check("runs-dir", False, str(exc), "Choose a writable --runs-dir."))
-    for key in ("OPENAI_API_KEY", "VOYAGE_API_KEY", "PERPLEXITY_API_KEY"):
-        checks.append(
-            _check(
-                key,
-                bool(os.environ.get(key)),
-                "set" if os.environ.get(key) else "missing",
-                f"Set {key} in the environment.",
-                warn=True,
-            )
-        )
-
-    fmt = _fmt(settings, format_value, json_flag)
-    if fmt == "json":
-        _emit_json(_envelope("doctor", "succeeded", data={"checks": checks}))
-    else:
-        cli_render.doctor(checks, plain=settings.plain)
-    if any(check["status"] == "fail" for check in checks):
-        raise click.exceptions.Exit(1)
-
-
+# doctor and config commands
 # ---------------------------------------------------------------------------
-# config
 
-
-@cli.group()
-def config() -> None:
-    """Show and validate configuration."""
-
-
-@config.command("show")
-@common_options
-@click.pass_context
-def config_show(
-    ctx: click.Context,
-    json_flag: bool,
-    format_value: str | None,
-    plain_flag: bool,
-    yes_flag: bool,
-    no_input_flag: bool,
-) -> None:
-    settings = _merged(ctx.obj, plain_flag=plain_flag, yes_flag=yes_flag, no_input_flag=no_input_flag)
-    data = {
-        "config": str(settings.config_path),
-        "profile": settings.profile,
-        "repo": str(_repo(settings)),
-        "runs_dir": str(settings.runs_dir),
-        "questions": str(_questions(settings, None)) if _questions(settings, None) else None,
-        "provider": _cfg(settings.config, "embedding.provider", "voyage-context"),
-        "model": _cfg(settings.config, "embedding.model", "voyage-context-4"),
-        "chunker": _cfg(settings.config, "chunking.strategy", "cast"),
-    }
-    if _fmt(settings, format_value, json_flag) == "json":
-        _emit_json(_envelope("config show", "succeeded", data=data))
-        return
-    table = Table(box=cli_render.ASCII if settings.plain else cli_render.ROUNDED, border_style="cyan", header_style="bold cyan")
-    table.add_column("key")
-    table.add_column("value")
-    for key, value in data.items():
-        table.add_row(key, str(value))
-    cli_render.console(plain=settings.plain).print(table)
-
-
-@config.command("path")
-@click.pass_context
-def config_path(ctx: click.Context) -> None:
-    click.echo(str(ctx.obj.config_path))
-
-
-@config.command("validate")
-@common_options
-@click.pass_context
-def config_validate(
-    ctx: click.Context,
-    json_flag: bool,
-    format_value: str | None,
-    plain_flag: bool,
-    yes_flag: bool,
-    no_input_flag: bool,
-) -> None:
-    settings = _merged(ctx.obj, plain_flag=plain_flag, yes_flag=yes_flag, no_input_flag=no_input_flag)
-    errors: list[str] = []
-    if not _repo(settings).is_dir():
-        errors.append(f"repo is not a directory: {_repo(settings)}")
-    questions = _questions(settings, None)
-    if questions is not None and not questions.exists():
-        errors.append(f"questions file not found: {questions}")
-    if errors:
-        if _fmt(settings, format_value, json_flag) == "json":
-            _emit_json(_envelope("config validate", "failed", data={"errors": errors}))
-        for error in errors:
-            cli_render.console(plain=settings.plain).print(Text(f"x {error}", style="red"))
-        raise click.exceptions.Exit(2)
-    if _fmt(settings, format_value, json_flag) == "json":
-        _emit_json(_envelope("config validate", "succeeded", data={"errors": []}))
-    else:
-        cli_render.console(plain=settings.plain).print(Text("configuration is valid", style="green"))
+register_environment_commands(
+    cli,
+    common_options=common_options,
+    merged=_merged,
+    repo=_repo,
+    questions=_questions,
+    cfg=_cfg,
+    fmt=_fmt,
+    emit_json=_emit_json,
+    envelope=_envelope,
+)
 
 
 # ---------------------------------------------------------------------------
@@ -2590,84 +2442,7 @@ def init(
 # results command group (ADR 0001)
 # ---------------------------------------------------------------------------
 
-
-@cli.group("results")
-def results_group() -> None:
-    """Manage hierarchical benchmark results and documentation indexes."""
-
-
-@results_group.command("publish")
-@click.argument("workflow_run_dir", type=click.Path(exists=True, file_okay=False, path_type=Path))
-@click.option("--repo", required=True, help="Target codebase slug (e.g. codex-rs).")
-@click.option("--campaign", required=True, help="Research question slug (e.g. decider-quality).")
-@click.option("--experiment", required=True, help="Experiment comparison slug (e.g. packed-vs-pointwise).")
-@click.option("--variant", required=True, help="Configuration variant slug (e.g. voyage-context-4__pplx).")
-@click.option("--run-id", help="Explicit run ID (defaults to YYYY-MM-DDTHHMMZ).")
-@click.option("--notes", help="Human-readable run notes.")
-@click.option("--questions", type=click.Path(exists=True, dir_okay=False, path_type=Path), help="Dataset questions path.")
-@click.option("--artifact-root", type=click.Path(path_type=Path), help="Custom artifact directory root.")
-@click.option("--root", type=click.Path(path_type=Path), default=Path("docs/bench-results"), help="Bench results root directory.")
-@click.option("--archive-artifacts/--no-archive-artifacts", default=True, help="Archive raw runs into gitignored store.")
-@click.option("--force", is_flag=True, help="Overwrite existing run if ID collides.")
-@click.pass_context
-def results_publish(
-    ctx: click.Context,
-    workflow_run_dir: Path,
-    repo: str,
-    campaign: str,
-    experiment: str,
-    variant: str,
-    run_id: str | None,
-    notes: str | None,
-    questions: Path | None,
-    artifact_root: Path | None,
-    root: Path,
-    archive_artifacts: bool,
-    force: bool,
-) -> None:
-    """Publish a completed workflow run into the bench-results hierarchy."""
-    from deepwiki_bench import results
-
-    settings: Settings = ctx.obj
-    try:
-        published_dir = results.publish_run(
-            workflow_run_dir,
-            root=root,
-            repo=repo,
-            campaign=campaign,
-            experiment=experiment,
-            variant=variant,
-            run_id=run_id,
-            notes=notes,
-            questions=questions,
-            artifact_root=artifact_root,
-            archive_artifacts=archive_artifacts,
-            force=force,
-        )
-        cli_render.console(plain=settings.plain).print(Text(f"Published run to {published_dir}", style="green"))
-    except results.ResultsError as exc:
-        raise CliError(str(exc), code="results_error", exit_code=2) from exc
-
-
-@results_group.command("index")
-@click.option("--root", type=click.Path(path_type=Path), default=Path("docs/bench-results"), help="Bench results root directory.")
-@click.option("--check", is_flag=True, help="Exit 1 if any generated indexes are stale.")
-@click.pass_context
-def results_index(ctx: click.Context, root: Path, check: bool) -> None:
-    """Regenerate AGENTS.md, INDEX.md, and index.json across the hierarchy."""
-    from deepwiki_bench import results
-
-    settings: Settings = ctx.obj
-    stale = results.index_results(root, check=check)
-    if check:
-        if stale:
-            for s in stale:
-                click.echo(f"STALE: {s}", err=True)
-            raise CliError(f"{len(stale)} index file(s) are stale. Run 'deepwiki-bench results index' to update.", code="stale_index", exit_code=1)
-        cli_render.console(plain=settings.plain).print(Text("All bench-results indexes are up to date.", style="green"))
-    else:
-        cli_render.console(plain=settings.plain).print(Text(f"Indexed results under {root}", style="green"))
-
+register_results_commands(cli, CliError)
 
 # ---------------------------------------------------------------------------
 # entry point

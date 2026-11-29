@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -18,6 +18,26 @@ from .workflow import (
     RetrieveNode,
     WorkflowEdge,
 )
+
+
+_NODE_CLASS_BY_COMMAND = {
+    "retrieve": RetrieveNode,
+    "retrieval": RetrieveNode,
+    "rerank": RerankNode,
+    "purity": PurityNode,
+    "generate": GenerateNode,
+    "decider": DeciderNode,
+    "function": FunctionNode,
+}
+
+
+def _known_node_fields(commands: Sequence[str]) -> set[str]:
+    fields: set[str] = set()
+    for command in commands:
+        node_cls = _NODE_CLASS_BY_COMMAND.get(command.strip().lower())
+        if node_cls is not None:
+            fields.update(node_cls.model_fields)
+    return fields - {"id", "kind", "version"}
 
 
 class RecipeError(ValueError):
@@ -89,23 +109,28 @@ def _parse_k_values(value: Any) -> list[int]:
     return [int(item) for item in value]
 
 
+def _map_command_params(params: Mapping[str, Any]) -> dict[str, Any]:
+    mapped = dict(params)
+    if "strategy" in mapped and "chunker" not in mapped:
+        mapped["chunker"] = mapped.pop("strategy")
+    if "k" in mapped and "k_values" not in mapped:
+        mapped["k_values"] = _parse_k_values(mapped.pop("k"))
+    if "threshold" in mapped and "min_score" not in mapped:
+        mapped["min_score"] = mapped.pop("threshold")
+    return mapped
+
+
 def _node_from_command(
     settings: RecipeSettings,
     node_id: str,
     command: str,
     params: Mapping[str, Any],
+    *,
+    known_fields: set[str] | None = None,
+    specific_params: Mapping[str, Any] | None = None,
 ) -> Any:
     normalized = command.strip().lower()
-    node_cls_map = {
-        "retrieve": RetrieveNode,
-        "retrieval": RetrieveNode,
-        "rerank": RerankNode,
-        "purity": PurityNode,
-        "generate": GenerateNode,
-        "decider": DeciderNode,
-        "function": FunctionNode,
-    }
-    cls = node_cls_map.get(normalized)
+    cls = _NODE_CLASS_BY_COMMAND.get(normalized)
     if cls is None:
         raise RecipeError(
             f"unsupported recipe command/stage: {command}",
@@ -203,15 +228,30 @@ def _node_from_command(
         if prompt_template:
             defaults["prompt_template"] = str(prompt_template)
 
-    mapped = dict(params)
-    if "strategy" in mapped and "chunker" not in mapped:
-        mapped["chunker"] = mapped.pop("strategy")
-    if "k" in mapped and "k_values" not in mapped:
-        mapped["k_values"] = _parse_k_values(mapped.pop("k"))
-    if "threshold" in mapped and "min_score" not in mapped:
-        mapped["min_score"] = mapped.pop("threshold")
+    mapped = _map_command_params(params)
 
     allowed = set(cls.model_fields) - {"id", "kind", "version"}
+    known = allowed if known_fields is None else known_fields
+    context_keys = {"repo", "questions", "out_dir"}
+    if specific_params is not None:
+        specific_unknown = sorted(
+            set(_map_command_params(specific_params)) - allowed
+        )
+        if specific_unknown:
+            raise RecipeError(
+                f"unknown parameter(s) for recipe command '{normalized}': "
+                f"{', '.join(specific_unknown)}",
+                code="config_error",
+                exit_code=2,
+            )
+    unknown = sorted(set(mapped) - known - context_keys)
+    if unknown:
+        raise RecipeError(
+            f"unknown parameter(s) for recipe command '{normalized}': "
+            f"{', '.join(unknown)}",
+            code="config_error",
+            exit_code=2,
+        )
     filtered = {key: value for key, value in mapped.items() if key in allowed}
     merged = {**defaults, **filtered, "id": node_id}
     try:
@@ -361,6 +401,7 @@ def _compile_recipe(
                 code="config_error",
                 exit_code=2,
             )
+        stage_fields = _known_node_fields(tuple(str(stage) for stage in stages))
         counts: dict[str, int] = {}
         for stage in stages:
             name = str(stage)
@@ -373,7 +414,9 @@ def _compile_recipe(
             seen[name] = index + 1
             node_id = name if counts[name] == 1 else f"{name}-{index + 1}"
             nodes.append(
-                _node_from_command(settings, node_id, name, shared_params)
+                _node_from_command(
+                    settings, node_id, name, shared_params, known_fields=stage_fields
+                )
             )
         return CompiledRecipe(
             workflow=BenchWorkflow(name=recipe_name, nodes=tuple(nodes)),
@@ -388,6 +431,15 @@ def _compile_recipe(
                 code="config_error",
                 exit_code=2,
             )
+        command_fields = _known_node_fields(
+            tuple(
+                str(item["command"])
+                for item in raw_nodes
+                if isinstance(item, Mapping)
+                and "command" in item
+                and "kind" not in item
+            )
+        )
         nodes = []
         for index, item in enumerate(raw_nodes):
             if not isinstance(item, Mapping):
@@ -401,18 +453,26 @@ def _compile_recipe(
                 command = str(data.pop("command"))
                 node_id = str(data.pop("id", f"{command}-{index + 1}"))
                 nested = data.pop("params", {})
-                params = dict(shared_params)
-                if isinstance(nested, Mapping):
-                    params.update(nested)
-                params.update(
+                specific_params = (
+                    dict(nested) if isinstance(nested, Mapping) else {}
+                )
+                specific_params.update(
                     {
                         key: value
                         for key, value in data.items()
                         if key not in {"id", "kind", "version"}
                     }
                 )
+                params = {**shared_params, **specific_params}
                 nodes.append(
-                    _node_from_command(settings, node_id, command, params)
+                    _node_from_command(
+                        settings,
+                        node_id,
+                        command,
+                        params,
+                        known_fields=command_fields,
+                        specific_params=specific_params,
+                    )
                 )
                 continue
             if "kind" not in data:
