@@ -3,13 +3,9 @@
 from __future__ import annotations
 
 import json
-import logging
 import os
-import re
-import shutil
 import sys
 import tomllib
-from collections.abc import Callable, Mapping
 from contextlib import suppress
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -17,46 +13,27 @@ from typing import Any
 
 import click
 from rich.panel import Panel
-from rich.syntax import Syntax
-from rich.table import Table
 from rich.text import Text
 
-from deepwiki_bench import cost, runio
-from deepwiki_bench.chunking import build_chunker
-from deepwiki_bench.config import RunSpec
-from deepwiki_bench.corpus import build_corpus, discover_files
-from deepwiki_bench.inspection import inspect_chunk, inspect_query, source_excerpt
-from deepwiki_bench.logging_setup import add_run_log, remove_run_log, setup_logging
+from deepwiki_bench.logging_setup import setup_logging
 from deepwiki_bench.models import Query, RankedResult
-from deepwiki_bench.providers.live_transports import (
-    LiveGenerator,
-    LiveReranker,
-    ProviderAuthError,
-    build_embedding_provider,
-)
-from deepwiki_bench.queries import QueryDataset
 from deepwiki_bench.recipes import CompiledRecipe, RecipeError, compile_recipe
-from deepwiki_bench.runners.generate import GenerateRunner
-from deepwiki_bench.runners.purity import PurityRunner
-from deepwiki_bench.runners.rerank import RerankRunner
-from deepwiki_bench.runners.retrieval import RetrievalRunner
-from deepwiki_bench.source import SourceLoader
-from deepwiki_bench.workflow import RunContext, WorkflowRunError
 from deepwiki_bench_cli import cli_render
+from deepwiki_bench_cli.cli_bootstrap import register_bootstrap_commands
+from deepwiki_bench_cli.cli_corpus import register_corpus_commands
 from deepwiki_bench_cli.cli_environment import register_environment_commands
+from deepwiki_bench_cli.cli_evaluation import register_evaluation_commands
 from deepwiki_bench_cli.cli_inspect import register_inspect_commands
+from deepwiki_bench_cli.cli_postprocess import register_postprocess_commands
+from deepwiki_bench_cli.cli_questions import register_questions_commands
+from deepwiki_bench_cli.cli_recipe import register_recipe_command
 from deepwiki_bench_cli.cli_report import register_report_command
 from deepwiki_bench_cli.cli_results import register_results_commands
+from deepwiki_bench_cli.cli_retrieve import register_retrieve_command
 from deepwiki_bench_cli.cli_runs import register_run_commands
 
 FORMATS = ("table", "json", "jsonl", "csv")
 
-_RUST_KEYWORDS = {
-    "as", "async", "await", "break", "const", "continue", "crate", "dyn", "else", "enum",
-    "extern", "false", "fn", "for", "if", "impl", "in", "let", "loop", "match", "mod",
-    "move", "mut", "pub", "ref", "return", "self", "static", "struct", "super", "trait",
-    "true", "type", "unsafe", "use", "where", "while", "with", "yield",
-}
 
 
 # ---------------------------------------------------------------------------
@@ -463,317 +440,6 @@ def cli(
         click.echo(ctx.get_help())
 
 
-# ---------------------------------------------------------------------------
-# retrieve
-
-
-@cli.command()
-@common_options
-@click.option("--repo", "repo_override", type=click.Path(path_type=str), help="Repository root.")
-@click.option("--questions", type=click.Path(exists=False, path_type=str), help="Query JSON file.")
-@click.option("--chunker", type=click.Choice(["cast", "word"]), default=None)
-@click.option("--budget", type=int, default=None, help="cAST budget in characters.")
-@click.option("--word-budget", type=int, default=None, help="Word chunk size.")
-@click.option("--word-overlap", type=int, default=None, help="Word chunk overlap.")
-@click.option("--provider", type=click.Choice(["openai", "voyage", "voyage-context"]), default=None)
-@click.option("--model", default=None, help="Embedding model.")
-@click.option("--dimensions", type=int, default=None, help="Embedding dimensions.")
-@click.option("--top-k", type=int, default=None, help="Retrieved chunks per query.")
-@click.option("--k", "k_values", type=int, multiple=True, help="Recall cutoffs.")
-@click.option("--stride", type=int, default=None, help="Deterministic file stride.")
-@click.option("--max-files", type=int, default=None, help="Cap discovered source files.")
-@click.option("--max-cost", type=float, default=None, help="Upper-bound USD ceiling.")
-@click.option("--dry-run", is_flag=True, help="Preflight only; no network.")
-@click.option("--out", "out_dir", type=click.Path(path_type=str), default=None)
-@click.option("--name", default=None, help="Run name suffix.")
-@click.option("--baseline", type=click.Path(path_type=str), default=None)
-@click.option("--fail-under", "fail_under", multiple=True, metavar="METRIC=VALUE")
-@click.option("--no-report", is_flag=True, help="Skip report.html.")
-@click.option("--explain", is_flag=True, help="Explain metric definitions.")
-@click.pass_context
-def retrieve(
-    ctx: click.Context,
-    json_flag: bool,
-    format_value: str | None,
-    plain_flag: bool,
-    yes_flag: bool,
-    no_input_flag: bool,
-    repo_override: str | None,
-    questions: str | None,
-    chunker: str | None,
-    budget: int | None,
-    word_budget: int | None,
-    word_overlap: int | None,
-    provider: str | None,
-    model: str | None,
-    dimensions: int | None,
-    top_k: int | None,
-    k_values: tuple[int, ...],
-    stride: int | None,
-    max_files: int | None,
-    max_cost: float | None,
-    dry_run: bool,
-    out_dir: str | None,
-    name: str | None,
-    baseline: str | None,
-    fail_under: tuple[str, ...],
-    no_report: bool,
-    explain: bool,
-) -> None:
-    """Embed, retrieve, and score a repository."""
-    settings = _merged(
-        ctx.obj,
-        plain_flag=plain_flag,
-        yes_flag=yes_flag,
-        no_input_flag=no_input_flag,
-    )
-    fmt = _fmt(settings, format_value, json_flag)
-    repository = _path(repo_override, Path.cwd()) or _repo(settings)
-    selected_provider = provider or str(_cfg(settings.config, "embedding.provider", "voyage-context"))
-    default_model, default_dims = _provider_defaults(selected_provider)
-    selected_model = model or str(_cfg(settings.config, "embedding.model", default_model))
-    selected_dims = dimensions if dimensions is not None else _cfg(settings.config, "embedding.dimensions", default_dims)
-    selected_questions = _questions(settings, questions)
-    if selected_questions is None:
-        raise CliError(
-            "no questions file supplied.",
-            hint="Pass --questions or set queries.path in bench.toml.",
-            code="usage_error",
-            exit_code=2,
-        )
-    selected_chunker = chunker or str(_cfg(settings.config, "chunking.strategy", "cast"))
-    selected_budget = budget if budget is not None else int(_cfg(settings.config, "chunking.budget", 1400))
-    selected_word_budget = word_budget if word_budget is not None else int(_cfg(settings.config, "chunking.word_budget", 350))
-    selected_overlap = word_overlap if word_overlap is not None else int(_cfg(settings.config, "chunking.word_overlap", 100))
-    selected_top_k = top_k if top_k is not None else int(_cfg(settings.config, "retrieval.top_k", 10))
-    selected_k = k_values or tuple(_cfg(settings.config, "queries.k", (1, 5, 10)))
-    selected_stride = (
-        stride
-        if stride is not None
-        else int(_cfg(settings.config, "corpus.stride", _cfg(settings.config, "bench.stride", 1)))
-    )
-    selected_max_files = (
-        max_files
-        if max_files is not None
-        else _cfg(settings.config, "corpus.max_files")
-    )
-    selected_max_cost = max_cost if max_cost is not None else float(_cfg(settings.config, "cost.max_usd", 5.0))
-    selected_out = _path(out_dir, Path.cwd()) or settings.runs_dir
-
-    spec = RunSpec(
-        repository=repository,
-        evaluator="retrieval",
-        questions=selected_questions,
-        provider=selected_provider,
-        model=selected_model,
-        chunker=selected_chunker,
-        budget=selected_budget,
-        word_budget=selected_word_budget,
-        word_overlap=selected_overlap,
-        top_k=selected_top_k,
-        k_values=selected_k,
-        stride=selected_stride,
-        out_dir=selected_out,
-        name=name,
-        max_cost=selected_max_cost,
-        report=(not no_report) and bool(_cfg(settings.config, "output.report", True)),
-        baseline=_baseline_path(settings, baseline),
-        parameters={
-            "dimensions": selected_dims,
-            "extensions": _cfg(settings.config, "corpus.extensions", [".rs"]),
-            "exclude": _cfg(settings.config, "corpus.exclude", []),
-            "max_files": (
-                int(selected_max_files)
-                if selected_max_files is not None
-                else None
-            ),
-        },
-    )
-
-    runner = RetrievalRunner()
-    try:
-        prepared = runner.prepare(spec)
-    except (ValueError, OSError) as exc:
-        raise CliError(str(exc), code="validation_error", exit_code=2) from exc
-
-    try:
-        quote = cost.quote_texts(
-            selected_provider,
-            selected_model,
-            [chunk.text for chunk in prepared.chunks] + [query.text for query in prepared.queries],
-        )
-    except cost.UnknownModelError as exc:
-        raise CliError(str(exc), code="config_error", exit_code=3) from exc
-
-    if quote.upper_usd > selected_max_cost:
-        raise CliError(
-            f"Upper-bound cost ${quote.upper_usd:.4f} exceeds --max-cost ${selected_max_cost:.2f}.",
-            hint="Raise --max-cost or reduce the corpus/query count.",
-            code="cost_exceeded",
-            exit_code=3,
-        )
-
-    if fmt != "json":
-        cli_render.header(
-            repository=str(repository),
-            revision=None,
-            files=len(prepared.files),
-            chunks=len(prepared.chunks),
-            queries=len(prepared.queries),
-            provider=selected_provider,
-            model=selected_model,
-            plain=settings.plain,
-        )
-        cli_render.cost_panel(
-            provider=selected_provider,
-            model=selected_model,
-            files=len(prepared.files),
-            chunks=len(prepared.chunks),
-            queries=len(prepared.queries),
-            requests=quote.requests,
-            tokens=quote.input_tokens,
-            cost=quote.cost_usd,
-            upper=quote.upper_usd,
-            max_cost=selected_max_cost,
-            plain=settings.plain,
-        )
-
-    if dry_run:
-        if fmt == "json":
-            _emit_json(
-                _envelope(
-                    "retrieve",
-                    "planned",
-                    data={
-                        "repo": str(repository),
-                        "files": len(prepared.files),
-                        "chunks": len(prepared.chunks),
-                        "queries": len(prepared.queries),
-                        "provider": selected_provider,
-                        "model": selected_model,
-                        "requests": quote.requests,
-                        "input_tokens": quote.input_tokens,
-                        "estimated_cost_usd": quote.cost_usd,
-                        "upper_cost_usd": quote.upper_usd,
-                        "max_cost_usd": selected_max_cost,
-                    },
-                )
-            )
-        return
-
-    _require_key(selected_provider)
-
-    if not settings.yes:
-        if settings.no_input or not sys.stdin.isatty():
-            raise CliError(
-                "live run requires confirmation.",
-                hint="Pass --yes to run non-interactively.",
-                code="consent_required",
-                exit_code=3,
-            )
-        if not click.confirm("Continue?", default=False, err=True):
-            raise CliError("cancelled.", code="cancelled", exit_code=3)
-
-    provider_client = build_embedding_provider(
-        selected_provider,
-        selected_model,
-        dimensions=selected_dims,
-    )
-
-    progress_cm = None
-    progress_callback: Callable[[str, int, int], None] | None = None
-    if fmt == "table" and not settings.quiet and not settings.plain and sys.stderr.isatty():
-        from rich.progress import BarColumn, Progress, SpinnerColumn, TextColumn
-
-        progress_cm = Progress(
-            SpinnerColumn(),
-            TextColumn("{task.description}"),
-            BarColumn(),
-            TextColumn("{task.completed}/{task.total}"),
-            console=cli_render.error_console(plain=False),
-            transient=True,
-        )
-        progress_cm.start()
-        task = progress_cm.add_task("preparing", total=None)
-        state: dict[str, str | None] = {"phase": None}
-
-        def update_progress(phase: str, done: int, total: int) -> None:
-            if phase != state["phase"]:
-                state["phase"] = phase
-                progress_cm.update(task, description=phase, completed=0, total=total)
-            progress_cm.update(task, completed=done, total=total)
-
-        progress_callback = update_progress
-
-    run_log_handler: int | None = None
-
-    def _on_run_dir(path: Path) -> None:
-        nonlocal run_log_handler
-        run_log_handler = add_run_log(path / "run.log")
-
-    try:
-        result = runner.run(
-            spec,
-            provider_client,
-            prepared=prepared,
-            progress=progress_callback,
-            on_run_dir=_on_run_dir,
-        )
-    except ProviderAuthError as exc:
-        raise CliError(str(exc), code="missing_api_key", exit_code=3) from exc
-    except Exception as exc:
-        raise CliError(str(exc), code="provider_error", exit_code=4) from exc
-    finally:
-        if progress_cm is not None:
-            progress_cm.stop()
-        if run_log_handler is not None:
-            remove_run_log(run_log_handler)
-
-    _check_fail_under(fail_under, result.metrics)
-
-    if fmt == "json":
-        _emit_json(
-            _envelope(
-                "retrieve",
-                "succeeded",
-                run_id=result.run_dir.name,
-                data={
-                    "repo": result.manifest["repo"],
-                    "queries": result.manifest["queries"],
-                    "chunking": result.manifest["chunking"],
-                    "provider": result.manifest["provider"],
-                    "usage": result.manifest["usage"],
-                    "metrics": result.metrics,
-                    "intervals": {name: list(value) for name, value in result.intervals.items()},
-                    "baseline": result.manifest.get("baseline", {}),
-                    "artifacts": result.manifest["artifacts"],
-                    "run_dir": str(result.run_dir),
-                },
-            )
-        )
-    else:
-        cli_render.results(
-            metrics=result.metrics,
-            intervals=result.intervals,
-            baseline=result.baseline_metrics,
-            explain=explain,
-            plain=settings.plain,
-        )
-        cli_render.artifacts(
-            result.run_dir,
-            [str(item["name"]) for item in result.manifest["artifacts"]] + ["manifest.json", "run.log"],
-            plain=settings.plain,
-        )
-
-
-
-def _metric_improved(name: str, delta: float) -> bool:
-    lowered = name.lower()
-    if lowered.startswith(("spill_rate", "unsupported_citations")):
-        return delta < 0
-    return delta > 0
-
-
 def _check_fail_under(gates: tuple[str, ...], metrics: dict[str, float]) -> None:
     for gate in gates:
         if "=" not in gate:
@@ -791,6 +457,57 @@ def _check_fail_under(gates: tuple[str, ...], metrics: dict[str, float]) -> None
                 code="gate_failed",
                 exit_code=1,
             )
+
+
+register_retrieve_command(
+    cli,
+    common_options=common_options,
+    merged=_merged,
+    fmt=_fmt,
+    path=_path,
+    repo=_repo,
+    cfg=_cfg,
+    provider_defaults=_provider_defaults,
+    questions_path=_questions,
+    baseline_path=_baseline_path,
+    require_key=_require_key,
+    emit_json=_emit_json,
+    envelope=_envelope,
+    check_fail_under=_check_fail_under,
+    cli_error=CliError,
+)
+
+
+def _load_queries(run_dir: Path) -> list[Query]:
+    path = run_dir / "queries.jsonl"
+    if not path.exists():
+        raise CliError(
+            f"run has no queries.jsonl: {run_dir}",
+            code="validation_error",
+            exit_code=2,
+        )
+    return [
+        Query.model_validate(json.loads(line))
+        for line in path.read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
+
+
+def _load_ranked(run_dir: Path) -> dict[str, list[RankedResult]]:
+    path = run_dir / "ranked.jsonl"
+    if not path.exists():
+        raise CliError(
+            f"run has no ranked.jsonl: {run_dir}",
+            code="validation_error",
+            exit_code=2,
+        )
+    grouped: dict[str, list[RankedResult]] = {}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if not line.strip():
+            continue
+        result = RankedResult.model_validate(json.loads(line))
+        grouped.setdefault(result.query_id, []).append(result)
+    return grouped
 
 
 # ---------------------------------------------------------------------------
@@ -813,557 +530,40 @@ def _compile_recipe(
         raise CliError(message, hint=hint, code=exc.code, exit_code=exc.exit_code) from exc
 
 
-def _recipe_summary(raw: Mapping[str, Any]) -> str:
-    if "stages" in raw and isinstance(raw["stages"], list):
-        return " -> ".join(str(stage) for stage in raw["stages"])
-    if "command" in raw:
-        suffix = f" (base {raw['base']})" if raw.get("base") else ""
-        return f"{raw['command']}{suffix}"
-    if "nodes" in raw and isinstance(raw["nodes"], list):
-        labels = []
-        for node in raw["nodes"]:
-            if isinstance(node, Mapping):
-                labels.append(
-                    str(node.get("id") or node.get("kind") or node.get("command"))
-                )
-        return " -> ".join(labels)
-    return "?"
+register_recipe_command(
+    cli,
+    common_options=common_options,
+    merged=_merged,
+    fmt=_fmt,
+    cfg=_cfg,
+    path=_path,
+    repo=_repo,
+    questions=_questions,
+    confirm_live=_confirm_live,
+    compile_recipe=_compile_recipe,
+    cli_error=CliError,
+    emit_json=_emit_json,
+    envelope=_envelope,
+)
 
 
-@cli.command("run")
-@common_options
-@click.argument("recipe", required=False)
-@click.option("--list", "list_recipes", is_flag=True, help="List configured recipes.")
-@click.option("--plan", "plan_only", is_flag=True, help="Plan only; no network.")
-@click.option("--dry-run", is_flag=True, help="Alias for --plan.")
-@click.option("--set", "overrides", multiple=True, metavar="KEY=VALUE")
-@click.option("--out", "out_dir", type=click.Path(path_type=str), default=None)
-@click.option("--name", default=None)
-@click.option("--max-cost", type=float, default=None)
-@click.option("--allow-unpriced", is_flag=True)
-@click.pass_context
-def run_recipe(
-    ctx: click.Context,
-    json_flag: bool,
-    format_value: str | None,
-    plain_flag: bool,
-    yes_flag: bool,
-    no_input_flag: bool,
-    recipe: str | None,
-    list_recipes: bool,
-    plan_only: bool,
-    dry_run: bool,
-    overrides: tuple[str, ...],
-    out_dir: str | None,
-    name: str | None,
-    max_cost: float | None,
-    allow_unpriced: bool,
-) -> None:
-    """Execute a configured recipe as a child-run workflow."""
-    settings = _merged(
-        ctx.obj,
-        plain_flag=plain_flag,
-        yes_flag=yes_flag,
-        no_input_flag=no_input_flag,
-    )
-    fmt = _fmt(settings, format_value, json_flag)
-
-    if list_recipes:
-        recipes = _cfg(settings.config, "recipes", {})
-        if not isinstance(recipes, Mapping):
-            recipes = {}
-        if fmt == "json":
-            _emit_json(
-                _envelope(
-                    "run",
-                    "listed",
-                    data={
-                        name: _recipe_summary(value)
-                        for name, value in recipes.items()
-                        if isinstance(value, Mapping)
-                    },
-                )
-            )
-        else:
-            table = Table(
-                box=cli_render.ASCII if settings.plain else cli_render.ROUNDED,
-                border_style="cyan",
-                header_style="bold cyan",
-            )
-            table.add_column("recipe")
-            table.add_column("stages")
-            for name, value in recipes.items():
-                if isinstance(value, Mapping):
-                    table.add_row(str(name), _recipe_summary(value))
-            cli_render.console(plain=settings.plain).print(table)
-        return
-
-    if recipe is None:
-        raise CliError(
-            "missing recipe name.",
-            hint="Pass a recipe name or use `run --list`.",
-            code="usage_error",
-            exit_code=2,
-        )
-
-    compiled = _compile_recipe(settings, recipe, overrides)
-    workflow = compiled.workflow
-    selected_out = (
-        _path(out_dir, Path.cwd()) or compiled.out_dir or settings.runs_dir
-    )
-    context = RunContext(
-        repo=compiled.repo or _repo(settings),
-        questions=compiled.questions or _questions(settings, None),
-        out_dir=selected_out,
-    )
-    try:
-        plan = workflow.plan(context)
-    except (ValueError, OSError) as exc:
-        raise CliError(str(exc), code="validation_error", exit_code=2) from exc
-
-    if plan_only or dry_run:
-        if fmt == "json":
-            _emit_json(
-                _envelope(
-                    "run", "planned", data=plan.model_dump(mode="json")
-                )
-            )
-        else:
-            table = Table(
-                box=cli_render.ASCII if settings.plain else cli_render.ROUNDED,
-                border_style="cyan",
-                header_style="bold cyan",
-            )
-            for column in (
-                "node",
-                "kind",
-                "model",
-                "reqs",
-                "tokens",
-                "est ($)",
-                "upper ($)",
-                "priced",
-            ):
-                table.add_column(column)
-            for node in plan.nodes:
-                table.add_row(
-                    node.node_id,
-                    node.kind,
-                    node.model or "-",
-                    str(node.requests),
-                    f"{node.input_tokens:,}",
-                    f"${node.estimated_cost_usd:.4f}"
-                    if node.price_available
-                    else "n/a",
-                    f"${node.upper_cost_usd:.4f}"
-                    if node.price_available
-                    else "n/a",
-                    "yes" if node.price_available else "no",
-                )
-            cli_render.console(plain=settings.plain).print(table)
-        return
-
-    if plan.has_unpriced and not allow_unpriced:
-        unpriced = [
-            node.node_id for node in plan.nodes if not node.price_available
-        ]
-        raise CliError(
-            "Unpriced node(s) cannot be checked against --max-cost:"
-            f" {', '.join(unpriced)}.",
-            hint="Add pricing to cost.py or pass --allow-unpriced.",
-            code="cost_exceeded",
-            exit_code=3,
-        )
-
-    ceiling = (
-        max_cost
-        if max_cost is not None
-        else float(_cfg(settings.config, "cost.max_usd", 5.0))
-    )
-    if plan.total_upper_usd > ceiling:
-        raise CliError(
-            f"Workflow upper-bound cost ${plan.total_upper_usd:.4f} exceeds"
-            f" --max-cost ${ceiling:.2f}.",
-            hint="Raise --max-cost or reduce corpus/query scope.",
-            code="cost_exceeded",
-            exit_code=3,
-        )
-
-    _confirm_live(settings, f"workflow '{recipe}'")
-    try:
-        result = workflow.run(context, plan=plan, name=name)
-    except WorkflowRunError as exc:
-        cause = exc.__cause__
-        exit_code = 2 if isinstance(cause, ValueError) else 4
-        code = "validation_error" if exit_code == 2 else "provider_error"
-        raise CliError(str(exc), code=code, exit_code=exit_code) from exc
-    except ProviderAuthError as exc:
-        raise CliError(
-            str(exc),
-            hint="Set the provider key in the environment.",
-            code="missing_api_key",
-            exit_code=3,
-        ) from exc
-    except ValueError as exc:
-        raise CliError(str(exc), code="validation_error", exit_code=2) from exc
-    except Exception as exc:
-        raise CliError(str(exc), code="provider_error", exit_code=4) from exc
-
-    if fmt == "json":
-        _emit_json(
-            _envelope(
-                "run",
-                result.status,
-                run_id=result.run_id,
-                data=result.model_dump(mode="json"),
-            )
-        )
-        return
-
-    table = Table(
-        box=cli_render.ASCII if settings.plain else cli_render.ROUNDED,
-        border_style="cyan",
-        header_style="bold cyan",
-    )
-    for column in ("node", "kind", "status", "metrics", "cost ($)"):
-        table.add_column(column)
-    for node in result.node_runs:
-        table.add_row(
-            node.node_id,
-            node.kind,
-            node.status,
-            str(len(node.metrics)),
-            f"{node.usage.cost_usd:.4f}",
-        )
-    cli_render.console(plain=settings.plain).print(table)
-    click.echo(f"workflow run: {result.run_dir}")
-    click.echo(
-        f"usage: {result.total_usage.requests} requests, "
-        f"{result.total_usage.input_tokens:,} input tokens, "
-        f"${result.total_usage.cost_usd:.4f}"
-    )
-
-
-# ---------------------------------------------------------------------------
-# rerank and generate
-
-
-@cli.command()
-@common_options
-@click.argument("run")
-@click.option("--provider", type=click.Choice(["voyage"]), default="voyage")
-@click.option("--model", default="rerank-3")
-@click.option("--top-k", type=int, default=20)
-@click.option("--max-cost", type=float, default=None)
-@click.option("--dry-run", is_flag=True, help="Preflight only; no network.")
-@click.option("--out", "out_dir", type=click.Path(path_type=str), default=None)
-@click.option("--name", default=None)
-@click.option("--baseline", type=click.Path(path_type=str), default=None)
-@click.pass_context
-def rerank(
-    ctx: click.Context,
-    json_flag: bool,
-    format_value: str | None,
-    plain_flag: bool,
-    yes_flag: bool,
-    no_input_flag: bool,
-    run: str,
-    provider: str,
-    model: str,
-    top_k: int,
-    max_cost: float | None,
-    dry_run: bool,
-    out_dir: str | None,
-    name: str | None,
-    baseline: str | None,
-) -> None:
-    """Rerank a completed retrieval run."""
-    settings = _merged(ctx.obj, plain_flag=plain_flag, yes_flag=yes_flag, no_input_flag=no_input_flag)
-    parent_dir = _run_dir(settings, run)
-    parent = runio.load_manifest(parent_dir)
-    queries = _load_queries(parent_dir)
-    ranked = _load_ranked(parent_dir)
-    if not queries:
-        raise CliError("parent run has no queries.", code="validation_error", exit_code=2)
-    candidate_texts = [
-        result.chunk.text
-        for query in queries
-        for result in sorted(ranked.get(query.id, ()), key=lambda item: item.rank)[:top_k]
-    ]
-    tokens = sum(cost.estimate_tokens(text) for text in candidate_texts)
-    quote = cost.quote("voyage", model, requests=len(queries), input_tokens=tokens)
-    ceiling = max_cost if max_cost is not None else float(_cfg(settings.config, "cost.max_usd", 5.0))
-    if quote.upper_usd > ceiling:
-        raise CliError(
-            f"Upper-bound cost ${quote.upper_usd:.4f} exceeds --max-cost ${ceiling:.2f}.",
-            hint="Raise --max-cost or rerank fewer candidates.",
-            code="cost_exceeded",
-            exit_code=3,
-        )
-
-    fmt = _fmt(settings, format_value, json_flag)
-    if fmt != "json":
-        cli_render.header(
-            repository=str(parent.get("repo", {}).get("path", parent_dir)),
-            revision=parent.get("repo", {}).get("revision"),
-            files=int(parent.get("repo", {}).get("files", 0)),
-            chunks=int(parent.get("chunking", {}).get("chunks", 0)),
-            queries=len(queries),
-            provider=provider,
-            model=model,
-            plain=settings.plain,
-        )
-        cli_render.cost_panel(
-            provider=provider,
-            model=model,
-            files=int(parent.get("repo", {}).get("files", 0)),
-            chunks=len(candidate_texts),
-            queries=len(queries),
-            requests=quote.requests,
-            tokens=quote.input_tokens,
-            cost=quote.cost_usd,
-            upper=quote.upper_usd,
-            max_cost=ceiling,
-            plain=settings.plain,
-        )
-
-    if dry_run:
-        if fmt == "json":
-            _emit_json(
-                _envelope(
-                    "rerank",
-                    "planned",
-                    data={
-                        "parent_run_id": parent.get("run_id"),
-                        "queries": len(queries),
-                        "candidates": len(candidate_texts),
-                        "provider": provider,
-                        "model": model,
-                        "input_tokens": quote.input_tokens,
-                        "estimated_cost_usd": quote.cost_usd,
-                        "upper_cost_usd": quote.upper_usd,
-                        "max_cost_usd": ceiling,
-                    },
-                )
-            )
-        return
-
-    _require_key(provider)
-    _confirm_live(settings, "rerank")
-
-    try:
-        result = RerankRunner().run(
-            parent_dir,
-            out_dir=_path(out_dir, Path.cwd()) or settings.runs_dir,
-            model=model,
-            top_k=top_k,
-            name=name,
-            reranker=LiveReranker(model=model),
-            baseline=_baseline_path(settings, baseline),
-        )
-    except Exception as exc:
-        raise CliError(str(exc), code="provider_error", exit_code=4) from exc
-
-    if fmt == "json":
-        _emit_json(
-            _envelope(
-                "rerank",
-                "succeeded",
-                run_id=result.child_dir.name,
-                data={
-                    "parent_run_id": result.manifest.get("parent_run_id"),
-                    "metrics": result.metrics,
-                    "intervals": {key: list(value) for key, value in result.intervals.items()},
-                    "baseline": result.manifest.get("baseline", {}),
-                    "usage": result.manifest.get("usage", {}),
-                    "artifacts": result.manifest.get("artifacts", []),
-                    "run_dir": str(result.child_dir),
-                },
-            )
-        )
-    else:
-        cli_render.results(
-            metrics=result.metrics,
-            intervals=result.intervals,
-            baseline={
-                key: float(value)
-                for key, value in result.manifest.get("baseline", {}).get("metrics", {}).items()
-                if isinstance(value, (int, float))
-            },
-            explain=False,
-            plain=settings.plain,
-        )
-        cli_render.artifacts(
-            result.child_dir,
-            [str(item["name"]) for item in result.manifest.get("artifacts", [])] + ["manifest.json"],
-            plain=settings.plain,
-        )
-
-
-@cli.command()
-@common_options
-@click.argument("run")
-@click.option("--provider", type=click.Choice(["openai"]), default="openai")
-@click.option("--model", default="gpt-5.4-mini")
-@click.option("--modules", type=int, default=10)
-@click.option("--max-cost", type=float, default=None)
-@click.option("--dry-run", is_flag=True, help="Preflight only; no network.")
-@click.option("--out", "out_dir", type=click.Path(path_type=str), default=None)
-@click.option("--name", default=None)
-@click.option("--baseline", type=click.Path(path_type=str), default=None)
-@click.pass_context
-def generate(
-    ctx: click.Context,
-    json_flag: bool,
-    format_value: str | None,
-    plain_flag: bool,
-    yes_flag: bool,
-    no_input_flag: bool,
-    run: str,
-    provider: str,
-    model: str,
-    modules: int,
-    max_cost: float | None,
-    dry_run: bool,
-    out_dir: str | None,
-    name: str | None,
-    baseline: str | None,
-) -> None:
-    """Generate documentation and score citations from a completed run."""
-    settings = _merged(ctx.obj, plain_flag=plain_flag, yes_flag=yes_flag, no_input_flag=no_input_flag)
-    parent_dir = _run_dir(settings, run)
-    parent = runio.load_manifest(parent_dir)
-    queries = _load_queries(parent_dir)
-    ranked = _load_ranked(parent_dir)
-    selected = queries[:modules]
-    if not selected:
-        raise CliError("parent run has no queries.", code="validation_error", exit_code=2)
-    context_size = int(_cfg(settings.config, "generation.context_top_k", 5))
-    texts = []
-    for query in selected:
-        texts.append(query.text)
-        texts.extend(
-            result.chunk.text
-            for result in sorted(ranked.get(query.id, ()), key=lambda item: item.rank)[:context_size]
-        )
-    tokens = sum(cost.estimate_tokens(text) for text in texts)
-    try:
-        quote = cost.quote(provider, model, requests=len(selected), input_tokens=tokens)
-    except cost.UnknownModelError:
-        quote = None
-    ceiling = max_cost if max_cost is not None else float(_cfg(settings.config, "cost.max_usd", 5.0))
-    if quote is not None and quote.upper_usd > ceiling:
-        raise CliError(
-            f"Upper-bound cost ${quote.upper_usd:.4f} exceeds --max-cost ${ceiling:.2f}.",
-            hint="Raise --max-cost or generate fewer modules.",
-            code="cost_exceeded",
-            exit_code=3,
-        )
-
-    fmt = _fmt(settings, format_value, json_flag)
-    if fmt != "json":
-        cli_render.header(
-            repository=str(parent.get("repo", {}).get("path", parent_dir)),
-            revision=parent.get("repo", {}).get("revision"),
-            files=int(parent.get("repo", {}).get("files", 0)),
-            chunks=int(parent.get("chunking", {}).get("chunks", 0)),
-            queries=len(selected),
-            provider=provider,
-            model=model,
-            plain=settings.plain,
-        )
-        if quote is not None:
-            cli_render.cost_panel(
-                provider=provider,
-                model=model,
-                files=int(parent.get("repo", {}).get("files", 0)),
-                chunks=int(parent.get("chunking", {}).get("chunks", 0)),
-                queries=len(selected),
-                requests=quote.requests,
-                tokens=quote.input_tokens,
-                cost=quote.cost_usd,
-                upper=quote.upper_usd,
-                max_cost=ceiling,
-                plain=settings.plain,
-            )
-        else:
-            cli_render.console(plain=settings.plain).print(
-                Panel(
-                    Text(f"{len(selected)} modules · ~{tokens:,} input tokens\nprice unavailable for {model}"),
-                    title="cost preflight",
-                    border_style="yellow",
-                )
-            )
-
-    if dry_run:
-        if fmt == "json":
-            _emit_json(
-                _envelope(
-                    "generate",
-                    "planned",
-                    data={
-                        "parent_run_id": parent.get("run_id"),
-                        "modules": len(selected),
-                        "provider": provider,
-                        "model": model,
-                        "input_tokens": tokens,
-                        "estimated_cost_usd": quote.cost_usd if quote else None,
-                        "upper_cost_usd": quote.upper_usd if quote else None,
-                        "max_cost_usd": ceiling,
-                    },
-                )
-            )
-        return
-
-    _require_key("openai")
-    _confirm_live(settings, "generate")
-
-    try:
-        result = GenerateRunner().run(
-            parent_dir,
-            out_dir=_path(out_dir, Path.cwd()) or settings.runs_dir,
-            generator=LiveGenerator(model=model),
-            modules=modules,
-            name=name,
-            baseline=_baseline_path(settings, baseline),
-        )
-    except Exception as exc:
-        raise CliError(str(exc), code="provider_error", exit_code=4) from exc
-
-    if fmt == "json":
-        _emit_json(
-            _envelope(
-                "generate",
-                "succeeded",
-                run_id=result.child_dir.name,
-                data={
-                    "parent_run_id": result.manifest.get("parent_run_id"),
-                    "metrics": result.metrics,
-                    "intervals": {key: list(value) for key, value in result.manifest.get("intervals", {}).items()},
-                    "baseline": result.manifest.get("baseline", {}),
-                    "usage": result.manifest.get("usage", {}),
-                    "artifacts": result.manifest.get("artifacts", []),
-                    "run_dir": str(result.child_dir),
-                },
-            )
-        )
-    else:
-        cli_render.results(
-            metrics=result.metrics,
-            intervals={key: tuple(value) for key, value in result.manifest.get("intervals", {}).items()},
-            baseline={
-                key: float(value)
-                for key, value in result.manifest.get("baseline", {}).get("metrics", {}).items()
-                if isinstance(value, (int, float))
-            },
-            explain=False,
-            plain=settings.plain,
-        )
-        cli_render.artifacts(
-            result.child_dir,
-            [str(item["name"]) for item in result.manifest.get("artifacts", [])] + ["manifest.json"],
-            plain=settings.plain,
-        )
+register_postprocess_commands(
+    cli,
+    common_options=common_options,
+    merged=_merged,
+    resolve_run_dir=_run_dir,
+    load_queries=_load_queries,
+    load_ranked=_load_ranked,
+    cfg=_cfg,
+    fmt=_fmt,
+    path=_path,
+    baseline_path=_baseline_path,
+    require_key=_require_key,
+    confirm_live=_confirm_live,
+    emit_json=_emit_json,
+    envelope=_envelope,
+    cli_error=CliError,
+)
 
 
 # ---------------------------------------------------------------------------
@@ -1383,322 +583,32 @@ register_environment_commands(
 )
 
 
-# ---------------------------------------------------------------------------
-# scan and chunks
+register_corpus_commands(
+    cli,
+    common_options=common_options,
+    merged=_merged,
+    resolve_path=_path,
+    repo=_repo,
+    suffixes=_suffixes,
+    cfg=_cfg,
+    fmt=_fmt,
+    emit_json=_emit_json,
+    envelope=_envelope,
+    cli_error=CliError,
+)
 
 
-@cli.command()
-@common_options
-@click.option("--repo", "repo_override", type=click.Path(path_type=str), default=None)
-@click.option("--stride", type=int, default=1)
-@click.option("--limit", type=int, default=10)
-@click.pass_context
-def scan(
-    ctx: click.Context,
-    json_flag: bool,
-    format_value: str | None,
-    plain_flag: bool,
-    yes_flag: bool,
-    no_input_flag: bool,
-    repo_override: str | None,
-    stride: int,
-    limit: int,
-) -> None:
-    """Discover corpus files."""
-    settings = _merged(ctx.obj, plain_flag=plain_flag, yes_flag=yes_flag, no_input_flag=no_input_flag)
-    repository = _path(repo_override, Path.cwd()) or _repo(settings)
-    try:
-        files = discover_files(
-            repository,
-            suffixes=_suffixes(settings),
-            stride=stride,
-            exclude=tuple(str(item) for item in _cfg(settings.config, "corpus.exclude", [])),
-        )
-    except ValueError as exc:
-        raise CliError(str(exc), code="validation_error", exit_code=2) from exc
-    data = {
-        "repo": str(repository),
-        "files": len(files),
-        "bytes": sum(path.stat().st_size for path in files),
-        "sample": [str(path.relative_to(repository)) for path in files[:limit]],
-    }
-    if _fmt(settings, format_value, json_flag) == "json":
-        _emit_json(_envelope("scan", "succeeded", data=data))
-    else:
-        cli_render.scan_summary(files, plain=settings.plain)
-
-
-@cli.group()
-def chunks() -> None:
-    """Build and inspect chunks."""
-
-
-@chunks.command("build")
-@common_options
-@click.option("--repo", "repo_override", type=click.Path(path_type=str), default=None)
-@click.option("--chunker", type=click.Choice(["cast", "word"]), default="cast")
-@click.option("--budget", type=int, default=1400)
-@click.option("--word-budget", type=int, default=350)
-@click.option("--word-overlap", type=int, default=100)
-@click.option("--out", "out_path", type=click.Path(path_type=str), default=None)
-@click.option("--limit", type=int, default=5)
-@click.pass_context
-def chunks_build(
-    ctx: click.Context,
-    json_flag: bool,
-    format_value: str | None,
-    plain_flag: bool,
-    yes_flag: bool,
-    no_input_flag: bool,
-    repo_override: str | None,
-    chunker: str,
-    budget: int,
-    word_budget: int,
-    word_overlap: int,
-    out_path: str | None,
-    limit: int,
-) -> None:
-    settings = _merged(ctx.obj, plain_flag=plain_flag, yes_flag=yes_flag, no_input_flag=no_input_flag)
-    repository = _path(repo_override, Path.cwd()) or _repo(settings)
-    try:
-        files = discover_files(
-            repository,
-            suffixes=_suffixes(settings),
-            stride=1,
-            exclude=tuple(str(item) for item in _cfg(settings.config, "corpus.exclude", [])),
-        )
-        built = build_corpus(
-            repository,
-            files=files,
-            chunker=build_chunker(
-                chunker,
-                budget=budget,
-                word_budget=word_budget,
-                word_overlap=word_overlap,
-            ),
-        )
-    except (ValueError, OSError) as exc:
-        raise CliError(str(exc), code="validation_error", exit_code=2) from exc
-    sizes = [len(chunk.text) for chunk in built.chunks]
-    mean_chars = sum(sizes) / len(sizes) if sizes else 0.0
-    max_chars = max(sizes) if sizes else 0
-    sample = [chunk.model_dump(mode="json") for chunk in built.chunks[:limit]]
-    data: dict[str, Any] = {
-        "chunks": len(built.chunks),
-        "mean_chars": mean_chars,
-        "max_chars": max_chars,
-        "sample": sample,
-    }
-    if out_path:
-        _ = runio.write_jsonl(out_path, (chunk.model_dump(mode="json") for chunk in built.chunks))
-        data["out"] = str(_path(out_path, Path.cwd()))
-    if _fmt(settings, format_value, json_flag) == "json":
-        _emit_json(_envelope("chunks build", "succeeded", data=data))
-    else:
-        cli_render.chunks_summary(
-            chunks=len(built.chunks),
-            mean_size=mean_chars,
-            max_size=max_chars,
-            sample=sample,
-            plain=settings.plain,
-        )
-
-
-@chunks.command("show")
-@common_options
-@click.argument("path", type=click.Path(exists=False))
-@click.option("--repo", "repo_override", type=click.Path(path_type=str), default=None)
-@click.option("--chunker", type=click.Choice(["cast", "word"]), default="cast")
-@click.option("--budget", type=int, default=1400)
-@click.option("--word-budget", type=int, default=350)
-@click.option("--word-overlap", type=int, default=100)
-@click.pass_context
-def chunks_show(
-    ctx: click.Context,
-    json_flag: bool,
-    format_value: str | None,
-    plain_flag: bool,
-    yes_flag: bool,
-    no_input_flag: bool,
-    path: str,
-    repo_override: str | None,
-    chunker: str,
-    budget: int,
-    word_budget: int,
-    word_overlap: int,
-) -> None:
-    settings = _merged(ctx.obj, plain_flag=plain_flag, yes_flag=yes_flag, no_input_flag=no_input_flag)
-    repository = _path(repo_override, Path.cwd()) or _repo(settings)
-    try:
-        source = SourceLoader(repository).load(path)
-        built = build_chunker(
-            chunker,
-            budget=budget,
-            word_budget=word_budget,
-            word_overlap=word_overlap,
-        ).chunk(source)
-    except (ValueError, OSError) as exc:
-        raise CliError(str(exc), code="validation_error", exit_code=2) from exc
-    data = {"file": source.path, "chunks": [chunk.model_dump(mode="json") for chunk in built]}
-    if _fmt(settings, format_value, json_flag) == "json":
-        _emit_json(_envelope("chunks show", "succeeded", data=data))
-    else:
-        for chunk in built:
-            body = (
-                Text(chunk.text[:4000])
-                if settings.plain
-                else Syntax(
-                    chunk.text[:4000],
-                    "rust",
-                    line_numbers=True,
-                    start_line=chunk.start_line,
-                    word_wrap=True,
-                )
-            )
-            cli_render.console(plain=settings.plain).print(
-                Panel(
-                    body,
-                    title=f"{chunk.file}:{chunk.start_line}-{chunk.end_line}",
-                    border_style="dim",
-                )
-            )
-
-
-# ---------------------------------------------------------------------------
-# questions
-
-
-@cli.group()
-def questions() -> None:
-    """Validate and audit query sets."""
-
-
-@questions.command("validate")
-@common_options
-@click.argument("path", type=click.Path(exists=False))
-@click.option("--repo", "repo_override", type=click.Path(path_type=str), default=None)
-@click.pass_context
-def questions_validate(
-    ctx: click.Context,
-    json_flag: bool,
-    format_value: str | None,
-    plain_flag: bool,
-    yes_flag: bool,
-    no_input_flag: bool,
-    path: str,
-    repo_override: str | None,
-) -> None:
-    settings = _merged(ctx.obj, plain_flag=plain_flag, yes_flag=yes_flag, no_input_flag=no_input_flag)
-    errors: list[str] = []
-    try:
-        dataset = QueryDataset.load(path)
-    except Exception as exc:
-        dataset = None
-        errors = [str(exc)]
-    repository = _path(repo_override, Path.cwd()) or _repo(settings)
-    if dataset is not None:
-        loader = SourceLoader(repository)
-        seen: set[str] = set()
-        for index, query in enumerate(dataset.queries, start=1):
-            try:
-                source = loader.load(query.target.file)
-                if query.target.end_line > source.line_count:
-                    errors.append(f"query {index}: target end line {query.target.end_line} exceeds {source.line_count}")
-            except (OSError, ValueError) as exc:
-                errors.append(f"query {index}: {exc}")
-            key = " ".join(query.text.lower().split())
-            if key in seen:
-                errors.append(f"query {index}: duplicate query text")
-            seen.add(key)
-    query_count = len(dataset.records) if dataset else 0
-    data = {"queries": query_count, "valid": not errors, "errors": errors}
-    if _fmt(settings, format_value, json_flag) == "json":
-        _emit_json(_envelope("questions validate", "succeeded" if not errors else "failed", data=data))
-    else:
-        cli_render.questions_summary(
-            valid=not errors,
-            count=query_count,
-            errors=errors,
-            plain=settings.plain,
-        )
-    if errors:
-        raise click.exceptions.Exit(2)
-
-
-@questions.command("audit")
-@common_options
-@click.argument("path", type=click.Path(exists=False))
-@click.option("--repo", "repo_override", type=click.Path(path_type=str), default=None)
-@click.option("--identifiers", type=click.Choice(["auto", "none"]), default="auto")
-@click.option("--strict", is_flag=True, help="Exit 1 on leakage or duplicates.")
-@click.pass_context
-def questions_audit(
-    ctx: click.Context,
-    json_flag: bool,
-    format_value: str | None,
-    plain_flag: bool,
-    yes_flag: bool,
-    no_input_flag: bool,
-    path: str,
-    repo_override: str | None,
-    identifiers_mode: str,
-    strict: bool,
-) -> None:
-    settings = _merged(ctx.obj, plain_flag=plain_flag, yes_flag=yes_flag, no_input_flag=no_input_flag)
-    repository = _path(repo_override, Path.cwd()) or _repo(settings)
-    try:
-        dataset = QueryDataset.load(path)
-    except Exception as exc:
-        raise CliError(str(exc), code="validation_error", exit_code=2) from exc
-
-    loader = SourceLoader(repository)
-    leaks: list[int] = []
-    if identifiers_mode == "auto":
-        for index, query in enumerate(dataset.queries):
-            try:
-                source = loader.load(query.target.file)
-                lines = source.text.splitlines()[query.target.start_line - 1 : query.target.end_line]
-                identifiers = {
-                    token
-                    for token in re.findall(r"[A-Za-z_][A-Za-z0-9_]{2,}", "\n".join(lines))
-                    if token.lower() not in _RUST_KEYWORDS
-                }
-            except (OSError, ValueError):
-                identifiers = set()
-            if any(
-                re.search(rf"(?<![A-Za-z0-9_]){re.escape(identifier)}(?![A-Za-z0-9_])", query.text)
-                for identifier in identifiers
-            ):
-                leaks.append(index)
-
-    seen: dict[str, int] = {}
-    duplicates: list[int] = []
-    for index, record in enumerate(dataset.records):
-        key = " ".join(record.query.lower().split())
-        if key in seen:
-            duplicates.append(index)
-        else:
-            seen[key] = index
-
-    data = {
-        "queries": len(dataset.records),
-        "leaks": leaks,
-        "duplicates": duplicates,
-        "digest": dataset.digest,
-    }
-    if _fmt(settings, format_value, json_flag) == "json":
-        _emit_json(_envelope("questions audit", "succeeded", data=data))
-    else:
-        cli_render.questions_summary(
-            valid=True,
-            count=len(dataset.records),
-            errors=[],
-            leaks=leaks,
-            duplicates=duplicates,
-            plain=settings.plain,
-        )
-    if strict and (leaks or duplicates):
-        raise click.exceptions.Exit(1)
+register_questions_commands(
+    cli,
+    common_options=common_options,
+    merged=_merged,
+    repository=_repo,
+    resolve_path=_path,
+    fmt=_fmt,
+    emit_json=_emit_json,
+    envelope=_envelope,
+    cli_error=CliError,
+)
 
 
 # ---------------------------------------------------------------------------
@@ -1742,328 +652,23 @@ register_inspect_commands(
     cli_error=CliError,
 )
 
-# ---------------------------------------------------------------------------
-# purity and compare
+register_evaluation_commands(
+    cli,
+    common_options=common_options,
+    merged=_merged,
+    resolve_run_dir=_run_dir,
+    path=_path,
+    baseline_path=_baseline_path,
+    check_fail_under=_check_fail_under,
+    fmt=_fmt,
+    emit_json=_emit_json,
+    envelope=_envelope,
+    cli_error=CliError,
+)
 
+# bootstrap commands
 
-
-
-def _load_queries(run_dir: Path) -> list[Query]:
-    path = run_dir / "queries.jsonl"
-    if not path.exists():
-        raise CliError(f"run has no queries.jsonl: {run_dir}", code="validation_error", exit_code=2)
-    return [Query.model_validate(json.loads(line)) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
-
-
-def _load_ranked(run_dir: Path) -> dict[str, list[RankedResult]]:
-    path = run_dir / "ranked.jsonl"
-    if not path.exists():
-        raise CliError(f"run has no ranked.jsonl: {run_dir}", code="validation_error", exit_code=2)
-    grouped: dict[str, list[RankedResult]] = {}
-    for line in path.read_text(encoding="utf-8").splitlines():
-        if not line.strip():
-            continue
-        result = RankedResult.model_validate(json.loads(line))
-        grouped.setdefault(result.query_id, []).append(result)
-    return grouped
-
-
-@cli.command()
-@common_options
-@click.argument("run")
-@click.option("--k", "k_values", type=int, multiple=True)
-@click.option("--tokenizer", type=click.Choice(["tiktoken", "whitespace"]), default="tiktoken")
-@click.option("--out", "out_dir", type=click.Path(path_type=str), default=None)
-@click.option("--name", default=None)
-@click.option("--baseline", type=click.Path(path_type=str), default=None)
-@click.option("--fail-under", "fail_under", multiple=True, metavar="METRIC=VALUE")
-@click.pass_context
-def purity(
-    ctx: click.Context,
-    json_flag: bool,
-    format_value: str | None,
-    plain_flag: bool,
-    yes_flag: bool,
-    no_input_flag: bool,
-    run: str,
-    k_values: tuple[int, ...],
-    tokenizer: str,
-    out_dir: str | None,
-    name: str | None,
-    baseline: str | None,
-    fail_under: tuple[str, ...],
-) -> None:
-    """Score chunk purity and coverage from a completed run."""
-    settings = _merged(
-        ctx.obj,
-        plain_flag=plain_flag,
-        yes_flag=yes_flag,
-        no_input_flag=no_input_flag,
-    )
-    run_dir = _run_dir(settings, run)
-    selected_k = k_values or (1, 5, 10)
-    try:
-        result = PurityRunner().run(
-            run_dir,
-            out_dir=_path(out_dir, Path.cwd()) or settings.runs_dir,
-            k_values=selected_k,
-            tokenizer=tokenizer,
-            name=name,
-            baseline=_baseline_path(settings, baseline),
-        )
-    except ValueError as exc:
-        raise CliError(str(exc), code="validation_error", exit_code=2) from exc
-
-    _check_fail_under(fail_under, result.metrics)
-    baseline_metrics = {
-        key: float(value)
-        for key, value in result.manifest.get("baseline", {})
-        .get("metrics", {})
-        .items()
-        if isinstance(value, (int, float))
-    }
-
-    if _fmt(settings, format_value, json_flag) == "json":
-        _emit_json(
-            _envelope(
-                "purity",
-                "succeeded",
-                run_id=result.child_dir.name,
-                data={
-                    "parent_run_id": result.manifest.get("parent_run_id"),
-                    "metrics": result.metrics,
-                    "intervals": {
-                        key: list(value) for key, value in result.intervals.items()
-                    },
-                    "baseline": result.manifest.get("baseline", {}),
-                    "artifacts": result.manifest.get("artifacts", []),
-                    "run_dir": str(result.child_dir),
-                },
-            )
-        )
-    else:
-        cli_render.results(
-            metrics=result.metrics,
-            intervals=result.intervals,
-            baseline=baseline_metrics,
-            explain=False,
-            plain=settings.plain,
-        )
-        cli_render.artifacts(
-            result.child_dir,
-            [
-                str(item["name"])
-                for item in result.manifest.get("artifacts", [])
-            ]
-            + ["manifest.json"],
-            plain=settings.plain,
-        )
-
-
-@cli.command("compare")
-@common_options
-@click.argument("run_a")
-@click.argument("run_b")
-@click.option("--metric", "metric_filter", multiple=True)
-@click.option("--fail-if-worse", default=None, metavar="METRIC")
-@click.pass_context
-def compare(
-    ctx: click.Context,
-    json_flag: bool,
-    format_value: str | None,
-    plain_flag: bool,
-    yes_flag: bool,
-    no_input_flag: bool,
-    run_a: str,
-    run_b: str,
-    metric_filter: tuple[str, ...],
-    fail_if_worse: str | None,
-) -> None:
-    """Compare two completed runs."""
-    settings = _merged(ctx.obj, plain_flag=plain_flag, yes_flag=yes_flag, no_input_flag=no_input_flag)
-    dir_a = _run_dir(settings, run_a)
-    dir_b = _run_dir(settings, run_b)
-    manifest_a = runio.load_manifest(dir_a)
-    manifest_b = runio.load_manifest(dir_b)
-    metrics_a = manifest_a.get("metrics", {})
-    metrics_b = manifest_b.get("metrics", {})
-    names = [
-        name
-        for name in metrics_a
-        if name in metrics_b and (not metric_filter or name in metric_filter)
-    ]
-    if metric_filter:
-        names = [name for name in metric_filter if name in metrics_a and name in metrics_b]
-    compared_metrics = {
-        name: {
-            "a": float(metrics_a[name]),
-            "b": float(metrics_b[name]),
-            "delta": float(metrics_b[name] - metrics_a[name]),
-        }
-        for name in names
-    }
-    data = {
-        "run_a": manifest_a.get("run_id"),
-        "run_b": manifest_b.get("run_id"),
-        "metrics": compared_metrics,
-    }
-    if fail_if_worse:
-        if fail_if_worse not in compared_metrics:
-            raise CliError(
-                f"cannot gate on unshared metric: {fail_if_worse}",
-                code="usage_error",
-                exit_code=2,
-            )
-        delta = compared_metrics[fail_if_worse]["delta"]
-        if not _metric_improved(fail_if_worse, delta):
-            raise CliError(
-                f"gate failed: {fail_if_worse} moved by {delta:+.3f}",
-                code="gate_failed",
-                exit_code=1,
-            )
-
-    if _fmt(settings, format_value, json_flag) == "json":
-        _emit_json(_envelope("compare", "succeeded", data=data))
-    else:
-        table = Table(box=cli_render.ASCII if settings.plain else cli_render.ROUNDED, border_style="cyan", header_style="bold cyan")
-        table.add_column("metric")
-        table.add_column("A", justify="right")
-        table.add_column("B", justify="right")
-        table.add_column("delta", justify="right")
-        for name in names:
-            delta = compared_metrics[name]["delta"]
-            style = "green" if delta > 0 else "red" if delta < 0 else "dim"
-            table.add_row(
-                name,
-                f"{compared_metrics[name]['a']:.3f}",
-                f"{compared_metrics[name]['b']:.3f}",
-                Text(f"{delta:+.3f}", style=style),
-            )
-        cli_render.console(plain=settings.plain).print(table)
-        if names:
-            wins = sum(_metric_improved(name, compared_metrics[name]["delta"]) for name in names)
-            losses = sum(
-                compared_metrics[name]["delta"] != 0 and not _metric_improved(name, compared_metrics[name]["delta"])
-                for name in names
-            )
-            cli_render.console(plain=settings.plain).print(
-                Text(
-                    f"B improves {wins} metric(s), regresses {losses}, ties {len(names) - wins - losses}.",
-                    style="dim",
-                )
-            )
-
-
-# ---------------------------------------------------------------------------
-# completion
-
-
-@cli.command("completion")
-@click.argument("shell", type=click.Choice(["bash", "zsh", "fish", "powershell"]), required=False)
-def completion(shell: str | None) -> None:
-    """Print a shell completion script."""
-    from click.shell_completion import (
-        BashComplete,
-        FishComplete,
-        PowerShellComplete,
-        ZshComplete,
-    )
-
-    selected = shell or ("powershell" if os.name == "nt" else "bash")
-    classes = {
-        "bash": BashComplete,
-        "zsh": ZshComplete,
-        "fish": FishComplete,
-        "powershell": PowerShellComplete,
-    }
-    click.echo(classes[selected](cli, {}, "deepwiki-bench", "_DEEPWIKI_BENCH_COMPLETE").source())
-
-
-# ---------------------------------------------------------------------------
-# init
-
-
-CONFIG_TEMPLATE = """# DeepWiki Bench configuration
-[bench]
-repo = {repo}
-runs_dir = "runs"
-
-[corpus]
-extensions = [".rs"]
-exclude = ["target/**", ".git/**"]
-stride = 1
-
-[chunking]
-strategy = "cast"
-budget = 1400
-word_budget = 350
-word_overlap = 100
-
-[queries]
-path = {questions}
-k = [1, 5, 10]
-
-[embedding]
-provider = "voyage-context"
-model = "voyage-context-4"
-dimensions = 1024
-
-[cost]
-max_usd = 5.0
-
-[output]
-report = true
-
-[profiles.ci]
-format = "json"
-yes = true
-max_usd = 20.0
-"""
-
-
-@cli.command()
-@click.option("--repo", "repo_value", type=click.Path(path_type=str), default=None)
-@click.option("--questions", "questions_value", type=click.Path(path_type=str), default=None)
-@click.option("--force", is_flag=True)
-@click.option("--no-input", "no_input_flag", is_flag=True)
-@click.pass_context
-def init(
-    ctx: click.Context,
-    repo_value: str | None,
-    questions_value: str | None,
-    force: bool,
-    no_input_flag: bool,
-) -> None:
-    """Create a bench.toml."""
-    settings = replace(ctx.obj, no_input=ctx.obj.no_input or no_input_flag)
-    target = settings.config_path
-    if target.exists() and not force:
-        raise CliError(
-            f"config already exists: {target}",
-            hint="Pass --force to overwrite.",
-            code="config_error",
-            exit_code=2,
-        )
-    repo = repo_value or (str(settings.repo) if settings.repo else None)
-    questions = questions_value or (str(_questions(settings, None)) if _questions(settings, None) else None)
-    if repo is None and settings.no_input:
-        raise CliError("--repo is required with --no-input.", code="usage_error", exit_code=2)
-    if repo is None:
-        repo = click.prompt("Repository path")
-    if questions is None and not settings.no_input:
-        questions = click.prompt("Questions path", default="", show_default=False) or None
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(
-        CONFIG_TEMPLATE.format(
-            repo=json.dumps(str(Path(repo).expanduser().resolve())),
-            questions=json.dumps(str(Path(questions).expanduser().resolve())) if questions else '""',
-        ),
-        encoding="utf-8",
-    )
-    cli_render.console(plain=settings.plain).print(Text(f"wrote {target}", style="green"))
-    cli_render.console(plain=settings.plain).print(
-        Text("Next  deepwiki-bench doctor", style="dim")
-    )
+register_bootstrap_commands(cli, cli_error=CliError, questions_path=_questions)
 
 
 # ---------------------------------------------------------------------------
