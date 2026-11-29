@@ -2,7 +2,7 @@
 name = "open-deepwiki-api"
 version = "1.0.0"
 description = "Backend API for DeepWiki, providing smart code analysis and AI-powered documentation generation."
-requires-python = ">=3.11,<3.15"
+requires-python = ">=3.13,<3.15"
 
 dependencies = [
     "fastapi>=0.95.0",
@@ -43,7 +43,6 @@ dependencies = [
     "voyageai>=0.6.0",
     "qdrant-client>=1.20.0",
     "litellm>=1.111.0",
-    "huggingface-hub>=2.4.0",
     "treesitter-chunker>=2.2.23",
     "lmstudio>=1.5.0",
     "scikit-base>=1.2.1",
@@ -55,6 +54,22 @@ dependencies = [
     "ir-measures>=0.4.3",
     "deepwiki-bench",
     "arize-phoenix>=22.1.0",
+    "mypy>=2.4.1",
+    "docutils>=0.23",
+    "sphinx>=9.2.0",
+    "myst-parser>=5.2.0",
+    "sphinx-autodoc2>=0.5.0",
+    "mdformat>=1.0.0",
+    "mdformat-myst>=0.3.0",
+    "myst-nb>=1.4.0",
+    "pandoc>=2.4",
+    "diagnose>=5.0.1",
+    "griffe>=2.4.1",
+    "docling>=2.70.0",
+    "ty>=0.0.113",
+    "ruff>=0.17.6",
+    "basedpyright>=1.40.2",
+    "diagnostic>=3.0.0",
 ]
 
 [project.optional-dependencies]

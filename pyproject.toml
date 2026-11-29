@@ -3,5 +3,9 @@ members = ["api", "bench"]
 
 [dependency-groups]
 dev = [
+    "diagnostics>=0.2.4",
+    "docutils>=0.23",
+    "latexmk>=0.0.2",
     "mypy>=2.4.1",
+    "sphinx>=3.5.3",
 ]
