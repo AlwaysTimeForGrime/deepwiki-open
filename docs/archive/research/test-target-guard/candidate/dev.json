@@ -1,0 +1,200 @@
+{
+  "cases": [
+    {
+      "id": "passing",
+      "files": {
+        "tests/test_ok.py": "def test_ok():\n    assert 1 == 1\n"
+      },
+      "required": [
+        "tests"
+      ],
+      "expect": "pass"
+    },
+    {
+      "id": "empty",
+      "files": {
+        "tests/.keep": ""
+      },
+      "required": [
+        "tests"
+      ],
+      "expect": "fail"
+    },
+    {
+      "id": "skipped",
+      "files": {
+        "tests/test_skip.py": "import pytest\n@pytest.mark.skip(reason='not implemented')\ndef test_skip(): pass\n"
+      },
+      "required": [
+        "tests"
+      ],
+      "expect": "fail"
+    },
+    {
+      "id": "bad_collection",
+      "files": {
+        "tests/test_bad.py": "raise RuntimeError('collection failed')\n"
+      },
+      "required": [
+        "tests"
+      ],
+      "expect": "fail"
+    },
+    {
+      "id": "mixed",
+      "files": {
+        "tests/test_mix.py": "def test_one(): pass\ndef test_two(): assert False\n"
+      },
+      "required": [
+        "tests"
+      ],
+      "expect": "fail"
+    },
+    {
+      "id": "manual",
+      "files": {
+        "automated/test_ok.py": "def test_ok(): pass\n",
+        "manual/check.py": "print('manual only')\n"
+      },
+      "required": [
+        "automated"
+      ],
+      "expect": "pass"
+    },
+    {
+      "id": "combined_empty",
+      "files": {
+        "good/test_ok.py": "def test_ok(): pass\n",
+        "empty/.keep": ""
+      },
+      "required": [
+        "good",
+        "empty"
+      ],
+      "expect": "fail"
+    },
+    {
+      "id": "no_declaration",
+      "files": {
+        "manual/script.py": "print('manual')\n"
+      },
+      "required": [],
+      "expect": "fail"
+    },
+    {
+      "id": "root_required_with_test",
+      "files": {
+        "test_root.py": "def test_present():\n    assert True\n",
+        "manual/readme.txt": "manual\n"
+      },
+      "required": [
+        "."
+      ],
+      "expect": "pass"
+    },
+    {
+      "id": "root_required_without_test",
+      "files": {
+        "manual/readme.txt": "manual\n"
+      },
+      "required": [
+        "."
+      ],
+      "expect": "fail"
+    },
+    {
+      "id": "async_explicit_plugin",
+      "files": {
+        "tests/test_async.py": "import pytest\n\n@pytest.mark.asyncio\nasync def test_async():\n    assert True\n"
+      },
+      "required": [
+        "tests"
+      ],
+      "plugins": [
+        "pytest_asyncio.plugin"
+      ],
+      "expect": "pass"
+    },
+    {
+      "id": "async_without_plugin",
+      "files": {
+        "tests/test_async.py": "import pytest\n\n@pytest.mark.asyncio\nasync def test_async():\n    assert True\n"
+      },
+      "required": [
+        "tests"
+      ],
+      "expect": "fail"
+    },
+    {
+      "id": "missing_declared_plugin",
+      "files": {
+        "tests/test_ok.py": "def test_ok():\n    assert True\n"
+      },
+      "required": [
+        "tests"
+      ],
+      "plugins": [
+        "nonexistent_targetguard_plugin_7612"
+      ],
+      "expect": "fail"
+    },
+    {
+      "id": "explicit_config_enables_async",
+      "files": {
+        "pytest.ini": "[pytest]\nasyncio_mode = auto\n",
+        "tests/test_async.py": "async def test_async_without_marker():\n    assert True\n"
+      },
+      "required": [
+        "tests"
+      ],
+      "plugins": [
+        "pytest_asyncio.plugin"
+      ],
+      "config": "pytest.ini",
+      "expect": "pass"
+    },
+    {
+      "id": "explicit_config_missing",
+      "files": {
+        "tests/test_simple.py": "def test_simple():\n    assert True\n"
+      },
+      "required": [
+        "tests"
+      ],
+      "config": "missing.ini",
+      "expect": "fail"
+    },
+    {
+      "id": "explicit_config_failure",
+      "files": {
+        "pytest.ini": "[pytest]\naddopts = -ra\n",
+        "tests/test_failed.py": "def test_fails():\n    assert False\n"
+      },
+      "required": [
+        "tests"
+      ],
+      "config": "pytest.ini",
+      "expect": "fail"
+    },
+    {
+      "id": "unicode_warning_valid",
+      "files": {
+        "tests/test_warning.py": "import warnings\ndef test_warning():\n    warnings.warn(chr(0x1f600))\n    assert True\n"
+      },
+      "required": [
+        "tests"
+      ],
+      "expect": "pass"
+    },
+    {
+      "id": "unicode_failure_rejected",
+      "files": {
+        "tests/test_failure.py": "def test_failure():\n    assert False, chr(0x1f600)\n"
+      },
+      "required": [
+        "tests"
+      ],
+      "expect": "fail"
+    }
+  ]
+}

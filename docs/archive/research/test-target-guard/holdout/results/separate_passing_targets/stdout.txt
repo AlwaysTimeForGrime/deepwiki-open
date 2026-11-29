@@ -1,0 +1,2 @@
+tests/test_lambda.py: 1 tests passed
+tests/test_mu.py: 1 tests passed

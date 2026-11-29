@@ -1,0 +1,9 @@
+{
+  "case": "collection_error",
+  "targets": [
+    "tests/test_eta.py"
+  ],
+  "expected": "reject",
+  "exit_code": 1,
+  "evaluator_failure": null
+}

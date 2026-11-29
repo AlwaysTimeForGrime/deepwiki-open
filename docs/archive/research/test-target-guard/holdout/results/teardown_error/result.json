@@ -1,0 +1,9 @@
+{
+  "case": "teardown_error",
+  "targets": [
+    "tests/test_zeta.py"
+  ],
+  "expected": "reject",
+  "exit_code": 1,
+  "evaluator_failure": null
+}

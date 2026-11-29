@@ -1,0 +1,10 @@
+{
+  "case": "separate_pass_and_skip_targets",
+  "targets": [
+    "tests/test_iota.py",
+    "tests/test_kappa.py"
+  ],
+  "expected": "reject",
+  "exit_code": 1,
+  "evaluator_failure": null
+}
