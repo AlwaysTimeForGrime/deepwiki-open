@@ -25,7 +25,10 @@ def bootstrap_ci(
 
     rng = random.Random(seed)
     n = len(values)
-    sample_means = [sum(values[rng.randrange(n)] for _ in range(n)) / n for _ in range(resamples)]
+    sample_means = []
+    for _ in range(resamples):
+        sample_total = sum(values[rng.randrange(n)] for _ in range(n))
+        sample_means.append(sample_total / n)
     sample_means.sort()
     alpha = (1.0 - confidence) / 2.0
     low_index = int(alpha * (resamples - 1))

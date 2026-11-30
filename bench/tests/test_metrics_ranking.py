@@ -1,4 +1,9 @@
-from deepwiki_bench.metrics import evaluate_ranked_results, first_line_hit, strict_hit
+from deepwiki_bench.metrics import (
+    evaluate_ranked_results,
+    evaluate_ranked_results_with_first_line,
+    first_line_hit,
+    strict_hit,
+)
 from deepwiki_bench.models import Chunk, CodeSpan, Query, RankedResult
 from deepwiki_bench.ranking import order_by_score
 
@@ -42,3 +47,10 @@ def test_evaluate_ranked_results_returns_recall_and_mrr():
     assert result.metrics["recall@1"] == 0.0
     assert result.metrics["recall@2"] == 1.0
     assert result.metrics["mrr"] == 0.5
+
+
+def test_evaluate_ranked_results_with_first_line_handles_empty_queries():
+    result = evaluate_ranked_results_with_first_line((), ())
+
+    assert result.metrics == {}
+    assert result.per_query == {}

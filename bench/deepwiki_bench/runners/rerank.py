@@ -25,7 +25,6 @@ from pathlib import Path
 from typing import Any
 
 from .. import cost, metrics as metric_helpers, runio, stats
-from ..evaluators.retrieval import RetrievalEvaluator
 from ..models import Query, RankedResult, Usage
 
 PROVIDER = "voyage"
@@ -87,7 +86,11 @@ class RerankRunner:
 
         try:
             ranked = _rerank(parent, reranker, top_k=top_k)
-            metrics, per_query = _score(parent.queries, ranked, DEFAULT_K_VALUES)
+            metric_result = metric_helpers.evaluate_ranked_results_with_first_line(
+                parent.queries, ranked, k_values=DEFAULT_K_VALUES
+            )
+            metrics = metric_result.metrics
+            per_query = metric_result.per_query
             intervals = {
                 metric: stats.bootstrap_ci([row[metric] for row in per_query.values()])
                 for metric in metrics
@@ -265,37 +268,6 @@ def _validate_order(order: Any, candidate_count: int, query_id: str) -> list[int
         seen.add(index)
         indices.append(index)
     return indices
-
-
-def _score(
-    queries: Sequence[Query],
-    ranked: Sequence[RankedResult],
-    k_values: Sequence[int],
-) -> tuple[dict[str, float], dict[str, dict[str, float]]]:
-    by_query: dict[str, list[RankedResult]] = {}
-    for result in ranked:
-        by_query.setdefault(result.query_id, []).append(result)
-    metric_result, _ = RetrievalEvaluator(k_values=k_values).evaluate(queries, by_query)
-    per_query = {key: dict(value) for key, value in metric_result.per_query.items()}
-    for query in queries:
-        row = per_query.setdefault(query.id, {})
-        hit_rank = next(
-            (
-                index + 1
-                for index, result in enumerate(by_query.get(query.id, ()))
-                if metric_helpers.first_line_hit(result.chunk, query)
-            ),
-            None,
-        )
-        for k in k_values:
-            row[f"first_line_recall@{k}"] = float(hit_rank is not None and hit_rank <= k)
-
-    names = [f"recall@{k}" for k in k_values] + ["mrr"] + [f"first_line_recall@{k}" for k in k_values]
-    metrics = {
-        metric: sum(row[metric] for row in per_query.values()) / len(queries)
-        for metric in names
-    }
-    return metrics, per_query
 
 
 def _usage(reranker: Any, model: str) -> Usage:

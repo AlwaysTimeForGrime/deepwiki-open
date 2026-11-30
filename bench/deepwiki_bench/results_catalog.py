@@ -25,6 +25,10 @@ def index_results(root: Path, *, check: bool = False) -> tuple[Path, ...]:
     runs = discover_runs(root)
     stale_paths: list[Path] = []
 
+    def write_catalog_file(path: Path, content: str) -> None:
+        if write_if_changed(path, content, check=check):
+            stale_paths.append(path)
+
     # Hierarchy tree: repo -> campaign -> experiment -> variant -> runs
     tree: dict[str, dict[str, dict[str, dict[str, list[RunRecord]]]]] = defaultdict(
         lambda: defaultdict(lambda: defaultdict(lambda: defaultdict(list)))
@@ -35,8 +39,7 @@ def index_results(root: Path, *, check: bool = False) -> tuple[Path, ...]:
     root_meta = load_meta(root, kind="root", fallback_title="Evaluation Bench Results")
     root_repos = [(repo, f"{repo}/AGENTS.md") for repo in tree]
     root_agents = render_agents(level="repository", meta=root_meta, children=root_repos)
-    if write_if_changed(root / "AGENTS.md", root_agents, check=check):
-        stale_paths.append(root / "AGENTS.md")
+    write_catalog_file(root / "AGENTS.md", root_agents)
 
     root_sub = []
     for repo, campaigns in tree.items():
@@ -51,8 +54,7 @@ def index_results(root: Path, *, check: bool = False) -> tuple[Path, ...]:
     root_index = render_index(
         level="repository", meta=root_meta, runs=(), sub_levels=root_sub
     )
-    if write_if_changed(root / "INDEX.md", root_index, check=check):
-        stale_paths.append(root / "INDEX.md")
+    write_catalog_file(root / "INDEX.md", root_index)
 
     index_json_data = {
         "schema_version": 1,
@@ -75,8 +77,7 @@ def index_results(root: Path, *, check: bool = False) -> tuple[Path, ...]:
         ],
     }
     index_json_str = json.dumps(index_json_data, indent=2) + "\n"
-    if write_if_changed(root / "index.json", index_json_str, check=check):
-        stale_paths.append(root / "index.json")
+    write_catalog_file(root / "index.json", index_json_str)
 
     for repo_name, campaigns in tree.items():
         repo_dir = root / repo_name
@@ -85,8 +86,7 @@ def index_results(root: Path, *, check: bool = False) -> tuple[Path, ...]:
         repo_agents = render_agents(
             level="campaign", meta=repo_meta, children=repo_children
         )
-        if write_if_changed(repo_dir / "AGENTS.md", repo_agents, check=check):
-            stale_paths.append(repo_dir / "AGENTS.md")
+        write_catalog_file(repo_dir / "AGENTS.md", repo_agents)
 
         repo_sub = []
         for campaign in campaigns:
@@ -107,8 +107,7 @@ def index_results(root: Path, *, check: bool = False) -> tuple[Path, ...]:
         repo_index = render_index(
             level="campaign", meta=repo_meta, runs=(), sub_levels=repo_sub
         )
-        if write_if_changed(repo_dir / "INDEX.md", repo_index, check=check):
-            stale_paths.append(repo_dir / "INDEX.md")
+        write_catalog_file(repo_dir / "INDEX.md", repo_index)
 
         for campaign_name, experiments in campaigns.items():
             campaign_dir = repo_dir / campaign_name
@@ -122,8 +121,7 @@ def index_results(root: Path, *, check: bool = False) -> tuple[Path, ...]:
             campaign_agents = render_agents(
                 level="experiment", meta=campaign_meta, children=campaign_children
             )
-            if write_if_changed(campaign_dir / "AGENTS.md", campaign_agents, check=check):
-                stale_paths.append(campaign_dir / "AGENTS.md")
+            write_catalog_file(campaign_dir / "AGENTS.md", campaign_agents)
 
             campaign_sub = []
             for experiment in experiments:
@@ -146,10 +144,7 @@ def index_results(root: Path, *, check: bool = False) -> tuple[Path, ...]:
                 runs=(),
                 sub_levels=campaign_sub,
             )
-            if write_if_changed(
-                campaign_dir / "INDEX.md", campaign_index, check=check
-            ):
-                stale_paths.append(campaign_dir / "INDEX.md")
+            write_catalog_file(campaign_dir / "INDEX.md", campaign_index)
 
             for experiment_name, variants in experiments.items():
                 experiment_dir = campaign_dir / experiment_name
@@ -166,10 +161,7 @@ def index_results(root: Path, *, check: bool = False) -> tuple[Path, ...]:
                     meta=experiment_meta,
                     children=experiment_children,
                 )
-                if write_if_changed(
-                    experiment_dir / "AGENTS.md", experiment_agents, check=check
-                ):
-                    stale_paths.append(experiment_dir / "AGENTS.md")
+                write_catalog_file(experiment_dir / "AGENTS.md", experiment_agents)
 
                 experiment_sub = [
                     (variant, variant, len(variant_runs), _latest_run_id(variant_runs))
@@ -181,10 +173,7 @@ def index_results(root: Path, *, check: bool = False) -> tuple[Path, ...]:
                     runs=(),
                     sub_levels=experiment_sub,
                 )
-                if write_if_changed(
-                    experiment_dir / "INDEX.md", experiment_index, check=check
-                ):
-                    stale_paths.append(experiment_dir / "INDEX.md")
+                write_catalog_file(experiment_dir / "INDEX.md", experiment_index)
 
                 for variant_name, variant_runs in variants.items():
                     variant_dir = experiment_dir / variant_name
@@ -198,10 +187,7 @@ def index_results(root: Path, *, check: bool = False) -> tuple[Path, ...]:
                     variant_agents = render_agents(
                         level="runs", meta=variant_meta, children=variant_children
                     )
-                    if write_if_changed(
-                        variant_dir / "AGENTS.md", variant_agents, check=check
-                    ):
-                        stale_paths.append(variant_dir / "AGENTS.md")
+                    write_catalog_file(variant_dir / "AGENTS.md", variant_agents)
 
                     variant_index = render_index(
                         level="runs",
@@ -209,10 +195,7 @@ def index_results(root: Path, *, check: bool = False) -> tuple[Path, ...]:
                         runs=variant_runs,
                         sub_levels=(),
                     )
-                    if write_if_changed(
-                        variant_dir / "INDEX.md", variant_index, check=check
-                    ):
-                        stale_paths.append(variant_dir / "INDEX.md")
+                    write_catalog_file(variant_dir / "INDEX.md", variant_index)
 
                     for run in variant_runs:
                         run_dir = variant_dir / "runs" / run.run_id
@@ -222,15 +205,9 @@ def index_results(root: Path, *, check: bool = False) -> tuple[Path, ...]:
                         run_agents = render_agents(
                             level="run", meta=run_meta, children=(), run=run
                         )
-                        if write_if_changed(
-                            run_dir / "AGENTS.md", run_agents, check=check
-                        ):
-                            stale_paths.append(run_dir / "AGENTS.md")
+                        write_catalog_file(run_dir / "AGENTS.md", run_agents)
 
                         run_index = render_run_index(run)
-                        if write_if_changed(
-                            run_dir / "INDEX.md", run_index, check=check
-                        ):
-                            stale_paths.append(run_dir / "INDEX.md")
+                        write_catalog_file(run_dir / "INDEX.md", run_index)
 
     return tuple(stale_paths)

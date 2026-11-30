@@ -30,8 +30,6 @@ from .workflow_preparation import (
     average_chunk_tokens as _average_chunk_tokens,
     resolve_baseline as _resolve_baseline,
     retrieval_prepared as _retrieval_prepared,
-    _prepared_for as _prepared_for,
-    retrieval_spec as _retrieval_spec,
 )
 from .workflow_types import (
     ArtifactNodeOutput,
@@ -41,6 +39,13 @@ from .workflow_types import (
     RunContext,
     RunNodeOutput,
 )
+
+
+def _validated_k_values(value: tuple[int, ...]) -> tuple[int, ...]:
+    if not value or any(k < 1 for k in value):
+        raise ValueError("k values must be positive")
+    return tuple(sorted(set(value)))
+
 
 class BaseStageNode(BenchModel):
     required_slots: ClassVar[tuple[str, ...]] = ()
@@ -95,9 +100,7 @@ class RetrieveNode(BaseStageNode):
     @field_validator("k_values")
     @classmethod
     def validate_k_values(cls, value: tuple[int, ...]) -> tuple[int, ...]:
-        if not value or any(k < 1 for k in value):
-            raise ValueError("k values must be positive")
-        return tuple(sorted(set(value)))
+        return _validated_k_values(value)
 
     @model_validator(mode="after")
     def validate_ranges(self) -> "RetrieveNode":
@@ -136,9 +139,11 @@ class RetrieveNode(BaseStageNode):
         ]
         try:
             quote = cost.quote_texts(self.provider, self.model, texts)
+            input_tokens = quote.input_tokens
             price_available = True
         except cost.UnknownModelError:
             quote = None
+            input_tokens = sum(cost.estimate_tokens(text) for text in texts)
             price_available = False
         return NodePlan(
             node_id=self.id,
@@ -146,7 +151,7 @@ class RetrieveNode(BaseStageNode):
             provider=self.provider,
             model=self.model,
             requests=len(texts),
-            input_tokens=sum(cost.estimate_tokens(text) for text in texts),
+            input_tokens=input_tokens,
             estimated_cost_usd=quote.cost_usd if quote else 0.0,
             upper_cost_usd=quote.upper_usd if quote else 0.0,
             price_available=price_available,
@@ -161,8 +166,7 @@ class RetrieveNode(BaseStageNode):
         client = _resolve_provider(ctx, self)
         if client is None:
             raise ValueError("retrieval requires an injected embedding provider")
-        spec = _retrieval_spec(ctx, self)
-        prepared = _prepared_for(ctx, spec)
+        spec, prepared = _retrieval_prepared(ctx, self)
         result = RetrievalRunner().run(spec, client, prepared=prepared)
         return RunNodeOutput(
             node_id=self.id,
@@ -263,9 +267,7 @@ class PurityNode(BaseStageNode):
     @field_validator("k_values")
     @classmethod
     def validate_k_values(cls, value: tuple[int, ...]) -> tuple[int, ...]:
-        if not value or any(k < 1 for k in value):
-            raise ValueError("k values must be positive")
-        return tuple(sorted(set(value)))
+        return _validated_k_values(value)
 
     def capabilities(self) -> NodeCapabilities:
         return NodeCapabilities(produces_ranked=True, requires_ranked=True)
@@ -407,9 +409,7 @@ class DeciderNode(BaseStageNode):
     @field_validator("k_values")
     @classmethod
     def validate_k_values(cls, value: tuple[int, ...]) -> tuple[int, ...]:
-        if not value or any(k < 1 for k in value):
-            raise ValueError("k values must be positive")
-        return tuple(sorted(set(value)))
+        return _validated_k_values(value)
 
     @model_validator(mode="after")
     def validate_ranges(self) -> "DeciderNode":

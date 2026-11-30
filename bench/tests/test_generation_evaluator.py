@@ -33,6 +33,24 @@ def test_extracts_citations_and_scores_presence_and_validity_against_plain_recor
     }
 
 
+def test_evaluation_reuses_one_shot_context_for_citations_and_symbols():
+    result = GenerationEvaluator().evaluate(
+        "Widget is defined at src/lib.rs:1",
+        expected_symbols=({"name": "Widget"},),
+        expected_citations=({"file": "src/lib.rs", "start": 1, "end": 1},),
+        cached_context=iter(
+            ({"file": "src/lib.rs", "start": 1, "end": 1, "text": "struct Widget;"},)
+        ),
+    )
+
+    assert result.metrics == {
+        "citation_presence": 1.0,
+        "citation_validity": 1.0,
+        "unsupported_citations": 0.0,
+        "cited_symbol_coverage": 1.0,
+    }
+
+
 def test_cited_symbol_coverage_requires_symbol_in_context_and_answer():
     symbols = (
         {"name": "Widget"},

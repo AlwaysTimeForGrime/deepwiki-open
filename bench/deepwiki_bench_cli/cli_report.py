@@ -20,6 +20,7 @@ def register_report_command(
     *,
     common_options: Callable[..., Any],
     merged: Callable[..., Any],
+    resolve_run_dir: Callable[..., Path],
     fmt: Callable[..., str],
     emit_json: Callable[..., Any],
     envelope: Callable[..., Any],
@@ -53,11 +54,7 @@ def register_report_command(
             yes_flag=yes_flag,
             no_input_flag=no_input_flag,
         )
-        run_dir = Path(run)
-        if not run_dir.exists():
-            run_dir = settings.runs_dir / run
-        if not run_dir.is_dir():
-            raise cli_error(f"run not found: {run}", code="validation_error", exit_code=2)
+        run_dir = resolve_run_dir(settings, run)
         target = Path(out_path) if out_path else run_dir / "report.html"
         if out_path or not target.exists():
             manifest = runio.load_manifest(run_dir)

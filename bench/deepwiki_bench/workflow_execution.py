@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Protocol
 
 from . import cost, runio
 from .models import Usage
-from .workflow_node_support import resolve_provider
+from .provenance import CodeProvenance, InputProvenance
+from .workflow_node_support import injected_provider, resolve_provider
 from .workflow_nodes import (
     DeciderNode,
     GenerateNode,
@@ -24,19 +25,28 @@ from .workflow_types import (
 )
 
 
+class _WorkflowGraph(Protocol):
+    name: str
+    nodes: tuple[WorkflowNode, ...]
+
+    def graph_digest(self) -> str: ...
+
+    def _incoming_slots(self) -> dict[str, dict[str, str]]: ...
+
+
 def execute_workflow(
-    workflow: Any,
+    workflow: _WorkflowGraph,
     ctx: RunContext,
     plan: WorkflowPlan,
     name: str | None,
-    code_prov: Any,
-    input_prov: Any,
+    code_prov: CodeProvenance,
+    input_prov: InputProvenance,
 ) -> WorkflowRun:
     if plan.graph_digest != workflow.graph_digest():
         raise ValueError("workflow plan does not match this workflow graph")
 
     order = plan.order
-    by_id: dict[str, Any] = {node.id: node for node in workflow.nodes}
+    by_id: dict[str, WorkflowNode] = {node.id: node for node in workflow.nodes}
     incoming = workflow._incoming_slots()
 
     for node_id in order:
@@ -178,11 +188,7 @@ def _add_usage(left: Usage, right: Usage) -> Usage:
 
 
 def _usage_from_provider(ctx: RunContext, node: WorkflowNode) -> Usage:
-    provider = None
-    if node.id in ctx.providers and ctx.providers[node.id] is not None:
-        provider = ctx.providers[node.id]
-    elif node.kind in ctx.providers and ctx.providers[node.kind] is not None:
-        provider = ctx.providers[node.kind]
+    provider = injected_provider(ctx, node)
     if provider is None:
         return Usage()
     requests = max(0, int(getattr(provider, "requests", 0) or 0))

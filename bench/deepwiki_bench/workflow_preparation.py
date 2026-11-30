@@ -6,7 +6,7 @@ import hashlib
 import json
 from collections.abc import Sequence
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from . import cost
 from .config import RunSpec
@@ -14,8 +14,11 @@ from .provenance import capture_input_provenance
 from .runners.retrieval import PreparedRetrieval, RetrievalRunner
 from .workflow_types import RunContext
 
+if TYPE_CHECKING:
+    from .workflow_nodes import RetrieveNode
 
-def retrieval_spec(ctx: RunContext, node: Any) -> RunSpec:
+
+def retrieval_spec(ctx: RunContext, node: RetrieveNode) -> RunSpec:
     if ctx.questions is None:
         raise ValueError(f"retrieval node '{node.id}' requires a questions file")
     questions = Path(ctx.questions)
@@ -78,7 +81,7 @@ def _prepared_for(ctx: RunContext, spec: RunSpec) -> PreparedRetrieval:
 
 
 def retrieval_prepared(
-    ctx: RunContext, node: Any
+    ctx: RunContext, node: RetrieveNode
 ) -> tuple[RunSpec, PreparedRetrieval]:
     spec = retrieval_spec(ctx, node)
     return spec, _prepared_for(ctx, spec)

@@ -92,19 +92,20 @@ def register_results_commands(
 
         settings = ctx.obj
         stale = results.index_results(root, check=check)
-        if check:
-            if stale:
-                for path in stale:
-                    click.echo(f"STALE: {path}", err=True)
-                raise cli_error(
-                    f"{len(stale)} index file(s) are stale. Run 'deepwiki-bench results index' to update.",
-                    code="stale_index",
-                    exit_code=1,
-                )
-            cli_render.console(plain=settings.plain).print(
-                Text("All bench-results indexes are up to date.", style="green")
-            )
-        else:
+        if not check:
             cli_render.console(plain=settings.plain).print(
                 Text(f"Indexed results under {root}", style="green")
             )
+            return
+
+        if stale:
+            for path in stale:
+                click.echo(f"STALE: {path}", err=True)
+            raise cli_error(
+                f"{len(stale)} index file(s) are stale. Run 'deepwiki-bench results index' to update.",
+                code="stale_index",
+                exit_code=1,
+            )
+        cli_render.console(plain=settings.plain).print(
+            Text("All bench-results indexes are up to date.", style="green")
+        )
