@@ -3,6 +3,17 @@ type: integration
 title: Model Provider Integrations
 description: Describes how JSON and environment configuration select generation clients and embedding clients for the API, and identifies provider-specific operational requirements.
 tags: [integrations, models, providers, configuration]
+verified:
+  - by: openwiki/0.9.0
+    at: 2026-11-30T02:38:51.337Z
+sources:
+  - id: openwiki-source-974d76e83d0299126f63f73b
+    resource: repo://api/chat/_stream.py
+  - id: openwiki-source-34d5f04a688c1ea3ce5e82bc
+    resource: repo://api/clients/litellm.py
+  - id: openwiki-source-21d85d8e7d85d9fa5d60e9f9
+    resource: repo://api/config.py
+generated: { by: "omp", at: "2026-11-30T02:38:51.337Z" }
 ---
 
 # Model Provider Integrations

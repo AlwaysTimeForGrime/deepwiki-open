@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:589c42f0b2ce2c631947b7c23f65571357e26f1869a05f956b467461bd92877a",
+  "claims": [
+    {
+      "id": "claim_8379dd8b761248d594749640dea0ea22",
+      "statement": "Corpus discovery selects source files in deterministic path order and applies configured suffix, exclusion, stride, and maximum-file filters.",
+      "evidence": [
+        {
+          "resource": "repo://bench/deepwiki_bench/corpus.py#L43-L85",
+          "version": "repo-lines-v1:sha256:0113f435629a351636c959d6b80d4b752c09512e62fc3e42e3a83c00decc66fe:eyJzZWxlY3RlZExpbmVDb3VudCI6NDMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImZkMjBjZDA3OTMyODIwMjliZWFjYjFhYzIxZGJmYjdiMGE1NjRkZjg0MDlhNjE5NzMxZGUxYTZlMWQ5NjZiMjEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjM3MjY3ZDIxYzU1YzExMzhhMGY4OWU0OGQxODQ1NWI2MDI1YWJiN2QyNjkyMjE1YzRmNzRiMTIzNTk0YTU0NTciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjhlNmNkMjRmMmVjMWVmNGJkMzhiYzBkZjAxYjhkNThjMjE2ZGI2MDYzOTlhZTNkMGJhNDQ4NDkzNGQ0MTE2YzIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImZmZDU0YTFmMjNiODVhOGNjNGRlMTFmZWE5NjdmYjBlNWM1NDc0NTgyZjlmODQ2NzAzMzY5MWY5MmE4MzVmZjQifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_ef8d69d2f1704e95b2b263882bb773d7",
+      "statement": "Retrieval preparation rejects missing questions, empty source sets, empty chunk output, and empty query sets before calling a provider.",
+      "evidence": [
+        {
+          "resource": "repo://bench/deepwiki_bench/runners/retrieval.py#L47-L94",
+          "version": "repo-lines-v1:sha256:aa638ce7cba5a120e69e2e5a7780bcbbdc66ded25c0ca685858d82ca2bf0122e:eyJzZWxlY3RlZExpbmVDb3VudCI6NDgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQzMWQ5MzJkMmMwZWFiNjcwODI0M2ViNjcwNTEzMTg1YjhlZDNiYjFmNTlmOTZhY2JiYTBmYmRhOWNjNDg3MmUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjJhOWY4YzJiYzdhMTQxYTAyMmFmM2ZlYjhhYjUwMDhlYzI1NzU3ZWYyNGFjZDA0OWY1MDg5YTc0YjdjOWFlODEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjRjNTg1Yjc1ZmQ3ZmE5YWQ2MjRlOTY5OWE3YzY5NDFmN2RlNTI4NWM5ODM1MGJjNWI1NDNlZGNkYzk3MTVkYjQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjM4NmFhOTlmY2QxM2QyN2ZjMGQyOTAyYjk4NTE2ZDczZDU2NGQ1OWY1NmU3M2E5NzljODBiZDc4NzlmOTY5ZTcifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_8bf2f52ca6a0460cb9e256ed82174e6f",
+      "statement": "A retrieval run validates returned vector counts, evaluates rankings with confidence intervals, and persists success, cancellation, or failure status in its manifest.",
+      "evidence": [
+        {
+          "resource": "repo://bench/deepwiki_bench/runners/retrieval.py#L117-L209",
+          "version": "repo-lines-v1:sha256:4903833ac196758028a36d913b6ed8c58e4f9b40e1189f1b25c43eb494d1478a:eyJzZWxlY3RlZExpbmVDb3VudCI6OTMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImZhOWFiODBlODQ3ZjZkYWZmZDA3ZTIyZTRmYjA4OTc3ZWQ3MmM2MDU4ZjA5MDQwYTgzY2QwYzQ3MjMyMjFmMDIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjEzNDIyNWJkYjNjMWE3OTExNTY2OGMyMGVlODI5YjFlYjQ4ZjY5MDhmYjQyOTQwN2JmYThkYmYyYTM0NDI1NzgiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImNiODAzYjE4MGNlMjZiODZkZWUyNmFmMWRhYWQ3MzQyOWFkZWRjNzBjMDE4YjJiNzRjNDMxMjg4ZmU3YzNlMDciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImYwMTE0MmRjOTE4OTQyZDM1M2JiNGFjODQ1Yjk5YjIyZmYzZDM4OTdlZGFkMTAwYmJhODJhNWZiNzJiMjhlNmIifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_eb34d6dc318a474cb7e0ee728d9321c0",
+      "statement": "GenerateRunner reads query and ranking artifacts from a parent retrieval run, caps selected context, scores generated answers, and persists a child manifest on success or failure.",
+      "evidence": [
+        {
+          "resource": "repo://bench/deepwiki_bench/runners/generate.py#L50-L179",
+          "version": "repo-lines-v1:sha256:91bd8fb78ec770ee88ded7d06e2b403033ce828db78201326bcd6deac96ed99b:eyJzZWxlY3RlZExpbmVDb3VudCI6MTMwLCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiI0NTk1MThmOTBiM2RmMTc3Mjk2MWMwZGE0MDI1MjMwZGQ5MDc3MjFhNDQzZjdkNDkxNjMzZjM2ZDFiNTJlNWI4IiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiIxMzQyMjViZGIzYzFhNzkxMTU2NjhjMjBlZTgyOWIxZWI0OGY2OTA4ZmI0Mjk0MDdiZmE4ZGJmMmEzNDQyNTc4IiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiIyM2E4NzhjNTkxNDkwMDNkZDEwODY2MjljNmY0NDVhZDNhYjk0MjM4YjA2MDM3YTJkNTUwYzk0OTA5YTdhOTNiIiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MywiZm9sbG93aW5nQ29udGV4dEhhc2giOiJkNmI2NjNlNzNiMzYxMjM0Y2I4ODY0Y2I1MDY0ODZiMDgxNDVjMmU4YTFlYmIzZGY5NjlkYWRmNDZhYWE3YzYxIn0"
+        }
+      ]
+    },
+    {
+      "id": "claim_bd819222644444a080958eecb8b6426b",
+      "statement": "The recipe CLI supports planning without network execution and prevents live execution when the upper cost exceeds the configured ceiling or prices are unknown without explicit allowance.",
+      "evidence": [
+        {
+          "resource": "repo://bench/deepwiki_bench_cli/cli_recipe.py#L145-L198",
+          "version": "repo-lines-v1:sha256:aa7a052d442c0d7a58b7ea99f3be738788d51bbf89f315dde86d5c6fb839e50b:eyJzZWxlY3RlZExpbmVDb3VudCI6NTQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImFiNTllNmU0MWExN2Y5Y2QxNGYzODA2YWMwMjY0YjY0MmMxMDA1MTYwM2YwZDk3NmY2MDJhYTdiMmM1OGFhNzQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImFmOGJmNWY3YjlkZmQ2MGZhMzI4ZTNiODA4MjQ1Y2MzODM4Njk3ZDRiNzU4NmExMzMzMzNkZGRjN2Y5YTY2ZWUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImIzNmNlN2JiMjk1MzljZmU4NzYzNWMwNjczODk5ZjVhMDY0NzYzY2RlODA2NjE2NDYyMjY2MzdjY2Q3ODhmYzYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUxMDRlYzcwMzU4MDQ3YmUxOWJiMzQ0NjhlZGE1YTZmOGNlOGMxZWY4MDc0Njg1NDZmMDEyMGRlM2NjMjdhM2EifQ"
+        },
+        {
+          "resource": "repo://bench/deepwiki_bench_cli/cli_recipe.py#L51-L61",
+          "version": "repo-lines-v1:sha256:ee9f83b4c376a6e18683efdd5e161d0303297cd362b0b3ebc92ca329f7d52360:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImI1OTMyODk1OTgyZGU1YjUxZTk1MTAxMDM5ZGVmZTVhNjcxNmFiOTA1MzM2YjdjNGUxYWFiZjE3N2NkM2Q2MTgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImIxMWIwZTZiOTM1ZmE4Yjg2YzIwZGQ4NDM1MzczYTYxODhmZjQ1YmEwYWVlNmE5YmFmYmQzNmFkM2RiODAyZmQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImI5ZTRjM2RiZGM5ODJjN2QyZGRhN2ZjMDZhYmJjODJkNDFlNWM2Y2FlNmM5MWMwZWY2NjM2OTBhYmE2NTg1YjUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjQ5NjAwMTQ0Y2QyYzEwZWZlYzQ0NWRlMDdmYjEzM2U3YzE1M2UwZTM1ZTE5NDY3YjM1NjRkNDQxZDY2N2JmZmYifQ"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.9.0",
+    "at": "2026-11-30T02:38:51.337Z"
+  }
+}

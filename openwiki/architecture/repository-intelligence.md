@@ -3,6 +3,19 @@ type: architecture
 title: Repository Intelligence Architecture
 description: Describes how the FastAPI service acquires repositories, builds persistent code indexes, and serves retrieval-backed analysis and generated views.
 tags: [architecture, api, repository-indexing, retrieval]
+verified:
+  - by: openwiki/0.9.0
+    at: 2026-11-30T02:38:51.337Z
+sources:
+  - id: openwiki-source-7a0fd883429b1c5d382d41ca
+    resource: repo://api/main.py
+  - id: openwiki-source-3e161b1b157d240b73ad2ed1
+    resource: repo://api/rag/pipeline.py
+  - id: openwiki-source-2d8fa6067d9e9b491be82566
+    resource: repo://api/routers/repo.py
+  - id: openwiki-source-f8fd65c3ad65d89bcd73f4b5
+    resource: repo://api/services/codemap.py
+generated: { by: "omp", at: "2026-11-30T02:38:51.337Z" }
 ---
 
 # Repository Intelligence Architecture

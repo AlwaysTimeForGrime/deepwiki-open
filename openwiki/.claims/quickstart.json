@@ -1,0 +1,60 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:1d46d84196d37798266ee4b6e9debc15839352b81944111934e96b1879ece290",
+  "claims": [
+    {
+      "id": "claim_82dd1701b16f4d029b0b0af7a29e50f4",
+      "statement": "The repository defines three connected concerns: code-aware repository intelligence, SWE-agent reliability research, and research infrastructure, and describes itself as an experimental research workstream rather than a fixed product specification.",
+      "evidence": [
+        {
+          "resource": "repo://README.md#L3-L28",
+          "version": "repo-lines-v1:sha256:6ddf707f69767bd8bef560004179731041ac7487c7318a68cad29f7105f0df46:eyJzZWxlY3RlZExpbmVDb3VudCI6MjYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY5YzFiZTZkMWJkNjA2YzIxMTVlNmYyODY0NzE5MjFhZTE4MTE2MDlkN2I3NjViNmUwN2M0MzAzODQ5YmE3NDEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjM3MDliMzc4ZTRmOTZlZjE2MWI3ZDBhNjgzNDY4MDQ4MzcxZDhmNWU5ZjViNDU4ZjhhYTNjMjU3NmZlMTRiNGYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjoyLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjYxMzE4MzJlNjcwMDUxODkzZDEwMzFjNjQ1NzRhNDk0YzdmYjdhZWRlYzliNDMwYTdmNmI5ZGQxYWUyOGFlMjQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImY4ZjZkZDA4OTA1ZDIzOTFkYzJlMDkzNTVmYzliNjMxYTA2Njk4NTFjNmFiMjkxNWMwZTJmMTE4ZTFmZTlhZDcifQ"
+        },
+        {
+          "resource": "repo://README.md#L86-L90",
+          "version": "repo-lines-v1:sha256:d04e055e6facba19a125f8e38ec03499db82b9d0d4fa273c58b26564281c8f72:eyJzZWxlY3RlZExpbmVDb3VudCI6NSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiOGFkNGVmMTIyYjIxMWFlZWJhZjMzYTgzOGI0NzQ5ZDkzZGZlNzg0MmY1ZWJjMDUxMGM5NmNjOGZiZjA4M2EwYSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNTlhY2Y5OGY0ZWQzY2UyNWJkYmU0ZDc2ZTkyNmM2MjY2MDUzOTY0MWM2YjljYTVhYjRiYjc4NGFmMmQ0ZDA3YSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMjZhOWY4MDM2ZTExNmYwOGYxYjlmM2E3NmJkNjkzMTgwNmU5NGUyOTkxYmI2OTE5YTI3NTM3YWM0YzAxMThiNCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjAsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_4288090371bb4f2b89a758956f310766",
+      "statement": "The API and benchmark are separately packaged Python projects; the API README documents uv-based setup/startup and the bench project exposes a deepwiki-bench console command.",
+      "evidence": [
+        {
+          "resource": "repo://api/README.md#L109-L116",
+          "version": "repo-lines-v1:sha256:ce3648e46e75e9471874de7c41ed6fbe00284b0d7c54bd2c78c2ad67400e53cd:eyJzZWxlY3RlZExpbmVDb3VudCI6OCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYWI2YzViNzI4MDcyMTcwYWQxYmZhYjc4YzZlNzg3NDE4ODZkY2YwYWRkMzE4MmVhNmVhMGJmMDhlNjY0YzNhZSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMGU1NWQ2NTRjNWE0ODhiNjRmYjE3Yzc0MmUwZWY1ZmFhMDYxMmViODYzYjViZWUxMWQ4NDI5OTAwZjhiNzM0NSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNTRmYTUxMWJlN2YxNTBiMDBkZmIwOThlNWI2OTcxODYwNWQ0NDA4YWYwMjIyNmM5ODg4YzJhMjA5OTZiYzczOCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMGY1MjE4NzQ2Mjk5ZDBkZjIzZDhmOTc2YTg1YjY1YWNmZDM1NWNmOGRjMTczNjNkZjhkYzFmNzMzNGExNmFhZSJ9"
+        },
+        {
+          "resource": "repo://api/README.md#L15-L20",
+          "version": "repo-lines-v1:sha256:dfe10a119fbd6f179cbd6399a9de5cb6b10bb919c699c77a3e9aeb367d7cee26:eyJzZWxlY3RlZExpbmVDb3VudCI6NiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMWQzMjBiMGM4MGIwZTZhY2UxMjVjZTI4ZDA5MmQwMGQ5YTQwY2ExZmQ3NDA1MmI1OTg1ODIxMDIwNTUxYTRhYyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiN2VjNTY4ZWFkZGNjNDg0MDI2ZjFlMzJhZjIyYzc1ZjM4NTM2MmNmMmM1YzFkZDk2OGMwNTkyZjU3MTk1ODMzMCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNmRlZDAxZWJhMWY3ZTRiNWFhYjViMDgyYjFjOTVkYThjNzk1Mzc3MzhkNDYyNjA5MDk2ZTBlNzk5MmE4YjA3MCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiY2ZhOTQwOTA5YjUxYjljNjI5ZDVmNjFlMDljNmU4MTYwOWM0OGIzNDU2OTFhYWI1OWMwMzYzZWRhYTFmYTBhZiJ9"
+        },
+        {
+          "resource": "repo://api/pyproject.toml#L1-L5",
+          "version": "repo-lines-v1:sha256:249a1edff871770c95235d0437dae9cd6b0305e917acd79ea9961ae2f1a80842:eyJzZWxlY3RlZExpbmVDb3VudCI6NSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNzAyYTgxYzM4MzZlZGVmMmQwYmExMWQyMzUzZmI2ZGFiYzc3NzE1MGE3Y2E4M2VhMGQ5ZTlhNzAzMTNmZWFiYiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNzVmYjFhMjdhZmQ3YTBlZGViYmQ5OGZjNTkzMzE3MDYyMDgzNWM4NzEzZTFjNmFiY2I1Yjk2M2IzMmNhMWVhMCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjAsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMmU3ZjJiYTQ5MTdjZDM4ZDc4NjM5NjgzNDQ0NzViNjg5OWY3YjMyZWU4MWU0MDAxZjMxNjNjNzA4ZTRmNGY3YyJ9"
+        },
+        {
+          "resource": "repo://bench/pyproject.toml#L1-L5",
+          "version": "repo-lines-v1:sha256:69bb7b2cdba00f4abceb9bcdeaa4262c554c077928bbfe902b94820131bb9fce:eyJzZWxlY3RlZExpbmVDb3VudCI6NSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMjU5N2Q5NzNkNDk4YWMxOGIwZjRhN2FmZDA0N2RiNGQwMmYwNjJhNjM5M2UzOGEzYjkxNmZiZTA4YzcxOGE2OSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMjFiNzIyZDc5ZjkwMTlkMGZkODVjOWZjZDY5YzQ5Y2U4MTE4ZDIyNDc5MDNhODA4NTg1N2FjZGNhZGFlNjEyMSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjAsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNjE3YmQxMzk2ZWZiNzlkZjEzNGNhMjY3NzMwMTU3MzI0OWZlM2Q1NDBiNzc3ZmY3ZDI5NTkzZjljYTFiNzE5ZCJ9"
+        },
+        {
+          "resource": "repo://bench/pyproject.toml#L44-L49",
+          "version": "repo-lines-v1:sha256:5747102fff71c0c8506701214258ccd09c77bdb1f4fbb610b2ebcc276fd0c6fb:eyJzZWxlY3RlZExpbmVDb3VudCI6NiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNTZmYmJhODg1ODY1NzVkMzYwNmNhMDIzZWZmYTU5MTk5OTBkMzJiYjQ1Njg4N2IzMGU0NjcyMzgzNjM1NmMyMiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMGQxY2ZlMWEzNjU4YjlkMWFiZDk5ZDRlNzI5MmU5ZGMzZGQwNDIxNDRlZTgzY2I1NjlhYTUzNmVmOTNjOGYxZCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMGFhMDE1N2I3YzM5NzU3OTI2OGUzOGJkYzA1ZmUyNmZjNmNiYjA4MzY4MmY0MTkxOWNiNTFiNTliYjJiZjhlZiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMGE4OTgyMDc5ZWEyNjkwNjk3ZGFkNDg0OGU5YjdjNWY4NjE0YjgxZjA1M2ZjODhkYWU0MGM1ZTg5OWQyYTI3MCJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_2c3dde7a6d204a26bc7fda266a3ea1f5",
+      "statement": "The repository research philosophy progresses from an engineering concern through a falsifiable hypothesis and executable experiment to measured evidence and, when justified, a deterministic invariant.",
+      "evidence": [
+        {
+          "resource": "repo://README.md#L30-L50",
+          "version": "repo-lines-v1:sha256:e71b134533ad774f95a59d0655f449d8f42eeb5eddc49a8925728f92bc845299:eyJzZWxlY3RlZExpbmVDb3VudCI6MjEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjJmNzNhZmE4ZmM0MzQyMGMwNDM1MzU4NTUzOTU4NjUwN2EzOTAxNDcyMGVlM2FiYjk5ZDdiZTJlMWZlNmQwMmQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQzMGZmZjg1YmUyZmJiOWU3ZWQxMjI1OWQ0N2EyYjM2OTI2MmMyYmFiZmY3YzgwN2U5NTQwMjJhOThhOThiYmYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImU5ZjcxMGE3YzQ2NWFhM2I2NDQwMmY3ZTZlOThkYjEwYzQ0NDU5NjE4ZTgzOTcwYTBjMzNlYjlkOGVlNWNhYTkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImQ0ZWI5NTU2YWE5NmNlNmYyMWQ3OWFhZTIyYTUxYjQzNjNjY2YzM2FlOWM2N2Y3MTgxOGI4N2RlNTc4OTZlM2YifQ"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.9.0",
+    "at": "2026-11-30T02:38:51.337Z"
+  }
+}

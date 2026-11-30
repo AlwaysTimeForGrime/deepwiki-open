@@ -1,0 +1,78 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:3e6ea463692733016fe2af5e1d4ed09f97c470ec6ea1c1d06e8d6f2927451774",
+  "claims": [
+    {
+      "id": "claim_0b81b5e4b05e44b39971d397f7dadf2c",
+      "statement": "Workflow code provenance hashes package/runtime/revision/worktree/dependency inputs, while input provenance records the repository and optional lockfile and questions digests.",
+      "evidence": [
+        {
+          "resource": "repo://bench/deepwiki_bench/provenance.py#L115-L186",
+          "version": "repo-lines-v1:sha256:c35da1b5eea5499ca3539a7c82106ab2abc0414e3b36defc187fca361dbdc117:eyJzZWxlY3RlZExpbmVDb3VudCI6NzIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQyNjgyMGU4MWViZDMyZjNiZjJlZmUwZGFhNDNhNGI4NjNjZDJkZjUzNDQzODJjNjA5ZTRiNmQ3ZjFkMWI0YzUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjMwYzFmMTg4ZjE0MmVkN2E4MjQ2ODBiMjA3MTcyYzU1MTliYzYxNGE0OGZkYTdjZjE2N2VkYjhkZGY3OTk1NmMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjYyNmZjMTg3ZDllOWVhYWY5NzMzMDZjOTQ4MzllZmQ2NDhmNmE1NGEwMmFjY2M1Yjg5OGRmYWFjZjkzYmZmOTgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImY3MWE3MzczOWMzN2E3MTcyZTk0OGUxOGYwNmMyYTFhNThiZDhkMWVhN2FjOWU0ODM0NWU4MmE3ZDhiMWRkNDQifQ"
+        },
+        {
+          "resource": "repo://bench/deepwiki_bench/provenance.py#L15-L33",
+          "version": "repo-lines-v1:sha256:f33501f1ec805cee48a74b625881a5a487d91086ff12bc8e78ab51adf4477471:eyJzZWxlY3RlZExpbmVDb3VudCI6MTksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImMzYWExOGJjZmM1NzdkMWFjOTJjMDdhNjFlNzMyY2Q1NGQ1ZTA2Y2M2ZTA0NjBhZGE2MzE1OWExNzA3YmY2NmEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImI3NWY2NWZkNzA2NzU1ZDc0N2I3ZjZlNTE2YTM1MzkyYWFkYjg5OTk2YTcwNDViYzQ4MWI0MTQ4MjZiZGUyNzMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImNkNDE2ZjUzZTdiY2Q1MWM2ZGVhZWE4MGFlMmEwMWNjYmRmMGZlNWQwZjNmMDAzZTI5NThlMzhjNzM2OWU3YzcifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_e7afdb08e05049069c0ff102e0747415",
+      "statement": "The publisher refuses missing or non-succeeded workflow manifests and publishes canonical records beneath repo/campaign/experiment/variant/runs/run_id.",
+      "evidence": [
+        {
+          "resource": "repo://bench/deepwiki_bench/results_publish.py#L34-L80",
+          "version": "repo-lines-v1:sha256:8d02fa0b90ae0f0a3c39e8d0e3268ec1bea6e8ce246164d372c85e4162c02ce3:eyJzZWxlY3RlZExpbmVDb3VudCI6NDcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImVmOTVlNDIwZGJmNjc0MDIwNjNlNzg3YzVjZjE1ODkzMTU3NmRlMGJhZDBiYzY4M2NhZjJlZjExMWQxZjc1YzciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImE5OGIwNjNkOWI0N2U2NTM3OTYyNTU3MmNjZTE5NzY2OWQ1NzY3ZTEyYzE4YmUwNzU2NTJiOGNkOTgxY2U4ZDUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjE4OTU1ZDFlOGMwOTUxMjM1ODZiYjY1MDhkYzVmNmRlZWNlMzViNmUyZDU5ODQ2ZTE2MTEyOTlmZDUzNDc2YjEifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_960818dcb15c4d95bcbf79c357f74fe9",
+      "statement": "Publication copies bounded small artifacts into run records, hashes heavy chunk and ranking artifacts, and archives workflow and child-run files by default.",
+      "evidence": [
+        {
+          "resource": "repo://bench/deepwiki_bench/results_publish.py#L88-L154",
+          "version": "repo-lines-v1:sha256:72693e89ab880478bcb5c88719bace2dcaf261be12b92aa23a31eb9f84f9fb24:eyJzZWxlY3RlZExpbmVDb3VudCI6NjcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjRhZTI3MzZiYjdlMzZkNzlhZGM2M2EzNDA5N2U2OWRkMjUzYmVkYmNlN2M0NTNhNDg1Y2ZjYzQ4Y2U4ZTQ0M2MiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjNmNTMxMzA2ZGQ1Y2I4YmVhODE4ZTdkYTgxZWI4ZTdiOWJhM2JiYmM0Y2UxYjVmOTc1ODIyYTJhOTgwNGQzY2MiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjllNTczMWFhMGYxYjhlZTliYWI5ZTA3ZmNjM2YwYjgyM2IzZjEzYjZkZmIxZDcxMGEyMjllMzIzNTA3ZGEwNGEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjhhYzE1Zjg1YmVlZWE5NTQ3MDg5MzhmZjJiZmZjMThjNGVmNGRiYTQ4OTE1ZjE0ZWZiNDY3ZGQwOGEzNTUzZjYifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_0ba6b9a91161407e9107bdbe130e509b",
+      "statement": "Publishing stages the run, generates indexes, and rolls back installed run/archive directories, new metadata, and generated indexes if the commit phase raises.",
+      "evidence": [
+        {
+          "resource": "repo://bench/deepwiki_bench/results_publish.py#L231-L296",
+          "version": "repo-lines-v1:sha256:9ea6497293b3e5e5caf35f08d90f79cc201fd30f4208e60a2924bb0195682238:eyJzZWxlY3RlZExpbmVDb3VudCI6NjYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImEzOTRlZWIwYWJhMjExNzE3NmFhNjAzMmFmMjZiZmUwZmM4MzRhMDVhMzE0OWNjZjNkNWQ3YWY0NmExNzgzMTgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjEzYjIyMzQzZTljNzU1OTIzM2RjNDZkY2VhNTg5OTY1OGY2Yzg2YTczMTRmYTQ2MjA5OGYyOTI4YWY2YWQzZjUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjE2Zjg3YTQ3MDUwYTI5NDYyNDVjNWMwNzFjMDFmMDZmNDRhOTJlNDJiZjA0NTFkOWNmYTU3NTA2NGJlZDUzYzEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImYyNzE1OGRjODI0YTZmOTAwMmVlNjYyZTgyNzBjMTk4ZjNjODBhOGI3YWJlZDg1MzJmYTQ1ZTNmY2M0YjJkOTQifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_3465807299c145d9bc5745d5b82b92e1",
+      "statement": "Run discovery validates each run record against its run ID and expected hierarchy path, then sorts the records deterministically by hierarchy and creation time.",
+      "evidence": [
+        {
+          "resource": "repo://bench/deepwiki_bench/results_store.py#L44-L94",
+          "version": "repo-lines-v1:sha256:0e1e5dc14bb7925eec62968319d8ebcca382f8992b920ce4f2f99c022751aca3:eyJzZWxlY3RlZExpbmVDb3VudCI6NTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjZjZmFlZTcxOGU2YjlkOTZmMGE4ZmI3ODhmNzIxMzkzMTc2YWFjNDEzZGI0YzEwMDNlZDczNjQzNDIxNjNkOTIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjllY2ZmZjk1ZWVjNjY3NTAwNDQ4NTk3NmI0M2JiMDU4MzI1YmVkMDViOTgzY2ZhNzEzMGIzNzc4NDk0ZGNhNDkiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijg0YjEyMmViNGI1OTgxMjYyNWQ4NDRmNWYxZTMwZjNkYmRiMjNiNjA1Njk5MmZhNDMxZDQ1M2UxZDg0ODA0NzEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjU0YWVjMmE3NjEwOTNjOWI3ZjBjOGZhM2QzZTFlMGY0NDYwZTkwOGVjYmVkYjhjZTgwM2RhZjQxMTdhNjc2M2QifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_f88f9103694540a0a5ebc9fb9bc6429b",
+      "statement": "The result indexer regenerates AGENTS.md, INDEX.md, and index.json from discovered run records, and check mode reports changed outputs without writing them.",
+      "evidence": [
+        {
+          "resource": "repo://bench/deepwiki_bench/results_catalog.py#L23-L80",
+          "version": "repo-lines-v1:sha256:e2befc2f096e6dd5192a58e9a36fa93f3d96d96b88990dfa519fe23d739cf75d:eyJzZWxlY3RlZExpbmVDb3VudCI6NTgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQ1YmFlMjZmODljZWZjYTY0MzU0MDc4Yjc3OWQ4ODQ2OTJkOTVjNDljYjk5ZjBmYjg4MGMwMzU3MGQwMDQzYmMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjMwODNlNDRmZWUwNzQ3MTU0MjU0NTM3ZGM3MTJmMzBhZTNkZDk5MmIyNDNmOGI1NDRjYzEwOTFiMTg5NTQ1ZWIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImEyOGQxMzEwNjY0YWZhYjk5YThjMzcxOThiZDQ4YzI0ZTFiZTc0OWJjYWZhMTdjMTM0NGI3NWEwNTVkZDZmNmEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjMxNTk5NGJhYTAxYmUyZWZiYTI4ZmRiMWIzNjRlMTgzYmViYzljZTUzNjVhYmQzZGQ3OTRiMTZmN2IyODU4MDQifQ"
+        },
+        {
+          "resource": "repo://bench/deepwiki_bench/results_store.py#L97-L109",
+          "version": "repo-lines-v1:sha256:2c52375f97505d5f5e5f77add1daf1ab4bb8d68b14da652ff5097d21dca0fb53:eyJzZWxlY3RlZExpbmVDb3VudCI6MTMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjE4NDU0YmYzMzFhYmI4ZGY1ZGViZmJmNzhmNDEyODRlMWQ3MTNhOTdiYzFkY2QyYTFhNGM1OTNkMWNmZmMxZGMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjMwZTJhNDY1MDA5NWZhOTVkMGUyYmI0MWIyZGIyOTA5NGQzNDA0ZDI4Y2UxMjMzOWVjODhiYjRiNWM1YmU4ZjYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjJjMTEyNGQ0Yzk1ZGJkOGQ5YmIxZTNiYzMwODhiZWQ3NTViZmNhMGEwZDdhZDRhZTMwYjNhOTA3OTMxNGU4MDIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.9.0",
+    "at": "2026-11-30T02:38:51.337Z"
+  }
+}

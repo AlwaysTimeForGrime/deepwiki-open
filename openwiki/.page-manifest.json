@@ -1,0 +1,61 @@
+{
+  "schemaVersion": 1,
+  "pages": {
+    "/openwiki/architecture/repository-intelligence.md": {
+      "pageVersion": "sha256:8a1d0650557141e1e61f9911b319133261e2aa5ed1ef7767eb5cce13948ca3f3",
+      "completedBy": "omp",
+      "completedRunId": "17071f71-f84c-4801-98cf-876898b384d2",
+      "gitHead": "fe457b7dff724162745e714c93c2963d9e41962a",
+      "sourceFingerprint": "sha256:4db648197765a2a26e87dc32e7edfd6c57bb26a628d216b66a0bc6d756f938f6"
+    },
+    "/openwiki/bench/evaluation-system.md": {
+      "pageVersion": "sha256:252ff71c6cfb3f67e19945056af8ed4ff15581f8ac7217e8158e970c847f2a50",
+      "completedBy": "omp",
+      "completedRunId": "17071f71-f84c-4801-98cf-876898b384d2",
+      "gitHead": "fe457b7dff724162745e714c93c2963d9e41962a",
+      "sourceFingerprint": "sha256:4db648197765a2a26e87dc32e7edfd6c57bb26a628d216b66a0bc6d756f938f6"
+    },
+    "/openwiki/bench/experiment-workflows.md": {
+      "pageVersion": "sha256:589c42f0b2ce2c631947b7c23f65571357e26f1869a05f956b467461bd92877a",
+      "completedBy": "omp",
+      "completedRunId": "17071f71-f84c-4801-98cf-876898b384d2",
+      "gitHead": "fe457b7dff724162745e714c93c2963d9e41962a",
+      "sourceFingerprint": "sha256:4db648197765a2a26e87dc32e7edfd6c57bb26a628d216b66a0bc6d756f938f6"
+    },
+    "/openwiki/bench/results-and-provenance.md": {
+      "pageVersion": "sha256:3e6ea463692733016fe2af5e1d4ed09f97c470ec6ea1c1d06e8d6f2927451774",
+      "completedBy": "omp",
+      "completedRunId": "17071f71-f84c-4801-98cf-876898b384d2",
+      "gitHead": "fe457b7dff724162745e714c93c2963d9e41962a",
+      "sourceFingerprint": "sha256:4db648197765a2a26e87dc32e7edfd6c57bb26a628d216b66a0bc6d756f938f6"
+    },
+    "/openwiki/integrations/model-providers.md": {
+      "pageVersion": "sha256:eb0c245224cac070029f029049f86187335fff02894d85b7479d4ad8abef397c",
+      "completedBy": "omp",
+      "completedRunId": "17071f71-f84c-4801-98cf-876898b384d2",
+      "gitHead": "fe457b7dff724162745e714c93c2963d9e41962a",
+      "sourceFingerprint": "sha256:4db648197765a2a26e87dc32e7edfd6c57bb26a628d216b66a0bc6d756f938f6"
+    },
+    "/openwiki/operations/development-and-guards.md": {
+      "pageVersion": "sha256:2edd95f446425b4e5963137cf0c6273f5bc6651ed99d647267ed1109e9661cf2",
+      "completedBy": "omp",
+      "completedRunId": "17071f71-f84c-4801-98cf-876898b384d2",
+      "gitHead": "fe457b7dff724162745e714c93c2963d9e41962a",
+      "sourceFingerprint": "sha256:4db648197765a2a26e87dc32e7edfd6c57bb26a628d216b66a0bc6d756f938f6"
+    },
+    "/openwiki/quickstart.md": {
+      "pageVersion": "sha256:1d46d84196d37798266ee4b6e9debc15839352b81944111934e96b1879ece290",
+      "completedBy": "omp",
+      "completedRunId": "17071f71-f84c-4801-98cf-876898b384d2",
+      "gitHead": "fe457b7dff724162745e714c93c2963d9e41962a",
+      "sourceFingerprint": "sha256:4db648197765a2a26e87dc32e7edfd6c57bb26a628d216b66a0bc6d756f938f6"
+    },
+    "/openwiki/workflows/chat-and-wiki-generation.md": {
+      "pageVersion": "sha256:3b86899065b234524d44dbd3a9351259740a7170290947723cc61fe2552e705b",
+      "completedBy": "omp",
+      "completedRunId": "17071f71-f84c-4801-98cf-876898b384d2",
+      "gitHead": "fe457b7dff724162745e714c93c2963d9e41962a",
+      "sourceFingerprint": "sha256:4db648197765a2a26e87dc32e7edfd6c57bb26a628d216b66a0bc6d756f938f6"
+    }
+  }
+}

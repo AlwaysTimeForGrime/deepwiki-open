@@ -3,6 +3,19 @@ type: workflow
 title: Chat and Wiki Generation Workflows
 description: Traces repository chat and asynchronous wiki-generation requests through retrieval, model streaming, task state, page post-processing, and local cache persistence.
 tags: [workflow, chat, wiki-generation, streaming]
+verified:
+  - by: openwiki/0.9.0
+    at: 2026-11-30T02:38:51.337Z
+sources:
+  - id: openwiki-source-965274a870615da26b0de779
+    resource: repo://api/routers/wiki.py
+  - id: openwiki-source-617f5f2737ea87c19c113612
+    resource: repo://api/services/research.py
+  - id: openwiki-source-b63c5d285e8748ebb68c4b09
+    resource: repo://api/services/wiki/io.py
+  - id: openwiki-source-e29613fdf740ae9dbfe8a9c7
+    resource: repo://api/services/wiki/tasks.py
+generated: { by: "omp", at: "2026-11-30T02:38:51.337Z" }
 ---
 
 # Chat and Wiki Generation Workflows
