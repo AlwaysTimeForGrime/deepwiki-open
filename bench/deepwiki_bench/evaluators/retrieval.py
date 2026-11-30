@@ -40,11 +40,12 @@ class RetrievalEvaluator:
         ranked: Mapping[str, Sequence[RankedResult]],
     ) -> tuple[MetricResult, RetrievalRunMetadata]:
         """Score the supplied ranked results and return metrics with run metadata."""
-        query_list = list(queries)
-        result = metrics.evaluate_ranked_results(query_list, ranked, k_values=self.k_values)
+        result = metrics.evaluate_ranked_results(
+            queries, ranked, k_values=self.k_values
+        )
         metadata = RetrievalRunMetadata(
             evaluator=self.name,
-            query_count=len(query_list),
+            query_count=len(queries),
             k_values=self.k_values,
         )
         return result, metadata

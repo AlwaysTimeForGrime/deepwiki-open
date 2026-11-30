@@ -67,9 +67,8 @@ class PurityEvaluator:
         ranked: Mapping[str, Sequence[RankedResult]],
     ) -> tuple[MetricResult, PurityRunMetadata]:
         """Score ranked chunks and return metrics with run metadata."""
-        query_list = list(queries)
         per_query: dict[str, dict[str, float]] = {}
-        for query in query_list:
+        for query in queries:
             results = ranked.get(query.id, ())
             values: dict[str, float] = {}
             for k in self.k_values:
@@ -78,13 +77,13 @@ class PurityEvaluator:
 
         names = [name for k in self.k_values for name in self._metric_names(k)]
         metrics = (
-            {name: sum(row[name] for row in per_query.values()) / len(query_list) for name in names}
-            if query_list
+            {name: sum(row[name] for row in per_query.values()) / len(queries) for name in names}
+            if queries
             else {}
         )
         return MetricResult(metrics=metrics, per_query=per_query), PurityRunMetadata(
             evaluator=self.name,
-            query_count=len(query_list),
+            query_count=len(queries),
             k_values=self.k_values,
         )
 

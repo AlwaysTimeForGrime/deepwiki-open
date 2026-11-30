@@ -289,6 +289,16 @@ def _emit_json(payload: dict[str, Any]) -> None:
     click.echo(json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False))
 
 
+def _emit_cli_error_json(code: str, message: str, hint: str | None) -> None:
+    _emit_json(
+        {
+            "schema_version": 1,
+            "command": "cli",
+            "status": "failed",
+            "error": {"code": code, "message": message, "hint": hint},
+        }
+    )
+
 # ---------------------------------------------------------------------------
 # shared command options
 
@@ -631,6 +641,7 @@ register_report_command(
     cli,
     common_options=common_options,
     merged=_merged,
+    resolve_run_dir=_run_dir,
     fmt=_fmt,
     emit_json=_emit_json,
     envelope=_envelope,
@@ -695,17 +706,10 @@ def main(argv: list[str] | None = None) -> int:
         return int(result) if isinstance(result, int) else 0
     except click.ClickException as exc:
         if json_requested:
-            _emit_json(
-                {
-                    "schema_version": 1,
-                    "command": "cli",
-                    "status": "failed",
-                    "error": {
-                        "code": getattr(exc, "code", "usage_error"),
-                        "message": str(exc),
-                        "hint": getattr(exc, "hint", None),
-                    },
-                }
+            _emit_cli_error_json(
+                getattr(exc, "code", "usage_error"),
+                str(exc),
+                getattr(exc, "hint", None),
             )
         elif "--plain" in args or not sys.stderr.isatty():
             click.echo(f"error: {exc}", err=True)
@@ -723,14 +727,7 @@ def main(argv: list[str] | None = None) -> int:
         return 130
     except Exception as exc:
         if json_requested:
-            _emit_json(
-                {
-                    "schema_version": 1,
-                    "command": "cli",
-                    "status": "failed",
-                    "error": {"code": "internal_error", "message": str(exc), "hint": None},
-                }
-            )
+            _emit_cli_error_json("internal_error", str(exc), None)
         else:
             console = cli_render.error_console(plain="--plain" in args)
             if debug:

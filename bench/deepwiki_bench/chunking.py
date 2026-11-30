@@ -34,19 +34,21 @@ class FixedWindowChunker:
 
     def chunk(self, source: SourceFile) -> list[Chunk]:
         lines = source.text.splitlines()
-        return [
-            Chunk(
-                text="\n".join(lines[index : index + self.lines_per_chunk]),
-                file=source.path,
-                start_line=index + 1,
-                end_line=min(index + self.lines_per_chunk, len(lines)),
-                variant=self.name,
-                budget=self.lines_per_chunk,
-                budget_unit="lines",
+        chunks: list[Chunk] = []
+        for index in range(0, len(lines), self.lines_per_chunk):
+            window = lines[index : index + self.lines_per_chunk]
+            chunks.append(
+                Chunk(
+                    text="\n".join(window),
+                    file=source.path,
+                    start_line=index + 1,
+                    end_line=min(index + self.lines_per_chunk, len(lines)),
+                    variant=self.name,
+                    budget=self.lines_per_chunk,
+                    budget_unit="lines",
+                )
             )
-            for index in range(0, len(lines), self.lines_per_chunk)
-            if lines[index : index + self.lines_per_chunk]
-        ]
+        return chunks
 
 
 class WordChunker:

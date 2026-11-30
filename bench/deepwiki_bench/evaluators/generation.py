@@ -133,9 +133,12 @@ class GenerationEvaluator:
     ) -> MetricResult:
         citations = extract_citations(answer)
         expected = tuple(_citation(record) for record in expected_citations)
-        ranges = _context_ranges(cached_context) if not isinstance(cached_context, str) else {}
+        context = cached_context
+        if not isinstance(context, (str, Mapping, Sequence)):
+            context = tuple(context)
+        ranges = _context_ranges(context) if not isinstance(context, str) else {}
         valid = sum(_citation(citation) in expected for citation in citations)
-        symbol = cited_symbol_coverage(answer, cached_context, expected_symbols)
+        symbol = cited_symbol_coverage(answer, context, expected_symbols)
         values = {
             "citation_presence": min(len(citations) / len(expected), 1.0) if expected else float(not citations),
             "citation_validity": valid / len(citations) if citations else 0.0,

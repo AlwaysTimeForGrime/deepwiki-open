@@ -8,18 +8,22 @@ import tempfile
 from pathlib import Path
 
 
+def _generated_index_paths(root: Path) -> set[Path]:
+    return {root / "index.json", *root.rglob("AGENTS.md"), *root.rglob("INDEX.md")}
+
+
 def snapshot_generated_indexes(root: Path) -> dict[Path, bytes]:
     """Capture generated catalog files so a failed publish can restore them exactly."""
     if not root.exists():
         return {}
-    paths = {root / "index.json", *root.rglob("AGENTS.md"), *root.rglob("INDEX.md")}
+    paths = _generated_index_paths(root)
     return {path: path.read_bytes() for path in paths if path.is_file()}
 
 
 def restore_generated_indexes(root: Path, snapshots: dict[Path, bytes]) -> None:
     """Remove new catalog files and restore previous bytes with per-file atomic replaces."""
     if root.exists():
-        current = {root / "index.json", *root.rglob("AGENTS.md"), *root.rglob("INDEX.md")}
+        current = _generated_index_paths(root)
         for path in current - snapshots.keys():
             if path.is_file():
                 path.unlink()

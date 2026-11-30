@@ -2,23 +2,36 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Protocol
 
 from .workflow_types import NodeOutput, RunContext
 
 
-def resolve_provider(ctx: RunContext, node: Any) -> Any | None:
-    """Resolve node-specific injection, kind fallback, or node-built provider."""
-    if node.id in ctx.providers and ctx.providers[node.id] is not None:
-        return ctx.providers[node.id]
+class ProviderNode(Protocol):
+    id: str
+    kind: str | None
+
+    def build_provider(self) -> Any | None: ...
+
+
+def injected_provider(ctx: RunContext, node: ProviderNode) -> Any | None:
+    """Return an injected provider without building or mutating provider state."""
+    provider = ctx.providers.get(node.id)
+    if provider is not None:
+        return provider
     kind = getattr(node, "kind", None)
-    if (
-        isinstance(kind, str)
-        and kind in ctx.providers
-        and ctx.providers[kind] is not None
-    ):
-        ctx.providers[node.id] = ctx.providers[kind]
-        return ctx.providers[node.id]
+    if isinstance(kind, str):
+        return ctx.providers.get(kind)
+    return None
+
+
+def resolve_provider(ctx: RunContext, node: ProviderNode) -> Any | None:
+    """Resolve injected providers first, else build and cache a node provider."""
+    provider = injected_provider(ctx, node)
+    if provider is not None:
+        if ctx.providers.get(node.id) is None:
+            ctx.providers[node.id] = provider
+        return provider
     built = node.build_provider()
     if built is not None:
         ctx.providers[node.id] = built

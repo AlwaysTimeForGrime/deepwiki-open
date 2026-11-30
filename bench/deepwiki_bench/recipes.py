@@ -147,6 +147,7 @@ def _node_from_command(
     if cls is RetrieveNode:
         raw_extensions = _cfg(settings.config, "corpus.extensions", [".rs"])
         raw_exclude = _cfg(settings.config, "corpus.exclude", [])
+        raw_max_files = _cfg(settings.config, "corpus.max_files")
         defaults = {
             "provider": str(
                 _cfg(settings.config, "embedding.provider", "voyage-context")
@@ -170,9 +171,7 @@ def _node_from_command(
             ),
             "top_k": int(_cfg(settings.config, "retrieval.top_k", 10)),
             "max_files": (
-                int(_cfg(settings.config, "corpus.max_files"))
-                if _cfg(settings.config, "corpus.max_files") is not None
-                else None
+                int(raw_max_files) if raw_max_files is not None else None
             ),
             "k_values": configured_k,
             "extensions": (
