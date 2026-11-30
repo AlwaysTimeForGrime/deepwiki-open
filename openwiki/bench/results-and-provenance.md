@@ -3,6 +3,19 @@ type: operations
 title: Benchmark Results and Provenance
 description: Explains how workflow runs capture provenance, how successful runs are published into a navigable results hierarchy, and how indexes and artifacts are handled.
 tags: [benchmark, results, provenance, storage]
+verified:
+  - by: openwiki/0.9.0
+    at: 2026-11-30T02:38:51.337Z
+sources:
+  - id: openwiki-source-fdacb265e3503dd04391b5e5
+    resource: repo://bench/deepwiki_bench/provenance.py
+  - id: openwiki-source-c768f50f07d522912f8fa7a3
+    resource: repo://bench/deepwiki_bench/results_catalog.py
+  - id: openwiki-source-9711324949fa2af4272d59b5
+    resource: repo://bench/deepwiki_bench/results_publish.py
+  - id: openwiki-source-17a286af077345619d1d2f12
+    resource: repo://bench/deepwiki_bench/results_store.py
+generated: { by: "omp", at: "2026-11-30T02:38:51.337Z" }
 ---
 
 # Benchmark Results and Provenance

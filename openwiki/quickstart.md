@@ -3,6 +3,19 @@ type: guide
 title: Repository Quickstart
 description: Orients researchers to the DeepWiki API, reusable evaluation bench, and repository guard tooling, with links to the relevant architecture and workflow guides.
 tags: [quickstart, navigation, research]
+verified:
+  - by: openwiki/0.9.0
+    at: 2026-11-30T02:38:51.337Z
+sources:
+  - id: openwiki-source-3735ab176e28991527cac53d
+    resource: repo://api/pyproject.toml
+  - id: openwiki-source-5fede8072dc5e1997edd8ad3
+    resource: repo://api/README.md
+  - id: openwiki-source-0e4873fe2b307e6d174b3fed
+    resource: repo://bench/pyproject.toml
+  - id: openwiki-source-23775c3de52f3ab95a13cb8b
+    resource: repo://README.md
+generated: { by: "omp", at: "2026-11-30T02:38:51.337Z" }
 ---
 
 # Repository Quickstart

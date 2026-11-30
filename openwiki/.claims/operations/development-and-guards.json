@@ -1,0 +1,76 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:2edd95f446425b4e5963137cf0c6273f5bc6651ed99d647267ed1109e9661cf2",
+  "claims": [
+    {
+      "id": "claim_1f83a6ea0fa749a29cc429a54c703790",
+      "statement": "The API project supports Python 3.13 through 3.14, and its README documents uv sync --project api and uv run --project api python -m api.main as setup and startup commands.",
+      "evidence": [
+        {
+          "resource": "repo://api/README.md#L109-L116",
+          "version": "repo-lines-v1:sha256:ce3648e46e75e9471874de7c41ed6fbe00284b0d7c54bd2c78c2ad67400e53cd:eyJzZWxlY3RlZExpbmVDb3VudCI6OCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYWI2YzViNzI4MDcyMTcwYWQxYmZhYjc4YzZlNzg3NDE4ODZkY2YwYWRkMzE4MmVhNmVhMGJmMDhlNjY0YzNhZSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMGU1NWQ2NTRjNWE0ODhiNjRmYjE3Yzc0MmUwZWY1ZmFhMDYxMmViODYzYjViZWUxMWQ4NDI5OTAwZjhiNzM0NSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNTRmYTUxMWJlN2YxNTBiMDBkZmIwOThlNWI2OTcxODYwNWQ0NDA4YWYwMjIyNmM5ODg4YzJhMjA5OTZiYzczOCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMGY1MjE4NzQ2Mjk5ZDBkZjIzZDhmOTc2YTg1YjY1YWNmZDM1NWNmOGRjMTczNjNkZjhkYzFmNzMzNGExNmFhZSJ9"
+        },
+        {
+          "resource": "repo://api/README.md#L15-L20",
+          "version": "repo-lines-v1:sha256:dfe10a119fbd6f179cbd6399a9de5cb6b10bb919c699c77a3e9aeb367d7cee26:eyJzZWxlY3RlZExpbmVDb3VudCI6NiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMWQzMjBiMGM4MGIwZTZhY2UxMjVjZTI4ZDA5MmQwMGQ5YTQwY2ExZmQ3NDA1MmI1OTg1ODIxMDIwNTUxYTRhYyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiN2VjNTY4ZWFkZGNjNDg0MDI2ZjFlMzJhZjIyYzc1ZjM4NTM2MmNmMmM1YzFkZDk2OGMwNTkyZjU3MTk1ODMzMCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNmRlZDAxZWJhMWY3ZTRiNWFhYjViMDgyYjFjOTVkYThjNzk1Mzc3MzhkNDYyNjA5MDk2ZTBlNzk5MmE4YjA3MCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiY2ZhOTQwOTA5YjUxYjljNjI5ZDVmNjFlMDljNmU4MTYwOWM0OGIzNDU2OTFhYWI1OWMwMzYzZWRhYTFmYTBhZiJ9"
+        },
+        {
+          "resource": "repo://api/pyproject.toml#L1-L5",
+          "version": "repo-lines-v1:sha256:249a1edff871770c95235d0437dae9cd6b0305e917acd79ea9961ae2f1a80842:eyJzZWxlY3RlZExpbmVDb3VudCI6NSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNzAyYTgxYzM4MzZlZGVmMmQwYmExMWQyMzUzZmI2ZGFiYzc3NzE1MGE3Y2E4M2VhMGQ5ZTlhNzAzMTNmZWFiYiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNzVmYjFhMjdhZmQ3YTBlZGViYmQ5OGZjNTkzMzE3MDYyMDgzNWM4NzEzZTFjNmFiY2I1Yjk2M2IzMmNhMWVhMCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjAsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMmU3ZjJiYTQ5MTdjZDM4ZDc4NjM5NjgzNDQ0NzViNjg5OWY3YjMyZWU4MWU0MDAxZjMxNjNjNzA4ZTRmNGY3YyJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_b6dfa7cfc3a34412ba64fc8dfc34132f",
+      "statement": "The agent-context size checker uses tracked AGENTS.md files, normalizes line endings, and checks root, individual-file, and cumulative-chain character limits.",
+      "evidence": [
+        {
+          "resource": "repo://scripts/check_agents_md_size.py#L1-L25",
+          "version": "repo-lines-v1:sha256:4e453948d8b0fdaa241a225b120b14cb732f6ac361d20f6a80ad64f56cece770:eyJzZWxlY3RlZExpbmVDb3VudCI6MjUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU2OWE0OGYwODY0ZGZmMzNiMGEwOTE1ZGJiZjNhYWY2MmE3MWI3MjFmMGY2N2U4ZTMxNTAxYWZlY2Y1M2ZmMjYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjdkOGUxZjg0OTYyZjVhMDM0MzgzMzZkNjkzMzA5YzMwODQxNWUwYWVkNWQ5MTVmZTkyYzA5MzY5ZTM0Mzg5YzMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImIyMzNjMTY1Y2U0YzNiMWU4ZTc3NDEzNDEzYTZlMzBhMTY0OTExZTE1Njk3YmI3YThmM2Q4ZmE1Y2I1MTI4NzQifQ"
+        },
+        {
+          "resource": "repo://scripts/check_agents_md_size.py#L28-L79",
+          "version": "repo-lines-v1:sha256:822fdd0429a3398bed292c5bbc699b110499315bcd2f6bda8f406648443d19a2:eyJzZWxlY3RlZExpbmVDb3VudCI6NTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY3NmY0YzAzYzhjZWY4ZmY0MmE3ZGU0MDkyYjdkMmQ3Mzk0N2M5NDI1MzIzZTg5NGM5YTRjNmRjYWQyODBhZTYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImE3ZGZiNDQzYjEzMmI4NzdmNDMwODZiNTZlZDEwZWMyYzRiYjE5ZWZkYjQ1OTAyYjhlY2MyMWVlNTdlYWQ0YTAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzM2JkOWI3OTIwNThhM2NhOTcyYjk5YTdmZmYyZjY1ZWYzODgzODFiYTNmODFjNjhjNDA3ZGExZTBiZTZkMGYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImU2ZjlhOTY5MWFjNDgxZTdmODNhOWMzNGViZDlhMjY1ZDYxZTQ1YjcyZGVmYTZhNGZlNmFkYWQ4NWU5MDM3NDUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_9de717ea6e8841868684712bcc6a3a6e",
+      "statement": "The generated-doc checker always checks llms output and conditionally checks bench results indexes when an importable bench interpreter and results module exist; strict mode treats a missing interpreter as failure.",
+      "evidence": [
+        {
+          "resource": "repo://scripts/check_generated_docs.py#L20-L51",
+          "version": "repo-lines-v1:sha256:53cd6d454bb7b5de353bc6d45846b4138a0ff6d695b7c23f7b71ab7e3f68e64d:eyJzZWxlY3RlZExpbmVDb3VudCI6MzIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijk3ZDI2YTcwYzk3M2M1MDdjODBjZTM4NTc1OWJiOTNlNDgzY2FlMDM5YmVmMWZjMWQ0MjVkOGMzYjRkYmFkNjEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjExMzA2ODlmNjk1ZTA1MjhmNzRkNmIyYjZkNjE5NTY2M2U2MDg0OWViM2Q3MGVjYTEzMjU3Zjk4NmNjZGNmOWIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijg2YWRlNDgzYzU0NmI2MmZkNDI1Njg1NWNiOTE4YmJlZjg3YWNkNzVmNjk0ODZlNjQxMGZjMjhiODJkYjZjNGMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImU2ZjlhOTY5MWFjNDgxZTdmODNhOWMzNGViZDlhMjY1ZDYxZTQ1YjcyZGVmYTZhNGZlNmFkYWQ4NWU5MDM3NDUifQ"
+        },
+        {
+          "resource": "repo://scripts/check_generated_docs.py#L54-L94",
+          "version": "repo-lines-v1:sha256:3534a54daabfa0721eb67674478a57c072c9e2aa7bb5255d37be02041d2523e6:eyJzZWxlY3RlZExpbmVDb3VudCI6NDEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQxY2I2MjlkNmZiMWM3OWM1ZDFlMDdiMDFkODlhZDQ0ZDUwOGFhNTNkMTU2YWU1MDEwMDBhMjRmYmNmODFiNjEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjkwNjczNmExNzlkMWFlMTNiN2JlZWQ2NDU5MTNjZWUzMGY0OWFkZjY3Njk3OTA3ZTg1Yzg3ZjA2NDhjMTRhYmUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjMyZTA2MzAyMTQ4ZWNiODU5MzU4NzEzOWZjMjZkOTM1YTc1YWM3NDkyOTJlNjIzZTg4NjVjMGY3MmJmMGM3OTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImU5ZjdmN2FhMTYzMDU2N2MxYjVlNjY0NGUyMWNiZWM4M2E0MzkzM2RjNWIwZGEwZDkwY2Q1M2JhNDhlOTEwZDIifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_014314e665684153977fe4778381e839",
+      "statement": "The docs-hygiene CI workflow checks agent context caps, generated documentation freshness, and the documentation-hygiene regression tests on main pushes and pull requests.",
+      "evidence": [
+        {
+          "resource": "repo://.github/workflows/docs-hygiene.yml#L1-L39",
+          "version": "repo-lines-v1:sha256:83853be6ba679661e3729a0b00502c893ed0581aa8fcfa49b7fd419104e667b5:eyJzZWxlY3RlZExpbmVDb3VudCI6MzksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImUxZWYxMWIyNWNiNzMyNDFkZTk5ODk2ZjFkNmU5MmIyNWNhMmEyNjc1YTQyYmQ4YmViZTZlMTQwODI2YzBkNTEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijk1MmJlMTE3MDgzNWRiNTVmOWQ5ZTNiYjAwYjQyNTU4MmM4NDdjZDllMzc0MzZjNzkzM2IyMzkzZGUwYmUwMmMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_9d62a70ac2f243df8558117a7584cdef",
+      "statement": "Pre-commit runs the AGENTS-size and generated-document checks as always-run hooks and includes separate general hygiene, secret scanning, and Python lint/format hooks.",
+      "evidence": [
+        {
+          "resource": "repo://.pre-commit-config.yaml#L23-L87",
+          "version": "repo-lines-v1:sha256:7ba10c9b61971f67ea33b1b7a4b79b5d5d5d91abea76f626daed018c991a5447:eyJzZWxlY3RlZExpbmVDb3VudCI6NjUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImVlZTZlYjQ1NmVmYmQxZThmYWMwOWY4YzIwOWY5ZDYwNWIxM2M0MjE1NWNjYjRlNTZjN2UzNjg5YmI4NzUxNzciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjFkNjg3MmQ4MjgwZTBkZTFiMzRiMGMxMDkwODY0MmYyZWI1YmUyMmRiN2FhYTAzZTlhOTE0YTRhMGFlYWU2Y2EiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjFmYzRhNGRhNjk0MTRhN2I5ZTExOTE3MDhmMjcyMDE4Njk3OGUwNjgzNjg2Yzg4ZDMxODJjMmY1MmEwZWEyZjQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.9.0",
+    "at": "2026-11-30T02:38:51.337Z"
+  }
+}

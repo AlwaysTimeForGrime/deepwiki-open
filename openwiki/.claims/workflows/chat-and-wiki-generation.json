@@ -1,0 +1,98 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:3b86899065b234524d44dbd3a9351259740a7170290947723cc61fe2552e705b",
+  "claims": [
+    {
+      "id": "claim_2ba607d3a82f43369c41d6925cc53f56",
+      "statement": "The RAG cache key includes repository URL/type, token, provider/model, and normalized inclusion and exclusion filters, and the conversation history is reconstructed per request.",
+      "evidence": [
+        {
+          "resource": "repo://api/services/research.py#L128-L136",
+          "version": "repo-lines-v1:sha256:5b6e2f36a230faa2fa0435679574226a2eae9c21495a9f7ed54e24133fe6aa67:eyJzZWxlY3RlZExpbmVDb3VudCI6OSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMzAwNjQ4ZDNhNDQxMWU2N2Y3YTRiZTE3YTZjYjQ3MTQzMTllZDRmMTY5MGQ5NTBhNTA5ZDQxZWJhMTA4MGVjOCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiN2ViNzAyNTc1OTNkYTA2ZjY4MmEzZGRkYTU0YTlkMjYwZDRmYzUxNGY2NDUyMzdmNWNhNzRiMDhmOGRhNjFhNiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNmM4MzdhZjQ2NjE5MTAyNWUwNGE2M2NlOTAyNWI5MjA3NGYwMGY0OTMxNmJlNWM4YTg0MTIzYTJhYjJmMjY2ZiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNWEwNmQzODBkMDdhNTEyOGNlYmE5YzM1NjhjMjgyZjljMGZiOTVkMWRlYzc4YTI2YmFkOTJmY2FhZDVjMDdmMyJ9"
+        },
+        {
+          "resource": "repo://api/services/research.py#L37-L79",
+          "version": "repo-lines-v1:sha256:9e24497b4cbd284ce9e704f7cb8b663fca9e6840105ffb6e3ec216546e94f36c:eyJzZWxlY3RlZExpbmVDb3VudCI6NDMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY4NTEwZDc1NDQzYTc5YjRkZWQ2MDNhMjYxNWVjNWFhMWE3Mzg4MzU3ZGRlYzA1MGFlNjM2ZDc1N2M0ZGRlOWMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY2ZTI4NWNjNTVkMzU2N2E2NDFhOWQ4Y2I5NWRjMzAzZTIwYTNjNWI0NDNkMjY3ZjQxYTZkOWMyYWE1Mjc5NjQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImZkNTk3NjgyMTgxNzc5YTQ4MGY0ODNiOGFjYmFlNTFhYzBkMmRjZmExNWQyOTA0NjFkYTBjNTU2MDIxNzRlZTgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjdiMWQxY2NiYWQ1MWZiNGNiMzgyNjViZjJjYjdhMDk5ZmRiYzI0Y2I3NDkyMDM1OTk0MzVmMGJjMTE4Njc0YmQifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_c3fe2fb3854b4e2e948a5ca07e8cd783",
+      "statement": "For chat requests the service skips retrieval when input exceeds its token threshold and retries a token-limit failure without RAG context.",
+      "evidence": [
+        {
+          "resource": "repo://api/services/research.py#L153-L208",
+          "version": "repo-lines-v1:sha256:dbe48ab1783ce2a5474eb9fa4adefd40a9df75ba814232dfd86cf79f75759ac4:eyJzZWxlY3RlZExpbmVDb3VudCI6NTYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImI1ZDY0MmFlMjhlZjczNTMzZjliN2FjOTU1MzIzOTI2ZTg4YWQ2NjFjNzc5NTU1ODVhMDYxNzQwZGY0NDFmYjAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjczZDcxMTc1NGRiNjEyNjg2ZWM2YTM3MDBhY2JjMGZlMGRlNzU0ZmU4NDQ3NWE5Y2RkNTE3Y2QzMmEzZGIzNzUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjQyMDFjZTFmMWY4YTNlNjA4N2E2ZTJjN2E5YmViNjYwY2MyY2JhMjI2OWVjNzZjNGExZjRjMDMzNzRkNThjNmYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjBhNWExNjhjNWIwZmVlN2E1ZjM0YTcxNjk2NWIzZWVlMDFkYzI2MWZhYmE3OWJjNmZiYjdhNzZhZjBkNmE4YmYifQ"
+        },
+        {
+          "resource": "repo://api/services/research.py#L26-L27",
+          "version": "repo-lines-v1:sha256:7f8d8cee2fbfb559d0e638ffbd29abac38fc3d40d0fe4a540d46d13c59199d54:eyJzZWxlY3RlZExpbmVDb3VudCI6MiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNTIxOGY0NGY2OWExNmI0MGU1MTczZjZmZDk5MmUxYzcyZWQ0MjBhODhlMGE0N2I5MmJmNTdmN2I3MDJkZTVlNyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiOWY3OWI5ZDBiZDEwNmE5NTlmMzAzMjdmOWYyZWJkMWMwN2U1ZWFjZDEzYmM3ZGVlMWQ3OGQ2Yzg5NjkyNmU4MCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNWVkMDNjMDYwMTFkYWMzYjAwMWYyNGM3YTYzNzQwZjVlNDU4NTNlY2NhNDZkMTM0ZjZhYTFjOGZmNDJmYjdjZiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZDUxYzJlN2QwOTk4YjEwYmRmOWE2NjA1MTk0NDRjZGFlMjA0ZDU3Mzk0NmYxMmM1ZTg4Yzk5MTI0OWRkNDgwNSJ9"
+        },
+        {
+          "resource": "repo://api/services/research.py#L260-L310",
+          "version": "repo-lines-v1:sha256:650d411d74a7cf9db5a7f1750d1158d84c8dc9c13a55527ab88734faf95d4595:eyJzZWxlY3RlZExpbmVDb3VudCI6NTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjRjMjk3OTA2OGE1YjM4NjQ1MzJiMzg1ZjdkOTM4NGIwZjgxM2Q1YmM2MGM1YmYxYzQ0MDZlZGJiYzE2MzdiYzEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImM5MjIwNGM2NWY1MDJkYzE2NDU0YjYyNDA4NTZhOWFiN2FkZTAwM2E4ZTlmODYzMzNlYzBiN2M5ZTQwOTQ5MWQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImU5NTgwMzM4ZGE4YjkwZmI2NzgzNTE2NzIzMTZhNjgyMzkxMDZiZGMzYTA5MjQyMjQwZTFhODhiZDY3MmY3YWUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        },
+        {
+          "resource": "repo://api/services/research.py#L85-L95",
+          "version": "repo-lines-v1:sha256:92183893f702d6fcddc939f747e2a213093da92db90d8ef6141a32dc19c815ae:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImI2YjI3NDk2NjRkZWQ2MjgwNjBmZGZlMjdjNTdmOTRkZmJlMDBmN2E5MDU4YmNmMDlhY2NlZTZiZTgyZTQzYmMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjEzY2FlNGQ2YWU0OTkwYjY5YTU2OWVhNmFjOTY4MDEyZjBhZTZjOGQxNTIzZTYxMTBlMzA1NzM2NDhkZTQ3OTAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImJlZGRkZWU3NzA5YTZiNTQ0YzNmY2E4ODZhMTEwNGI0ZGMzNjFjNjgxZGM4ZjQwNWRlNWYwMWVhOWY0NDc2ZGQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImY0Y2E2YWIyNzc2NWYzY2I5ZWI4NTg5OGNmMDM0MDIzYTM4YjQ4YjJjN2I2NTEwY2ZkN2RkMzdiOWIwN2QyMmUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_13be34d795484764b9f0a1015cd3fc71",
+      "statement": "Wiki task submission joins an active task, returns an existing cache result, or creates a background task; a semaphore limits concurrent repository tasks and terminal tasks expire after a TTL.",
+      "evidence": [
+        {
+          "resource": "repo://api/services/wiki/tasks.py#L140-L206",
+          "version": "repo-lines-v1:sha256:99a48d8e48c8d97a15c75d4cc8f748cabc4f13a2a8e2b3b7d8b5eab52f99ef8e:eyJzZWxlY3RlZExpbmVDb3VudCI6NjcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY5NzYyZDc3YmFmZjhiNzgwOTlmNWYyNTMxZjUxNTIzNTI0MTdjNzg5ZjY4ZGQzM2JhMzY2MmRiZjk0MzM5NGMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjlkZTI2YzcwMWJjMDFlOGYyZjY5YTViNDA0Y2FhNDMxYTZjODRlMWUxZWJjZmI0NTI1NDViN2Y3YTliZGJhOTAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImI2YWQyMzM1ZDM5NGEwMTE2NjAyYjcyMGNiNzJjNDdmN2NiNDk5YTM3MzM0MzMzMmEwNGU4OTRjMDE3MjkxMmIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjhlYmI4MDI4MTc5OWIxMjBiZWYyNzg4ZWE5ZDI5MTZmZjhhYTJlOWIyOTliYThlZGFiYmQwNThmNjgzYTgzOTkifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_b1f5b44aa7154d79b20b9b252ed1af9a",
+      "statement": "Wiki structure generation fails the task on structure errors, whereas page generation retries and then stores an error-placeholder page so the overall wiki task can still complete.",
+      "evidence": [
+        {
+          "resource": "repo://api/services/wiki/tasks.py#L212-L239",
+          "version": "repo-lines-v1:sha256:a7923135d7b1bbce1e1d4cc24da32b9604ab881f9129e49952766b58703d00f0:eyJzZWxlY3RlZExpbmVDb3VudCI6MjgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjMzZWYwNDAyOTZhMDY1ZWM0OWI2YTBlMTQyOWE0YjI2MmI2MjdlNDcwOTQwYWNkZmVkMzlkYzE0YTA2OGQyMWQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImI1ZGFjMjg1OTA2MjI0MTMyNmRhYmNhYTI2NGQwNjlkMDU1YWQ4N2Y1MTRlNWRiMmQ3NmQxMTQ3ZDVlZmZhN2MiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjhkOGExOWM5MWYyNjVjMjhmY2FiZDA1M2U3YWQzMzY3NTgyZmVlMDdiOGYxNzQ3M2Y5Njg0Nzc4Mjc3YmU4ZDUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjE2ZmZjMDQ2MmU4ZWIwODY1MTAwODU4OTVlZjZkMmJiZjZjNTFmZDNkZmRkMzdkNmFiNGY4MTg1MzRlYjFhZTQifQ"
+        },
+        {
+          "resource": "repo://api/services/wiki/tasks.py#L268-L312",
+          "version": "repo-lines-v1:sha256:5732ac739edbab6dfdbd89e289555fec7c081ca15ea402f4b0c0cf615555724c:eyJzZWxlY3RlZExpbmVDb3VudCI6NDUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjIyNTkzOTAyNGM5ODc3YjRjNDIyODYzNTNhZGFjOGEzYWUwOGVkYWY1YzM1NjM1ZTJhOTE0MDUwZDRkMzMzMzEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjZhODg4MWNiZGEwNzM1YmYzZjJjYmE5MjExN2YzZTUxYTQ5ZmQ3MmU2MTE2M2IwYmJkZTFjMWI1NzE0ZWMzYmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjhiOTc0ZGE0MDg2MzJhNGFhN2UyYWU4MGI4NjAzOTFhM2RjZDgyMTFjNzllY2FkN2NhOGU5NTEyOGIwMDE4MzIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImJhM2U4NDk1ZDk2OGM3YmFiNWUyNzg4NzcwNzQ2MDY4MDE0Y2VlODk2YTU1MjAyMjA0OWU4MDA3ZWEyNWFlYzQifQ"
+        },
+        {
+          "resource": "repo://api/services/wiki/tasks.py#L315-L358",
+          "version": "repo-lines-v1:sha256:96c8fca1bef708e3b6c2ba8679bd0168244f3f44dfbc510c8c615b5463020a3e:eyJzZWxlY3RlZExpbmVDb3VudCI6NDQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImYwZjQwOGM1NDIxNzRkNWMyYTY1NDg4NWJmMzJmM2ViNDIzYzc0N2E4MTBlM2ExZmQ3ZGJhOTdiNjNhMmRlYmQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQzYWIzZTM5MTBlZTNiZjUzNjkwMThhOTFiZDA5ODMyYzMzMzdlMDUyOWY0ODdiODI3YjI4OTllZmFjOGY5NjIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjRiYzM3ODU0MmY5MjM0OTg4MTM2MzE0OTE1MDY5ODZjNGUxMjdmNmZjMWJlM2E0ZTRkYjQ1YjgzYzM2ODkzMDgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjY3ZDE1ODUxYWRjODQ5YjhjNjZkOWI4NmFlYTU1MzE0NTBmNjBkNDkxOGVjNGMzMDNmMWYxMjg5M2RiNjkxNzQifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_77c3a1bb2f1f42a8a9f17611888d421b",
+      "statement": "Wiki cache records are filesystem JSON keyed by repository type/owner/repo/language, and the generation save explicitly omits the access token.",
+      "evidence": [
+        {
+          "resource": "repo://api/services/wiki/io.py#L21-L35",
+          "version": "repo-lines-v1:sha256:dedfad0f11fd5b4c10e768aaa810e60888163ae42ce597f5b73b87d5d81b9a47:eyJzZWxlY3RlZExpbmVDb3VudCI6MTUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjFiMzQ4ZDVhY2I3OTUxYWQ3MDRlMDhhNjlmNmEwMGQzYTg0ZTMwMmQyZmQ1YmY3ZmI1MjQ5MWMwNjA0MWZkMDAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImM5MjIwNGM2NWY1MDJkYzE2NDU0YjYyNDA4NTZhOWFiN2FkZTAwM2E4ZTlmODYzMzNlYzBiN2M5ZTQwOTQ5MWQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImRkN2UxZjc4ZmQ3ZjkzZDI5MTQwMTE5NTY4NGZlODE0MWZhNTVlMGI5ODMyNDM3NDhkOTkwOWY4ODUzN2M1NTgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjQwZTcxMzhjZWQ3ZjlmNWVhMTE3ODhiOGYxMzQ0MDQ2YTgzNjM4N2I0MjVkZmY4NDkzZjEyMzNhZDkxYWI4YmUifQ"
+        },
+        {
+          "resource": "repo://api/services/wiki/tasks.py#L242-L265",
+          "version": "repo-lines-v1:sha256:f3dcb14136087168f463f79d61e6aaf6c689a2c80bde6db09b750d6b4aec1d1a:eyJzZWxlY3RlZExpbmVDb3VudCI6MjQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjU3MGMyZTIzZjIxMjE1ZjlkZWU4NzMxMTJhZDhiNzhlMzc2MzY4NTcyNWVmNGM5YmY0NWNjNDc3MWU1OWMzYmEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImM5MjIwNGM2NWY1MDJkYzE2NDU0YjYyNDA4NTZhOWFiN2FkZTAwM2E4ZTlmODYzMzNlYzBiN2M5ZTQwOTQ5MWQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUwMDJiZTk4Zjg5ODY2YTBhYmEwZmJiYjQ0ZDRhYzU2N2MyNmU4MmEwYjQ0OTEzNGNiMzA1MWQzNGI3MjUyMjIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjQxODY5MDdlOGI2OWUzNTFlM2NhOTExODc4NGU4MmUxOGJlYmNiMzdkYjg5MTQ1ZjkyOThlNmY1NTk2YTg1NTAifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_bd4e747fb1b7435ab803dd55d5fdd9a3",
+      "statement": "The wiki task SSE stream reports progress until a done/error terminal state and emits an error if the in-memory task is no longer available.",
+      "evidence": [
+        {
+          "resource": "repo://api/routers/wiki.py#L287-L318",
+          "version": "repo-lines-v1:sha256:1ab089e19ebce19415581c5614d4e18a924fb01d7df0103e60cd099e96f76894:eyJzZWxlY3RlZExpbmVDb3VudCI6MzIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjVmYWM4MTliZmQ3YjQzOTI5ZDVmMzJkOTFhMjBjYjVhZmJmZGY1NDY4ODQzMTYyOTE3ZjFmOThlNzFmMWMwYjAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImM5MjIwNGM2NWY1MDJkYzE2NDU0YjYyNDA4NTZhOWFiN2FkZTAwM2E4ZTlmODYzMzNlYzBiN2M5ZTQwOTQ5MWQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjEyOWYxOTljY2M5OTFiMTllYWMxYzEyNTIyMWJlNDE2MzZlOWQ0NWM5NzJiMTBlZDQyMmE5ZDc5NmEyODU2NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.9.0",
+    "at": "2026-11-30T02:38:51.337Z"
+  }
+}

@@ -1,0 +1,72 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:eb0c245224cac070029f029049f86187335fff02894d85b7479d4ad8abef397c",
+  "claims": [
+    {
+      "id": "claim_064aa37aa5834072b5f90240272254d5",
+      "statement": "A custom configuration directory overrides each existing named JSON config file independently; missing custom files fall back to bundled defaults, and unset placeholders remain literal after a warning.",
+      "evidence": [
+        {
+          "resource": "repo://api/config.py#L131-L161",
+          "version": "repo-lines-v1:sha256:db4a2ece4174d80c6e17b29f83bd83659d2000ee321bd22795e9ab051e2781de:eyJzZWxlY3RlZExpbmVDb3VudCI6MzEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjgyNjZhN2Q3M2EyN2FjZDVhNzRjOTU3NTkzYjllNWFhYzNlNzdiNTJiNjVhNjc2NDE1OGZkYjY1YmI3NWY3MDEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjMzMGNlMWFiZGI3YTY4MzU5ZjIwYmRjYWI2ZTNmYzZkOGQwZjdlZDRiYmNhMTU5MDQ1ZjI0ZDU1MGMxNmUzZDIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjhkZWUwZDYzMmFmNDA2YzYxMTMwMjc5YTFmZTQzN2I1ZjczODYyZTI5ZWYyYzc0ZGZmYzk1MWM5Y2ZiYmVkNjciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImE4YTlmNzAzNDM4NDhmMjA1ZDRhMTRjZTQzZmI5MTgxMGViODlkNzczYzVhODFhMGViZWNlYzI1ZjkzMGRiMWUifQ"
+        },
+        {
+          "resource": "repo://api/config.py#L98-L128",
+          "version": "repo-lines-v1:sha256:7036b18b91cefdae8813fbf525a09c9e3526e8da005f5cdfcdc50dad0c51828d:eyJzZWxlY3RlZExpbmVDb3VudCI6MzEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImMwMTA2YTlkODE1MjhkODk5MzNjOGYyMzAwYzY1NjU1MjgwMzExZGM4ZDg0MDlmNjQ5ODJmMmY0MzYzNmJlYzAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjZiMTE5MzA2YjEzYzdlZGIwMGRlODM0YWJmNDliYWQ3MTZkN2Q3MGQwMmRjYjU4NzllYzU3OTVlZWE2NTIwOTIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImIzNzliMjY0OWM1N2NkNzNiYjQ4Y2VmODA2N2QzNGI2ZTA1NWViYjUyMjc4ODU0ZmQyOGVlODZlZWU4NzNlOGIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjEzY2JlNzY4Y2I5ZWY5NjBiODM5YzU5M2EwNDdhNjI4Njc4NTMwNWE5OWYyMTE5YjhhOTg3YzI0NGFlN2RlN2QifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_aa6f36de82824eb6a9e7b716d6c25c04",
+      "statement": "Generation provider configuration resolves client classes from configured class names or a provider-ID fallback, and model selection requires a loaded provider client and an available default or requested model config.",
+      "evidence": [
+        {
+          "resource": "repo://api/config.py#L164-L182",
+          "version": "repo-lines-v1:sha256:94051a036ca48a34961611878ce9c3dec8a649a128efd0b5485e2b09cb731a6f:eyJzZWxlY3RlZExpbmVDb3VudCI6MTksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAzMmU2MjJkMDg5ZjY4OGEwMTQ5N2ZlMTdhMDA5ZDhkZWFmNTBkMzQ5ZTY5ZmU5MmExOTU0YjA2ZGZjNGE1YzgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjFhODIyNDZmNzhkYTgwNDBlNTZjYzM5ODg5NGM5MmFmM2ZlZDMwMzlmMTZkN2QxMTFiZWRkZmM0MTBkOTBiOTgiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImI3MGU3YzU3OTljZDg1ZjZiMWE1MzI0ODZmYTRjYmUyYmMyNzQzNzVlNjQzNzdhY2E0ODUxMWYwYWZmOGY5ZWIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjZmY2M4MmZmNDk3OTE5MGY5OTM4OTYwMThjM2IwNjRiYzBiMzFhNDM2ZWMyMjc3OWM3OTY3MGJkYmJmZDIwYjAifQ"
+        },
+        {
+          "resource": "repo://api/config.py#L385-L438",
+          "version": "repo-lines-v1:sha256:6a32a9cd35eb67d3a90e603d4d64da3c897575c2aaaebf601fba8e3775d23f60:eyJzZWxlY3RlZExpbmVDb3VudCI6NTQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjU3NzIxYjMxNmEyZmEwYzMxZTc5YzBiZDJkNzA2MGRkZjY1NmZhNTNhNDY1ZTI2ZWZhMGM0Y2IyZTk3YjUxY2MiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImFiY2MxZDEwMGEwMGZiN2Q4MjhmYzllOTgzOTMyNGZkMmExNTNhNjYzYzg5MTQyZGEwMGUwNDBiYWMwNDhiYmYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjgxNzkyYTlmNDUzOGMxZjc1MmZhMWIyNWQ3YzVmN2RkNmYxNGJmMzVlYzMxMjllMDVjNzJmNmU1Mzk4ZDI5MDYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijg5NzA2NTA2NjRjYTllOGMyMDAwZjU4N2NkMjQwNjZhODAxMGUxNzM1MmJlNjhlZTE2MDUxNWVmYzljZmRhMWMifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_def0e025c2344e3e8a54a8c06d81cb4a",
+      "statement": "ChatStreamer selects an async text streamer from a provider registry populated by subclasses, and rejects provider IDs without a registered streamer.",
+      "evidence": [
+        {
+          "resource": "repo://api/chat/_stream.py#L29-L53",
+          "version": "repo-lines-v1:sha256:cd1978366d077be6e3b7c77a91ebd799f99e9653612104bf20d0a48496222e1b:eyJzZWxlY3RlZExpbmVDb3VudCI6MjUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjU4NmRiOTFjNjRiZGJlMWI5YTNkNDQ3OTgzN2RiNzIxMGUzMzFmMzBlOTUwMTgzZGJmOWQxZTNmNzgyYmNiMzMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjIxZjFmY2E0ZDIzNTk2NjdjNTUxNDRlODlkOWI0MmQ2MWEyNmJlM2U0NDg2Mjk1NzEyNmMzMWI1OTg1NmM4YzgiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjljNzZiYzJkNzRhMjU1MGI0MDRlYjBmZWU0OWFlZmI2ODFmOWE2ZTgzNTU5YWMxNWFjM2FhYTk2N2FlNTI3OWEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImI2YWQyMzM1ZDM5NGEwMTE2NjAyYjcyMGNiNzJjNDdmN2NiNDk5YTM3MzM0MzMzMmEwNGU4OTRjMDE3MjkxMmIifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_07c9a64f41e44b5f89a5f49d2283449d",
+      "statement": "LiteLLMClient reuses OpenAIClient behavior, normalizes its base URL to end in /v1, and initializes sync and async OpenAI clients against that endpoint.",
+      "evidence": [
+        {
+          "resource": "repo://api/clients/litellm.py#L51-L69",
+          "version": "repo-lines-v1:sha256:a6c6959796fbe0a6b9f54c87e3d1a705bfe6aa794b267e768738727722ee200e:eyJzZWxlY3RlZExpbmVDb3VudCI6MTksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjRjNDU5OTFmYjc5OWQzM2FkZWQyOTRjOWI5M2Y3ZmU5MjE0MTNlZjMyMzI3YjM0MDIwZTY2YzhmZWQ5MWY0OWEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjJhOWY4YzJiYzdhMTQxYTAyMmFmM2ZlYjhhYjUwMDhlYzI1NzU3ZWYyNGFjZDA0OWY1MDg5YTc0YjdjOWFlODEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjhjYmNlZTAwZDgxNDk5NTU4NTkxMGJjNzk2ODhiOGI0YjRmNWEzMmI0OWE2OWFlMTc0YmRhNWFkZjg0ODlmNDQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        },
+        {
+          "resource": "repo://api/clients/litellm.py#L8-L49",
+          "version": "repo-lines-v1:sha256:d206011276421553a9673f61c6ffeb47f80ba22002e8e4728006182170124739:eyJzZWxlY3RlZExpbmVDb3VudCI6NDIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjkxNzE5YTM1Y2Q5M2Q4YTk2NWQyZDMyZWM1ZDM1MThhYmYxODE2N2Y1YWJiNGFhMTU4OTA5M2Q5MDcyNDNhOTgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjJhOWY4YzJiYzdhMTQxYTAyMmFmM2ZlYjhhYjUwMDhlYzI1NzU3ZWYyNGFjZDA0OWY1MDg5YTc0YjdjOWFlODEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjcyZDc3YmVhOGU2MTFjZjk3ZGQ3YzY5YzA0YjdiNGQ0MDhhMDU5MTAwNTFlYjY1ZjA4ZDEwNzdkZGQ3ZjkzMjQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijg4N2RmOTc1NGI0MTQ1M2Q5OWViMDNhODExYzkwMjc4MWFmN2M1MzJlM2M3OTQyNTFkNDRmNDcxZDhjM2EyMTMifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_32042071ca864b8da19ea47ed3b0c9fa",
+      "statement": "The embedder factory selects a configured provider profile, instantiates its model client, and applies model kwargs and configured batch size to the AdalFlow Embedder.",
+      "evidence": [
+        {
+          "resource": "repo://api/config.py#L544-L605",
+          "version": "repo-lines-v1:sha256:dca675af883e19fd589e1ddc97c08581924657b2833a6e63cc1f64e82a6fa088:eyJzZWxlY3RlZExpbmVDb3VudCI6NjIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImRkMmM1YzNkNGE5NGExZGRiNjY1YTJjNjcwYWY4ZDAxOTQ3OWNmZTVjYTNjMjAzODIwY2NkY2YyYTU5MWMyODciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjZkNWQ4ZjYyZTliYjE2YjJiZDA4ZmVhYzUzMGZlOTRkZGRlNzcxNTFlMzVlMWEyMDNkOGQ2MzdmNmRjZTBiOWMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjNjN2ZmZmE5NzJmNTFkMjUyMDQxMDAzNTgzODY2MjUxMzczMmM4OTZhYWY0OTIzNWRjNGEzN2Q5OTQ1N2U0ZDUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.9.0",
+    "at": "2026-11-30T02:38:51.337Z"
+  }
+}

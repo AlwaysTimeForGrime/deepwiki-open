@@ -1,0 +1,70 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:252ff71c6cfb3f67e19945056af8ed4ff15581f8ac7217e8158e970c847f2a50",
+  "claims": [
+    {
+      "id": "claim_6cd2ed323afb4e7cbd71d64cfe484aba",
+      "statement": "The deepwiki-bench console script dispatches to deepwiki_bench_cli.cli:main, and the CLI registers focused command modules for evaluation and supporting tasks.",
+      "evidence": [
+        {
+          "resource": "repo://bench/deepwiki_bench_cli/cli.py#L18-L33",
+          "version": "repo-lines-v1:sha256:d2d5fc6f3be257278af279c4ee0e967869398c95dd18cb47777b4c8e515f9266:eyJzZWxlY3RlZExpbmVDb3VudCI6MTYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImRkNjdkMTFjZGE5ZWI2MmY5Mzc1NTgyNThhMDk5YWE0NTRhNjMxMDJjMmZkMzg1MTYyNmNkM2I4MWI2MDIwNjciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImFkYWRmYmZkNWE2OWI3MDBiMWIxY2Y2ZWVhZTQxNDI5Nzg0NDJlYWQ1NDcwMzFiNDQ0MWIzNWQ4NTJmMDJlY2EiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjY5MzE4NTNhNGQxMGIwNjNmMzUxMTNjNzUwNTY5MGM4MzZkYTU2MGUzYmI2NmM2MGQ2MTY0NDRiNmI4ODM5YzQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImI2NDZjMGEzMzRlMmU4Mjk2ZmEwZmIxYmRhODUyYjhiMjdkN2RlYTU2NzRjNjY0YjkwMWQ5MjM0YzdiODdlYzYifQ"
+        },
+        {
+          "resource": "repo://bench/deepwiki_bench_cli/cli.py#L666-L690",
+          "version": "repo-lines-v1:sha256:5c39561e36355c129387c6882f90b1e560f0301a22ca718c20ab06141d60a260:eyJzZWxlY3RlZExpbmVDb3VudCI6MjUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImUwZjViM2MzZThiM2Y0N2IzNDVhMWQ3Y2U2MTBkZDUyZjhmODBlNDJlYWIwNzM5ODNlNzg1M2M4YzE3MWIzZGUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjdlYjcwMjU3NTkzZGEwNmY2ODJhM2RkZGE1NGE5ZDI2MGQ0ZmM1MTRmNjQ1MjM3ZjVjYTc0YjA4ZjhkYTYxYTYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImYyMTI4MDc2Njg5MzRmZWEyMzllN2QwZGM4N2E4MzA4MTg0MDFhYWFlNTczYWFlM2JhYTJiYzYwN2U4ZjBiYzMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjVmYjlmYjBhNjhiYTc2NzVmNzQ3NWM5MmY0NjE1MWQ4YWVlZGNiZjg5YzgyZTQ3OGJmNzY2YTAwYjQ2MDA0ZWIifQ"
+        },
+        {
+          "resource": "repo://bench/pyproject.toml#L44-L49",
+          "version": "repo-lines-v1:sha256:5747102fff71c0c8506701214258ccd09c77bdb1f4fbb610b2ebcc276fd0c6fb:eyJzZWxlY3RlZExpbmVDb3VudCI6NiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNTZmYmJhODg1ODY1NzVkMzYwNmNhMDIzZWZmYTU5MTk5OTBkMzJiYjQ1Njg4N2IzMGU0NjcyMzgzNjM1NmMyMiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMGQxY2ZlMWEzNjU4YjlkMWFiZDk5ZDRlNzI5MmU5ZGMzZGQwNDIxNDRlZTgzY2I1NjlhYTUzNmVmOTNjOGYxZCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMGFhMDE1N2I3YzM5NzU3OTI2OGUzOGJkYzA1ZmUyNmZjNmNiYjA4MzY4MmY0MTkxOWNiNTFiNTliYjJiZjhlZiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMGE4OTgyMDc5ZWEyNjkwNjk3ZGFkNDg0OGU5YjdjNWY4NjE0YjgxZjA1M2ZjODhkYWU0MGM1ZTg5OWQyYTI3MCJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_72872d0e59234178ab544d48aae95711",
+      "statement": "BenchWorkflow validates its graph on construction, exposes an aggregated plan and executes through a dedicated execution lifecycle.",
+      "evidence": [
+        {
+          "resource": "repo://bench/deepwiki_bench/workflow.py#L59-L66",
+          "version": "repo-lines-v1:sha256:665e223de1c063704775b38176f8487d88f971b00120f4941292a93383200832:eyJzZWxlY3RlZExpbmVDb3VudCI6OCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNzAxMjczYzQ1YmNlZWJmNGI4MTU0OWRlZjM4N2M0Mjg5NjQzODRmMTMyNjJmODUyN2RmYmIxMDVhYWYwYWQ1NyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMmQ5YTMxYjgyYzgzNWU3NGIxMmNlZWMwMTI5YjRjMGEzNTdiOTA1NjNmMjJlYTVmYWJjMmFiZGNjMWJkYjg5YyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYmY2N2QyYWY4Mjk0YTkzZWI2NDE1NDJiNzI5OTBjYWVhYWIzMzQzMWFmYTUxMGViNWY3YWI0YmU2MmNhNGJhNCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMjk5MDgyMzM0MGRjMDNjZDg1NGRlYTE1MDExYzI3MmZkMmUwOGJiMzkyNjYyZDkzMjY5OWI1MTUwNjA1MzcwZSJ9"
+        },
+        {
+          "resource": "repo://bench/deepwiki_bench/workflow.py#L83-L131",
+          "version": "repo-lines-v1:sha256:5f949156fd8c07686c481663595b7810754c003d59b4117de2c559e7683b93ce:eyJzZWxlY3RlZExpbmVDb3VudCI6NDksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjVkYzE2MTYwN2I5ZjdjOGU1MzQ5NTAyZGY5YzBjODg0YjAwZDU2NTNlNTIyOWJmZTI0ODVhMzUxNDA0ODkwMjciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjBkNTU1MzE2ZTFiZTZlYTJiMmVkZWQ3YTI5OTE2YWU1YjBkMGZhZDViMzdmZDFhZWIxNjUwMzFjZWNhZmVmNTkiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjgxZmVjNTY3NTRjM2RhYWE0NzZlYjE5NzkyOGU0NGU1OTlhMjk5ZjIyOWU1ZDc3NWEzMDU3MmJiN2EzMTI0YzgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImI2YWQyMzM1ZDM5NGEwMTE2NjAyYjcyMGNiNzJjNDdmN2NiNDk5YTM3MzM0MzMzMmEwNGU4OTRjMDE3MjkxMmIifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_236daeefa6e64a37b1360ba49572201b",
+      "statement": "Workflow graph validation enforces unique node IDs, valid acyclic edges, required input slots, and ranked-input capability compatibility.",
+      "evidence": [
+        {
+          "resource": "repo://bench/deepwiki_bench/workflow_graph.py#L12-L67",
+          "version": "repo-lines-v1:sha256:f9c65778236abe70d6e7ef6faea233aa8634867bd3db43cfcd5777e74c37487b:eyJzZWxlY3RlZExpbmVDb3VudCI6NTYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ1YjEwZjFkZjI4OGFhZDIwNzcxMzJhN2FlMGVlYzQ0M2Q4Zjc2NTJlYjYwNmMyYmIzY2M2NjE3Y2UwYTIxMzMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjhjOTAxN2ZkMGU2MDk0M2U4MTZmZjU5MWVjZjYwNDljODZmN2Y2YTdmNTZhYTYxOTRkM2E2ODUzMjIxMDliM2EiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjhjOWU3NGUyZmIyNTUzZTI4YmQ0YTM3OTAzYzk1ODU2OWI1N2U4Y2I3YzQ5NTkwZmQ3ODk3MDU4NTQwYTc0YTMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjI3NGVjZGZjMTdmM2YzN2ExM2I4MWNlNWNiY2VkMzI3OTI4NjI1MmU1Yjg5ODZhZDFmNWY3ZjUxOTI4Y2QxYWIifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_4f1c5b603b69402b846494521b739900",
+      "statement": "Workflow execution verifies plan identity, records a running manifest, executes nodes in topological order, and persists a failed manifest before raising WorkflowRunError when a node fails.",
+      "evidence": [
+        {
+          "resource": "repo://bench/deepwiki_bench/workflow_execution.py#L126-L171",
+          "version": "repo-lines-v1:sha256:a9be4b21c20b908667b3cae6268858654b1c394d056b6a48a3bcbf4d33efb89a:eyJzZWxlY3RlZExpbmVDb3VudCI6NDYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImZjY2RlZjVkZWI2NmRkOGE2YTkxODFkNWNmNDZhZDNlOTJlMzVhOGQ1ZTFiNzU4YjRiNGNhMDA4ZGU1MWMyNjciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjU2MWRiOGFjYTcxNTMzYzM4YjI0NTAyMGE1MThhMzJhNjI5ZTNlMTEzMDNiZGY2OGQwNWE3Yzc1ZTEzNDRkZWUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjBjZjZkMjUwMzNiYmVlOWE1ZDhmYThiMjRkMjM1NTQ2MDg0ODI1MDgzNGE4YTg4YWIzYzViZGI1N2IyNjgxNmUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjM5OTllY2U0NDZlZDBhZjZhODQ4Mjk4NDFjMzIwNDEyMTI3MjJmMzc2NmQ2ZmI3OGE3YWE3ZDg0YTQxODVlMjIifQ"
+        },
+        {
+          "resource": "repo://bench/deepwiki_bench/workflow_execution.py#L37-L80",
+          "version": "repo-lines-v1:sha256:ff22b6b9f3e419e0cef5afed68b4c5477961c887c1a68bad81d32688a1e58fce:eyJzZWxlY3RlZExpbmVDb3VudCI6NDQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImEyYTQ3MTE4YTlmYmMzMjY3ZDQ5ODZmNWI2NDg3NDY3OWZkMTVlYzMzZDYwOTFlYTIxOTMzMDZlYWE1NWY3OWYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjMwYzFmMTg4ZjE0MmVkN2E4MjQ2ODBiMjA3MTcyYzU1MTliYzYxNGE0OGZkYTdjZjE2N2VkYjhkZGY3OTk1NmMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjVjYjM0ZmU1ZWQzYmMxNDJjMGVmZTE5MTM4MzBlNGE4N2RhNGJjODIwNzI5ZGEyY2JhMTA1YWIyYWM0YTZiZGIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjhhNjk4MjVmYjIxZTY4MjUzY2RmNzYyM2ViY2UxZmYyMzFmZmI1MmNmZjg4NzJlMmNjZWY0Yzk1NTE2MmIxOGUifQ"
+        },
+        {
+          "resource": "repo://bench/deepwiki_bench/workflow_execution.py#L85-L125",
+          "version": "repo-lines-v1:sha256:a09fcbf1c55dbbf051781dc810d58fc4ad22a522e4886dfaae70fde7e4f1186c:eyJzZWxlY3RlZExpbmVDb3VudCI6NDEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImFkYTVjNjZlMTdiMTQ1Mzk3ODM0YjhjODU0ZGM0MTkzZTIxMjUxODBhODk5NmExNGMzMTg4MzMyNmIyZWZiY2YiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjI5YzBlNTFhMTM1ZTk1OTA3NTgyZmVhM2IwOTY5YzkzZmI1OWE4MGZmZmFlODA0MmFhYTg1YWNhZTI3MDFhMTciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjY3YjY1YzZmMzk4Mjc3OWRiNGRkYjYxMWI3NTk5Zjk4ZmYwN2RiM2JiZmFmZjJiZjRkYmI1OWE5NzA1MmRkZmIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImZiMGJmNjU5OTc4YzNhZjE0NDVjZjg4ZGE2YzdmOGE0NWY4MWNmMjFhOWUxYmU2NGM5NGU2NmU3MWU4MjY1M2UifQ"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.9.0",
+    "at": "2026-11-30T02:38:51.337Z"
+  }
+}

@@ -3,6 +3,19 @@ type: workflow
 title: Benchmark Experiment Workflows
 description: Follows corpus discovery, retrieval and generation runs, and recipe workflows from CLI inputs to durable evaluation outputs.
 tags: [benchmark, experiment, retrieval, generation]
+verified:
+  - by: openwiki/0.9.0
+    at: 2026-11-30T02:38:51.337Z
+sources:
+  - id: openwiki-source-680be363cb4d2dc03635b07f
+    resource: repo://bench/deepwiki_bench_cli/cli_recipe.py
+  - id: openwiki-source-655b0b1c7b0ec2a6632d3584
+    resource: repo://bench/deepwiki_bench/corpus.py
+  - id: openwiki-source-98c32a11fd675331976c7d01
+    resource: repo://bench/deepwiki_bench/runners/generate.py
+  - id: openwiki-source-10a8d2d1dd81469ab803cde0
+    resource: repo://bench/deepwiki_bench/runners/retrieval.py
+generated: { by: "omp", at: "2026-11-30T02:38:51.337Z" }
 ---
 
 # Benchmark Experiment Workflows

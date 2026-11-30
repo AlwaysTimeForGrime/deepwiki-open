@@ -3,6 +3,23 @@ type: operations
 title: Development and Repository Guards
 description: Provides repository development and test entrypoints and explains deterministic CI and pre-commit checks for generated documentation and agent context.
 tags: [operations, testing, documentation-hygiene, ci]
+verified:
+  - by: openwiki/0.9.0
+    at: 2026-11-30T02:38:51.337Z
+sources:
+  - id: openwiki-source-dc5a77ea87637470e8b09c6f
+    resource: repo://.github/workflows/docs-hygiene.yml
+  - id: openwiki-source-4d1645cb6317345817452838
+    resource: repo://.pre-commit-config.yaml
+  - id: openwiki-source-3735ab176e28991527cac53d
+    resource: repo://api/pyproject.toml
+  - id: openwiki-source-5fede8072dc5e1997edd8ad3
+    resource: repo://api/README.md
+  - id: openwiki-source-a090569a3ae095d93b504c48
+    resource: repo://scripts/check_agents_md_size.py
+  - id: openwiki-source-347c8c7bad28f4b4d07a7587
+    resource: repo://scripts/check_generated_docs.py
+generated: { by: "omp", at: "2026-11-30T02:38:51.337Z" }
 ---
 
 # Development and Repository Guards
