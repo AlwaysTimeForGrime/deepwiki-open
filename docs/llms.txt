@@ -6,26 +6,23 @@
 
 ## Architecture & ADRs
 
-- [ADR 0001: Hierarchical bench-results records](ADR/0001-bench-results-hierarchy.md): Taxonomy, layout, and artifact policy for evaluation runs.
-- [ADR 0002: Documentation hygiene](ADR/0002-documentation-hygiene.md): Generated documentation, AGENTS.md caps, and llms.txt.
+- [ADR 0001: Hierarchical bench-results records](ADR/0001-bench-results-hierarchy.myst.md): Taxonomy, layout, and artifact policy for evaluation runs.
+- [ADR 0002: Documentation hygiene](ADR/0002-documentation-hygiene.myst.md): Generated documentation, AGENTS.md caps, and llms.txt.
 
 ## Routing & Navigation
 
 - [Docs Router](AGENTS.md): Progressive router for docs/.
-- [Repository Links](links.md): Internal and external research links.
+- [Repository Links](links.myst.md): Internal and external research links.
 
 ## Other Documentation
 
-- [ADR 0002: Documentation hygiene: generated docs, AGENTS.md caps, and llms.txt](ADR/0002-documentation-hygiene.myst.md)
-- [ADR 0003: Refactor bench in isolated mini-sprints](ADR/0003-bench-refactoring-sprints.md)
-- [These are optional metadata elements. Feel free to remove any of them.](ADR/adr-template-full.md): status: '{proposed | rejected | accepted | deprecated | … | superseded by ADR-0123'
+- [0003 bench refactoring sprints](ADR/0003-bench-refactoring-sprints.myst.md)
+- [{short title, representative of solved problem and found solution}](ADR/adr-template-full.myst.md): {Describe the context and problem statement, e.g., in free form using two to three sentences or in the form of an illustrative story. You may want to articulate the problem in form of a question and add links to collaboration boards or issue management systems.}
 - [Architecture Decision Records](ADR/AGENTS.md): This directory contains architectural and research decision records. Read the relevant ADR before work that may affect its decision. Check each record’s **Status**, **Supersedes**, and **Related** fields; distinguish accepted decisions from proposals and open questions. Preserve decision history and cross-references when updating records.
 - [Documentation router](AGENTS.myst.md): Read the guidance or plan relevant to your task:
-- [Documentation Compiler/AST Spike Plan](documentation-compiler-spike-plan.md): **Status:** Proposed experiment; no documentation-format migration is decided.
-- [Documentation Compiler/AST Spike Plan](documentation-compiler-spike-plan.myst.md): This is a proposed experiment; it does not decide a documentation-format migration.
-- [Documentation Links](links.myst.md): ::::{tab-set}
-- [Draft redesign of ADR 0001: Keep benchmark results traceable and navigable](scratchpad/adr-0001-bench-results-hierarchy-redesign.md): > Scratchpad draft only. The accepted [`docs/ADR/0001-bench-results-hierarchy.md`](../ADR/0001-bench-results-hierarchy.md) remains in force. This draft does not supersede it; confirm the current implementation and owners before considering any canonical update.
-- [Draft redesign of ADR 0002: Make documentation policy executable and consistent](scratchpad/adr-0002-documentation-hygiene-redesign.md): > Scratchpad draft only. The accepted [`docs/ADR/0002-documentation-hygiene.md`](../ADR/0002-documentation-hygiene.md) and its MyST companion remain in force. This draft does not supersede them; confirm policy and implementation with documentation owners before considering a canonical update.
-- [Draft redesign of ADR 0003: Refactor bench around cohesive responsibilities](scratchpad/adr-0003-bench-refactoring-redesign.md): > Scratchpad draft only. This does not modify or supersede [`docs/ADR/0003-bench-refactoring-sprints.md`](../ADR/0003-bench-refactoring-sprints.md). Confirm current ownership and implementation state before adopting it.
-- [Workflow refactor mini-sprints](scratchpad/adr-0004-workflow-mini-sprints.md): > Companion schedule for [Plan: Refactor workflow implementation behind preserved contracts](adr-0004-workflow-refactor-plan.md). Scratchpad only; does not authorize edits or supersede ADR 0001, ADR 0002, or proposed ADR 0003. Revalidate concurrent ownership before each sprint. One integration owner owns `workflow.py`, internal workflow modules, and `test_workflow.py` throughout.
-- [Plan: Refactor workflow implementation behind preserved contracts](scratchpad/adr-0004-workflow-refactor-plan.md): > Scratchpad plan only. This document does not amend or supersede ADR 0001, ADR 0002, or proposed ADR 0003. Revalidate contributor ownership and the current state of the worktree before implementation.
+- [Documentation Compiler/AST Spike Plan](documentation-compiler-spike-plan.myst.md): The MyST migration is decided for authored documentation under `docs/` except `docs/archive/` and `docs/scratchpad/`; it is not yet complete. This plan evaluates compiler-backed tooling and does not reopen that migration decision.
+- [Draft redesign of ADR 0001: Keep benchmark results traceable and navigable](scratchpad/adr-0001-bench-results-hierarchy-redesign.md): Scratchpad draft only. The accepted `docs/ADR/0001-bench-results-hierarchy.myst.md` remains in force. This draft does not supersede it; confirm the current implementation and owners before considering any canonical update.
+- [Draft redesign of ADR 0002: Make documentation policy executable and consistent](scratchpad/adr-0002-documentation-hygiene-redesign.md): Scratchpad draft only. The accepted `docs/ADR/0002-documentation-hygiene.myst.md` remains in force. This draft does not supersede it; confirm policy and implementation with documentation owners before considering a canonical update.
+- [Draft redesign of ADR 0003: Refactor bench around cohesive responsibilities](scratchpad/adr-0003-bench-refactoring-redesign.md): Scratchpad draft only. This does not modify or supersede `docs/ADR/0003-bench-refactoring-sprints.myst.md`. Confirm current ownership and implementation state before adopting it.
+- [Workflow refactor mini-sprints](scratchpad/adr-0004-workflow-mini-sprints.md): Companion schedule for Plan: Refactor workflow implementation behind preserved contracts. Scratchpad only; does not authorize edits or supersede ADR 0001, ADR 0002, or proposed ADR 0003. Revalidate concurrent ownership before each sprint. One integration owner owns `workflow.py`, internal workflow modules, and `test_workflow.py` throughout.
+- [Plan: Refactor workflow implementation behind preserved contracts](scratchpad/adr-0004-workflow-refactor-plan.md): Scratchpad plan only. This document does not amend or supersede ADR 0001, ADR 0002, or proposed ADR 0003. Revalidate contributor ownership and the current state of the worktree before implementation.

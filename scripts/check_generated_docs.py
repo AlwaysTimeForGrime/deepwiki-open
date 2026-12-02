@@ -37,6 +37,10 @@ def find_bench_python(repo: Path) -> Path | None:
     candidates = [
         repo / ".venv" / "Scripts" / "python.exe",
         repo / ".venv" / "bin" / "python",
+        repo / "bench.venv" / "Scripts" / "python.exe",
+        repo / "bench.venv" / "bin" / "python",
+        repo / "bench" / ".venv" / "Scripts" / "python.exe",
+        repo / "bench" / ".venv" / "bin" / "python",
         repo / "api" / ".venv" / "Scripts" / "python.exe",
         repo / "api" / ".venv" / "bin" / "python",
         Path(sys.executable),
