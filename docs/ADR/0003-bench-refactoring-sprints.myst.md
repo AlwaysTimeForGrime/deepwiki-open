@@ -1,10 +1,14 @@
-# ADR 0003: Refactor bench in isolated mini-sprints
+---
+title: Refactor bench in isolated mini-sprints
+description: Proposed file-owned mini-sprints for refactoring the bench package while preserving its contracts.
+date: 2026-11-29
+label: adr-bench-refactoring-sprints
+---
 
-- **Status:** Proposed
-- **Date:** 2026-11-29
-- **Decision owner:** deepwiki-open research bench
-- **Supersedes:** none
-- **Related:** ADR 0001 (bench-results hierarchy), ADR 0002 (documentation hygiene), `bench/AGENTS.md`
+**Status:** Proposed  
+**Decision owner:** deepwiki-open research bench  
+**Supersedes:** none  
+**Related:** [ADR 0001](0001-bench-results-hierarchy.myst.md) (bench-results hierarchy), [ADR 0002](0002-documentation-hygiene.myst.md) (documentation hygiene), `bench/AGENTS.md`
 
 ## Problem
 
@@ -43,10 +47,10 @@ This table is coordination state, not an architectural decision. It reflects the
 | Files or work | State / owner | Guard |
 | :--- | :--- | :--- |
 | `api/README.md`, `api/repository.py`, `api/services/codemap.py`, `tests/backend/services/test_codemap.py`, `tests/test_extract_repo_name.py` | Concurrent changes; owner not established here | Leave untouched. |
-| `docs/AGENTS.md`, `docs/documentation-compiler-spike-plan.md`, `docs/llms.txt`, `docs/llms-full.txt` | Concurrent docs changes; owner not established here | Do not edit or regenerate until the docs owner resolves the merge. |
+| `docs/AGENTS.md`, `docs/documentation-compiler-spike-plan.myst.md`, `docs/llms.txt`, `docs/llms-full.txt` | Concurrent docs changes; owner not established here | Do not edit or regenerate until the docs owner resolves the merge. |
 | Other staged paths | Staged by other contributors; paths not identified in this handoff | Keep staged state untouched; selective commit only after merge resolution. |
 | `bench/deepwiki_bench/results.py`, `results_store.py`, `results_catalog.py`, `workflow.py`, `workflow_types.py`, `provenance.py` | Current refactor work; bench tests pass, but these changes are uncommitted | Refactor owner only; do not overlap these files. |
-| `docs/ADR/0003-bench-refactoring-sprints.md`, `docs/ADR/AGENTS.md` | Proposed plan authored by refactor owner | Keep status Proposed; generated docs refresh awaits docs merge resolution. |
+| `docs/ADR/0003-bench-refactoring-sprints.myst.md`, `docs/ADR/AGENTS.md` | Proposed plan authored by refactor owner | Keep status Proposed; generated docs refresh awaits docs merge resolution. |
 
 The results models/rendering and rollback helpers have checkpoint commits. The results storage/catalog extraction and workflow contract/provenance extraction are the current uncommitted slice. Previously extracted CLI modules are already committed; remaining CLI evaluation and preparation handlers are still in scope.
 

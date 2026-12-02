@@ -6,6 +6,7 @@ project:
   exclude:
     - "docs/archive/**"
     - "docs/scratchpad/**"
-    - "**/AGENTS.md"
+    # OpenWiki owns its generated pages and metadata/routing lifecycle.
+    - "openwiki/**"
 site:
   template: book-theme

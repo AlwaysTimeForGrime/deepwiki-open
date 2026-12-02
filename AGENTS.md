@@ -2,7 +2,7 @@
 
 <!--toc:start-->
 
-- [AGENTS.md](#AGENTS.md)
+- [AGENTS.md](AGENTS.md)
 - [bench/AGENTS.md](bench/AGENTS.md)
 - [docs/AGENTS.md](docs/AGENTS.md)
 

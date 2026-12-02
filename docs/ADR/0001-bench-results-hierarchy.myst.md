@@ -1,8 +1,12 @@
 ---
-status: accepted
+title: Store benchmark results in a hierarchical file-backed catalog
+description: Decision on a file-backed hierarchy for benchmark records, generated catalogs, and artifact retention.
 date: 2026-11-27
-decision-makers: deepwiki-open research bench
+label: adr-bench-results-hierarchy
 ---
+
+**Status:** Accepted  
+**Decision-makers:** deepwiki-open research bench
 
 # Store benchmark results in a hierarchical file-backed catalog
 
@@ -468,7 +472,7 @@ candidates for the corresponding problem, not mandatory abstractions.
 ## More Information
 
 * [Documentation router](../AGENTS.md)
-* [ADR 0002: Documentation hygiene](0002-documentation-hygiene.md)
+* [ADR 0002: Documentation hygiene](0002-documentation-hygiene.myst.md)
 * [Design-pattern reference cheat sheet](https://iretha.github.io/design-patterns/cheat-sheet)
 * [Results facade](../../bench/deepwiki_bench/results.py)
 * [Results storage and discovery](../../bench/deepwiki_bench/results_store.py)
@@ -476,4 +480,4 @@ candidates for the corresponding problem, not mandatory abstractions.
 * [Results publication](../../bench/deepwiki_bench/results_publish.py)
 * [Results CLI](../../bench/deepwiki_bench/cli.py)
 * [Results tests](../../bench/tests/test_results.py)
-* [Full ADR template](adr-template-full.md)
+* [Full ADR template](adr-template-full.myst.md)

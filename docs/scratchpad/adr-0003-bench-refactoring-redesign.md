@@ -8,7 +8,7 @@ informed: "Bench contributors"
 
 # Draft redesign of ADR 0003: Refactor bench around cohesive responsibilities
 
-> Scratchpad draft only. This does not modify or supersede [`docs/ADR/0003-bench-refactoring-sprints.md`](../ADR/0003-bench-refactoring-sprints.md). Confirm current ownership and implementation state before adopting it.
+> Scratchpad draft only. This does not modify or supersede [`docs/ADR/0003-bench-refactoring-sprints.myst.md`](../ADR/0003-bench-refactoring-sprints.myst.md). Confirm current ownership and implementation state before adopting it.
 
 ## Context and Problem Statement
 
@@ -95,9 +95,9 @@ For each refactoring step, review the diff against its stated boundary and verif
 ## More Information
 
 - [Design-pattern reference cheat sheet](https://iretha.github.io/design-patterns/cheat-sheet) — source of candidate patterns, not prescriptions.
-- [ADR 0001: Bench-results hierarchy](../ADR/0001-bench-results-hierarchy.md)
+- [ADR 0001: Bench-results hierarchy](../ADR/0001-bench-results-hierarchy.myst.md)
 - [ADR 0002: Documentation hygiene](../ADR/0002-documentation-hygiene.myst.md)
 - [Bench guidance](../../bench/AGENTS.md)
-- [Repository MADR template](../ADR/adr-template-full.md)
+- [Repository MADR template](../ADR/adr-template-full.myst.md)
 
 Current code evidence reviewed for this draft includes `bench/deepwiki_bench/results.py`, `workflow.py`, `bench/deepwiki_bench_cli/cli.py`, `cli_results.py`, and the evaluator/runner modules. Recheck those boundaries, contributor ownership, and the actual test state before proposing or accepting this draft; the handoff snapshot in canonical ADR 0003 may be stale.

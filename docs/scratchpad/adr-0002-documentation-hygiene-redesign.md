@@ -8,7 +8,7 @@ informed: "Repository contributors"
 
 # Draft redesign of ADR 0002: Make documentation policy executable and consistent
 
-> Scratchpad draft only. The accepted [`docs/ADR/0002-documentation-hygiene.md`](../ADR/0002-documentation-hygiene.md) and its MyST companion remain in force. This draft does not supersede them; confirm policy and implementation with documentation owners before considering a canonical update.
+> Scratchpad draft only. The accepted [`docs/ADR/0002-documentation-hygiene.myst.md`](../ADR/0002-documentation-hygiene.myst.md) remains in force. This draft does not supersede it; confirm policy and implementation with documentation owners before considering a canonical update.
 
 ## Context and Problem Statement
 
@@ -104,13 +104,12 @@ The [design-pattern cheat sheet](https://iretha.github.io/design-patterns/cheat-
 ## More Information
 
 - [Design-pattern reference cheat sheet](https://iretha.github.io/design-patterns/cheat-sheet)
-- [Accepted ADR 0002](../ADR/0002-documentation-hygiene.md)
-- [MyST companion](../ADR/0002-documentation-hygiene.myst.md)
-- [ADR 0001: Bench-results hierarchy](../ADR/0001-bench-results-hierarchy.md)
+- [Accepted ADR 0002](../ADR/0002-documentation-hygiene.myst.md)
+- [ADR 0001: Bench-results hierarchy](../ADR/0001-bench-results-hierarchy.myst.md)
 - [Docs generator](../../scripts/generate_llms_txt.py)
 - [AGENTS size/chain guard](../../scripts/check_agents_md_size.py)
 - [Generated-doc dispatcher](../../scripts/check_generated_docs.py)
 - [Hygiene tests](../../bench/tests/test_docs_hygiene.py)
-- [Repository MADR template](../ADR/adr-template-full.md)
+- [Repository MADR template](../ADR/adr-template-full.myst.md)
 
 The current-state claims above were checked against the scripts, hooks, CI job, and tests. Recheck the corpus and loader policies with maintainers before adopting the draft; it is not itself an authorization to change the accepted ADR or generated outputs.

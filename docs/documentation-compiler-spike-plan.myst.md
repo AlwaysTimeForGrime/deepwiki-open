@@ -1,6 +1,6 @@
 ---
 title: "Documentation Compiler/AST Spike Plan"
-description: "Status: Proposed experiment; no documentation-format migration is decided."
+description: "Proposed experiment to evaluate deterministic documentation tooling alongside the decided MyST migration for active docs."
 keywords:
   - "documentation"
   - "compiler"
@@ -11,8 +11,8 @@ keywords:
 (documentation-compiler-spike-plan)=
 # Documentation Compiler/AST Spike Plan
 
-```{note} Proposal status
-This is a proposed experiment; it does not decide a documentation-format migration.
+```{note} Status
+The MyST migration is decided for authored documentation under `docs/` except `docs/archive/` and `docs/scratchpad/`; it is not yet complete. This plan evaluates compiler-backed tooling and does not reopen that migration decision.
 ```
 
 (documentation-compiler-spike-plan-objective)=
@@ -24,8 +24,8 @@ Determine whether a compiler-backed AST materially improves deterministic docume
 ## Constraints and current evidence
 
 - ADR-0002 governs the experiment: one authoritative document enumeration, deterministic generation and checks, bidirectional link/index validation, and identical local/CI enforcement.
-- Use that existing enumeration for the included docs corpus; exclude `docs/archive/**` as ADR-0002 specifies. Do not create a second hand-maintained page list.
-- Keep `AGENTS.md` in plain Markdown unless its consumer is proven to support another format.
+- Use that existing enumeration for the included docs corpus; exclude `docs/archive/**` and `docs/scratchpad/**`. Do not create a second hand-maintained page list.
+- Keep agent-router `AGENTS.md` files in plain Markdown unless their consumer is proven to support another format.
 - The API environment has Markdown-It, MyST, Docutils, Sphinx, and related tools. Markdown-It produced AST tokens for a sample, and `myst-docutils-xml` compiled ADR-0002 successfully. These are availability/smoke results, not evidence of corpus-wide suitability.
 - The installed environment contains many unrelated API dependencies; test the documentation toolchain, not every installed package.
 
@@ -66,8 +66,5 @@ Do not require parser-specific node names or stable identities for every AST nod
 (documentation-compiler-spike-plan-decision-gate-and-deliverables)=
 ## Decision gate and deliverables
 
-Deliver a corpus feature inventory, fixture set, parser comparison, one end-to-end prototype, and a go/no-go recommendation. Adopt a parser or format only if it preserves the required semantics, provides useful source diagnostics, and improves checks or projections enough to justify its operational cost.
-
-```{warning} Migration boundary
-Do not begin a repository-wide migration as part of this spike.
+Deliver a corpus feature inventory, fixture set, parser comparison, one end-to-end prototype, and a go/no-go recommendation. Adopt a parser only if it preserves the required semantics, provides useful source diagnostics, and improves checks or projections enough to justify its operational cost. The MyST migration of authored docs outside `docs/archive/` and `docs/scratchpad/` is a separate decided effort and must be completed; this spike neither claims it is complete nor blocks it.
 ```

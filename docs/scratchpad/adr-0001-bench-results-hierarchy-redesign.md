@@ -8,7 +8,7 @@ informed: "Bench contributors"
 
 # Draft redesign of ADR 0001: Keep benchmark results traceable and navigable
 
-> Scratchpad draft only. The accepted [`docs/ADR/0001-bench-results-hierarchy.md`](../ADR/0001-bench-results-hierarchy.md) remains in force. This draft does not supersede it; confirm the current implementation and owners before considering any canonical update.
+> Scratchpad draft only. The accepted [`docs/ADR/0001-bench-results-hierarchy.myst.md`](../ADR/0001-bench-results-hierarchy.myst.md) remains in force. This draft does not supersede it; confirm the current implementation and owners before considering any canonical update.
 
 ## Context and Problem Statement
 
@@ -101,13 +101,13 @@ The [design-pattern cheat sheet](https://iretha.github.io/design-patterns/cheat-
 ## More Information
 
 - [Design-pattern reference cheat sheet](https://iretha.github.io/design-patterns/cheat-sheet)
-- [Accepted ADR 0001](../ADR/0001-bench-results-hierarchy.md)
-- [ADR 0002: Documentation hygiene](../ADR/0002-documentation-hygiene.md)
+- [Accepted ADR 0001](../ADR/0001-bench-results-hierarchy.myst.md)
+- [ADR 0002: Documentation hygiene](../ADR/0002-documentation-hygiene.myst.md)
 - [Results facade](../../bench/deepwiki_bench/results.py)
 - [Results storage/discovery](../../bench/deepwiki_bench/results_store.py)
 - [Results catalog generation](../../bench/deepwiki_bench/results_catalog.py)
 - [Results publication](../../bench/deepwiki_bench/results_publish.py)
 - [Results tests](../../bench/tests/test_results.py)
-- [Repository MADR template](../ADR/adr-template-full.md)
+- [Repository MADR template](../ADR/adr-template-full.myst.md)
 
 The implementation details above were checked against the current results modules and tests. Revalidate schema, artifact-retention behavior, and any claimed acceptance coverage before moving this draft into the canonical ADR.
