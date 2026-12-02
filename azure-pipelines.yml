@@ -15,16 +15,10 @@ steps:
   inputs:
     versionSpec: '22.x'
 
-- task: UsePythonVersion@0
-  displayName: Use Python 3.13
-  inputs:
-    versionSpec: '3.13'
-    addToPath: true
+- script: uv --version && uv python find 3.13
+  displayName: Verify installed uv and Python 3.13
 
-- script: python -m pip install --disable-pip-version-check uv
-  displayName: Install uv
-
-- script: uv sync --project bench --locked --extra test
+- script: uv sync --project bench --locked --extra test --python 3.13
   displayName: Install locked documentation dependencies
 
 - script: uv run --project bench --locked --extra test python scripts/check_agents_md_size.py
