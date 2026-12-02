@@ -3,6 +3,10 @@ trigger:
     include:
       - main
 
+# The Windows service PATH omits the workstation user's Scoop shims.
+variables:
+  uvExe: 'C:\Users\ubuntu\scoop\shims\uv.exe'
+
 pool:
   name: Default
 
@@ -14,23 +18,20 @@ steps:
   displayName: Use Node.js 22
   inputs:
     versionSpec: '22.x'
-- script: 'echo ##vso[task.prependpath]C:\Users\ubuntu\scoop\shims'
-  displayName: Add the workstation uv shim path
-
-- script: uv --version && uv python find 3.13
+- script: '"$(uvExe)" --version && "$(uvExe)" python find 3.13'
   displayName: Verify installed uv and Python 3.13
 
-- script: uv sync --project bench --locked --extra test --python 3.13
+- script: '"$(uvExe)" sync --project bench --locked --extra test --python 3.13'
   displayName: Install locked documentation dependencies
 
-- script: uv run --project bench --locked --extra test python scripts/check_agents_md_size.py
+- script: '"$(uvExe)" run --project bench --locked --extra test python scripts/check_agents_md_size.py'
   displayName: Check AGENTS.md size limits
 
-- script: uv run --project bench --locked --extra test python scripts/check_generated_docs.py --strict
+- script: '"$(uvExe)" run --project bench --locked --extra test python scripts/check_generated_docs.py --strict'
   displayName: Check generated documentation freshness
 
 - script: npx --yes --package mystmd@1.14.0 myst build --site --strict --check-links
   displayName: Build MyST docs and check links
 
-- script: uv run --project bench --locked --extra test python -m pytest bench/tests/test_docs_hygiene.py -q
+- script: '"$(uvExe)" run --project bench --locked --extra test python -m pytest bench/tests/test_docs_hygiene.py -q'
   displayName: Test documentation hygiene regressions
