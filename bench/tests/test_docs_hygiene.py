@@ -40,7 +40,7 @@ def test_every_docs_page_is_indexed() -> None:
     for rel in expected_docs_pages(docs_dir):
         assert f"]({rel})" in llms_txt, f"{rel} is missing from docs/llms.txt"
 
-    required_page = "ADR/0002-documentation-hygiene.md"
+    required_page = "ADR/0002-documentation-hygiene.myst.md"
     assert (docs_dir / required_page).is_file()
     assert required_page in llms_txt, f"Required page {required_page} is missing from docs/llms.txt"
 
@@ -139,6 +139,9 @@ def test_docs_guards_are_wired_into_precommit_and_ci() -> None:
     assert "entry: python scripts/check_generated_docs.py" in precommit
     assert "python scripts/check_agents_md_size.py" in workflow
     assert "python scripts/check_generated_docs.py --strict" in workflow
+    assert "id: myst-docs" in precommit
+    assert "mystmd@1.14.0" in workflow
+    assert "myst build --site --strict --check-links" in workflow
 
 
 def test_docs_guards_run_on_pull_requests() -> None:
@@ -188,6 +191,25 @@ def test_find_bench_python_prefers_workspace_venv(
 
     assert checker.find_bench_python(tmp_path) == workspace
 
+@pytest.mark.parametrize(
+    "relative",
+    [
+        Path("bench.venv/Scripts/python.exe"),
+        Path("bench.venv/bin/python"),
+        Path("bench/.venv/Scripts/python.exe"),
+        Path("bench/.venv/bin/python"),
+    ],
+)
+def test_find_bench_python_finds_bench_environment(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, relative: Path,
+) -> None:
+    checker = load_script("check_generated_docs")
+    interpreter = tmp_path / relative
+    interpreter.parent.mkdir(parents=True)
+    interpreter.touch()
+    monkeypatch.setattr(checker, "python_can_import_bench", lambda _python, _repo: True)
+
+    assert checker.find_bench_python(tmp_path) == interpreter
 
 def test_find_bench_python_skips_unusable_venv(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch

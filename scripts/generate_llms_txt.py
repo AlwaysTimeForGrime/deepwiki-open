@@ -62,8 +62,10 @@ def _extract_title_and_desc(content: str, fallback_title: str) -> tuple[str, str
             # Look for description in immediate following non-empty lines
             for next_line in lines[i + 1 : i + 6]:
                 stripped = next_line.strip()
+                if stripped.startswith(">"):
+                    stripped = stripped.lstrip("> ").strip()
                 if stripped and not stripped.startswith(("-", "#", "`", "<!--")):
-                    desc = stripped
+                    desc = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", stripped)
                     break
             break
     return title, desc
@@ -79,7 +81,13 @@ def iter_docs(docs_dir: Path) -> list[DocPage]:
             continue
 
         text = p.read_text(encoding="utf-8-sig").replace("\r\n", "\n")
-        slug = rel[:-3] if rel.endswith(".md") else rel
+        if rel.endswith("AGENTS.myst.md"):
+            # This publication page is distinct from the plain AGENTS.md router.
+            slug = rel[:-3]
+        elif rel.endswith(".myst.md"):
+            slug = rel[:-8]
+        else:
+            slug = rel[:-3]
         fallback = slug.split("/")[-1].replace("-", " ").capitalize()
         title, desc = _extract_title_and_desc(text, fallback)
         pages.append(DocPage(rel_path=rel, slug=slug, title=title, description=desc, content=text))
