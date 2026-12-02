@@ -3,9 +3,13 @@ trigger:
     include:
       - main
 
-# The Windows service PATH omits the workstation user's Scoop shims.
+# Keep the toolchain in the service-accessible agent cache.
 variables:
-  uvExe: 'C:\Users\ubuntu\scoop\shims\uv.exe'
+  uvExe: '$(Agent.ToolsDirectory)\uv\0.13.10\uv.exe'
+  UV_PYTHON_INSTALL_DIR: '$(Agent.ToolsDirectory)\uv\python'
+  UV_PYTHON_BIN_DIR: '$(Agent.ToolsDirectory)\uv\python\shims'
+  UV_TOOL_DIR: '$(Agent.ToolsDirectory)\uv\tools\versions'
+  UV_TOOL_BIN_DIR: '$(Agent.ToolsDirectory)\uv\tools\shims'
 
 pool:
   name: Default
@@ -18,6 +22,9 @@ steps:
   displayName: Use Node.js 22
   inputs:
     versionSpec: '22.x'
+- script: '"$(uvExe)" python install 3.13 --install-dir "$(Agent.ToolsDirectory)\uv\python"'
+  displayName: Prepare Python 3.13 in agent cache
+
 - script: '"$(uvExe)" --version && "$(uvExe)" python find 3.13'
   displayName: Verify installed uv and Python 3.13
 
