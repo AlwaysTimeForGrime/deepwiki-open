@@ -14,6 +14,8 @@ steps:
   displayName: Use Node.js 22
   inputs:
     versionSpec: '22.x'
+- script: 'echo ##vso[task.prependpath]C:\Users\ubuntu\scoop\shims'
+  displayName: Add the workstation uv shim path
 
 - script: uv --version && uv python find 3.13
   displayName: Verify installed uv and Python 3.13
