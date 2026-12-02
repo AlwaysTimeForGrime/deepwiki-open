@@ -1,136 +1,152 @@
 ---
-title: "ADR 0002: Documentation hygiene: generated docs, AGENTS.md caps, and llms.txt"
-author: deepwiki-open
-summary: >-
-  Formalizes repository-wide documentation hygiene for generated docs, AGENTS.md
-  caps, and llms.txt freshness.
-description: >-
-  ADR 0002 defines deterministic documentation generation, size caps for
-  AGENTS.md routers, and freshness checks for generated documentation.
+title: "Documentation hygiene: generate docs and enforce integrity checks"
+description: "Deterministic documentation generation, link checks, and agent-context size limits."
+date: 2026-11-27
 keywords:
-  - adr
   - documentation
-  - myst
   - generated-docs
-  - llms.txt
+  - agent-context
+label: adr-0002
 ---
 
-```{note}
-This ADR is authored as MyST Markdown and carries MyST-specific metadata so the
-page can be rendered, indexed, and transformed by MyST-aware tooling.
-```
-
-
-# ADR 0002: Documentation hygiene: generated docs, AGENTS.md caps, and llms.txt
-
+# Documentation hygiene: generate docs and enforce integrity checks
 - **Status:** Accepted
-- **Date:** 2026-11-27
 - **Decision owner:** deepwiki-open
 - **Supersedes:** none
-- **Related:** `docs/AGENTS.md`, :ref:`ADR-0001 <adr-0001>`, `.pre-commit-config.yaml`, `scripts/`
 
-(adr-0002-problem)=
-## Problem
 
-Documentation that is assembled by hand rots silently. A hand-maintained index
-stops listing a page; a generated file is committed stale; an `AGENTS.md` chain
-grows past the truncation window and the agent silently loses the bottom of it.
-None of these failures shows up as a test failure unless someone thought to
-write the test.
+## Context and Problem Statement
 
-The bench-results hierarchy in ADR 0001 makes this sharper: it adds five more
-`AGENTS.md` files between the repository root and a run, plus generated
-`INDEX.md` files and an optional `llms.txt`. Without a hygiene policy, the
-hierarchy becomes another hand-maintained catalog.
+Hand-maintained documentation catalogs silently become incomplete, generated
+files can be committed stale, and an `AGENTS.md` chain can exceed the context
+loader's effective limit. These failures are easy to miss unless the repository
+has explicit, deterministic checks.
 
-(adr-0002-background)=
-## Background
+ADR 0001 adds generated `INDEX.md` files and more `AGENTS.md` routers to the
+bench-results hierarchy. The repository therefore needs a policy that keeps
+all generated documentation traceable to its sources, keeps routers concise,
+and catches drift both locally and in CI. How can documentation remain
+complete, navigable, and within context limits without relying on manual
+bookkeeping or probabilistic review? This policy does not build a docs host or
+static-site pipeline, replace existing docs, require one prose style, or adopt
+a specific tool from a reference project; it governs generation and integrity
+checks.
 
-The repository currently has:
+## Decision Drivers
 
-- a hand-written root `AGENTS.md` router;
-- `docs/AGENTS.md` as the documentation router;
-- `.pre-commit-config.yaml` for formatting, secrets, and large-file checks;
-- `scripts/` with legacy evaluation scripts, not documentation generators.
+* Generated documentation must be deterministic and regenerable.
+* New pages must not disappear from indexes merely because a curation list was
+  not updated.
+* Routers loaded into agent context must remain short, with structured data in
+  separate documents.
+* Stale generated files and oversized context chains must fail with actionable
+  diagnostics.
+* Local and CI enforcement must use reproducible predicates and the same
+  substantive checks.
+* The solution should use the repository's existing tools rather than require a
+  new documentation platform or style regime.
 
-There is no guard for `AGENTS.md` size, no generated `llms.txt`, and no check
-that generated indexes are current.
+## Considered Options
 
-The Hermes reference repository
-(`C:\Users\ubuntu\AppData\Local\hermes\hermes-agent`) is a strong model:
+* One source enumeration per corpus, deterministic generators, and explicit
+  checks (chosen).
+* Hand-maintained documentation catalogs.
+* A separate file walk or membership list for each generated output.
+* Curated allowlists that determine which pages are included.
+* No `AGENTS.md` size or chain caps.
+* Pre-commit-only enforcement.
+* Pattern-first abstractions, such as Iterator, Facade, or Template Method,
+  rather than straightforward enumeration and scripts.
 
-- root `AGENTS.md` is a hub; area `AGENTS.md` files are routers loaded from git
-  root to cwd as one project-context block;
-- caps are root `12,100` chars and chain `30,600` chars, enforced by
-  `scripts/ci/check_agents_md_size.py`;
-- the guard is wired through `scripts/check --only agents-md` and
-  `.github/workflows/repo-guards.yml`; its lefthook precommit jobs run Ruff,
-  shims, and ESLint, not the AGENTS guard;
-- `website/scripts/generate-llms-txt.py` drives both `llms.txt` and
-  `llms-full.txt` from one `iter_docs()` enumeration;
-- `SECTIONS` curates order only; `ABSORB` catches every uncurated page, so no
-  page can silently leave the index;
-- `tests/website/test_generate_llms_txt.py` checks both directions: every page
-  is indexed, and every indexed link exists;
-- `website/scripts/prebuild.mjs` regenerates both files on every build.
+## Decision Outcome
 
-The lesson is not “copy Hermes.” The lesson is: one source of truth, generated
-surfaces, explicit caps, and a check that fails before the drift lands.
+Chosen option: **Use one source enumeration per corpus, generate derived
+surfaces, and enforce deterministic freshness and context-size checks**, because
+it prevents omission and drift while remaining small enough to understand and
+run in this repository.
 
-(adr-0002-goals)=
-## Goals
-
-- Make generated documentation deterministic and regenerable.
-- Ensure every doc/run/page is indexed exactly once, with no orphan links.
-- Keep `AGENTS.md` short, prose-only routers that stay inside the loaded chain.
-- Put generated structured data in sister files, never in `AGENTS.md`.
-- Enforce generated-file freshness and `AGENTS.md` caps in precommit and CI.
-- Make failures name the exact file and size, not just “docs check failed.”
-
-(adr-0002-non-goals)=
-## Non-goals
-
-- Building a static site generator or a docs hosting pipeline.
-- Replacing the existing docs content.
-- Generating prose with an LLM.
-- Enforcing a single documentation style across every page.
-- Adopting lefthook, Docusaurus, or any specific tool from the reference.
-
-(adr-0002-decision)=
-## Decision
-
-Adopt a repository-wide documentation-hygiene policy:
+The repository adopts the following documentation-hygiene contracts:
 
 1. **One enumeration per corpus.** A single function enumerates the source
-   pages/runs; every generated artifact derives from it. No second hand-built
-   list may decide membership.
-2. **Curation orders, never gatekeeps.** A curated section list may choose what
-   leads, but uncurated content is absorbed into a fallback section and still
-   appears.
-3. **Generated files are not hand-edited.** They carry a generated header and
-   are regenerated by a command. `--check` compares rendered output to disk.
-4. **`AGENTS.md` is a prose router.** No tables, metrics, artifact hashes,
-   counts, or volatile run data. Structured data goes in `INDEX.md` /
-   `run.json` / `index.json`.
-5. **`AGENTS.md` has hard size caps.** A root cap and a root-to-leaf chain cap
-   are enforced by a standalone check, not by convention.
-6. **Precommit and CI run the same checks.** A local hook may be skipped with
-   `--no-verify`; CI is the backstop.
-7. **Tests prove both directions.** Every source is indexed; every indexed link
-   resolves; no duplicates; no orphaned generated files.
-8. **Enforcement is deterministic.** An LLM judge may be used for research,
-   discovery, or advisory signals, but must not be the enforcement mechanism
-   for an ADR-002 repository guard. Every guard must reduce to a concrete,
-   reproducible predicate, such as a required process exiting successfully,
-   generated bytes matching expected output, or a measured limit remaining
-   within its specified bound. If a proposed guard cannot be expressed as a
-   deterministic invariant, it does not belong in this enforcement layer.
+   pages or runs; every generated artifact for that corpus derives from that
+   result. No independent hand-built list decides membership.
+2. **Curation orders; it does not gatekeep.** Curated sections may determine
+   order and grouping, but uncurated in-scope content is assigned to a fallback
+   section and remains indexed.
+3. **Generated files are not hand-edited.** A command owns each generated
+   surface and supports `--check`. The check compares rendered output with the
+   committed file without writing changes.
+4. **`AGENTS.md` is a prose router.** It contains navigation and concise
+   context, not tables, metrics, artifact hashes, counts, or volatile run data.
+   Structured information belongs in sibling catalogs and canonical records.
+5. **`AGENTS.md` has hard size limits.** The root file, each non-root file, and
+   every root-to-leaf chain are checked independently. Limits are measured after
+   normalizing line endings.
+6. **Pre-commit and CI enforce the same checks.** A contributor may bypass a
+   local hook; CI is the backstop.
+7. **Tests prove coverage and link integrity.** Tests check that every in-scope
+   source is represented, every generated target resolves, and entries are not
+   duplicated or orphaned.
+8. **Enforcement is deterministic.** LLM judgment may support research,
+   discovery, or advisory review, but it is not an enforcement mechanism for
+   repository guards. A guard must reduce to a reproducible predicate, such as
+   a process exit code, exact generated bytes, or a measured limit.
 
-## Proposed solution
+### Consequences
 
-### 1. `AGENTS.md` caps and chain check
+#### Positive
 
-Constants:
+* Generated indexes cannot silently drift from their source enumeration.
+* New, uncurated documentation remains discoverable.
+* `AGENTS.md` stays concise and structured data has a designated home.
+* Local hooks catch problems early, while CI catches skipped hooks.
+* Failures can identify the specific stale path or size violation.
+
+#### Negative
+
+* Contributors must run the relevant generator when source documentation
+  changes.
+* Long router content may need to move into ordinary documentation.
+* Pre-commit checks add execution time.
+* `llms-full.txt` can be large and must be treated as generated output.
+* Multiple human- and machine-readable views require tests to keep their links
+  and content aligned.
+
+### Confirmation
+
+Compliance is confirmed by deterministic scripts and tests, not by convention:
+
+* `scripts/check_agents_md_size.py` checks tracked router files, the root cap,
+  each non-root file cap, and every root-to-leaf chain. It reports exact paths
+  and measured sizes.
+* `scripts/generate_llms_txt.py --check` reports stale `llms.txt` and
+  `llms-full.txt` files and exits nonzero without writing.
+* `scripts/check_generated_docs.py` runs registered generated-surface checks;
+  CI invokes it in strict mode.
+* Documentation-hygiene tests independently enumerate the source tree to
+  verify page coverage, link resolution, exclusion rules, cap calculations,
+  stale detection, and generator/checker wiring.
+* `.pre-commit-config.yaml` and the docs CI workflow run the applicable checks.
+  CI remains authoritative when a hook is skipped.
+* Once the bench-results implementation is available, its
+  `deepwiki-bench results index --check` check is registered with generated-doc
+  validation, as required by ADR 0001.
+
+A repository implementation review during this template conversion identified
+items that should be reconciled with these accepted contracts before claiming
+full conformance: the current docs generator explicitly excludes
+`docs/bench-results/`; confirm that this is an intentional generated/internal
+artifact exclusion under the policy below. The router checker hard-codes the
+hint limit rather than verifying it against the context loader, and the tests
+do not directly assert every originally specified duplicate-free and
+idempotence property. These are conformance questions, not changes to the
+accepted decision.
+
+### Proposed Solution Outline
+
+#### 1. Router size and chain check
+
+The accepted limits are:
 
 ```python
 AGENTS_ROOT_MAX_CHARS = 12_100
@@ -138,318 +154,181 @@ AGENTS_CHAIN_MAX_CHARS = 30_600
 AGENTS_HINT_MAX_CHARS = 32_000
 ```
 
-The chain rule: for every tracked `AGENTS.md`, collect every `AGENTS.md` from
-the repository root down to that file and sum their sizes. The root file gets
-the root cap; every non-root file gets the hint cap; the full chain must stay
-under the chain cap. This mirrors the loader’s behavior: a project-context block
-is assembled from the root down, then truncated. A file that fits alone can
-still fail as part of a chain.
-
-The check prints:
-
-```
-docs/bench-results/codex-rs/AGENTS.md: 33,120 chars > 32,000 cap
-AGENTS.md + docs/AGENTS.md + docs/bench-results/AGENTS.md + ...: 31,005 chars > 30,600 chain cap
-Move long form into docs/ or a sibling document instead of raising a cap.
-```
-
-The cap constants live in one module. The check imports them; no script
-duplicates them. If the context loader has its own hint constant, the check
-reads it from source (as Hermes does with `_MAX_HINT_CHARS`) and fails when the
-two drift.
-
-### 2. `llms.txt` and `llms-full.txt`
-
-Generate two files from the same docs enumeration:
-
-- `docs/llms.txt`: a short, sectioned index, one bullet per page, with a title
-  and optional description. Follows the `llms.txt` convention.
-- `docs/llms-full.txt`: every non-excluded docs page concatenated, with a
-  `<!-- source: docs/... -->` marker and an H1 per file.
-
-Enumeration rules:
-
-- include all documentation pages in the repository docs tree (`docs/**/*.md`);
-- exclude `docs/archive/**` by default (historical, not current guidance);
-- exclude generated skill catalogs or internal build artifacts whose parent index already summarizes them;
-- the set of included documents is strictly defined as `included_corpus = all_docs - exclusions`;
-- `SECTIONS` controls order and grouping; `ABSORB` assigns every uncurated page in `included_corpus` to a fallback section;
-- every page in `included_corpus` must appear in both outputs; tests verify that no page is missing.
-
-`llms-full.txt` is for external LLM ingestion, not for `AGENTS.md` context. It
-can be large; it is generated, compressed by the consumer, and never loaded
-automatically.
-
-### 3. Generated-doc freshness
-
-Every generated doc surface is written by a command that supports `--check`:
-
-```text
-scripts/generate_llms_txt.py --check
-deepwiki-bench results index --check     # ADR 0001
-```
-
-`--check` renders in memory, compares bytes (with CRLF normalized to LF), prints stale paths, and exits 1
-without writing. A precommit hook runs the check; CI runs the same check. The
-generator itself writes atomically (`tmp` then `replace`) so a failed run does
-not leave a half-written index.
-
-Generated files start with a one-line header:
-
-```markdown
-<!-- generated by scripts/generate_llms_txt.py; run with --check in CI -->
-```
-
-No hand edits. If a generated file needs a human note, the note goes in the
-source (`meta.json`, page front matter, or ADR 0001’s `meta.json`), not in the
-generated output.
-
-### 4. Precommit and CI wiring
-
-This repository uses `.pre-commit-config.yaml`, not lefthook. Add local hooks:
-
-```yaml
-  - repo: local
-    hooks:
-      - id: agents-md-size
-        name: AGENTS.md size and chain caps
-        entry: python scripts/check_agents_md_size.py
-        language: system
-        always_run: true
-        pass_filenames: false
-      - id: generated-docs
-        name: generated docs are current
-        entry: python scripts/check_generated_docs.py
-        language: system
-        always_run: true
-        pass_filenames: false
-```
-
-`check_agents_md_size.py` uses Python standard library only and normalizes all line endings
-(`CRLF` -> `LF`) before calculating character budgets.
-
-`check_generated_docs.py` runs the registered generators with `--check`. To guarantee
-compatibility across environments where `deepwiki-bench` may not be on the global `PATH`,
-the checker discovers the repo's virtual environment python (`.venv/Scripts/python.exe` on Windows,
-`.venv/bin/python` on POSIX) or falls back with a diagnostic message:
-
-```python
-GENERATORS = (
-    ("llms", (sys.executable, "scripts/generate_llms_txt.py", "--check")),
-    ("bench-results", (bench_python, "-m", "deepwiki_bench.cli", "results", "index", "--check")),
-)
-```
-
-CI runs the same commands in a `docs` job. Rolling out the checks is phased: ADR 0002 introduces
-the harness and registers `generate_llms_txt.py`; ADR 0001 registers `deepwiki-bench results index`
-once the bench module lands, preventing CI deadlocks during development.
-
-### 5. Bench-results integration
-
-ADR 0001’s `results index` writes `AGENTS.md`, `INDEX.md`, and `index.json`.
-This ADR constrains that generator:
-
-- `AGENTS.md` is generated prose only; `INDEX.md` owns tables and metrics;
-- all three surfaces come from `discover_runs()` (one enumeration);
-- `results index --check` reports stale files;
-- `check_agents_md_size.py` includes `docs/bench-results/**/AGENTS.md` in the
-  chain from the repository root;
-- the precommit/CI hooks run both checks.
-
-## Code outline
-
-### `scripts/check_agents_md_size.py`
-
-```python
-ROOT_MAX_CHARS = 12_100
-CHAIN_MAX_CHARS = 30_600
-HINT_MAX_CHARS = 32_000
-
-def tracked_agents_files(repo: Path) -> tuple[Path, ...]:
-    """Tracked AGENTS.md files from git, deterministic order."""
-
-def chain_for(relative: str, sizes: Mapping[str, int]) -> tuple[str, ...]:
-    """Every AGENTS.md from the repository root down to ``relative``."""
-
-def check(repo: Path) -> list[str]:
-    """Return human-readable cap violations; empty means clean."""
-
-def main(argv: Sequence[str] | None = None) -> int:
-    """Print violations and return 1 when any exist."""
-```
-
-Rules:
-
-- read the hint cap from the loader source if it exists; otherwise use the
-  constant above;
-- fail when a single non-root file exceeds `HINT_MAX_CHARS`;
-- fail when the root exceeds `ROOT_MAX_CHARS`;
-- fail when any root-to-leaf chain exceeds `CHAIN_MAX_CHARS`;
-- print file paths and exact sizes; never print a generic “docs too large.”
-
-### `scripts/generate_llms_txt.py`
-
-```python
-class DocPage(BenchModel):
-    path: Path
-    slug: str
-    title: str
-    description: str = ""
-    body: str
-
-def iter_docs() -> tuple[DocPage, ...]:
-    """The single enumeration of the docs tree."""
-
-def section_for(slug: str) -> str:
-    """ABSORB lookup; every slug gets a section."""
-
-def emit_index(pages: Sequence[DocPage]) -> str:
-    """Curated order first, absorbed pages after; one bullet per page."""
-
-def emit_full(pages: Sequence[DocPage]) -> str:
-    """Concatenate every page with a source marker and H1."""
-
-def write_or_check(path: Path, content: str, *, check: bool) -> bool:
-    """Write atomically or compare; return True when stale."""
-
-def main(argv: Sequence[str] | None = None) -> int:
-    """Generate docs/llms.txt and docs/llms-full.txt; --check exits 1 on drift."""
-```
-
-Rules:
-
-- `iter_docs()` is the only membership list; `SECTIONS` only orders/groupings;
-- `ABSORB` is a prefix table; unmatched pages go to `Other`;
-- exclude `archive/` and generated pages by explicit rules, not by omission;
-- `emit_index` and `emit_full` consume the same `pages` tuple;
-- tests compare both outputs to the docs tree, not to each other.
-
-### `scripts/check_generated_docs.py`
-
-```python
-GENERATORS: tuple[tuple[str, tuple[str, ...]], ...] = (...)
-
-def check(repo: Path) -> list[str]:
-    """Run each generator with --check; return stale paths."""
-
-def main(argv: Sequence[str] | None = None) -> int:
-    """Print stale surfaces; return 1 when any are stale."""
-```
-
-The table is the only place a generator is registered. Adding a generated
-surface means adding one row, not editing a second enumeration.
-
-### Tests
-
-Add `bench/tests/test_docs_hygiene.py` or root `tests/docs/`:
-
-1. `test_every_docs_page_is_indexed` — walk `docs/**/*.md` independently of
-   `iter_docs()` and compare.
-2. `test_every_indexed_link_resolves` — each `llms.txt` target exists.
-3. `test_pages_are_listed_once`.
-4. `test_curation_orders_without_gatekeeping` — a fake uncurated slug lands in
-   `Other`.
-5. `test_archive_is_excluded`.
-6. `test_llms_full_contains_every_indexed_page`.
-7. `test_agents_root_and_chain_caps`.
-8. `test_agents_check_reports_paths_and_sizes`.
-9. `test_generated_docs_check_detects_stale`.
-10. `test_generated_docs_check_is_idempotent`.
-
-### Rollout
-
-1. Add `scripts/check_agents_md_size.py`; run it against the current tree and
-   fix any existing over-cap files before enabling the hook.
-2. Add `scripts/generate_llms_txt.py`; generate `docs/llms.txt` and
-   `docs/llms-full.txt`.
-3. Add `scripts/check_generated_docs.py`; register both generators.
-4. Add the local precommit hooks; run `pre-commit run --all-files`.
-5. Add the CI docs job with the same commands.
-6. After ADR 0001 lands, register `deepwiki-bench results index --check` in the
-   generator table.
-7. Update `docs/AGENTS.md` with links to `docs/llms.txt` and both ADRs.
-
-(adr-0002-alternatives)=
-## Alternatives considered
-
-### Hand-maintained `llms.txt`
-
-Rejected. The reference repo’s hand-written index rotted to 53% coverage. A
-generated index with an enumeration test cannot silently omit a page.
-
-### One generator per output with its own file walk
-
-Rejected. Two enumerations drift. `emit_index()` and `emit_full()` must consume
-the same `DocPage` tuple.
-
-### Curated membership instead of curated order
-
-Rejected. It makes every new page invisible until someone remembers to add it.
-Curation is a ranking hint, not an allowlist.
-
-### No `AGENTS.md` caps
-
-Rejected. The loader chains root-to-cwd and truncates; a file that looks fine
-alone can still lose its bottom in context. The cap must be measured on the
-chain.
-
-### Precommit only
-
-Rejected. Precommit can be skipped with `--no-verify`. The same check must run
-in CI.
-
-### Put generated tables in `AGENTS.md`
-
-Rejected. `AGENTS.md` is loaded into system context. Metrics, artifact hashes,
-and run tables belong in `INDEX.md` / `run.json`; `AGENTS.md` stays prose.
-
-(adr-0002-consequences)=
-## Consequences
-
-Positive:
-
-- generated documentation cannot silently drift;
-- every doc page is indexed and every link is real;
-- `AGENTS.md` stays inside the loaded context window;
-- one enumeration per corpus simplifies reasoning and tests;
-- precommit catches drift before commit; CI catches skipped hooks.
-
-Negative:
-
-- contributors must run a generator after adding docs;
-- caps require moving long-form content into ordinary docs;
-- the precommit hooks add a few seconds;
-- `llms-full.txt` is large and must be treated as a generated artifact.
-
-Mitigations:
-
-- `--check` prints the exact stale paths and the exact generator command;
-- generated files carry a header naming the generator;
-- CI is the backstop when hooks are skipped;
-- caps are constants in one module, not duplicated.
-
-(adr-0002-acceptance-criteria)=
-## Acceptance criteria
-
-- `scripts/check_agents_md_size.py` passes on the current tree and fails on a
-  synthetic chain over `30,600` chars.
-- `docs/llms.txt` and `docs/llms-full.txt` are generated from one enumeration.
-- Every non-archived docs page appears in both outputs.
-- Every link in `llms.txt` resolves.
-- `scripts/generate_llms_txt.py --check` exits 1 on a stale output.
-- `.pre-commit-config.yaml` runs the AGENTS cap and generated-doc checks.
-- CI runs the same checks.
-- Every ADR-002 guard uses a concrete, reproducible predicate; probabilistic or
-  LLM judgment is not an enforcement mechanism.
-- The `AGENTS.md` chain for the deepest bench-results run stays under the cap.
-- ADR 0001’s `results index --check` is registered in the generator table.
-
-(adr-0002-open-questions)=
-## Open questions
-
-None blocking. Two defaults to revisit:
-
-1. Exclude `docs/archive/**` from `llms.txt` (recommended), or include it in a
-   clearly marked historical section.
-2. Run `llms-full.txt` generation in precommit/prebuild, or only in CI and on
-   demand. The short `llms.txt` should be checked on every docs change.
+The checker enumerates tracked `AGENTS.md` files in deterministic order,
+normalizes `CRLF` to `LF`, and measures characters. It applies the root limit
+to the repository-root file, the hint limit to each non-root file, and the
+chain limit to every root-to-leaf chain. When the context loader defines its own
+hint limit, the check reads that value from the loader source and fails if the
+values diverge; otherwise it uses the repository constant.
+
+A failure names the file or chain, measured size, and limit, and recommends
+moving long-form content into ordinary documentation rather than raising a cap
+without review.
+
+#### 2. `llms.txt` and `llms-full.txt`
+
+`scripts/generate_llms_txt.py` generates both outputs from one `iter_docs()`
+result:
+
+* `docs/llms.txt` is a short, sectioned index with a link and title for each
+  included page, plus an optional description.
+* `docs/llms-full.txt` concatenates the included pages with a source marker and
+  a heading for each page. It is for external LLM ingestion, not automatic
+  `AGENTS.md` context loading.
+
+The corpus is defined as `docs/**/*.md` minus explicit exclusions. The accepted
+default excludes `docs/archive/**` and generated or internal artifacts whose
+parent index already summarizes them. `SECTIONS` controls order and grouping;
+`ABSORB` assigns every otherwise uncurated in-scope page to a fallback section.
+Every included page appears in both outputs. Tests independently compare the
+outputs to the docs tree so omissions cannot be hidden by reusing the
+generator's own enumeration as the test oracle.
+
+The generator writes atomically, emits a header naming its generator, and
+supports `--check`. Check mode compares rendered content after line-ending
+normalization, reports stale paths, exits nonzero, and does not write files.
+
+#### 3. Generated-doc freshness and dispatch
+
+`scripts/check_generated_docs.py` is the registry for generated-document
+checks. It invokes each registered generator in check mode and reports stale
+surfaces. Adding a generated output means registering its check in this table,
+not creating another source-membership enumeration.
+
+The generator itself writes through a temporary file and atomic replacement so
+an interrupted run does not leave a partial index.
+
+#### 4. Pre-commit and CI wiring
+
+The repository uses `.pre-commit-config.yaml`. Local hooks run the router-size
+check and generated-document check as always-run hooks, without relying on
+changed filenames. The docs CI workflow runs the same checks; CI uses strict
+mode so a missing required interpreter or generator is an error rather than a
+silent skip.
+
+The generated-doc checker locates the repository virtual-environment Python
+when needed and reports its fallback behavior. Its registered commands include
+`python scripts/generate_llms_txt.py --check` and, when the bench-results
+module is available, the ADR 0001 results-index check.
+
+#### 5. Bench-results integration
+
+ADR 0001's results indexer generates `AGENTS.md`, `INDEX.md`, and `index.json`
+from the single `discover_runs()` enumeration. This ADR constrains that
+integration:
+
+* `AGENTS.md` remains prose navigation; tables and metrics belong in
+  `INDEX.md`, while canonical run data belongs in `run.json` and the root
+  machine catalog in `index.json`.
+* The generated surfaces derive from the same discovered records.
+* `results index --check` detects stale output without writing.
+* The router-size checker includes bench-results routers in the repository's
+  root-to-leaf chain calculation.
+
+The bench-results check is phased with ADR 0001 so the docs guard can be
+introduced before the bench module exists, without weakening strict CI after
+that module is required.
+
+#### 6. Test and rollout criteria
+
+Tests cover the following behaviors:
+
+1. Every included docs page is indexed and appears in the full output.
+2. Every indexed link resolves, each page is listed once, and uncurated pages
+   land in the fallback section.
+3. Archive exclusions are applied explicitly.
+4. Root, per-file, and chain caps are measured correctly and violations name
+   their paths and sizes.
+5. Generated-doc checks detect stale files and remain deterministic.
+6. The pre-commit and CI configuration invokes the intended checks.
+
+Rollout proceeds in phases:
+
+1. Add the router-size checker, run it on the existing tree, and resolve
+   violations before enabling the hook.
+2. Add the `llms.txt` generator and generate both outputs.
+3. Add the generated-doc dispatcher and register the documentation generator.
+4. Enable the local hooks and run them across the repository.
+5. Add the docs CI job with the same checks.
+6. Register `deepwiki-bench results index --check` when the ADR 0001 module is
+   available.
+7. Update the docs router with links to the generated index and relevant ADRs.
+
+## Pros and Cons of the Options
+
+### One enumeration, generated surfaces, and deterministic checks
+
+* Good, because all outputs for a corpus share a single membership source.
+* Good, because new uncurated pages remain visible through the fallback
+  section.
+* Good, because freshness, links, and context budgets can be checked
+  reproducibly.
+* Bad, because each generated surface needs a maintained generator and tests.
+
+### Hand-maintained documentation catalogs
+
+* Good, because authors can write descriptions and ordering directly.
+* Bad, because catalogs silently become incomplete as pages are added or moved.
+* Bad, because the source pages and catalog duplicate membership information.
+
+### A separate file walk or membership list for each output
+
+* Good, because each generator can remain locally simple.
+* Bad, because independent enumerations can disagree and drift.
+* Bad, because cross-output consistency requires extra synchronization logic.
+
+### Curated allowlists that determine membership
+
+* Good, because the intended pages are explicit in one place.
+* Bad, because every new page remains invisible until someone updates the list.
+* Bad, because a curation omission is indistinguishable from an intentional
+  exclusion without a separate audit.
+
+### No `AGENTS.md` size or chain caps
+
+* Good, because authors have no measured content budget to manage.
+* Bad, because the context loader assembles a root-to-leaf chain and may
+  truncate it even when each individual file looks reasonable.
+* Bad, because silent loss of lower-level instructions is difficult to detect
+  in ordinary tests.
+
+### Pre-commit-only enforcement
+
+* Good, because contributors receive fast local feedback.
+* Bad, because local hooks can be skipped, including with `--no-verify`.
+* Bad, because the repository would have no authoritative check for changes
+  made outside the normal local workflow.
+
+### Pattern-first abstractions
+
+Iterator is a plausible candidate for sequential access to one corpus;
+Facade is a candidate for a stable navigation surface; Template Method is a
+candidate when checks share a fixed algorithm with variable steps. These are
+analogies to consider, not requirements for this policy.
+
+* Good, because a pattern can communicate a useful structure when the code
+  genuinely has the corresponding responsibilities.
+* Neutral, because a single traversal, router, or check dispatcher may already
+  provide the needed behavior without a named abstraction.
+* Bad, because imposing a pattern name without a demonstrated need adds
+  indirection without improving completeness or enforcement.
+
+## More Information
+
+The policy was informed by the Hermes agent reference implementation: a
+root-to-cwd router chain, one `iter_docs()` enumeration, curation for ordering
+rather than membership, and tests that check both page coverage and link
+resolution. The decision adopts those principles, not the reference project's
+specific scripts, hooks, or hosting stack.
+
+* [Documentation router](../AGENTS.md)
+* [ADR 0001: Hierarchical bench-results records](0001-bench-results-hierarchy.myst.md)
+* [ADR 0003: Bench refactoring sprints](0003-bench-refactoring-sprints.myst.md)
+* [Full ADR template](adr-template-full.myst.md)
+* [Design-pattern reference cheat sheet](https://iretha.github.io/design-patterns/cheat-sheet)
+* [`scripts/generate_llms_txt.py`](../../scripts/generate_llms_txt.py)
+* [`scripts/check_agents_md_size.py`](../../scripts/check_agents_md_size.py)
+* [`scripts/check_generated_docs.py`](../../scripts/check_generated_docs.py)
+* [Documentation-hygiene tests](../../bench/tests/test_docs_hygiene.py)
+* [Pre-commit configuration](../../.pre-commit-config.yaml)
+* [Docs hygiene CI workflow](../../.github/workflows/docs-hygiene.yml)

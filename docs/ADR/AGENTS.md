@@ -11,10 +11,10 @@ Before proposing an architectural design or authoring an ADR:
 - Treat applicable patterns as candidates, not prescriptions. Include relevant pattern candidates in **Considered Options** alongside viable non-pattern alternatives.
 - Do not introduce a pattern solely because a named pattern exists.
 - Explain why the selected approach fits the decision drivers and why material alternatives were rejected.
-- Author the ADR from the repository’s [MADR template](adr-template-full.md). For MyST ADRs, follow the conventions demonstrated in [0002-documentation-hygiene.myst.md](0002-documentation-hygiene.myst.md).
+- Author the ADR from the repository’s [MADR template](adr-template-full.myst.md). For MyST ADRs, follow the conventions demonstrated in [0002-documentation-hygiene.myst.md](0002-documentation-hygiene.myst.md).
 
 ## ADRs
 
-- [0001-bench-results-hierarchy.md](0001-bench-results-hierarchy.md) — Defines the repository/campaign/experiment/variant/run hierarchy and the roles of routers, catalogs, and canonical run records.
-- [0002-documentation-hygiene.md](0002-documentation-hygiene.md) — Sets deterministic documentation generation and integrity checks, including AGENTS.md size/chain caps and consistent local/CI enforcement.
-- [0003-bench-refactoring-sprints.md](0003-bench-refactoring-sprints.md) — Proposes file-owned mini-sprints for refactoring `bench/` while preserving benchmark and results contracts.
+- [0001-bench-results-hierarchy.myst.md](0001-bench-results-hierarchy.myst.md) — Defines the repository/campaign/experiment/variant/run hierarchy and the roles of routers, catalogs, and canonical run records.
+- [0002-documentation-hygiene.myst.md](0002-documentation-hygiene.myst.md) — Sets deterministic documentation generation and integrity checks, including AGENTS.md size/chain caps and consistent local/CI enforcement.
+- [0003-bench-refactoring-sprints.myst.md](0003-bench-refactoring-sprints.myst.md) — Proposes file-owned mini-sprints for refactoring `bench/` while preserving benchmark and results contracts.

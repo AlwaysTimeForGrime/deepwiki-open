@@ -55,7 +55,7 @@ This distinction is intentional. Probabilistic reasoning is useful for discovery
 
 The bench is also the repository's experimental substrate: research questions can be expressed as campaigns and controlled comparisons rather than being reduced to a single product score.
 
-See `docs/ADR/0001-bench-results-hierarchy.md` for the result/provenance model.
+See `docs/ADR/0001-bench-results-hierarchy.myst.md` for the result/provenance model.
 
 ## Repository guards
 
@@ -71,7 +71,7 @@ Current documentation-hygiene work includes:
 - matching local and CI enforcement;
 - deterministic enforcement predicates rather than LLM-as-judge policy checks.
 
-See `docs/ADR/0002-documentation-hygiene.md` for the specification.
+See `docs/ADR/0002-documentation-hygiene.myst.md` for the specification.
 
 ## Documentation layout
 
