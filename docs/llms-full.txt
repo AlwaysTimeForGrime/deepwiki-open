@@ -3,568 +3,345 @@
 # deepwiki-open Documentation (Full Reference)
 
 <!-- source: docs/ADR/0001-bench-results-hierarchy.md -->
-# ADR 0001: Hierarchical bench-results records
+---
+status: accepted
+date: 2026-11-27
+decision-makers: deepwiki-open research bench
+---
 
-- **Status:** Accepted
-- **Date:** 2026-11-27
-- **Decision owner:** deepwiki-open research bench
-- **Supersedes:** none
-- **Related:** `docs/AGENTS.md`, `docs/bench-results/`, ADR 0002 (documentation hygiene), `bench/deepwiki_bench/workflow.py`
+# Store benchmark results in a hierarchical file-backed catalog
 
-## Problem
+## Context and Problem Statement
 
-Bench runs are stored as flat directories containing canonical metadata, derived
-metrics, and large raw artifacts. The live `codex-rs` evaluation produced ten
-files per run, including a 6 MB `chunks.jsonl` and a 1.3 MB `ranked.jsonl`. At
-100 evaluations this becomes:
+Benchmark runs produce canonical metadata, derived metrics, and potentially
+large or source-bearing artifacts. Flat run directories become difficult to
+browse as results accumulate, metadata gets duplicated across files, and raw
+evidence can end up in Git or temporary locations with no retention guarantee.
+Researchers need to find one result, compare repeated runs, and recover
+provenance without loading a global catalog or committing large artifacts.
 
-- hundreds of sibling directories with no browsing structure;
-- duplicated metadata spread across `manifest.json`, `metrics.csv`, and
-  `report.html`;
-- source-bearing artifacts in Git or in temporary directories that are
-  eventually deleted;
-- no stable, progressive entry point for an agent that needs one result without
-  loading the whole catalog.
+The initial `codex-rs` sample used 310 source files and 40 queries and produced
+large `chunks.jsonl` and `ranked.jsonl` files (about 6 MB and 1.3 MB). At 100
+runs, a flat layout would create hundreds of sibling directories. The first
+sample was in a temporary directory and was not durable; it is a single sample,
+not a statistical benchmark. How should results be stored so they are
+progressively navigable, traceable, and small in Git without introducing an
+unneeded database or service? Non-goals are building a web UI or query engine,
+replacing MLflow/SQL Server or another external tracker, automatically planning
+experiments, claiming statistical significance, changing the workflow graph, or
+defining repository-wide docs hygiene (covered by ADR 0002).
 
-The repository already uses nested `AGENTS.md` files as a progressive router.
-Bench results need the same shape, but the structured result data must not leak
-into `AGENTS.md`.
+## Decision Drivers
 
-## Background
+* Preserve run identity, provenance, configuration, and metric meaning.
+* Support repeated runs of one configuration without changing the hierarchy.
+* Let humans and agents browse from a short router to detailed records.
+* Derive all indexes from one authoritative enumeration so they are
+  reproducible and cannot drift.
+* Keep large or source-bearing artifacts out of Git while stating retention
+  guarantees accurately.
+* Avoid a database, service, or object framework unless measured scale or query
+  needs justify one.
+* Preserve the public Python and CLI interfaces while implementation modules
+  evolve.
 
-`docs/AGENTS.md` reserves `docs/bench-results/` for bench-test results and
-`docs/ADR/` for architectural decisions. The workflow kernel writes one workflow
-manifest plus child run directories containing `manifest.json`, `metrics.csv`,
-`metrics.json`, `per_query.csv`, `ranked.jsonl`, `chunks.jsonl`, and optional
-`decisions.jsonl` / `report.html`.
+## Considered Options
 
-The first real sample is a 310-file, 40-query `codex-rs` run:
+* A file-backed semantic hierarchy with canonical per-run records and generated
+  catalogs (chosen).
+* Flat run records with one global catalog.
+* A database or external experiment-tracking service.
+* A repository/date/run layout, or an experiment/variant/run layout without a
+  repository level.
+* Putting result tables in `AGENTS.md` or committing all raw artifacts.
+* Cross-cutting pattern candidates: Composite for the directory hierarchy,
+  Iterator for record discovery, Facade for the public results API, and Builder
+  for run-record construction. These are candidates, not storage alternatives
+  or prescriptions.
 
-- retrieval: `voyage-context-4`, 1,041,519 tokens, `$0.12498`;
-- decider: `pplx-decider-v1.3`, packed size 5, `min_score=0.5`, 154,840
-  tokens, `$0.00310`;
-- purity: `$0`;
-- total: `$0.12808`;
-- retrieval first-line recall@1/@5/@10: `0.35 / 0.65 / 0.775`;
-- decider first-line recall@1/@5/@10: `0.675 / 0.75 / 0.75`;
-- decision quality against target overlap: AUC `0.978`, Brier `0.0415`,
-  precision `0.667`, recall `0.909`.
+## Decision Outcome
 
-That run is currently in `%TEMP%\bench-codex-rs` and is not durable.
+Chosen option: **Use a file-backed semantic hierarchy with canonical per-run
+records and generated catalogs**, because it supports progressive navigation,
+repeated runs, and reproducible indexes without adding a service dependency.
+The hierarchy is a storage and navigation convention; it does not require
+modeling directories as a polymorphic object tree.
 
-Repository-wide documentation generation, `AGENTS.md` size caps, `llms.txt`,
-and CI guards are deliberately out of scope here; they are ADR 0002.
+### Design Invariants
 
-## Goals
+The accepted design is governed by these invariants:
 
-- Provide a deterministic, human- and agent-navigable hierarchy for 100+ runs.
-- Keep the committed record small; keep raw source-bearing artifacts out of Git.
-- Make one `run.json` the canonical record for a run.
-- Generate all result indexes so links and counts cannot drift.
-- Keep `AGENTS.md` a pure prose router: no tables, metrics, hashes, or artifact
-  schema.
-- Support multiple runs per configuration (replicates, seeds, reruns).
-- Make publishing and indexing repeatable, testable CLI operations.
+1. **Use a five-part hierarchy:**
+   `repo/campaign/experiment/variant/runs/<run_id>/`. The first four levels
+   express research semantics; `runs/<run_id>/` permits replicates and reruns
+   without changing a variant's path.
+2. **One per-run record is authoritative.** `run.json` holds the run's metadata,
+   provenance, configuration, metrics, usage, artifact references, and notes.
+   Generated files are views of canonical records, not additional sources of
+   truth.
+3. **Generate navigation and catalogs.** `AGENTS.md`, `INDEX.md`, and the root
+   `index.json` are generated from one deterministic run discovery operation.
+   They are not hand-maintained membership lists.
+4. **Keep router and data roles separate.** `AGENTS.md` is concise prose
+   navigation. Structured catalogs, metrics, counts, and artifact links belong
+   in `INDEX.md`; canonical run data belongs in `run.json`.
+5. **Validate identity and paths.** Run IDs and semantic path segments are
+   validated; record metadata must agree with its directory; filesystem paths
+   must not permit traversal. The uniqueness scope for run IDs must be explicit
+   and discovery must not silently collapse distinct records. Ordering and
+   rendering are deterministic, and publishing/indexing must be repeatable and
+   recover safely from failures.
+6. **Make artifact retention explicit.** Git-tracked records must not imply
+   that raw artifacts are durable when the selected retention mode does not
+   guarantee that. The record states the retention mode and artifact location.
+7. **Preserve the caller-facing seam.** Keep `deepwiki_bench.results` as the
+   stable public import surface while storage, publishing, rendering, and
+   indexing internals evolve.
+8. **Defer infrastructure until justified.** A database or managed tracking
+   service requires concrete scale, concurrency, or query needs that outweigh
+   its operational and migration costs.
 
-## Non-goals
+### Consequences
 
-- Building a database, web UI, or query engine for results.
-- Committing embeddings, chunks, ranked lists, or HTML reports.
-- Replacing MLflow, SQL Server, or an external artifact store.
-- Automatically planning experiments or claiming statistical significance.
-- Changing the workflow kernel or its graph model.
-- Defining repository-wide docs hygiene; that is ADR 0002.
+#### Positive
 
-## Decision
+* Runs are navigable by repository, research question, experiment, and variant.
+* A single canonical record provides clear provenance while generated views
+  remain reproducible.
+* Multiple runs per variant do not require renaming the variant or flattening
+  the hierarchy.
+* Large raw artifacts can be kept outside Git while small records remain
+  reviewable.
+* The stable results facade allows internal modules to change without forcing
+  callers to follow each refactor.
 
-Adopt a five-part storage hierarchy:
+#### Negative
 
-```
+* Publishing and indexing are explicit operations; an unpublished run is not
+  discoverable in the hierarchy.
+* Filesystem traversal, schema validation, generated views, and path safety need
+  ongoing tests.
+* Local or optional artifact archiving is not equivalent to a durable managed
+  artifact store.
+* Human and machine-readable catalogs create generation and stale-check work.
+* Large catalogs may eventually make full in-memory enumeration expensive; a
+  streaming or service-backed design would then require evidence and a separate
+  decision.
+
+### Confirmation
+
+The decision is confirmed by tests and deterministic CLI checks:
+
+* Publishing tests verify record creation, provenance/metrics, questions and
+  small-decision handling, hierarchy/path validation, repeated runs, and safe
+  identifiers.
+* Index tests verify deterministic generation, idempotence, stale detection,
+  run coverage, generated links, and prose-only routers.
+* Artifact tests verify the chosen retention mode, path handling, and rollback
+  behavior. Git-ignore and blob-size guards must ensure raw artifacts are not
+  committed.
+* `results index --check` reports stale generated surfaces without writing.
+* CLI and compatibility tests protect the results command and the
+  `deepwiki_bench.results` public import surface.
+
+A repository implementation review for this template conversion found that
+some accepted contracts are not fully demonstrated by current code or tests.
+These conformance notes do not change the accepted decision:
+
+* The current `RunRecord` schema differs from the detailed schema sketch in the
+  original ADR; artifact fields are represented differently and `headline` can
+  be absent. Discovery does not currently enforce all semantic-slug and
+  unknown-field rules described below. The accepted ADR does not clearly state
+  whether run IDs are globally unique or unique within a hierarchy path; current
+  discovery uses the full path as identity and permits the same ID under
+  different variants.
+* The current publisher archives by default, but `--artifact-root` accepts
+  filesystem paths rather than the documented `s3://` or `gs://` URIs. Its CLI
+  opt-out (`--no-archive-artifacts`) also differs from the original proposed
+  `--archive-artifacts` option. An external artifact root can be represented as
+  an absolute host URI, contrary
+  to the accepted repository-relative-or-uniform-URI path contract.
+* Archiving copies workflow and child-run files; the implementation does not
+  itself enforce the `.artifacts/` Git-ignore/blob-size policy or the specified
+  exclusion of report/raw files from Git. Archiving is not proof of durable
+  retention.
+* Current index rendering does not implement every per-level table shape
+  listed below. Headline selection can fall back to `recall@1`, beyond the
+  original `first_line_recall@1` selector.
+* Tests cover publishing, retention options, rollback, router checks, and index
+  idempotence/stale detection, but do not establish every schema, object-store,
+  Git-ignore, report-exclusion, and full index-schema requirement.
+
+### Proposed Solution Outline
+
+#### 1. Taxonomy and on-disk layout
+
+The hierarchy is:
+
+```text
 repo / campaign / experiment / variant / runs / <run_id>
 ```
 
-The first four levels are semantic. `runs/<run_id>/` is the mechanical storage
-level that lets a variant have multiple runs.
+* **repo** is the target codebase, such as `codex-rs`.
+* **campaign** names the research question, such as `decider-quality`.
+* **experiment** names a controlled comparison within a campaign.
+* **variant** names one configuration or arm.
+* **run** is one execution of a variant, identified by a timestamp and
+  optional replicate suffix.
 
-At every semantic level and every run:
+Dataset size, revision, model versions, thresholds, and costs belong in the
+run record, not in directory names. A variant always has a `runs/` directory,
+even when it contains only one run.
 
-- **`AGENTS.md`** is a generated prose router. No schema, no tables, no metrics,
-  no artifact hashes, no volatile counts. It answers “what is this level and
-  which child should I read next?”
-- **`INDEX.md`** is the generated structured catalog. It owns the tables,
-  counts, latest run, headline metrics, costs, and artifact links.
-- **`meta.json`** is the hand-authored prose source for `AGENTS.md` (repo
-  notes, campaign question, experiment hypothesis, variant notes).
-- **`run.json`** is canonical for a run.
-- **`index.json`** at the bench-results root is the machine catalog.
+A representative layout is:
 
-`AGENTS.md` is generated from `meta.json` plus child directory names. It is
-stable across runs and safe to load into system context. Scientific and
-artifact data lives in `INDEX.md` / `run.json` and is therefore loaded only
-when an agent asks for it.
-
-## Proposed solution
-
-### 1. Taxonomy
-
-- **repo** — the target codebase, e.g. `codex-rs`.
-- **campaign** — the research question, e.g. `decider-quality`,
-  `zoekt-vs-dense`, `chunking-strategy`.
-- **experiment** — the controlled comparison within a campaign, e.g.
-  `packed-vs-pointwise`, `threshold-sweep`, `310-vs-620-files`.
-- **variant** — one arm/configuration, e.g.
-  `voyage-context-4__pplx-packed5-min0.5`.
-- **run** — one execution of a variant, identified by a timestamp and optional
-  replicate suffix.
-
-Dataset size, commits, model versions, `top_k`, `min_score`, and cost belong in
-`run.json`, not in directory names.
-
-### 2. On-disk layout
-
-```
+```text
 docs/bench-results/
-├── AGENTS.md                         # generated prose: policy + repo links
-├── INDEX.md                         # generated: repo table
-├── index.json                       # generated machine catalog
-├── meta.json                        # root policy prose
-├── .artifacts/                      # ignored raw store
+├── AGENTS.md                         # generated prose router
+├── INDEX.md                          # generated repository catalog
+├── index.json                        # generated machine catalog
+├── meta.json                         # root policy prose
+├── .artifacts/                       # ignored raw-artifact store
 │   └── <repo>/<campaign>/<experiment>/<variant>/<run_id>/
-└── codex-rs/
-    ├── AGENTS.md                    # generated prose: repo notes + campaign links
-    ├── INDEX.md                     # generated: campaign table
-    ├── meta.json                    # repo notes
-    └── decider-quality/
+└── <repo>/
+    ├── AGENTS.md
+    ├── INDEX.md
+    ├── meta.json
+    └── <campaign>/<experiment>/<variant>/
         ├── AGENTS.md
         ├── INDEX.md
-        ├── meta.json                # campaign question
-        └── packed-vs-pointwise/
+        ├── meta.json
+        └── runs/<run_id>/
             ├── AGENTS.md
             ├── INDEX.md
-            ├── meta.json            # experiment hypothesis
-            └── voyage-context-4__pplx-packed5-min0.5/
-                ├── AGENTS.md
-                ├── INDEX.md
-                ├── meta.json        # variant notes
-                └── runs/
-                    └── 2026-11-27T1121Z/
-                        ├── AGENTS.md      # run notes + links
-                        ├── INDEX.md       # generated run record
-                        ├── run.json       # canonical
-                        ├── questions.json
-                        ├── metrics/
-                        │   ├── ret.csv
-                        │   ├── dec.csv
-                        │   └── pur.csv
-                        └── decisions.jsonl
+            ├── run.json
+            ├── questions.json
+            ├── metrics/
+            └── decisions.jsonl
 ```
 
-`runs/<timestamp>/` exists even for the first run, so adding a replicate never
-changes the shape.
+#### 2. Generated navigation and metadata
 
-### 3. `AGENTS.md` contract
+At every semantic level and run:
 
-`AGENTS.md` is generated prose, not a data file. It may contain:
+* `AGENTS.md` is generated prose navigation. It may provide concise context,
+  links to children, and a link to `INDEX.md`; at run level it may include
+  `run.json.notes` and links to the run record. It must not contain tables,
+  metrics, hashes, volatile counts, or artifact schemas.
+* `INDEX.md` is the generated structured catalog. It contains the counts,
+  latest-run information, headline metrics, costs, provenance, and artifact
+  links appropriate to that level.
+* `meta.json` is the hand-authored prose source for semantic-level routers.
+  Publishing may create a minimal file when a level is first created but must
+  not overwrite existing prose.
+* `run.json` is the canonical per-run record.
+* `docs/bench-results/index.json` is the generated machine catalog at the
+  results root; per-level machine catalogs are not required.
 
-- a title and one or two sentences of context from `meta.json`;
-- links to child `AGENTS.md` files;
-- a link to `INDEX.md`;
-- at run level, `run.json.notes` and links to `INDEX.md` / `run.json`.
+The proposed `INDEX.md` views are:
 
-It must not contain:
+* root: repository, campaign count, run count, latest run;
+* repository: campaign, question, experiment count, run count, latest run;
+* campaign: experiment, variant count, run count, best headline, updated time;
+* experiment: variant, configuration, run count, headline, cost;
+* variant: run, date, headline, cost, status;
+* run: node, kind, headline, cost, provenance, and artifact links.
 
-- markdown tables;
-- run counts, latest-run IDs, or timestamps;
-- metrics, costs, scores, or thresholds;
-- artifact paths, hashes, or inline decisions;
-- campaign/experiment data that belongs in `meta.json` or `INDEX.md`.
+Catalogs use deterministic ordering: lexical order for names and newest-first
+for runs. Volatile generation timestamps are omitted so check mode is
+reproducible.
 
-This keeps the file stable across runs and short enough to load in the
-root-to-run `AGENTS.md` chain. The caps and CI guard are defined by ADR 0002.
+`meta.json` contains human-authored prose such as level kind, title, question,
+success criteria, hypothesis, and notes. Run notes belong in `run.json`, not a
+separate run-level `meta.json`.
 
-Example repo `AGENTS.md`:
+#### 3. Canonical run record and validation
 
-```markdown
-# codex-rs
+A run record captures, at minimum:
 
-Target codebase for the decider experiments. Rust workspace; sample file caps
-live in each run's `run.json`.
+* schema version, run ID, and creation time;
+* repository identity, revision, dirty state, and source-tree provenance;
+* campaign, experiment, and variant;
+* workflow/recipe identity and input dataset statistics;
+* benchmark-code provenance and runtime/package versions;
+* per-node metrics and usage, selected headline, and aggregate usage;
+* artifact retention mode, location, hashes, inline-artifact state, and notes.
 
-Campaigns:
-- [decider-quality](decider-quality/AGENTS.md)
+The original schema sketch also specifies these validation rules:
 
-Current table: [INDEX.md](INDEX.md).
-```
-
-Example variant `AGENTS.md`:
-
-```markdown
-# voyage-context-4__pplx-packed5-min0.5
-
-Voyage contextual retrieval; Perplexity packed decider; pack_size=5,
-min_score=0.5.
-
-Runs:
-- [2026-11-27T1121Z](runs/2026-11-27T1121Z/AGENTS.md)
-
-Current table: [INDEX.md](INDEX.md).
-```
-
-### 4. `INDEX.md` contract
-
-`INDEX.md` is fully generated by `results index`; it is never hand-edited.
-It is the schema-bearing sister file.
-
-- root: `repo | campaigns | runs | latest`
-- repo: `campaign | question | experiments | runs | latest`
-- campaign: `experiment | variants | runs | best headline | updated`
-- experiment: `variant | config | runs | headline | cost`
-- variant: `run | date | headline | cost | status`
-- run: `node | kind | headline | cost` plus provenance and artifact links
-
-The tables are deterministic and sorted: lexical for names, newest-first for
-runs. `INDEX.md` may change on every run; `AGENTS.md` should not.
-
-### 5. `meta.json`
-
-`meta.json` is the hand-authored prose source for one level:
-
-```json
-{
-  "kind": "campaign",
-  "title": "Decider quality",
-  "question": "Does the decider improve top-k ranking over dense retrieval?",
-  "success": "Compare first-line recall and decision calibration.",
-  "notes": "Do not compare across campaigns without matching the target revision."
-}
-```
-
-Kinds: `root`, `repo`, `campaign`, `experiment`, `variant`.
-`publish` creates a minimal `meta.json` when a level is first created; the
-researcher edits it. `index` tolerates a missing file but uses a deterministic
-default (`kind`, slug-derived title, empty prose).
-
-Run notes live in `run.json.notes`, not in a separate `meta.json`.
-
-### 6. `run.json`
-
-One canonical record per run. Proposed fields:
-
-```json
-{
-  "schema_version": 1,
-  "run_id": "2026-11-27T1121Z",
-  "created_at": "2026-11-27T11:21:33Z",
-  "repo": {
-    "name": "codex-rs",
-    "relative_path": "codex-rs",
-    "revision": "f67868d05034d989bcda1503795039cd7ac8e6a3",
-    "dirty": false,
-    "tree_digest": "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
-  },
-  "campaign": "decider-quality",
-  "experiment": "packed-vs-pointwise",
-  "variant": "voyage-context-4__pplx-packed5-min0.5",
-  "recipe": {"workflow": "codex_rs_310", "graph_digest": "...", "nodes": []},
-  "input": {
-    "files": 310,
-    "bytes": 5141805,
-    "queries": 40,
-    "questions_digest": "..."
-  },
-  "code": {
-    "bench_revision": "e55b2c1",
-    "bench_dirty": false,
-    "code_digest": "...",
-    "package_version": "0.1.0",
-    "python_version": "3.14.9"
-  },
-  "nodes": [
-    {
-      "node_id": "ret",
-      "kind": "retrieve",
-      "metrics": {"first_line_recall@1": 0.35},
-      "usage": {"requests": 29, "input_tokens": 1041519, "cost_usd": 0.12498}
-    }
-  ],
-  "headline": {"metric": "dec.first_line_recall@1", "value": 0.675},
-  "usage": {
-    "requests": 109,
-    "input_tokens": 1196359,
-    "output_tokens": 0,
-    "cost_usd": 0.12808
-  },
-  "artifacts": {
-    "retention_mode": "local_gitignored",
-    "artifact_uri": "file://docs/bench-results/.artifacts/codex-rs/decider-quality/packed-vs-pointwise/voyage-context-4__pplx-packed5-min0.5/2026-11-27T1121Z",
-    "workflow_manifest_sha256": "...",
-    "questions_sha256": "...",
-    "decisions_sha256": "...",
-    "chunks_sha256": "...",
-    "ranked_sha256": "...",
-    "inline_decisions": true
-  },
-  "notes": "Single live sample; not a statistical benchmark."
-}
-```
-
-Rules:
-
-- `run_id` equals the directory name and matches
+* `run_id` matches the directory and the format
   `^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{4}Z(?:-r[0-9]+)?$`.
-- `repo`, `campaign`, `experiment`, and `variant` match their directory names.
-- Metrics are copied from child `metrics.csv`; none are invented.
-- `headline` defaults to the decider node’s `first_line_recall@1`, falling back
-  to retrieval; the selector is recorded.
-- All stored filesystem references are repository-relative POSIX paths or uniform
-  URIs (`file://...`, `s3://...`). Host-local absolute paths are never committed.
-- Unknown fields are rejected during write (`extra="forbid"`), but readers ignore
-  newer non-breaking fields for forward-compatibility.
-- `usage` reflects provider-billed token totals.
+* Repository, campaign, experiment, and variant metadata match their path
+  segments; slugs reject empty values, traversal, separators, and absolute
+  paths.
+* Metrics are copied from workflow outputs; they are not invented.
+* The headline selector defaults to decider `first_line_recall@1`, falling
+  back to retrieval, and the selected metric is recorded.
+* Stored filesystem references are repository-relative POSIX paths or uniform
+  URIs such as `file://`, `s3://`, or `gs://`; host-local absolute paths are
+  never committed.
+* Writes reject unknown fields; readers tolerate newer non-breaking fields
+  for forward compatibility.
 
-### 7. Artifact policy
+The complete example schema and function-level design in the original ADR were
+illustrative. The concrete serialization contract must be kept aligned with
+the `RunRecord` model, serialization tests, and actual consumers; deviations
+from the requirements above must be resolved explicitly rather than inferred
+from an old example.
 
-Committed to Git per run:
+#### 4. Artifact and retention policy
 
-- `run.json`
-- `questions.json` when the source query file is available
-- `metrics/*.csv`
-- `decisions.jsonl` when `<= 1 MiB`
-- `AGENTS.md`, `INDEX.md`
+The Git-tracked per-run record may include:
 
-Never committed to Git:
+* `run.json`;
+* `questions.json` when the source query file is available;
+* `metrics/*.csv`;
+* `decisions.jsonl` when it is at most 1 MiB;
+* generated `AGENTS.md` and `INDEX.md`.
 
-- `chunks.jsonl` (source text)
-- `ranked.jsonl` (source text, regenerable)
-- `queries.jsonl` (query text; `questions.json` is the dataset record)
-- `report.html`
-- embeddings and raw provider payloads
+The following are not committed to Git: source-bearing `chunks.jsonl` and
+`ranked.jsonl`, query payloads where `questions.json` is the dataset record,
+`report.html`, embeddings, and raw provider payloads. The default is to archive raw artifacts outside Git under:
 
-Durable raw retention:
-
-By default, raw artifacts are archived into the repository-local gitignored store:
-```
+```text
 docs/bench-results/.artifacts/<repo>/<campaign>/<experiment>/<variant>/<run_id>/
 ```
-`.artifacts/` is ignored by Git and verified by blob-size guards.
-Optionally, an external blob store URI may be provided via `--artifact-root` (e.g.
-`s3://my-bucket/...` or `gs://...`). If archival is skipped, `retention_mode` is
-`metadata_only`, `artifact_uri` is `null`, and hashes are still recorded.
 
-### 8. Generated indexes
+The local store is intended to be Git-ignored and must be protected by
+blob-size/ignore verification. An external artifact root may be used when the
+deployment supports it. If archival is explicitly skipped, `retention_mode` is
+`metadata_only`, the artifact URI is null, and hashes may still be recorded. A
+local ignored archive is not called durable unless backup and retention
+guarantees support that claim. The record must state what raw evidence remains
+available.
 
-`docs/bench-results/index.json`:
+#### 5. Discovery, publishing, and indexing
 
-```json
-{
-  "schema_version": 1,
-  "runs": [
-    {
-      "run_id": "2026-11-27T1121Z",
-      "repo": "codex-rs",
-      "campaign": "decider-quality",
-      "experiment": "packed-vs-pointwise",
-      "variant": "voyage-context-4__pplx-packed5-min0.5",
-      "created_at": "2026-11-27T11:21:33Z",
-      "headline": {"metric": "dec.first_line_recall@1", "value": 0.675},
-      "usage": {"cost_usd": 0.12808},
-      "path": "codex-rs/decider-quality/packed-vs-pointwise/voyage-context-4__pplx-packed5-min0.5/runs/2026-11-27T1121Z"
-    }
-  ]
-}
-```
+There is one deterministic discovery/enumeration operation for the hierarchy.
+It validates records against paths, rejects invalid identities and duplicates
+under the defined storage identity, and returns a stable ordering. Catalog
+rendering and checks consume this result rather than implementing separate
+membership scans.
 
-`index.json` is generated from `run.json`; it is never hand-edited. Volatile
-non-deterministic timestamps (`generated_at`) are omitted so byte-for-byte
-`--check` remains reproducible. Per-level `index.json` files are omitted;
-`INDEX.md` is the browsing surface.
+Publishing accepts a successful workflow run and:
 
-## Code outline
+1. validates semantic slugs and run identity;
+2. derives a run ID from the workflow timestamp, adding a replicate suffix when
+   the target already exists and replacement was not requested;
+3. builds the canonical record from manifest provenance, node runs, metrics,
+   headline, and usage;
+4. creates the hierarchy and any missing semantic-level `meta.json` files
+   without overwriting existing prose;
+5. copies available questions, metrics, and small decision records;
+6. archives raw child-run artifacts according to the selected retention mode;
+7. writes `run.json`, regenerates generated views, and returns the run path.
 
-### Module: `bench/deepwiki_bench/results.py`
+Publishing and indexing must be repeatable, validate paths, detect stale output,
+and roll back safely on failure. `results index --check` compares generated
+surfaces without writing. `index_results` uses the same discovered records for
+`AGENTS.md`, `INDEX.md`, and root `index.json`, and verifies generated links.
 
-This module owns models, publishing, rendering, and indexing. It does not import
-the CLI or workflow runtime types beyond the manifest JSON shape.
-
-```python
-class ResultsError(ValueError):
-    """Invalid slug, record, duplicate id, or inconsistent path."""
-
-class RepoRef(BenchModel):
-    name: str
-    path: str
-    revision: str | None = None
-    dirty: bool | None = None
-    worktree_digest: str | None = None
-
-class InputStats(BenchModel):
-    files: int
-    bytes: int
-    queries: int
-    questions_digest: str | None = None
-
-class CodeRef(BenchModel):
-    bench_revision: str | None
-    bench_dirty: bool | None
-    code_digest: str
-    package_version: str
-    python_version: str
-
-class NodeRecord(BenchModel):
-    node_id: str
-    kind: str
-    metrics: dict[str, float] = Field(default_factory=dict)
-    usage: Usage = Field(default_factory=Usage)
-
-class Headline(BenchModel):
-    metric: str
-    value: float
-
-class ArtifactRecord(BenchModel):
-    source_run_dir: str
-    artifact_root: str | None = None
-    workflow_manifest_sha256: str
-    questions_sha256: str | None = None
-    decisions_sha256: str | None = None
-    inline_decisions: bool = False
-
-class RunRecord(BenchModel):
-    schema_version: int = 1
-    run_id: str
-    created_at: datetime
-    repo: RepoRef
-    campaign: str
-    experiment: str
-    variant: str
-    recipe: dict[str, Any]
-    input: InputStats
-    code: CodeRef
-    nodes: tuple[NodeRecord, ...]
-    headline: Headline
-    usage: Usage
-    artifacts: ArtifactRecord
-    notes: str | None = None
-
-class LevelMeta(BenchModel):
-    kind: Literal["root", "repo", "campaign", "experiment", "variant"]
-    title: str
-    description: str = ""
-    question: str | None = None
-    success: str | None = None
-    hypothesis: str | None = None
-    notes: str | None = None
-    policy: tuple[str, ...] = ()
-```
-
-Functions:
-
-```python
-def validate_slug(value: str, *, field: str) -> str:
-    """Lowercase path segment; reject '', '.', '..', '/', '\\', and absolute paths."""
-
-def discover_runs(root: Path) -> tuple[RunRecord, ...]:
-    """The single enumeration of the hierarchy. Walk ``root/**/run.json``,
-    validate each record, reject duplicates and path/metadata mismatches, and
-    sort by (repo, campaign, experiment, variant, created_at)."""
-
-def publish_run(
-    workflow_run_dir: Path,
-    *,
-    root: Path,
-    repo: str,
-    campaign: str,
-    experiment: str,
-    variant: str,
-    run_id: str | None = None,
-    notes: str | None = None,
-    questions: Path | None = None,
-    artifact_root: Path | None = None,
-    archive_artifacts: bool = False,
-    force: bool = False,
-) -> Path:
-    """Create one run record, copy small artifacts, ensure level metadata,
-    optionally archive raw child runs, and refresh the hierarchy."""
-
-def index_results(
-    root: Path,
-    *,
-    check: bool = False,
-) -> tuple[Path, ...]:
-    """Regenerate every AGENTS.md and INDEX.md plus index.json. Return changed
-    paths. In check mode, return stale paths and do not write."""
-
-def render_agents(
-    *,
-    level: str,
-    meta: LevelMeta,
-    children: Sequence[str],
-    run: RunRecord | None = None,
-) -> str:
-    """Generated prose router. No tables, metrics, hashes, or artifact paths."""
-
-def render_index(
-    *,
-    level: str,
-    meta: LevelMeta,
-    runs: Sequence[RunRecord],
-) -> str:
-    """Generated structured catalog for one level."""
-
-def load_meta(path: Path, *, kind: str, fallback_title: str) -> LevelMeta:
-    """Read meta.json; use a deterministic default when absent."""
-
-def ensure_meta(path: Path, *, kind: str, title: str) -> LevelMeta:
-    """Create a minimal meta.json if missing; never overwrite an existing one."""
-
-def write_if_changed(path: Path, content: str, *, check: bool) -> bool:
-    """Write atomically or compare; return True when content differs."""
-```
-
-`publish_run` algorithm:
-
-1. Validate `repo`, `campaign`, `experiment`, `variant`, and `run_id` slugs.
-2. Load `<workflow_run_dir>/manifest.json`; require `status == "succeeded"`.
-3. Derive `run_id = created_at.strftime("%Y-%m-%dT%H%MZ")`; append `-r2` if the
-   target exists and `force` is false.
-4. Build `RunRecord` from the workflow manifest:
-   - repo/code/input from provenance;
-   - nodes from `node_runs`;
-   - headline from decider `first_line_recall@1`, falling back to retrieval;
-   - usage from `total_usage`.
-5. Create `root/repo/campaign/experiment/variant/runs/<run_id>/`.
-6. Copy `questions.json` from `--questions` or the first retrieval node’s
-   `manifest.json.queries.path`.
-7. Copy each node’s `metrics.csv` to `metrics/<node_id>.csv`.
-8. Copy `decisions.jsonl` from a decider node when `<= 1 MiB`; hash it and set
-   `inline_decisions=true`.
-9. If `archive_artifacts`, copy each node’s child run to
-   `artifact_root/<node_id>/`; default root
-   `docs/bench-results/.artifacts/<repo>/<campaign>/<experiment>/<variant>/<run_id>`.
-10. Ensure `meta.json` exists at the repo, campaign, experiment, and variant
-    levels; never overwrite existing prose.
-11. Write `run.json` with `runio.write_json`.
-12. Call `index_results(root)`.
-13. Return the run directory.
-
-`index_results` algorithm:
-
-1. `discover_runs(root)` is the only enumeration. No hand-maintained list.
-2. Group records by repo, campaign, experiment, variant.
-3. For each level, load `meta.json`, render `AGENTS.md`, render `INDEX.md`, and
-   `write_if_changed`.
-4. Write `index.json` from the same records.
-5. In `check` mode, compare every generated file and return stale paths without
-   writing.
-6. Validate every child link emitted by `AGENTS.md` and `INDEX.md` resolves to a
-   directory or file that exists.
-
-`AGENTS.md` caps, `llms.txt`, and the CI/precommit guard are defined by ADR
-0002. This generator participates in that repository-wide check; it does not
-define a second cap or docs-generation policy.
-
-### CLI outline
-
-Add a `results` group to `bench/deepwiki_bench/cli.py`:
+The CLI surface is:
 
 ```text
 deepwiki-bench results publish <workflow-run-dir>
@@ -575,249 +352,278 @@ deepwiki-bench results publish <workflow-run-dir>
 deepwiki-bench results index [--root PATH] [--check]
 ```
 
-- `publish` calls `publish_run` and prints the run directory.
-- `index` defaults to `docs/bench-results`.
-- `--check` exits 1 and lists stale generated files; the separate ADR 0002
-  guard reports `AGENTS.md` cap violations.
-- Validation errors exit 2; I/O errors exit 4; stale failures exit 1.
+Validation, I/O, and stale-check failures use distinct nonzero exit codes and
+report actionable diagnostics. The public `deepwiki_bench.results` module
+remains the caller-facing facade while implementation is split across focused
+modules.
 
-### Tests
+#### 6. Pattern candidates
 
-Add `bench/tests/test_results.py`:
+* **Facade — retain at the caller boundary.** `deepwiki_bench.results` offers a
+  stable interface over result operations. This is a useful subsystem boundary
+  and is already part of the public compatibility contract.
+* **Composite — do not impose on the storage hierarchy.** Nested directories
+  and grouped records do not by themselves require primitive and composite
+  objects with a common recursive interface. Ordinary records and grouping
+  data are sufficient unless uniform recursive operations become necessary.
+* **Iterator — defer streaming.** Deterministic discovery may return a sorted
+  collection today. A streaming iterator is justified by demonstrated memory
+  or scale pressure, not by the fact that the storage is hierarchical.
+* **Builder — do not introduce on current evidence.** Constructing a run record
+  from a workflow manifest does not establish a need for a configurable,
+  multi-step builder API.
 
-1. `test_publish_writes_run_json_metrics_and_small_decisions`
-2. `test_publish_does_not_copy_chunks_or_ranked_lists`
-3. `test_publish_copies_questions_from_retrieval_manifest`
-4. `test_publish_rejects_mismatched_metadata_paths`
-5. `test_publish_rejects_duplicate_run_id_without_force`
-6. `test_index_is_idempotent`
-7. `test_index_check_detects_stale_tables`
-8. `test_every_run_appears_in_index`
-9. `test_every_index_link_resolves`
-10. `test_agents_router_contains_no_tables_metrics_or_hashes`
-11. `test_multiple_runs_under_one_variant_render_newest_first`
-12. `test_slug_rejects_traversal_and_separators`
+#### 7. Test and rollout criteria
 
-Fixtures: a minimal workflow manifest, three child run directories with
-`metrics.csv`, one `decisions.jsonl`, and a temporary hierarchy root. No live
-provider is required.
+Tests should cover:
 
-### Migration of the existing codex-rs run
+1. Publishing writes a canonical record, metrics, and small decisions, while
+   keeping heavy source-bearing files out of the published Git-tracked run.
+2. Questions are copied from an explicit source or retrieval manifest when
+   available.
+3. Metadata/path mismatches, unsafe slugs, and duplicate target run IDs are
+   rejected unless the documented replacement behavior is requested.
+4. Index generation is idempotent; check mode detects stale files without
+   writing.
+5. Every discovered run appears exactly once in the root catalog and generated
+   links resolve.
+6. Routers contain no tables, metrics, or hashes.
+7. Multiple runs under one variant render newest-first.
+8. Retention modes, artifact path handling, and publish rollback behave as
+   documented.
 
-Target:
+The original rollout sequence is:
 
-```
-docs/bench-results/codex-rs/decider-quality/packed-vs-pointwise/
-  voyage-context-4__pplx-packed5-min0.5/runs/2026-11-27T1121Z/
-```
+1. Add the result models, publisher, indexer, CLI group, and tests.
+2. Add the documentation-hygiene guard from ADR 0002.
+3. Generate the root bench-results router, catalog, machine index, and metadata.
+4. Publish the initial `codex-rs` sample into the six-level hierarchy, keeping
+   its notes clear that it is one sample and not a statistical benchmark.
+5. Link the hierarchy from `docs/AGENTS.md` and apply the Git-ignore policy.
+6. Run the index check and bench test suite.
 
-Steps:
+## Pros and Cons of the Options
 
-1. `publish` from
-   `%TEMP%\bench-codex-rs\runs\20261127T112133Z-codex_rs_310-codex-rs-codex-rs-310`.
-2. Copy `questions.json` and the decider `decisions.jsonl` (154 KB).
-3. Copy the three `metrics.csv` files and per-query CSVs.
-4. Leave `chunks.jsonl` and `ranked.jsonl` in the artifact store.
-5. Add `docs/bench-results/AGENTS.md` (generated) and
-   `docs/bench-results/.artifacts/` (ignored).
-6. Run `deepwiki-bench results index --check`.
-7. Link the hierarchy from `docs/AGENTS.md`.
+### File-backed semantic hierarchy with canonical per-run records and generated catalogs
 
-The run is a single sample, not a benchmark. Its `notes` field must say so.
+* Good, because it supports progressive navigation and multiple runs without
+  requiring an external service.
+* Good, because one record enumeration can drive deterministic human- and
+  machine-readable indexes.
+* Good, because it matches the repository's results facade and current storage
+  boundaries.
+* Bad, because filesystem traversal, generated views, and schema evolution
+  require ongoing validation and tests.
 
-## Alternatives considered
+### Flat run records with one global catalog
 
-### Flat `docs/bench-results/<run-id>/`
+* Good, because it reduces directory taxonomy and can simplify storage.
+* Bad, because it makes one global catalog the primary navigation surface and
+  weakens campaign/experiment/variant browsing.
+* Bad, because it would require migration and diverge from the accepted
+  hierarchy without a demonstrated need.
 
-Rejected. It recreates the current clutter at 100 runs and provides no
-campaign/experiment grouping.
+### Database or external experiment-tracking service
 
-### `repo / date / run`
+* Good, because it can support richer queries, concurrency, and centralized
+  artifact policy at larger scale.
+* Bad, because it adds operations, credentials, service failure modes, and
+  backup/migration requirements.
+* Bad, because current evidence does not establish requirements that justify
+  those costs.
 
-Rejected. Chronology is easy, but comparing variants across dates and
-experiments means jumping across date directories. Campaigns are the unit of
-research questions, not dates.
+### Repository/date/run or experiment/variant/run without repository
 
-### `experiment / variant / run` without repo
-
-Rejected. Cross-repo campaigns are rare; repo-first keeps the top level small
-and matches how target-specific results are discussed.
+* Good, because chronology is simple in the first layout, and the second omits
+  a level when campaigns span only one repository.
+* Bad, because chronology scatters comparable variants across dates, while
+  omitting the repository level weakens target-specific navigation.
+* Bad, because neither alternative matches the research units and
+  repository-first browsing needs captured by the accepted hierarchy.
 
 ### Put result tables in `AGENTS.md`
 
-Rejected. `AGENTS.md` is loaded into system context; metrics, artifact hashes,
-and run tables would churn the context and turn a router into a schema. Tables
-belong in `INDEX.md`; canonical data belongs in `run.json`.
+* Good, because an agent can see structured results while loading the router.
+* Bad, because tables, metrics, and hashes make context routers verbose and
+  volatile; those belong in generated `INDEX.md` and canonical records.
 
 ### Commit all artifacts
 
-Rejected. Chunks contain source text, ranked lists are regenerable, and 100 runs
-would add hundreds of megabytes.
+* Good, because raw evidence is colocated with each record in Git.
+* Bad, because chunks and ranked lists contain source text, reports are large,
+  and committing them scales poorly while increasing exposure and review cost.
 
-## Consequences
+### Pattern candidates as implementation structure
 
-Positive:
+The pattern intents below are taken from the design-pattern reference. They are
+candidates for the corresponding problem, not mandatory abstractions.
 
-- progressive disclosure for agents and humans;
-- one canonical `run.json` per run;
-- generated indexes cannot drift;
-- `AGENTS.md` remains small and stable;
-- multiple runs per variant are supported without renaming variants;
-- raw artifacts are explicitly external.
+* **Composite:** Good, if recursive operations need a uniform interface over
+  leaf records and grouped levels. Bad, because a directory hierarchy alone
+  does not require an object tree.
+* **Iterator:** Good, if callers need sequential access without knowing storage
+  representation or if records must be streamed. Bad, because current needs are
+  met by deterministic collection discovery and no scale limit is established.
+* **Facade:** Good, because a stable results API hides internal module
+  boundaries. This candidate is retained as the public caller-facing seam.
+* **Builder:** Good, if record construction becomes configurable and
+  multi-stage. Bad, because the current manifest-to-record flow does not show
+  that need.
 
-Negative:
+## More Information
 
-- publishing is a separate step; unpublished runs are invisible;
-- `meta.json` is another file to maintain;
-- the generator and path validation must be tested;
-- `.artifacts/` needs a retention/cleanup policy.
-
-Mitigations:
-
-- `results index --check` in CI;
-- `publish` is the only writer of `run.json`;
-- `meta.json` is only created when missing, never overwritten;
-- tests cover idempotence, stale detection, traversal, duplicates, and orphan
-  links.
-
-## Rollout
-
-1. Add `results.py`, the `results` CLI group, and tests.
-2. Add the shared documentation-hygiene guard from ADR 0002.
-3. Create the root `docs/bench-results/AGENTS.md`, `INDEX.md`, `index.json`, and
-   `meta.json`.
-4. Publish the codex-rs run and verify the six-level path.
-5. Update `docs/AGENTS.md` links and `.gitignore`.
-6. Run `deepwiki-bench results index --check` and the full bench suite.
-7. Commit as `docs(bench): add hierarchical results records`.
-
-## Acceptance criteria
-
-- `results publish` creates the exact hierarchy above.
-- `run.json` validates and path fields match directories.
-- `AGENTS.md` files contain no tables, metrics, costs, hashes, or artifact
-  paths.
-- `INDEX.md` and `index.json` regenerate idempotently.
-- Every run appears exactly once in the root index; every generated link
-  resolves.
-- `results index --check` returns nonzero for stale files.
-- No `chunks.jsonl` or `ranked.jsonl` is committed.
-- The codex-rs run is discoverable from `docs/AGENTS.md` in at most six links.
-- `pytest bench\tests tests\bench` remains green.
-
-## Open questions
-
-None blocking. Defaults to revisit:
-
-1. `decisions.jsonl` inline at `<= 1 MiB`, or always external.
-2. Archive raw child runs by default, or require `--archive-artifacts`.
+* [Documentation router](../AGENTS.md)
+* [ADR 0002: Documentation hygiene](0002-documentation-hygiene.md)
+* [Design-pattern reference cheat sheet](https://iretha.github.io/design-patterns/cheat-sheet)
+* [Results facade](../../bench/deepwiki_bench/results.py)
+* [Results storage and discovery](../../bench/deepwiki_bench/results_store.py)
+* [Results catalog generation](../../bench/deepwiki_bench/results_catalog.py)
+* [Results publication](../../bench/deepwiki_bench/results_publish.py)
+* [Results CLI](../../bench/deepwiki_bench/cli.py)
+* [Results tests](../../bench/tests/test_results.py)
+* [Full ADR template](adr-template-full.md)
 
 <!-- source: docs/ADR/0002-documentation-hygiene.md -->
-# ADR 0002: Documentation hygiene: generated docs, AGENTS.md caps, and llms.txt
+---
+status: accepted
+date: 2026-11-27
+decision-makers: deepwiki-open
+---
 
-- **Status:** Accepted
-- **Date:** 2026-11-27
-- **Decision owner:** deepwiki-open
-- **Supersedes:** none
-- **Related:** `docs/AGENTS.md`, ADR 0001 (bench-results hierarchy), `.pre-commit-config.yaml`, `scripts/`
+# Documentation hygiene: generate docs and enforce integrity checks
 
-## Problem
+## Context and Problem Statement
 
-Documentation that is assembled by hand rots silently. A hand-maintained index
-stops listing a page; a generated file is committed stale; an `AGENTS.md` chain
-grows past the truncation window and the agent silently loses the bottom of it.
-None of these failures shows up as a test failure unless someone thought to
-write the test.
+Hand-maintained documentation catalogs silently become incomplete, generated
+files can be committed stale, and an `AGENTS.md` chain can exceed the context
+loader's effective limit. These failures are easy to miss unless the repository
+has explicit, deterministic checks.
 
-The bench-results hierarchy in ADR 0001 makes this sharper: it adds five more
-`AGENTS.md` files between the repository root and a run, plus generated
-`INDEX.md` files and an optional `llms.txt`. Without a hygiene policy, the
-hierarchy becomes another hand-maintained catalog.
+ADR 0001 adds generated `INDEX.md` files and more `AGENTS.md` routers to the
+bench-results hierarchy. The repository therefore needs a policy that keeps
+all generated documentation traceable to its sources, keeps routers concise,
+and catches drift both locally and in CI. How can documentation remain
+complete, navigable, and within context limits without relying on manual
+bookkeeping or probabilistic review? This policy does not build a docs host or
+static-site pipeline, replace existing docs, require one prose style, or adopt
+a specific tool from a reference project; it governs generation and integrity
+checks.
 
-## Background
+## Decision Drivers
 
-The repository currently has:
+* Generated documentation must be deterministic and regenerable.
+* New pages must not disappear from indexes merely because a curation list was
+  not updated.
+* Routers loaded into agent context must remain short, with structured data in
+  separate documents.
+* Stale generated files and oversized context chains must fail with actionable
+  diagnostics.
+* Local and CI enforcement must use reproducible predicates and the same
+  substantive checks.
+* The solution should use the repository's existing tools rather than require a
+  new documentation platform or style regime.
 
-- a hand-written root `AGENTS.md` router;
-- `docs/AGENTS.md` as the documentation router;
-- `.pre-commit-config.yaml` for formatting, secrets, and large-file checks;
-- `scripts/` with legacy evaluation scripts, not documentation generators.
+## Considered Options
 
-There is no guard for `AGENTS.md` size, no generated `llms.txt`, and no check
-that generated indexes are current.
+* One source enumeration per corpus, deterministic generators, and explicit
+  checks (chosen).
+* Hand-maintained documentation catalogs.
+* A separate file walk or membership list for each generated output.
+* Curated allowlists that determine which pages are included.
+* No `AGENTS.md` size or chain caps.
+* Pre-commit-only enforcement.
+* Pattern-first abstractions, such as Iterator, Facade, or Template Method,
+  rather than straightforward enumeration and scripts.
 
-The Hermes reference repository
-(`C:\Users\ubuntu\AppData\Local\hermes\hermes-agent`) is a strong model:
+## Decision Outcome
 
-- root `AGENTS.md` is a hub; area `AGENTS.md` files are routers loaded from git
-  root to cwd as one project-context block;
-- caps are root `12,100` chars and chain `30,600` chars, enforced by
-  `scripts/ci/check_agents_md_size.py`;
-- the guard is wired through `scripts/check --only agents-md` and
-  `.github/workflows/repo-guards.yml`; its lefthook precommit jobs run Ruff,
-  shims, and ESLint, not the AGENTS guard;
-- `website/scripts/generate-llms-txt.py` drives both `llms.txt` and
-  `llms-full.txt` from one `iter_docs()` enumeration;
-- `SECTIONS` curates order only; `ABSORB` catches every uncurated page, so no
-  page can silently leave the index;
-- `tests/website/test_generate_llms_txt.py` checks both directions: every page
-  is indexed, and every indexed link exists;
-- `website/scripts/prebuild.mjs` regenerates both files on every build.
+Chosen option: **Use one source enumeration per corpus, generate derived
+surfaces, and enforce deterministic freshness and context-size checks**, because
+it prevents omission and drift while remaining small enough to understand and
+run in this repository.
 
-The lesson is not “copy Hermes.” The lesson is: one source of truth, generated
-surfaces, explicit caps, and a check that fails before the drift lands.
-
-## Goals
-
-- Make generated documentation deterministic and regenerable.
-- Ensure every doc/run/page is indexed exactly once, with no orphan links.
-- Keep `AGENTS.md` short, prose-only routers that stay inside the loaded chain.
-- Put generated structured data in sister files, never in `AGENTS.md`.
-- Enforce generated-file freshness and `AGENTS.md` caps in precommit and CI.
-- Make failures name the exact file and size, not just “docs check failed.”
-
-## Non-goals
-
-- Building a static site generator or a docs hosting pipeline.
-- Replacing the existing docs content.
-- Generating prose with an LLM.
-- Enforcing a single documentation style across every page.
-- Adopting lefthook, Docusaurus, or any specific tool from the reference.
-
-## Decision
-
-Adopt a repository-wide documentation-hygiene policy:
+The repository adopts the following documentation-hygiene contracts:
 
 1. **One enumeration per corpus.** A single function enumerates the source
-   pages/runs; every generated artifact derives from it. No second hand-built
-   list may decide membership.
-2. **Curation orders, never gatekeeps.** A curated section list may choose what
-   leads, but uncurated content is absorbed into a fallback section and still
-   appears.
-3. **Generated files are not hand-edited.** They carry a generated header and
-   are regenerated by a command. `--check` compares rendered output to disk.
-4. **`AGENTS.md` is a prose router.** No tables, metrics, artifact hashes,
-   counts, or volatile run data. Structured data goes in `INDEX.md` /
-   `run.json` / `index.json`.
-5. **`AGENTS.md` has hard size caps.** A root cap and a root-to-leaf chain cap
-   are enforced by a standalone check, not by convention.
-6. **Precommit and CI run the same checks.** A local hook may be skipped with
-   `--no-verify`; CI is the backstop.
-7. **Tests prove both directions.** Every source is indexed; every indexed link
-   resolves; no duplicates; no orphaned generated files.
-8. **Enforcement is deterministic.** An LLM judge may be used for research,
-   discovery, or advisory signals, but must not be the enforcement mechanism
-   for an ADR-002 repository guard. Every guard must reduce to a concrete,
-   reproducible predicate, such as a required process exiting successfully,
-   generated bytes matching expected output, or a measured limit remaining
-   within its specified bound. If a proposed guard cannot be expressed as a
-   deterministic invariant, it does not belong in this enforcement layer.
+   pages or runs; every generated artifact for that corpus derives from that
+   result. No independent hand-built list decides membership.
+2. **Curation orders; it does not gatekeep.** Curated sections may determine
+   order and grouping, but uncurated in-scope content is assigned to a fallback
+   section and remains indexed.
+3. **Generated files are not hand-edited.** A command owns each generated
+   surface and supports `--check`. The check compares rendered output with the
+   committed file without writing changes.
+4. **`AGENTS.md` is a prose router.** It contains navigation and concise
+   context, not tables, metrics, artifact hashes, counts, or volatile run data.
+   Structured information belongs in sibling catalogs and canonical records.
+5. **`AGENTS.md` has hard size limits.** The root file, each non-root file, and
+   every root-to-leaf chain are checked independently. Limits are measured after
+   normalizing line endings.
+6. **Pre-commit and CI enforce the same checks.** A contributor may bypass a
+   local hook; CI is the backstop.
+7. **Tests prove coverage and link integrity.** Tests check that every in-scope
+   source is represented, every generated target resolves, and entries are not
+   duplicated or orphaned.
+8. **Enforcement is deterministic.** LLM judgment may support research,
+   discovery, or advisory review, but it is not an enforcement mechanism for
+   repository guards. A guard must reduce to a reproducible predicate, such as
+   a process exit code, exact generated bytes, or a measured limit.
 
-## Proposed solution
+### Consequences
 
-### 1. `AGENTS.md` caps and chain check
+#### Positive
 
-Constants:
+* Generated indexes cannot silently drift from their source enumeration.
+* New, uncurated documentation remains discoverable.
+* `AGENTS.md` stays concise and structured data has a designated home.
+* Local hooks catch problems early, while CI catches skipped hooks.
+* Failures can identify the specific stale path or size violation.
+
+#### Negative
+
+* Contributors must run the relevant generator when source documentation
+  changes.
+* Long router content may need to move into ordinary documentation.
+* Pre-commit checks add execution time.
+* `llms-full.txt` can be large and must be treated as generated output.
+* Multiple human- and machine-readable views require tests to keep their links
+  and content aligned.
+
+### Confirmation
+
+Compliance is confirmed by deterministic scripts and tests, not by convention:
+
+* `scripts/check_agents_md_size.py` checks tracked router files, the root cap,
+  each non-root file cap, and every root-to-leaf chain. It reports exact paths
+  and measured sizes.
+* `scripts/generate_llms_txt.py --check` reports stale `llms.txt` and
+  `llms-full.txt` files and exits nonzero without writing.
+* `scripts/check_generated_docs.py` runs registered generated-surface checks;
+  CI invokes it in strict mode.
+* Documentation-hygiene tests independently enumerate the source tree to
+  verify page coverage, link resolution, exclusion rules, cap calculations,
+  stale detection, and generator/checker wiring.
+* `.pre-commit-config.yaml` and the docs CI workflow run the applicable checks.
+  CI remains authoritative when a hook is skipped.
+* Once the bench-results implementation is available, its
+  `deepwiki-bench results index --check` check is registered with generated-doc
+  validation, as required by ADR 0001.
+
+A repository implementation review during this template conversion identified
+items that should be reconciled with these accepted contracts before claiming
+full conformance: the current docs generator explicitly excludes
+`docs/bench-results/`; confirm that this is an intentional generated/internal
+artifact exclusion under the policy below. The router checker hard-codes the
+hint limit rather than verifying it against the context loader, and the tests
+do not directly assert every originally specified duplicate-free and
+idempotence property. These are conformance questions, not changes to the
+accepted decision.
+
+### Proposed Solution Outline
+
+#### 1. Router size and chain check
+
+The accepted limits are:
 
 ```python
 AGENTS_ROOT_MAX_CHARS = 12_100
@@ -825,317 +631,184 @@ AGENTS_CHAIN_MAX_CHARS = 30_600
 AGENTS_HINT_MAX_CHARS = 32_000
 ```
 
-The chain rule: for every tracked `AGENTS.md`, collect every `AGENTS.md` from
-the repository root down to that file and sum their sizes. The root file gets
-the root cap; every non-root file gets the hint cap; the full chain must stay
-under the chain cap. This mirrors the loader’s behavior: a project-context block
-is assembled from the root down, then truncated. A file that fits alone can
-still fail as part of a chain.
-
-The check prints:
-
-```
-docs/bench-results/codex-rs/AGENTS.md: 33,120 chars > 32,000 cap
-AGENTS.md + docs/AGENTS.md + docs/bench-results/AGENTS.md + ...: 31,005 chars > 30,600 chain cap
-Move long form into docs/ or a sibling document instead of raising a cap.
-```
-
-The cap constants live in one module. The check imports them; no script
-duplicates them. If the context loader has its own hint constant, the check
-reads it from source (as Hermes does with `_MAX_HINT_CHARS`) and fails when the
-two drift.
-
-### 2. `llms.txt` and `llms-full.txt`
-
-Generate two files from the same docs enumeration:
-
-- `docs/llms.txt`: a short, sectioned index, one bullet per page, with a title
-  and optional description. Follows the `llms.txt` convention.
-- `docs/llms-full.txt`: every non-excluded docs page concatenated, with a
-  `<!-- source: docs/... -->` marker and an H1 per file.
-
-Enumeration rules:
-
-- include all documentation pages in the repository docs tree (`docs/**/*.md`);
-- exclude `docs/archive/**` by default (historical, not current guidance);
-- exclude generated skill catalogs or internal build artifacts whose parent index already summarizes them;
-- the set of included documents is strictly defined as `included_corpus = all_docs - exclusions`;
-- `SECTIONS` controls order and grouping; `ABSORB` assigns every uncurated page in `included_corpus` to a fallback section;
-- every page in `included_corpus` must appear in both outputs; tests verify that no page is missing.
-
-`llms-full.txt` is for external LLM ingestion, not for `AGENTS.md` context. It
-can be large; it is generated, compressed by the consumer, and never loaded
-automatically.
-
-### 3. Generated-doc freshness
-
-Every generated doc surface is written by a command that supports `--check`:
-
-```text
-scripts/generate_llms_txt.py --check
-deepwiki-bench results index --check     # ADR 0001
-```
-
-`--check` renders in memory, compares bytes (with CRLF normalized to LF), prints stale paths, and exits 1
-without writing. A precommit hook runs the check; CI runs the same check. The
-generator itself writes atomically (`tmp` then `replace`) so a failed run does
-not leave a half-written index.
-
-Generated files start with a one-line header:
-
-```markdown
-<!-- generated by scripts/generate_llms_txt.py; run with --check in CI -->
-```
-
-No hand edits. If a generated file needs a human note, the note goes in the
-source (`meta.json`, page front matter, or ADR 0001’s `meta.json`), not in the
-generated output.
-
-### 4. Precommit and CI wiring
-
-This repository uses `.pre-commit-config.yaml`, not lefthook. Add local hooks:
-
-```yaml
-  - repo: local
-    hooks:
-      - id: agents-md-size
-        name: AGENTS.md size and chain caps
-        entry: python scripts/check_agents_md_size.py
-        language: system
-        always_run: true
-        pass_filenames: false
-      - id: generated-docs
-        name: generated docs are current
-        entry: python scripts/check_generated_docs.py
-        language: system
-        always_run: true
-        pass_filenames: false
-```
-
-`check_agents_md_size.py` uses Python standard library only and normalizes all line endings
-(`CRLF` -> `LF`) before calculating character budgets.
-
-`check_generated_docs.py` runs the registered generators with `--check`. To guarantee
-compatibility across environments where `deepwiki-bench` may not be on the global `PATH`,
-the checker discovers the repo's virtual environment python (`.venv/Scripts/python.exe` on Windows,
-`.venv/bin/python` on POSIX) or falls back with a diagnostic message:
-
-```python
-GENERATORS = (
-    ("llms", (sys.executable, "scripts/generate_llms_txt.py", "--check")),
-    ("bench-results", (bench_python, "-m", "deepwiki_bench.cli", "results", "index", "--check")),
-)
-```
-
-CI runs the same commands in a `docs` job. Rolling out the checks is phased: ADR 0002 introduces
-the harness and registers `generate_llms_txt.py`; ADR 0001 registers `deepwiki-bench results index`
-once the bench module lands, preventing CI deadlocks during development.
-
-### 5. Bench-results integration
-
-ADR 0001’s `results index` writes `AGENTS.md`, `INDEX.md`, and `index.json`.
-This ADR constrains that generator:
-
-- `AGENTS.md` is generated prose only; `INDEX.md` owns tables and metrics;
-- all three surfaces come from `discover_runs()` (one enumeration);
-- `results index --check` reports stale files;
-- `check_agents_md_size.py` includes `docs/bench-results/**/AGENTS.md` in the
-  chain from the repository root;
-- the precommit/CI hooks run both checks.
-
-## Code outline
-
-### `scripts/check_agents_md_size.py`
-
-```python
-ROOT_MAX_CHARS = 12_100
-CHAIN_MAX_CHARS = 30_600
-HINT_MAX_CHARS = 32_000
-
-def tracked_agents_files(repo: Path) -> tuple[Path, ...]:
-    """Tracked AGENTS.md files from git, deterministic order."""
-
-def chain_for(relative: str, sizes: Mapping[str, int]) -> tuple[str, ...]:
-    """Every AGENTS.md from the repository root down to ``relative``."""
-
-def check(repo: Path) -> list[str]:
-    """Return human-readable cap violations; empty means clean."""
-
-def main(argv: Sequence[str] | None = None) -> int:
-    """Print violations and return 1 when any exist."""
-```
-
-Rules:
-
-- read the hint cap from the loader source if it exists; otherwise use the
-  constant above;
-- fail when a single non-root file exceeds `HINT_MAX_CHARS`;
-- fail when the root exceeds `ROOT_MAX_CHARS`;
-- fail when any root-to-leaf chain exceeds `CHAIN_MAX_CHARS`;
-- print file paths and exact sizes; never print a generic “docs too large.”
-
-### `scripts/generate_llms_txt.py`
-
-```python
-class DocPage(BenchModel):
-    path: Path
-    slug: str
-    title: str
-    description: str = ""
-    body: str
-
-def iter_docs() -> tuple[DocPage, ...]:
-    """The single enumeration of the docs tree."""
-
-def section_for(slug: str) -> str:
-    """ABSORB lookup; every slug gets a section."""
-
-def emit_index(pages: Sequence[DocPage]) -> str:
-    """Curated order first, absorbed pages after; one bullet per page."""
-
-def emit_full(pages: Sequence[DocPage]) -> str:
-    """Concatenate every page with a source marker and H1."""
-
-def write_or_check(path: Path, content: str, *, check: bool) -> bool:
-    """Write atomically or compare; return True when stale."""
-
-def main(argv: Sequence[str] | None = None) -> int:
-    """Generate docs/llms.txt and docs/llms-full.txt; --check exits 1 on drift."""
-```
-
-Rules:
-
-- `iter_docs()` is the only membership list; `SECTIONS` only orders/groupings;
-- `ABSORB` is a prefix table; unmatched pages go to `Other`;
-- exclude `archive/` and generated pages by explicit rules, not by omission;
-- `emit_index` and `emit_full` consume the same `pages` tuple;
-- tests compare both outputs to the docs tree, not to each other.
-
-### `scripts/check_generated_docs.py`
-
-```python
-GENERATORS: tuple[tuple[str, tuple[str, ...]], ...] = (...)
-
-def check(repo: Path) -> list[str]:
-    """Run each generator with --check; return stale paths."""
-
-def main(argv: Sequence[str] | None = None) -> int:
-    """Print stale surfaces; return 1 when any are stale."""
-```
-
-The table is the only place a generator is registered. Adding a generated
-surface means adding one row, not editing a second enumeration.
-
-### Tests
-
-Add `bench/tests/test_docs_hygiene.py` or root `tests/docs/`:
-
-1. `test_every_docs_page_is_indexed` — walk `docs/**/*.md` independently of
-   `iter_docs()` and compare.
-2. `test_every_indexed_link_resolves` — each `llms.txt` target exists.
-3. `test_pages_are_listed_once`.
-4. `test_curation_orders_without_gatekeeping` — a fake uncurated slug lands in
-   `Other`.
-5. `test_archive_is_excluded`.
-6. `test_llms_full_contains_every_indexed_page`.
-7. `test_agents_root_and_chain_caps`.
-8. `test_agents_check_reports_paths_and_sizes`.
-9. `test_generated_docs_check_detects_stale`.
-10. `test_generated_docs_check_is_idempotent`.
-
-### Rollout
-
-1. Add `scripts/check_agents_md_size.py`; run it against the current tree and
-   fix any existing over-cap files before enabling the hook.
-2. Add `scripts/generate_llms_txt.py`; generate `docs/llms.txt` and
-   `docs/llms-full.txt`.
-3. Add `scripts/check_generated_docs.py`; register both generators.
-4. Add the local precommit hooks; run `pre-commit run --all-files`.
-5. Add the CI docs job with the same commands.
-6. After ADR 0001 lands, register `deepwiki-bench results index --check` in the
-   generator table.
-7. Update `docs/AGENTS.md` with links to `docs/llms.txt` and both ADRs.
-
-## Alternatives considered
-
-### Hand-maintained `llms.txt`
-
-Rejected. The reference repo’s hand-written index rotted to 53% coverage. A
-generated index with an enumeration test cannot silently omit a page.
-
-### One generator per output with its own file walk
-
-Rejected. Two enumerations drift. `emit_index()` and `emit_full()` must consume
-the same `DocPage` tuple.
-
-### Curated membership instead of curated order
-
-Rejected. It makes every new page invisible until someone remembers to add it.
-Curation is a ranking hint, not an allowlist.
-
-### No `AGENTS.md` caps
-
-Rejected. The loader chains root-to-cwd and truncates; a file that looks fine
-alone can still lose its bottom in context. The cap must be measured on the
-chain.
-
-### Precommit only
-
-Rejected. Precommit can be skipped with `--no-verify`. The same check must run
-in CI.
-
-### Put generated tables in `AGENTS.md`
-
-Rejected. `AGENTS.md` is loaded into system context. Metrics, artifact hashes,
-and run tables belong in `INDEX.md` / `run.json`; `AGENTS.md` stays prose.
-
-## Consequences
-
-Positive:
-
-- generated documentation cannot silently drift;
-- every doc page is indexed and every link is real;
-- `AGENTS.md` stays inside the loaded context window;
-- one enumeration per corpus simplifies reasoning and tests;
-- precommit catches drift before commit; CI catches skipped hooks.
-
-Negative:
-
-- contributors must run a generator after adding docs;
-- caps require moving long-form content into ordinary docs;
-- the precommit hooks add a few seconds;
-- `llms-full.txt` is large and must be treated as a generated artifact.
-
-Mitigations:
-
-- `--check` prints the exact stale paths and the exact generator command;
-- generated files carry a header naming the generator;
-- CI is the backstop when hooks are skipped;
-- caps are constants in one module, not duplicated.
-
-## Acceptance criteria
-
-- `scripts/check_agents_md_size.py` passes on the current tree and fails on a
-  synthetic chain over `30,600` chars.
-- `docs/llms.txt` and `docs/llms-full.txt` are generated from one enumeration.
-- Every non-archived docs page appears in both outputs.
-- Every link in `llms.txt` resolves.
-- `scripts/generate_llms_txt.py --check` exits 1 on a stale output.
-- `.pre-commit-config.yaml` runs the AGENTS cap and generated-doc checks.
-- CI runs the same checks.
-- Every ADR-002 guard uses a concrete, reproducible predicate; probabilistic or
-  LLM judgment is not an enforcement mechanism.
-- The `AGENTS.md` chain for the deepest bench-results run stays under the cap.
-- ADR 0001’s `results index --check` is registered in the generator table.
-
-## Open questions
-
-None blocking. Two defaults to revisit:
-
-1. Exclude `docs/archive/**` from `llms.txt` (recommended), or include it in a
-   clearly marked historical section.
-2. Run `llms-full.txt` generation in precommit/prebuild, or only in CI and on
-   demand. The short `llms.txt` should be checked on every docs change.
+The checker enumerates tracked `AGENTS.md` files in deterministic order,
+normalizes `CRLF` to `LF`, and measures characters. It applies the root limit
+to the repository-root file, the hint limit to each non-root file, and the
+chain limit to every root-to-leaf chain. When the context loader defines its own
+hint limit, the check reads that value from the loader source and fails if the
+values diverge; otherwise it uses the repository constant.
+
+A failure names the file or chain, measured size, and limit, and recommends
+moving long-form content into ordinary documentation rather than raising a cap
+without review.
+
+#### 2. `llms.txt` and `llms-full.txt`
+
+`scripts/generate_llms_txt.py` generates both outputs from one `iter_docs()`
+result:
+
+* `docs/llms.txt` is a short, sectioned index with a link and title for each
+  included page, plus an optional description.
+* `docs/llms-full.txt` concatenates the included pages with a source marker and
+  a heading for each page. It is for external LLM ingestion, not automatic
+  `AGENTS.md` context loading.
+
+The corpus is defined as `docs/**/*.md` minus explicit exclusions. The accepted
+default excludes `docs/archive/**` and generated or internal artifacts whose
+parent index already summarizes them. `SECTIONS` controls order and grouping;
+`ABSORB` assigns every otherwise uncurated in-scope page to a fallback section.
+Every included page appears in both outputs. Tests independently compare the
+outputs to the docs tree so omissions cannot be hidden by reusing the
+generator's own enumeration as the test oracle.
+
+The generator writes atomically, emits a header naming its generator, and
+supports `--check`. Check mode compares rendered content after line-ending
+normalization, reports stale paths, exits nonzero, and does not write files.
+
+#### 3. Generated-doc freshness and dispatch
+
+`scripts/check_generated_docs.py` is the registry for generated-document
+checks. It invokes each registered generator in check mode and reports stale
+surfaces. Adding a generated output means registering its check in this table,
+not creating another source-membership enumeration.
+
+The generator itself writes through a temporary file and atomic replacement so
+an interrupted run does not leave a partial index.
+
+#### 4. Pre-commit and CI wiring
+
+The repository uses `.pre-commit-config.yaml`. Local hooks run the router-size
+check and generated-document check as always-run hooks, without relying on
+changed filenames. The docs CI workflow runs the same checks; CI uses strict
+mode so a missing required interpreter or generator is an error rather than a
+silent skip.
+
+The generated-doc checker locates the repository virtual-environment Python
+when needed and reports its fallback behavior. Its registered commands include
+`python scripts/generate_llms_txt.py --check` and, when the bench-results
+module is available, the ADR 0001 results-index check.
+
+#### 5. Bench-results integration
+
+ADR 0001's results indexer generates `AGENTS.md`, `INDEX.md`, and `index.json`
+from the single `discover_runs()` enumeration. This ADR constrains that
+integration:
+
+* `AGENTS.md` remains prose navigation; tables and metrics belong in
+  `INDEX.md`, while canonical run data belongs in `run.json` and the root
+  machine catalog in `index.json`.
+* The generated surfaces derive from the same discovered records.
+* `results index --check` detects stale output without writing.
+* The router-size checker includes bench-results routers in the repository's
+  root-to-leaf chain calculation.
+
+The bench-results check is phased with ADR 0001 so the docs guard can be
+introduced before the bench module exists, without weakening strict CI after
+that module is required.
+
+#### 6. Test and rollout criteria
+
+Tests cover the following behaviors:
+
+1. Every included docs page is indexed and appears in the full output.
+2. Every indexed link resolves, each page is listed once, and uncurated pages
+   land in the fallback section.
+3. Archive exclusions are applied explicitly.
+4. Root, per-file, and chain caps are measured correctly and violations name
+   their paths and sizes.
+5. Generated-doc checks detect stale files and remain deterministic.
+6. The pre-commit and CI configuration invokes the intended checks.
+
+Rollout proceeds in phases:
+
+1. Add the router-size checker, run it on the existing tree, and resolve
+   violations before enabling the hook.
+2. Add the `llms.txt` generator and generate both outputs.
+3. Add the generated-doc dispatcher and register the documentation generator.
+4. Enable the local hooks and run them across the repository.
+5. Add the docs CI job with the same checks.
+6. Register `deepwiki-bench results index --check` when the ADR 0001 module is
+   available.
+7. Update the docs router with links to the generated index and relevant ADRs.
+
+## Pros and Cons of the Options
+
+### One enumeration, generated surfaces, and deterministic checks
+
+* Good, because all outputs for a corpus share a single membership source.
+* Good, because new uncurated pages remain visible through the fallback
+  section.
+* Good, because freshness, links, and context budgets can be checked
+  reproducibly.
+* Bad, because each generated surface needs a maintained generator and tests.
+
+### Hand-maintained documentation catalogs
+
+* Good, because authors can write descriptions and ordering directly.
+* Bad, because catalogs silently become incomplete as pages are added or moved.
+* Bad, because the source pages and catalog duplicate membership information.
+
+### A separate file walk or membership list for each output
+
+* Good, because each generator can remain locally simple.
+* Bad, because independent enumerations can disagree and drift.
+* Bad, because cross-output consistency requires extra synchronization logic.
+
+### Curated allowlists that determine membership
+
+* Good, because the intended pages are explicit in one place.
+* Bad, because every new page remains invisible until someone updates the list.
+* Bad, because a curation omission is indistinguishable from an intentional
+  exclusion without a separate audit.
+
+### No `AGENTS.md` size or chain caps
+
+* Good, because authors have no measured content budget to manage.
+* Bad, because the context loader assembles a root-to-leaf chain and may
+  truncate it even when each individual file looks reasonable.
+* Bad, because silent loss of lower-level instructions is difficult to detect
+  in ordinary tests.
+
+### Pre-commit-only enforcement
+
+* Good, because contributors receive fast local feedback.
+* Bad, because local hooks can be skipped, including with `--no-verify`.
+* Bad, because the repository would have no authoritative check for changes
+  made outside the normal local workflow.
+
+### Pattern-first abstractions
+
+Iterator is a plausible candidate for sequential access to one corpus;
+Facade is a candidate for a stable navigation surface; Template Method is a
+candidate when checks share a fixed algorithm with variable steps. These are
+analogies to consider, not requirements for this policy.
+
+* Good, because a pattern can communicate a useful structure when the code
+  genuinely has the corresponding responsibilities.
+* Neutral, because a single traversal, router, or check dispatcher may already
+  provide the needed behavior without a named abstraction.
+* Bad, because imposing a pattern name without a demonstrated need adds
+  indirection without improving completeness or enforcement.
+
+## More Information
+
+The policy was informed by the Hermes agent reference implementation: a
+root-to-cwd router chain, one `iter_docs()` enumeration, curation for ordering
+rather than membership, and tests that check both page coverage and link
+resolution. The decision adopts those principles, not the reference project's
+specific scripts, hooks, or hosting stack.
+
+* [Documentation router](../AGENTS.md)
+* [ADR 0001: Hierarchical bench-results records](0001-bench-results-hierarchy.md)
+* [ADR 0003: Bench refactoring sprints](0003-bench-refactoring-sprints.md)
+* [Full ADR template](adr-template-full.md)
+* [Design-pattern reference cheat sheet](https://iretha.github.io/design-patterns/cheat-sheet)
+* [`scripts/generate_llms_txt.py`](../../scripts/generate_llms_txt.py)
+* [`scripts/check_agents_md_size.py`](../../scripts/check_agents_md_size.py)
+* [`scripts/check_generated_docs.py`](../../scripts/check_generated_docs.py)
+* [Documentation-hygiene tests](../../bench/tests/test_docs_hygiene.py)
+* [Pre-commit configuration](../../.pre-commit-config.yaml)
+* [Docs hygiene CI workflow](../../.github/workflows/docs-hygiene.yml)
 
 <!-- source: docs/ADR/0002-documentation-hygiene.myst.md -->
 ---
@@ -1782,11 +1455,11 @@ Each item has one owner. No credential/network use, dependency changes, or lockf
 <!-- source: docs/ADR/adr-template-full.md -->
 ---
 # These are optional metadata elements. Feel free to remove any of them.
-status: "{proposed | rejected | accepted | deprecated | … | superseded by ADR-0123"
-date: {YYYY-MM-DD when the decision was last updated}
-decision-makers: {list everyone involved in the decision}
-consulted: {list everyone whose opinions are sought (typically subject-matter experts); and with whom there is a two-way communication}
-informed: {list everyone who is kept up-to-date on progress; and with whom there is a one-way communication}
+status: '{proposed | rejected | accepted | deprecated | … | superseded by ADR-0123'
+date: '{YYYY-MM-DD when the decision was last updated}'
+decision-makers: '{list everyone involved in the decision}'
+consulted: '{list everyone whose opinions are sought (typically subject-matter experts); and with whom there is a two-way communication}'
+informed: '{list everyone who is kept up-to-date on progress; and with whom there is a one-way communication}'
 ---
 
 # {short title, representative of solved problem and found solution}
@@ -1796,61 +1469,75 @@ informed: {list everyone who is kept up-to-date on progress; and with whom there
 {Describe the context and problem statement, e.g., in free form using two to three sentences or in the form of an illustrative story. You may want to articulate the problem in form of a question and add links to collaboration boards or issue management systems.}
 
 <!-- This is an optional element. Feel free to remove. -->
+
 ## Decision Drivers
 
-* {decision driver 1, e.g., a force, facing concern, …}
-* {decision driver 2, e.g., a force, facing concern, …}
-* … <!-- numbers of drivers can vary -->
+- {decision driver 1, e.g., a force, facing concern, …}
+- {decision driver 2, e.g., a force, facing concern, …}
+- … <!-- numbers of drivers can vary -->
 
 ## Considered Options
 
-* {title of option 1}
-* {title of option 2}
-* {title of option 3}
-* … <!-- numbers of options can vary -->
+- {title of option 1}
+- {title of option 2}
+- {title of option 3}
+- … <!-- numbers of options can vary -->
 
 ## Decision Outcome
 
-Chosen option: "{title of option 1}", because {justification. e.g., only option, which meets k.o. criterion decision driver | which resolves force {force} | … | comes out best (see below)}.
+Chosen option: "{title of option 1}", because {justification. e.g., only option, which meets k.o. criterion decision driver | which resolves force \{force} | … | comes out best (see below)}.
+
+## Design Invariants
 
 <!-- This is an optional element. Feel free to remove. -->
+
 ### Consequences
 
-* Good, because {positive consequence, e.g., improvement of one or more desired qualities, …}
-* Bad, because {negative consequence, e.g., compromising one or more desired qualities, …}
-* … <!-- numbers of consequences can vary -->
+- Good, because {positive consequence, e.g., improvement of one or more desired qualities, …}
+- Bad, because {negative consequence, e.g., compromising one or more desired qualities, …}
+- … <!-- numbers of consequences can vary -->
 
 <!-- This is an optional element. Feel free to remove. -->
+
 ### Confirmation
 
 {Describe how the implementation of/compliance with the ADR can/will be confirmed. Are the design that was decided for and its implementation in line with the decision made? E.g., a design/code review or a test with a library such as ArchUnit can help validate this. Not that although we classify this element as optional, it is included in many ADRs.}
 
+<!-- Outline the interfaces and defined behaviors of the interfaces -->
+
+### Proposed Solution Outline
+
 <!-- This is an optional element. Feel free to remove. -->
+
 ## Pros and Cons of the Options
 
 ### {title of option 1}
 
 <!-- This is an optional element. Feel free to remove. -->
+
 {example | description | pointer to more information | …}
 
-* Good, because {argument a}
-* Good, because {argument b}
+- Good, because {argument a}
+- Good, because {argument b}
+
 <!-- use "neutral" if the given argument weights neither for good nor bad -->
-* Neutral, because {argument c}
-* Bad, because {argument d}
-* … <!-- numbers of pros and cons can vary -->
+
+- Neutral, because {argument c}
+- Bad, because {argument d}
+- … <!-- numbers of pros and cons can vary -->
 
 ### {title of other option}
 
 {example | description | pointer to more information | …}
 
-* Good, because {argument a}
-* Good, because {argument b}
-* Neutral, because {argument c}
-* Bad, because {argument d}
-* …
+- Good, because {argument a}
+- Good, because {argument b}
+- Neutral, because {argument c}
+- Bad, because {argument d}
+- …
 
 <!-- This is an optional element. Feel free to remove. -->
+
 ## More Information
 
 {You might want to provide additional evidence/confidence for the decision outcome here and/or document the team agreement on the decision and/or define when/how this decision the decision should be realized and if/when it should be re-visited. Links to other decisions and resources might appear here as well.}
@@ -1883,6 +1570,28 @@ Before proposing an architectural design or authoring an ADR:
 Read the guidance or plan relevant to your task:
 
 - [Documentation compiler/AST spike plan](documentation-compiler-spike-plan.md) — evaluate compiler tooling against the real docs corpus before choosing a format.
+- [ADR/AGENTS.md](ADR/AGENTS.md) — architectural and research decision records.
+- [archive/AGENTS.md](archive/AGENTS.md) — historical plans, handoffs, and research; preserve archival material.
+- [bench-results/AGENTS.md](bench-results/AGENTS.md) — benchmark results and their catalog.
+
+<!-- source: docs/AGENTS.myst.md -->
+---
+title: "Documentation router"
+description: "Read the guidance or plan relevant to your task:"
+keywords:
+  - "documentation"
+  - "router"
+---
+
+```{note} Router source
+The adjacent `AGENTS.md` remains the canonical plain-Markdown router; this file is its MyST companion.
+```
+(docs-router)=
+# Documentation router
+
+Read the guidance or plan relevant to your task:
+
+- {ref}`Documentation compiler/AST spike plan <documentation-compiler-spike-plan>` — evaluate compiler tooling against the real docs corpus before choosing a format.
 - [ADR/AGENTS.md](ADR/AGENTS.md) — architectural and research decision records.
 - [archive/AGENTS.md](archive/AGENTS.md) — historical plans, handoffs, and research; preserve archival material.
 - [bench-results/AGENTS.md](bench-results/AGENTS.md) — benchmark results and their catalog.
@@ -1939,6 +1648,81 @@ Do not require parser-specific node names or stable identities for every AST nod
 
 Deliver a corpus feature inventory, fixture set, parser comparison, one end-to-end prototype, and a go/no-go recommendation. Adopt a parser or format only if it preserves the required semantics, provides useful source diagnostics, and improves checks or projections enough to justify its operational cost. Do not begin a repository-wide migration as part of this spike.
 
+<!-- source: docs/documentation-compiler-spike-plan.myst.md -->
+---
+title: "Documentation Compiler/AST Spike Plan"
+description: "Status: Proposed experiment; no documentation-format migration is decided."
+keywords:
+  - "documentation"
+  - "compiler"
+  - "ast"
+  - "spike"
+  - "plan"
+---
+(documentation-compiler-spike-plan)=
+# Documentation Compiler/AST Spike Plan
+
+```{note} Proposal status
+This is a proposed experiment; it does not decide a documentation-format migration.
+```
+
+(documentation-compiler-spike-plan-objective)=
+## Objective
+
+Determine whether a compiler-backed AST materially improves deterministic documentation checks and human/agent publishing. Choose an authoring format only after testing the semantic requirements against the real corpus.
+
+(documentation-compiler-spike-plan-constraints-and-current-evidence)=
+## Constraints and current evidence
+
+- ADR-0002 governs the experiment: one authoritative document enumeration, deterministic generation and checks, bidirectional link/index validation, and identical local/CI enforcement.
+- Use that existing enumeration for the included docs corpus; exclude `docs/archive/**` as ADR-0002 specifies. Do not create a second hand-maintained page list.
+- Keep `AGENTS.md` in plain Markdown unless its consumer is proven to support another format.
+- The API environment has Markdown-It, MyST, Docutils, Sphinx, and related tools. Markdown-It produced AST tokens for a sample, and `myst-docutils-xml` compiled ADR-0002 successfully. These are availability/smoke results, not evidence of corpus-wide suitability.
+- The installed environment contains many unrelated API dependencies; test the documentation toolchain, not every installed package.
+
+(documentation-compiler-spike-plan-language-neutral-semantic-requirements)=
+## Language-neutral semantic requirements
+
+Before comparing syntax, define the minimum information the compiler must preserve:
+
+- Stable document identity, canonical source path, and parent/child hierarchy.
+- Headings and the block structures actually present in the corpus (paragraphs, lists, tables, code blocks).
+- Local links, references, and anchors, including resolution targets.
+- Source locations and actionable, deterministic diagnostics.
+- Directives, roles, metadata/front matter, citations, and includes only where corpus inventory shows they are used.
+- Explicitly tagged generated/reference nodes so they cannot be confused with hand-authored intent.
+- A deterministic normalized representation suitable for generating human and agent projections.
+
+Do not require parser-specific node names or stable identities for every AST node unless an experiment demonstrates that need.
+
+(documentation-compiler-spike-plan-spike-stages)=
+## Spike stages
+
+1. **Inventory actual syntax.** Enumerate the active docs corpus through the ADR-0002 source of truth. Record document types and constructs used, with representative source locations. This inventory defines the compatibility suite.
+2. **Build the contract fixtures.** Select real pages that cover the inventoried constructs. Add negative controls for a broken link, missing anchor, duplicate page identity, and malformed or unsupported syntax. Keep fixtures small and reviewable.
+3. **Compare parser/compiler adapters.** Use Markdown-It as a Markdown AST baseline and MyST/Docutils as the leading compiler candidate; add Sphinx when site-level references/extensions are required. Test RST/Docutils only if the inventory makes RST a real candidate. Treat formatters and conversion wrappers as separate tools, not proof of compiler support.
+4. **Prototype one end-to-end slice.** For a narrow area such as `docs/ADR`, implement `source → AST → resolved semantic graph → human index + agent view`. Generate both projections from the same page identities; start with navigation/links before adding summaries.
+5. **Test synthesis separately.** If useful, provide an LLM verified leaf summaries and dependency edges to draft connective explanation. Code validates source references and structural invariants; a human reviews entailment, completeness, and design intent. An LLM is never the CI judge.
+
+(documentation-compiler-spike-plan-deterministic-acceptance-criteria)=
+## Deterministic acceptance criteria
+
+- Every included page parses/builds; unsupported syntax is reported rather than silently discarded.
+- Clean fixtures pass. Each seeded defect fails for the expected reason and points to its source location.
+- Page identities are unique; every required local link/anchor resolves; no source page is missing, duplicated, or orphaned from generated indexes.
+- Repeated compilation and projection produce byte-identical normalized output; generated artifacts match the checked-in result.
+- `scripts/check_agents_md_size.py` and `scripts/check_generated_docs.py --strict` pass through the same local and CI path. The strict generated-doc check must have an importable `deepwiki_bench` environment; a skipped bench-results check is not a full pass.
+- Record tool versions from `uv.lock`; exercise the CI Python version and a second platform if executable/path behavior differs.
+
+(documentation-compiler-spike-plan-decision-gate-and-deliverables)=
+## Decision gate and deliverables
+
+Deliver a corpus feature inventory, fixture set, parser comparison, one end-to-end prototype, and a go/no-go recommendation. Adopt a parser or format only if it preserves the required semantics, provides useful source diagnostics, and improves checks or projections enough to justify its operational cost.
+
+```{warning} Migration boundary
+Do not begin a repository-wide migration as part of this spike.
+```
+
 <!-- source: docs/links.md -->
 https://microsoft.github.io/multi-agent-reference-architecture/index.html
 https://learn.microsoft.com/en-us/azure/architecture/solution-ideas/articles/ai-agents-at-scale
@@ -1956,6 +1740,60 @@ https://github.com/evo-hq/evo
 https://github.com/aiming-lab/AutoResearchClaw
 https://github.com/The-Pocket/PocketFlow-Tutorial-Codebase-Knowledge
 https://github.com/tigerless-labs/autoharness
+
+<!-- source: docs/links.myst.md -->
+---
+title: "Documentation Links"
+description: "Curated external references for agent architecture, evaluation, code intelligence, and tooling."
+keywords:
+  - documentation
+  - references
+  - agent-architecture
+  - code-intelligence
+---
+
+(docs-links)=
+# Documentation Links
+
+::::{tab-set}
+
+:::{tab-item} Agent architecture and evaluation
+
+- [Microsoft Multi-Agent Reference Architecture](https://microsoft.github.io/multi-agent-reference-architecture/index.html)
+- [Azure architecture: AI agents at scale](https://learn.microsoft.com/en-us/azure/architecture/solution-ideas/articles/ai-agents-at-scale)
+- [Microsoft agent evaluation](https://learn.microsoft.com/en-us/agents/agent-evaluation/)
+- [Microsoft agent center of excellence](https://learn.microsoft.com/en-us/agents/center-of-excellence/)
+- [Microsoft Agent Framework overview](https://learn.microsoft.com/en-us/agent-framework/overview/?pivots=programming-language-csharp)
+
+:::
+
+:::{tab-item} Repository intelligence and search
+
+- [RepoWise](https://repowise.dev/)
+- [Sourcegraph](https://sourcegraph.com/)
+- [Greptile](https://www.greptile.com/)
+- [Augment Code](https://www.augmentcode.com/)
+- [Sourcegraph alternatives comparison](https://repowise.dev/blog/comparisons/sourcegraph-alternatives-2026#summary-table)
+- [Zoekt](https://github.com/sourcegraph/zoekt)
+
+:::
+
+:::{tab-item} Models and retrieval
+
+- [Voyage AI documentation](https://docs.voyageai.com/docs/introduction)
+
+:::
+
+:::{tab-item} Agent tooling and research
+
+- [Evo](https://github.com/evo-hq/evo)
+- [AutoResearchClaw](https://github.com/aiming-lab/AutoResearchClaw)
+- [PocketFlow Codebase Knowledge tutorial](https://github.com/The-Pocket/PocketFlow-Tutorial-Codebase-Knowledge)
+- [AutoHarness](https://github.com/tigerless-labs/autoharness)
+
+:::
+
+::::
 
 <!-- source: docs/scratchpad/adr-0001-bench-results-hierarchy-redesign.md -->
 ---
@@ -2294,3 +2132,292 @@ For each refactoring step, review the diff against its stated boundary and verif
 - [Repository MADR template](../ADR/adr-template-full.md)
 
 Current code evidence reviewed for this draft includes `bench/deepwiki_bench/results.py`, `workflow.py`, `bench/deepwiki_bench_cli/cli.py`, `cli_results.py`, and the evaluator/runner modules. Recheck those boundaries, contributor ownership, and the actual test state before proposing or accepting this draft; the handoff snapshot in canonical ADR 0003 may be stale.
+
+<!-- source: docs/scratchpad/adr-0004-workflow-mini-sprints.md -->
+---
+status: "Draft implementation schedule; not accepted"
+date: "2026-11-29"
+decision-makers: "DeepWiki open research bench (to confirm)"
+---
+
+# Workflow refactor mini-sprints
+
+> Companion schedule for [Plan: Refactor workflow implementation behind preserved contracts](adr-0004-workflow-refactor-plan.md). Scratchpad only; does not authorize edits or supersede ADR 0001, ADR 0002, or proposed ADR 0003. Revalidate concurrent ownership before each sprint. One integration owner owns `workflow.py`, internal workflow modules, and `test_workflow.py` throughout.
+
+## Shared rules
+
+- Preserve behavior and public imports. No live providers, credentials, or network calls.
+- Use `uv` and locked dependencies. Do not change dependencies or benchmark meaning.
+- A sprint is done only when its stated check passes after its final edit. A failing check blocks the next dependent sprint until fixed or explicitly recorded as a blocker; do not narrow the contract to obtain a pass.
+- Each sprint owns only the listed files. Coordinate any unavoidable shared-file overlap with the integration owner; no concurrent edits to the shared facade or workflow test file.
+- Proposed internal module names are candidates. If imports would cycle or responsibility boundaries do not hold, stop that extraction and retain the existing implementation rather than adding indirection.
+
+## Sprint 0 — Ownership and baseline
+
+**Goal:** establish a safe, measurable starting point.
+
+**Files:** none.
+
+**Work:** confirm clean ownership/merge state for `workflow.py`, `workflow_types.py`, `provenance.py`, `test_workflow.py`, `recipes.py`, and direct consumers. Run the scoped baseline and record environment and exact failures. Identify existing assertions for public imports, node serialization, graph behavior/digest, manifests, failure usage, recipe compilation, and results publication. Add no tests unless an externally observable behavior at risk is currently unprotected.
+
+**Check:**
+
+```text
+uv run --project bench --locked --extra test pytest bench/tests/test_workflow.py bench/tests/test_recipes.py bench/tests/test_results.py
+```
+
+**Stop:** unresolved ownership, active merge conflicts, or baseline failure without an assigned disposition. Do not edit around those conditions.
+
+## Sprint 1 — Extract node support helpers
+
+**Goal:** separate generic node dispatch helpers from graph/run orchestration so node implementations can depend on them without importing the workflow facade.
+
+**Files:** `workflow.py`, new `workflow_node_support.py` only if its import direction is one-way.
+
+**Work:** move `_resolve_provider` and `_require_run_input` together. Keep node-ID-before-kind provider lookup, fallback caching, builder call timing, missing-slot error text, and runtime behavior unchanged. Do not move `_usage_from_provider` or `_node_provider_model`; those depend on concrete node kinds and stay with lifecycle integration until an acyclic boundary is demonstrated.
+
+**Check:**
+
+```text
+uv run --project bench --locked --extra test pytest bench/tests/test_workflow.py
+```
+
+**Stop:** changed provider precedence/cache mutation or error behavior; new dependency from helper module to concrete node classes.
+
+## Sprint 2 — Extract retrieval preparation
+
+**Goal:** separate retrieval preparation/caching and baseline-path resolution from graph orchestration without changing cache keys or prepared values.
+
+**Files:** `workflow.py`, new `workflow_preparation.py` only if imports remain one-way, `test_workflow.py` only if an uncovered observable contract needs protection.
+
+**Work:** move `_retrieval_spec`, `_prepared_key`, `_prepared_for`, `_retrieval_prepared`, `_average_chunk_tokens`, and `_resolve_baseline` as a cohesive preparation group. Keep exact serialization inputs, digests, file reads, cache behavior, path candidate order, and error messages. Leave node calls and provider selection in place.
+
+**Check:**
+
+```text
+uv run --project bench --locked --extra test pytest bench/tests/test_workflow.py
+```
+
+**Stop:** any change to digest inputs, retrieval preparation count/order, plan estimates, or baseline resolution.
+
+## Sprint 3 — Extract concrete workflow nodes
+
+**Goal:** move node schemas and node-specific planning/execution to one cohesive implementation module while retaining canonical `workflow` exports.
+
+**Files:** `workflow.py`, new `workflow_nodes.py` only if the import direction holds, `test_workflow.py` (integration owner).
+
+**Work:** move `BaseStageNode`, `RetrieveNode`, `RerankNode`, `PurityNode`, `GenerateNode`, `DeciderNode`, `FunctionNode`, and the discriminated `WorkflowNode` union together. Keep fields/defaults/validators, provider construction, runner arguments, callable resolution, node outputs, and imports through `deepwiki_bench.workflow` unchanged. Keep graph validation, plan/run orchestration, and manifest lifecycle in place. Nodes may import `workflow_node_support`, `workflow_preparation`, and `workflow_types`; they must not import the `workflow` facade. Avoid splitting classes from their union in a way that changes Pydantic parsing.
+
+**Check:**
+
+```text
+uv run --project bench --locked --extra test pytest bench/tests/test_workflow.py bench/tests/test_recipes.py
+```
+
+**Stop:** cycle between node definitions and graph model, Pydantic discriminator/schema changes, changed provider preflight timing, or changed `FunctionNode` artifacts/errors. If the module boundary does not hold, stop and preserve the single module.
+
+## Sprint 4 — Extract graph algorithms
+
+**Goal:** isolate graph topology and deterministic identity from workflow side effects.
+
+**Files:** `workflow.py`, new `workflow_graph.py` only if a one-way dependency is demonstrated, `test_workflow.py` (integration owner).
+
+**Work:** extract graph validation, effective edges, incoming-slot mapping, terminal detection, topological order, and graph digest as a cohesive unit. Preserve `BenchWorkflow` construction and methods through the existing public surface. Keep planning and execution loops in `workflow.py` for this sprint; no persistence or provider behavior changes. Do not create a second graph representation.
+
+**Check:**
+
+```text
+uv run --project bench --locked --extra test pytest bench/tests/test_workflow.py bench/tests/test_recipes.py
+```
+
+**Stop:** any difference in implicit sequential edges, explicit slots, validation errors, topological order, or graph digest.
+
+## Sprint 5 — Extract workflow run lifecycle
+
+**Goal:** isolate workflow manifest lifecycle and success/failure accounting only if it can consume graph/node contracts without a reverse dependency.
+
+**Files:** `workflow.py`, new `workflow_execution.py` only if justified, `test_workflow.py` (integration owner).
+
+**Work:** move workflow run directory creation, initial/final manifest writes, node dispatch, usage aggregation, failure record construction, and `WorkflowRunError` wrapping as one lifecycle responsibility. Preserve exact preflight-before-directory behavior, execution ordering, manifest fields/status, exceptions, partial usage accounting, outputs, and timestamps' placement. Keep `FunctionNode`'s child-run manifest path distinct; do not unify it as part of this sprint. `_usage_from_provider` and `_node_provider_model` may move with lifecycle only if their concrete-node dependency is one-way.
+
+**Check:**
+
+```text
+uv run --project bench --locked --extra test pytest bench/tests/test_workflow.py bench/tests/test_results.py
+```
+
+**Stop:** any observable manifest, failure, usage, provider lookup, or run lineage change; any import cycle between graph, nodes, and execution. Abandon extraction rather than introduce callbacks/registries solely to force it.
+
+## Sprint 6 — Review workflow type dependency direction
+
+**Goal:** make an evidence-based decision on the retrieval runner type imported by shared workflow contracts.
+
+**Files:** `workflow_types.py`, `workflow.py` facade/imports only if needed, `test_workflow.py` (integration owner).
+
+**Work:** inspect the actual `PreparedRetrieval` shape and cache consumers. Remove the concrete runner import only if an existing contract or minimal type boundary preserves runtime validation, cache behavior, and single-source ownership. Otherwise leave the import unchanged and record it as an accepted residual dependency; no new generic cache interface.
+
+**Check:**
+
+```text
+uv run --project bench --locked --extra test pytest bench/tests/test_workflow.py bench/tests/test_recipes.py
+```
+
+**Stop:** weaker runtime guarantees, duplicate value schema, changed cache behavior, or circular import.
+
+## Sprint 7 — Facade and consumer integration
+
+**Goal:** ensure all current workflow symbols and callers continue to resolve through existing public paths after extractions.
+
+**Files:** `workflow.py`, `recipes.py` or CLI caller files only if a missed direct import must migrate, `test_workflow.py`, `test_recipes.py`, `test_cli.py`, `test_cli_entrypoint.py`, `test_results.py` as needed.
+
+**Work:** check `workflow.__all__` against current public exports; retain the stable facade and migrate no consumer unless required. Remove superseded code and temporary forwarding paths, not established public re-exports. Verify CLI recipe behavior and results consumption without changing command or results contracts.
+
+**Check:**
+
+```text
+uv run --project bench --locked --extra test pytest bench/tests/test_workflow.py bench/tests/test_recipes.py bench/tests/test_cli.py bench/tests/test_cli_entrypoint.py bench/tests/test_results.py
+```
+
+**Stop:** any consumer must import a new internal module, or CLI/result behavior changes as a side effect.
+
+## Sprint 8 — Final integration and closeout
+
+**Goal:** establish whole-bench compatibility after all structural edits are complete.
+
+**Files:** affected workflow modules and tests only; no unrelated cleanup.
+
+**Work:** review new import directions for cycles and redundant ownership; compare public imports, model serialization/defaults, graph digest, plans/runs, manifests, provider accounting, and representative artifact lineage with the baseline. Run the full bench suite once. Run results-index and generated-document checks only if result/generated surfaces were touched; workflow-only refactoring should not regenerate docs.
+
+**Check:**
+
+```text
+uv run --project bench --locked --extra test pytest bench/tests
+```
+
+**Exit:** all protected contracts pass; residual dependencies are documented; no live-provider calls; no unrelated files changed as part of this work.
+
+## Dependency order and parallelism
+
+Sprints 0–2 are prerequisites. Sprints 3–6 are strictly serial: each changes the shared workflow implementation boundary and must be accepted before the next begins. Sprint 7 follows all extractions; Sprint 8 is final integration. Do not parallelize these workflow sprints. Independent bench work may proceed only on disjoint files and must not edit the shared workflow tests or facade.
+
+<!-- source: docs/scratchpad/adr-0004-workflow-refactor-plan.md -->
+---
+status: "Implementation plan for discussion; not an accepted ADR"
+date: "2026-11-29"
+decision-makers: "DeepWiki open research bench (to confirm)"
+consulted: "Owners of current bench changes (to confirm)"
+informed: "Bench contributors"
+---
+
+# Plan: Refactor workflow implementation behind preserved contracts
+
+> Scratchpad plan only. This document does not amend or supersede ADR 0001, ADR 0002, or proposed ADR 0003. Revalidate contributor ownership and the current state of the worktree before implementation.
+
+## Context and problem
+
+`bench/deepwiki_bench/workflow.py` combines the serialized node types and their validation, planning, provider construction, and runner calls with graph validation/execution, run-manifest persistence, usage accounting, retrieval preparation/caching, baseline resolution, and provenance initialization. `workflow_types.py` also imports `PreparedRetrieval` from a concrete retrieval runner. The package already has task-specific runners and provider transports; the problem is the workflow kernel's responsibility concentration and its dependency direction, not a lack of a replacement benchmark system.
+
+Workflow consumers include `recipes.py`, `deepwiki_bench_cli/cli_recipe.py`, and tests importing `deepwiki_bench.workflow`. Workflow output is consumed by results publication. Existing node schemas, graph semantics, plans, run records, artifacts, provenance, provider injection, and CLI behavior are compatibility constraints.
+
+## Decision proposed
+
+Refactor the workflow implementation in bounded steps, preserving all existing behavior and public import paths. Keep `deepwiki_bench.workflow` as the canonical compatibility facade for the current exported symbols. Separate cohesive implementation responsibilities only where existing dependencies support a clear boundary. Do not replace the graph model, runners, provider protocols, persistence formats, or evaluation system. Do not introduce a generic plugin/strategy framework.
+
+Treat compatibility as exact for serialized field names/defaults, node kinds, graph digest inputs, manifest shape and lineage, errors and timing, usage totals, provider lookup precedence, recipe compilation, CLI output/exit behavior, and benchmark metric meaning. Any behavior change discovered as necessary requires a separate decision and plan.
+
+## Boundaries and target dependency direction
+
+Target organization, subject to the extraction checks below:
+
+- **Workflow contract/facade (`workflow.py`):** preserve established public names and imports; explicitly re-export implementation symbols. Keep this facade thin after extraction.
+- **Node definitions and adapters:** own node schemas, node-specific validation/planning/execution, and translation to existing runners. They may depend on workflow value contracts, cost/configuration, provider transports, and runners; they must not own graph traversal or workflow manifest lifecycle.
+- **Graph kernel:** own graph validation, edge handling, topological order, graph digest, plan aggregation, and dispatch of the existing node contract. It must not construct provider SDK clients or implement retrieval preparation.
+- **Run lifecycle/provenance:** isolate only the concrete cohesive responsibility proven during extraction—workflow run directory/manifest lifecycle, provenance attachment, and total/failure usage recording. Avoid creating an abstraction whose sole purpose is moving lines.
+- **Shared workflow contracts (`workflow_types.py`):** keep serialized Pydantic contracts stable. Remove the concrete `PreparedRetrieval` import only if a narrow type boundary can be expressed without weakening runtime behavior or adding a generic abstraction. Otherwise leave this dependency explicit and document it as a deferred knot.
+- **Existing components:** runners remain the authority for task execution and child artifacts; `providers.live_transports` remains the authority for provider transports; `runio` remains the artifact/run I/O utility; `provenance.py` remains the source of provenance capture and digest behavior.
+
+No workflow import cycle may be introduced. Any module split that requires graph types, nodes, and execution to import each other cyclically is not a valid extraction boundary; retain a single implementation module for that responsibility instead.
+
+## Contracts to preserve
+
+1. **Public Python surface:** symbols currently in `workflow.__all__` remain importable from `deepwiki_bench.workflow`; recipe and CLI callers keep their current imports.
+2. **Node serialization:** discriminators `retrieve`, `rerank`, `purity`, `generate`, `decider`, `function`; fields, defaults, validation, JSON representations, and `FunctionNode.callable_ref` behavior remain unchanged.
+3. **Graph semantics:** implicit sequential edges when no explicit edges are provided; explicit slot behavior; duplicate/missing/self-edge and cycle rejection; ranked-input capability checks; stable topological execution behavior; graph digest payload and hashing remain unchanged.
+4. **Planning:** the same prepared retrieval inputs, plan fields/order, cost quotes, estimates, provenance digests, and unpriced-model behavior.
+5. **Providers:** injected node ID takes precedence over kind-key fallback, fallback is cached by node ID, live provider authentication is checked before run-directory creation, and provider usage is accounted on success/failure as today.
+6. **Execution and persistence:** same node order, runner arguments, child-run lineage, workflow run directory naming, manifest fields/status transitions, artifact paths, success/failure records, exception wrapping, and error codes/messages.
+7. **Recipe and CLI behavior:** preserve recipe formats/legacy-stage compilation, overrides, plan/dry-run and cost confirmation behavior, command options, output, and exit codes.
+8. **Research validity:** no changes to datasets, fixtures, metric formulas, evaluation interpretation, or artifact meaning.
+9. **ADR 0001/0002:** keep results hierarchy and canonical record behavior unchanged; preserve deterministic generated docs and checks. Workflow implementation refactoring does not authorize results-storage changes.
+
+## Migration sequence
+
+### 0. Ownership and baseline
+
+- Assign one integration owner for `workflow.py`, workflow contract modules, and `test_workflow.py`; check ownership/merge state before edits.
+- Record the current targeted test baseline, including exact failures and environment, without editing unrelated work.
+- Capture representative serialized workflow/node/plan/run/manifests and graph-digest behavior from existing tests or fixtures. Do not create new tests merely to echo implementation details; add assertions only for uncovered externally observable contracts that are at risk in the extraction.
+- No live providers or credential/network use.
+
+**Exit:** ownership is unambiguous; targeted baseline is recorded; contract assertions cover the observable surfaces touched by the first extraction.
+
+### 1. Extract node implementation
+
+- Move concrete node classes, node union, node-specific helpers, and runner/provider adapters into one focused internal module if imports can be made acyclic.
+- Leave `workflow.py` exporting the same public symbols through explicit re-exports.
+- Keep graph code and node behavior byte-/value-equivalent; do not change schemas or provider resolution semantics.
+
+**Files:** `workflow.py`, new internal node module only if justified, `test_workflow.py` (integration owner).
+
+**Acceptance:** `uv run --project bench --locked --extra test pytest bench/tests/test_workflow.py bench/tests/test_recipes.py`; also run `bench/tests/test_results.py` because workflow output is consumed by results publishing. No live provider calls.
+
+### 2. Isolate graph kernel from run lifecycle
+
+- After step 1 settles, extract workflow graph operations from workflow run lifecycle only where the node/kernel contract remains one-way and explicit.
+- Keep graph validation, digest, planning and execution ordering identical. Keep manifest lifecycle, provenance, failure accounting, and provider usage semantics identical.
+- Avoid a second persistence path: preserve the existing runner artifact conventions and `FunctionNode` callable/artifact semantics. Do not unify its distinct artifact output with run output unless exact compatibility is demonstrated.
+
+**Files:** `workflow.py`, focused internal module(s) only as warranted, `workflow_types.py` only if its contract changes internally without changing serialized behavior, and `test_workflow.py`.
+
+**Acceptance:** repeat workflow, recipe, and results tests above; include CLI recipe contract coverage via `bench/tests/test_cli.py` and `bench/tests/test_cli_entrypoint.py` if the CLI boundary or output path changes.
+
+### 3. Evaluate dependency direction and close
+
+- Reassess the `workflow_types.py → runners.retrieval.PreparedRetrieval` edge. Remove it only if replacing it with an existing suitable contract or a minimal local value type preserves actual cache behavior and introduces no duplicate source of truth. Otherwise retain it and explicitly defer.
+- Review every new module's import direction and public exports. Remove superseded implementations; no aliases beyond the established public facade.
+- Verify with the scoped checks above after the final edit. At final integration, run the full bench test suite once under the existing `uv` workflow and perform the relevant results-index/documentation checks if generated or results surfaces were affected.
+
+**Exit:** no changed behavior in protected contracts; no unnecessary abstraction; all affected tests pass; unresolved deviations are recorded as failures rather than silently narrowed scope.
+
+## Options considered
+
+1. **Local fixes only:** lowest immediate migration risk, but leaves provider construction, node behavior, graph operations, and run persistence entangled in one kernel. Rejected as the complete plan.
+2. **Bounded structural refactor behind current contracts:** chosen. Addresses observed coupling while reusing tested nodes, runners, providers, models, storage, and caller-facing imports.
+3. **Rebuild workflow or all of bench:** rejected. Current tests and separate runners/providers/evaluators/results components demonstrate reusable behavior and coherent seams. Rebuilding increases semantic and data-format risk without evidence that the existing graph or task execution contracts are defective.
+
+## Consequences
+
+### Benefits
+
+- Node-specific changes and graph/lifecycle changes can be reviewed and verified at their respective boundaries.
+- Consumers retain current imports and serialized formats while internals move.
+- Existing runners and provider transports remain the execution authority; benchmark semantics are not rewritten.
+- The dependency on runner-owned retrieval preparation is addressed only if there is a sound, behavior-preserving seam.
+
+### Costs and risks
+
+- Explicit re-exports and temporary forwarding modules are required during extraction.
+- The node union, graph validator, `FunctionNode`, and Pydantic parsing may impose tighter coupling than filenames suggest; a proposed split must be abandoned if it creates cyclic imports or duplicated schema ownership.
+- Manifest/error/accounting differences can change reproducibility and downstream result interpretation despite unchanged successful metrics.
+- Existing tests provide strong workflow coverage but may not freeze every external consumer's serialized expectations. The extraction must preserve current behavior, not merely satisfy a narrowed test selection.
+
+## Relationship to existing decisions
+
+- **ADR 0001:** results hierarchy and canonical records remain unchanged; changing workflow graph semantics remains out of scope.
+- **ADR 0002:** generated-doc integrity rules remain unchanged; scratchpad plans are not generated documentation sources.
+- **Proposed ADR 0003:** this plan specializes the workflow slice. Its handoff/ownership notes are coordination data and must be revalidated. The proposed graph-model non-goal is respected: only internal responsibility placement changes.
+- **`bench/AGENTS.md`:** benchmark meaning, fixtures, metrics, determinism, and controls remain protected.
+
+## Confirmation
+
+For each extraction, compare public imports, model serialization/defaults, graph digest, plan/run models, manifests, runner arguments, and success/failure accounting. Run the targeted acceptance tests using the locked `uv` workflow after the final edit. Structural success is not measured by fewer lines or modules; it is demonstrated by a one-way responsibility boundary with unchanged observable behavior.

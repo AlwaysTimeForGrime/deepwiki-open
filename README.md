@@ -88,3 +88,12 @@ See `docs/ADR/0002-documentation-hygiene.md` for the specification.
 This is a research repository, not a finished DeepWiki clone or a fixed product specification. Its current purpose is to provide a bounded place to investigate code-aware repository intelligence and SWE-style agent engineering problems while retaining enough structure to make experiments, failures, and architectural decisions inspectable later.
 
 Ideas are allowed to remain uncertain. Evidence should not pretend to be.
+## Commit messages
+
+This repository uses Commitizen with conventional commits. On Windows, use `pwsh.exe` to invoke the helper script when needed:
+
+```powershell
+pwsh.exe -File .\scripts\cz.ps1 commit
+```
+
+The underlying CLI is provided by the `uv tool` installation (`cz` / `git-cz`).

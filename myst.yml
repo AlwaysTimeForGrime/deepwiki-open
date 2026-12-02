@@ -1,0 +1,11 @@
+# See docs at: https://mystmd.org/guide/frontmatter
+version: 1
+project:
+  id: ff2cff85-8d74-4540-9b0c-97dd834713e6
+  title: deepwiki-open & deepwiki-bench
+  exclude:
+    - "docs/archive/**"
+    - "docs/scratchpad/**"
+    - "**/AGENTS.md"
+site:
+  template: book-theme
