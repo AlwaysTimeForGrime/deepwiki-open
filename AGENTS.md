@@ -1,15 +1,42 @@
 # AGENTS.md
 
 <!--toc:start-->
-- [AGENTS.md](#agentsmd)
-- [bench/AGENTS.md](<bench/AGENTS.md#Evaluation bench implementation, experiments, metrics, tests, and research tooling.>)
-- [docs/AGENTS.md](<AGENTS#Where archived documents of any filetype, and purpose, is stored, and not deleted.>)
+
+- [AGENTS.md](#AGENTS.md)
+- [bench/AGENTS.md](bench/AGENTS.md)
+- [docs/AGENTS.md](docs/AGENTS.md)
+
 <!--toc:end-->
 
 deepwiki-open repository is one bounded workstream in a much larger agentic-engineering research compendium, not a mere deepwiki-clone.
- Its focus is code-aware repository intelligence for agentic engineering, informed by Microsoft's Multi-Agent Reference Architecture;
- other research areas should use separate repos/projects. I want room for original ideas as well as paper-derived methods,
- without rigid process constraining exploration.
+Its focus is code-aware repository intelligence for agentic engineering, informed by Microsoft's Multi-Agent Reference Architecture;
+other research areas should use separate repos/projects. I want room for original ideas as well as paper-derived methods,
+without rigid process constraining exploration.
 
-This AGENTS.md is a router for other AGENTS.md files deeper in the repository, and you will always find where they all are,
-in the TOC table above.
+This AGENTS.md is a router for other AGENTS.md files deeper in the repository,
+and you will always find where they all are, in the TOC table above.
+
+Attn all agents, the following tools are made available to you when working
+in this repository. Make sure you are certain which tools need non-interactive
+flags, if needed/available, by using your web tools. If uncertain, an alternative
+is calling the tool with a timeout, guaranteeing you will not be locked out.
+
+## Available Repository & System Tools
+
+The following CLI tools are installed in this environment (note: repo-level configs like `Taskfile.yml`, `hk.pkl`, or `tach.toml` may not be initialized yet—check before assuming pre-configured targets):
+
+- **Task & hooks:** `go-task` (`task`), `hk`
+- **Commits & architecture:** `commitizen` (`cz`), `tach`
+- **Git & worktrees:** `git-branchless`, `worktrunk` (`wt`), and `git-extras` + 50+ Git utilities under `C:\Program Files\Git\mingw64\bin`
+- **Structured data:** `jq`, `yq`, `json-grep`
+- **Python environments:**
+  - `uv` / `uv tool` (system-managed CLIs)
+  - `api.venv` — core `deepwiki-open` API/retrieval environment (300+ packages)
+  - `bench.venv` — `deepwiki-bench` evaluation environment (200+ packages)
+
+### Agent Execution Rules
+
+- **Verify config files first:** Check for `Taskfile.yml`, `hk.pkl`, `tach.toml`, or `.cz.toml` before invoking workflow targets; fall back to direct commands if unconfigured.
+- **Target the right venv:** Run API/retrieval commands with `api.venv` and benchmark commands with `bench.venv` (or `uv run` with explicit environment selection) rather than mixing dependencies.
+- **Stay non-interactive:** Pass non-interactive flags or write files directly; do not invoke interactive TUI/prompt modes (e.g., `cz commit` without message flags or interactive `tach init`).
+- **Protect repo & worktree state:** Treat `git-branchless` and `worktrunk` state-mutating commands as opt-in unless explicitly requested.

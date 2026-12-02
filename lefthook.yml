@@ -1,0 +1,33 @@
+pre-commit:
+  parallel: true
+  commands:
+    trailing-whitespace:
+      run: pre-commit run trailing-whitespace --hook-stage pre-commit --files {staged_files}
+    end-of-file-fixer:
+      run: pre-commit run end-of-file-fixer --hook-stage pre-commit --files {staged_files}
+    mixed-line-ending:
+      run: pre-commit run mixed-line-ending --hook-stage pre-commit --files {staged_files}
+    check-merge-conflict:
+      run: pre-commit run check-merge-conflict --hook-stage pre-commit --files {staged_files}
+    check-case-conflict:
+      run: pre-commit run check-case-conflict --hook-stage pre-commit --files {staged_files}
+    check-added-large-files:
+      run: pre-commit run check-added-large-files --hook-stage pre-commit --files {staged_files}
+    check-yaml:
+      run: pre-commit run check-yaml --hook-stage pre-commit --files {staged_files}
+    check-toml:
+      run: pre-commit run check-toml --hook-stage pre-commit --files {staged_files}
+    check-json:
+      run: pre-commit run check-json --hook-stage pre-commit --files {staged_files}
+    detect-private-key:
+      run: pre-commit run detect-private-key --hook-stage pre-commit --files {staged_files}
+    gitleaks:
+      run: pre-commit run gitleaks --hook-stage pre-commit --files {staged_files}
+    ruff:
+      run: pre-commit run ruff --hook-stage pre-commit --files {staged_files}
+    ruff-format:
+      run: pre-commit run ruff-format --hook-stage pre-commit --files {staged_files}
+    agents-md-size:
+      run: python scripts/check_agents_md_size.py
+    generated-docs:
+      run: python scripts/check_generated_docs.py

@@ -1,565 +1,342 @@
-# ADR 0001: Hierarchical bench-results records
+---
+status: accepted
+date: 2026-11-27
+decision-makers: deepwiki-open research bench
+---
 
-- **Status:** Accepted
-- **Date:** 2026-11-27
-- **Decision owner:** deepwiki-open research bench
-- **Supersedes:** none
-- **Related:** `docs/AGENTS.md`, `docs/bench-results/`, ADR 0002 (documentation hygiene), `bench/deepwiki_bench/workflow.py`
+# Store benchmark results in a hierarchical file-backed catalog
 
-## Problem
+## Context and Problem Statement
 
-Bench runs are stored as flat directories containing canonical metadata, derived
-metrics, and large raw artifacts. The live `codex-rs` evaluation produced ten
-files per run, including a 6 MB `chunks.jsonl` and a 1.3 MB `ranked.jsonl`. At
-100 evaluations this becomes:
+Benchmark runs produce canonical metadata, derived metrics, and potentially
+large or source-bearing artifacts. Flat run directories become difficult to
+browse as results accumulate, metadata gets duplicated across files, and raw
+evidence can end up in Git or temporary locations with no retention guarantee.
+Researchers need to find one result, compare repeated runs, and recover
+provenance without loading a global catalog or committing large artifacts.
 
-- hundreds of sibling directories with no browsing structure;
-- duplicated metadata spread across `manifest.json`, `metrics.csv`, and
-  `report.html`;
-- source-bearing artifacts in Git or in temporary directories that are
-  eventually deleted;
-- no stable, progressive entry point for an agent that needs one result without
-  loading the whole catalog.
+The initial `codex-rs` sample used 310 source files and 40 queries and produced
+large `chunks.jsonl` and `ranked.jsonl` files (about 6 MB and 1.3 MB). At 100
+runs, a flat layout would create hundreds of sibling directories. The first
+sample was in a temporary directory and was not durable; it is a single sample,
+not a statistical benchmark. How should results be stored so they are
+progressively navigable, traceable, and small in Git without introducing an
+unneeded database or service? Non-goals are building a web UI or query engine,
+replacing MLflow/SQL Server or another external tracker, automatically planning
+experiments, claiming statistical significance, changing the workflow graph, or
+defining repository-wide docs hygiene (covered by ADR 0002).
 
-The repository already uses nested `AGENTS.md` files as a progressive router.
-Bench results need the same shape, but the structured result data must not leak
-into `AGENTS.md`.
+## Decision Drivers
 
-## Background
+* Preserve run identity, provenance, configuration, and metric meaning.
+* Support repeated runs of one configuration without changing the hierarchy.
+* Let humans and agents browse from a short router to detailed records.
+* Derive all indexes from one authoritative enumeration so they are
+  reproducible and cannot drift.
+* Keep large or source-bearing artifacts out of Git while stating retention
+  guarantees accurately.
+* Avoid a database, service, or object framework unless measured scale or query
+  needs justify one.
+* Preserve the public Python and CLI interfaces while implementation modules
+  evolve.
 
-`docs/AGENTS.md` reserves `docs/bench-results/` for bench-test results and
-`docs/ADR/` for architectural decisions. The workflow kernel writes one workflow
-manifest plus child run directories containing `manifest.json`, `metrics.csv`,
-`metrics.json`, `per_query.csv`, `ranked.jsonl`, `chunks.jsonl`, and optional
-`decisions.jsonl` / `report.html`.
+## Considered Options
 
-The first real sample is a 310-file, 40-query `codex-rs` run:
+* A file-backed semantic hierarchy with canonical per-run records and generated
+  catalogs (chosen).
+* Flat run records with one global catalog.
+* A database or external experiment-tracking service.
+* A repository/date/run layout, or an experiment/variant/run layout without a
+  repository level.
+* Putting result tables in `AGENTS.md` or committing all raw artifacts.
+* Cross-cutting pattern candidates: Composite for the directory hierarchy,
+  Iterator for record discovery, Facade for the public results API, and Builder
+  for run-record construction. These are candidates, not storage alternatives
+  or prescriptions.
 
-- retrieval: `voyage-context-4`, 1,041,519 tokens, `$0.12498`;
-- decider: `pplx-decider-v1.3`, packed size 5, `min_score=0.5`, 154,840
-  tokens, `$0.00310`;
-- purity: `$0`;
-- total: `$0.12808`;
-- retrieval first-line recall@1/@5/@10: `0.35 / 0.65 / 0.775`;
-- decider first-line recall@1/@5/@10: `0.675 / 0.75 / 0.75`;
-- decision quality against target overlap: AUC `0.978`, Brier `0.0415`,
-  precision `0.667`, recall `0.909`.
+## Decision Outcome
 
-That run is currently in `%TEMP%\bench-codex-rs` and is not durable.
+Chosen option: **Use a file-backed semantic hierarchy with canonical per-run
+records and generated catalogs**, because it supports progressive navigation,
+repeated runs, and reproducible indexes without adding a service dependency.
+The hierarchy is a storage and navigation convention; it does not require
+modeling directories as a polymorphic object tree.
 
-Repository-wide documentation generation, `AGENTS.md` size caps, `llms.txt`,
-and CI guards are deliberately out of scope here; they are ADR 0002.
+### Design Invariants
 
-## Goals
+The accepted design is governed by these invariants:
 
-- Provide a deterministic, human- and agent-navigable hierarchy for 100+ runs.
-- Keep the committed record small; keep raw source-bearing artifacts out of Git.
-- Make one `run.json` the canonical record for a run.
-- Generate all result indexes so links and counts cannot drift.
-- Keep `AGENTS.md` a pure prose router: no tables, metrics, hashes, or artifact
-  schema.
-- Support multiple runs per configuration (replicates, seeds, reruns).
-- Make publishing and indexing repeatable, testable CLI operations.
+1. **Use a five-part hierarchy:**
+   `repo/campaign/experiment/variant/runs/<run_id>/`. The first four levels
+   express research semantics; `runs/<run_id>/` permits replicates and reruns
+   without changing a variant's path.
+2. **One per-run record is authoritative.** `run.json` holds the run's metadata,
+   provenance, configuration, metrics, usage, artifact references, and notes.
+   Generated files are views of canonical records, not additional sources of
+   truth.
+3. **Generate navigation and catalogs.** `AGENTS.md`, `INDEX.md`, and the root
+   `index.json` are generated from one deterministic run discovery operation.
+   They are not hand-maintained membership lists.
+4. **Keep router and data roles separate.** `AGENTS.md` is concise prose
+   navigation. Structured catalogs, metrics, counts, and artifact links belong
+   in `INDEX.md`; canonical run data belongs in `run.json`.
+5. **Validate identity and paths.** Run IDs and semantic path segments are
+   validated; record metadata must agree with its directory; filesystem paths
+   must not permit traversal. The uniqueness scope for run IDs must be explicit
+   and discovery must not silently collapse distinct records. Ordering and
+   rendering are deterministic, and publishing/indexing must be repeatable and
+   recover safely from failures.
+6. **Make artifact retention explicit.** Git-tracked records must not imply
+   that raw artifacts are durable when the selected retention mode does not
+   guarantee that. The record states the retention mode and artifact location.
+7. **Preserve the caller-facing seam.** Keep `deepwiki_bench.results` as the
+   stable public import surface while storage, publishing, rendering, and
+   indexing internals evolve.
+8. **Defer infrastructure until justified.** A database or managed tracking
+   service requires concrete scale, concurrency, or query needs that outweigh
+   its operational and migration costs.
 
-## Non-goals
+### Consequences
 
-- Building a database, web UI, or query engine for results.
-- Committing embeddings, chunks, ranked lists, or HTML reports.
-- Replacing MLflow, SQL Server, or an external artifact store.
-- Automatically planning experiments or claiming statistical significance.
-- Changing the workflow kernel or its graph model.
-- Defining repository-wide docs hygiene; that is ADR 0002.
+#### Positive
 
-## Decision
+* Runs are navigable by repository, research question, experiment, and variant.
+* A single canonical record provides clear provenance while generated views
+  remain reproducible.
+* Multiple runs per variant do not require renaming the variant or flattening
+  the hierarchy.
+* Large raw artifacts can be kept outside Git while small records remain
+  reviewable.
+* The stable results facade allows internal modules to change without forcing
+  callers to follow each refactor.
 
-Adopt a five-part storage hierarchy:
+#### Negative
 
-```
+* Publishing and indexing are explicit operations; an unpublished run is not
+  discoverable in the hierarchy.
+* Filesystem traversal, schema validation, generated views, and path safety need
+  ongoing tests.
+* Local or optional artifact archiving is not equivalent to a durable managed
+  artifact store.
+* Human and machine-readable catalogs create generation and stale-check work.
+* Large catalogs may eventually make full in-memory enumeration expensive; a
+  streaming or service-backed design would then require evidence and a separate
+  decision.
+
+### Confirmation
+
+The decision is confirmed by tests and deterministic CLI checks:
+
+* Publishing tests verify record creation, provenance/metrics, questions and
+  small-decision handling, hierarchy/path validation, repeated runs, and safe
+  identifiers.
+* Index tests verify deterministic generation, idempotence, stale detection,
+  run coverage, generated links, and prose-only routers.
+* Artifact tests verify the chosen retention mode, path handling, and rollback
+  behavior. Git-ignore and blob-size guards must ensure raw artifacts are not
+  committed.
+* `results index --check` reports stale generated surfaces without writing.
+* CLI and compatibility tests protect the results command and the
+  `deepwiki_bench.results` public import surface.
+
+A repository implementation review for this template conversion found that
+some accepted contracts are not fully demonstrated by current code or tests.
+These conformance notes do not change the accepted decision:
+
+* The current `RunRecord` schema differs from the detailed schema sketch in the
+  original ADR; artifact fields are represented differently and `headline` can
+  be absent. Discovery does not currently enforce all semantic-slug and
+  unknown-field rules described below. The accepted ADR does not clearly state
+  whether run IDs are globally unique or unique within a hierarchy path; current
+  discovery uses the full path as identity and permits the same ID under
+  different variants.
+* The current publisher archives by default, but `--artifact-root` accepts
+  filesystem paths rather than the documented `s3://` or `gs://` URIs. Its CLI
+  opt-out (`--no-archive-artifacts`) also differs from the original proposed
+  `--archive-artifacts` option. An external artifact root can be represented as
+  an absolute host URI, contrary
+  to the accepted repository-relative-or-uniform-URI path contract.
+* Archiving copies workflow and child-run files; the implementation does not
+  itself enforce the `.artifacts/` Git-ignore/blob-size policy or the specified
+  exclusion of report/raw files from Git. Archiving is not proof of durable
+  retention.
+* Current index rendering does not implement every per-level table shape
+  listed below. Headline selection can fall back to `recall@1`, beyond the
+  original `first_line_recall@1` selector.
+* Tests cover publishing, retention options, rollback, router checks, and index
+  idempotence/stale detection, but do not establish every schema, object-store,
+  Git-ignore, report-exclusion, and full index-schema requirement.
+
+### Proposed Solution Outline
+
+#### 1. Taxonomy and on-disk layout
+
+The hierarchy is:
+
+```text
 repo / campaign / experiment / variant / runs / <run_id>
 ```
 
-The first four levels are semantic. `runs/<run_id>/` is the mechanical storage
-level that lets a variant have multiple runs.
+* **repo** is the target codebase, such as `codex-rs`.
+* **campaign** names the research question, such as `decider-quality`.
+* **experiment** names a controlled comparison within a campaign.
+* **variant** names one configuration or arm.
+* **run** is one execution of a variant, identified by a timestamp and
+  optional replicate suffix.
 
-At every semantic level and every run:
+Dataset size, revision, model versions, thresholds, and costs belong in the
+run record, not in directory names. A variant always has a `runs/` directory,
+even when it contains only one run.
 
-- **`AGENTS.md`** is a generated prose router. No schema, no tables, no metrics,
-  no artifact hashes, no volatile counts. It answers “what is this level and
-  which child should I read next?”
-- **`INDEX.md`** is the generated structured catalog. It owns the tables,
-  counts, latest run, headline metrics, costs, and artifact links.
-- **`meta.json`** is the hand-authored prose source for `AGENTS.md` (repo
-  notes, campaign question, experiment hypothesis, variant notes).
-- **`run.json`** is canonical for a run.
-- **`index.json`** at the bench-results root is the machine catalog.
+A representative layout is:
 
-`AGENTS.md` is generated from `meta.json` plus child directory names. It is
-stable across runs and safe to load into system context. Scientific and
-artifact data lives in `INDEX.md` / `run.json` and is therefore loaded only
-when an agent asks for it.
-
-## Proposed solution
-
-### 1. Taxonomy
-
-- **repo** — the target codebase, e.g. `codex-rs`.
-- **campaign** — the research question, e.g. `decider-quality`,
-  `zoekt-vs-dense`, `chunking-strategy`.
-- **experiment** — the controlled comparison within a campaign, e.g.
-  `packed-vs-pointwise`, `threshold-sweep`, `310-vs-620-files`.
-- **variant** — one arm/configuration, e.g.
-  `voyage-context-4__pplx-packed5-min0.5`.
-- **run** — one execution of a variant, identified by a timestamp and optional
-  replicate suffix.
-
-Dataset size, commits, model versions, `top_k`, `min_score`, and cost belong in
-`run.json`, not in directory names.
-
-### 2. On-disk layout
-
-```
+```text
 docs/bench-results/
-├── AGENTS.md                         # generated prose: policy + repo links
-├── INDEX.md                         # generated: repo table
-├── index.json                       # generated machine catalog
-├── meta.json                        # root policy prose
-├── .artifacts/                      # ignored raw store
+├── AGENTS.md                         # generated prose router
+├── INDEX.md                          # generated repository catalog
+├── index.json                        # generated machine catalog
+├── meta.json                         # root policy prose
+├── .artifacts/                       # ignored raw-artifact store
 │   └── <repo>/<campaign>/<experiment>/<variant>/<run_id>/
-└── codex-rs/
-    ├── AGENTS.md                    # generated prose: repo notes + campaign links
-    ├── INDEX.md                     # generated: campaign table
-    ├── meta.json                    # repo notes
-    └── decider-quality/
+└── <repo>/
+    ├── AGENTS.md
+    ├── INDEX.md
+    ├── meta.json
+    └── <campaign>/<experiment>/<variant>/
         ├── AGENTS.md
         ├── INDEX.md
-        ├── meta.json                # campaign question
-        └── packed-vs-pointwise/
+        ├── meta.json
+        └── runs/<run_id>/
             ├── AGENTS.md
             ├── INDEX.md
-            ├── meta.json            # experiment hypothesis
-            └── voyage-context-4__pplx-packed5-min0.5/
-                ├── AGENTS.md
-                ├── INDEX.md
-                ├── meta.json        # variant notes
-                └── runs/
-                    └── 2026-11-27T1121Z/
-                        ├── AGENTS.md      # run notes + links
-                        ├── INDEX.md       # generated run record
-                        ├── run.json       # canonical
-                        ├── questions.json
-                        ├── metrics/
-                        │   ├── ret.csv
-                        │   ├── dec.csv
-                        │   └── pur.csv
-                        └── decisions.jsonl
+            ├── run.json
+            ├── questions.json
+            ├── metrics/
+            └── decisions.jsonl
 ```
 
-`runs/<timestamp>/` exists even for the first run, so adding a replicate never
-changes the shape.
+#### 2. Generated navigation and metadata
 
-### 3. `AGENTS.md` contract
+At every semantic level and run:
 
-`AGENTS.md` is generated prose, not a data file. It may contain:
+* `AGENTS.md` is generated prose navigation. It may provide concise context,
+  links to children, and a link to `INDEX.md`; at run level it may include
+  `run.json.notes` and links to the run record. It must not contain tables,
+  metrics, hashes, volatile counts, or artifact schemas.
+* `INDEX.md` is the generated structured catalog. It contains the counts,
+  latest-run information, headline metrics, costs, provenance, and artifact
+  links appropriate to that level.
+* `meta.json` is the hand-authored prose source for semantic-level routers.
+  Publishing may create a minimal file when a level is first created but must
+  not overwrite existing prose.
+* `run.json` is the canonical per-run record.
+* `docs/bench-results/index.json` is the generated machine catalog at the
+  results root; per-level machine catalogs are not required.
 
-- a title and one or two sentences of context from `meta.json`;
-- links to child `AGENTS.md` files;
-- a link to `INDEX.md`;
-- at run level, `run.json.notes` and links to `INDEX.md` / `run.json`.
+The proposed `INDEX.md` views are:
 
-It must not contain:
+* root: repository, campaign count, run count, latest run;
+* repository: campaign, question, experiment count, run count, latest run;
+* campaign: experiment, variant count, run count, best headline, updated time;
+* experiment: variant, configuration, run count, headline, cost;
+* variant: run, date, headline, cost, status;
+* run: node, kind, headline, cost, provenance, and artifact links.
 
-- markdown tables;
-- run counts, latest-run IDs, or timestamps;
-- metrics, costs, scores, or thresholds;
-- artifact paths, hashes, or inline decisions;
-- campaign/experiment data that belongs in `meta.json` or `INDEX.md`.
+Catalogs use deterministic ordering: lexical order for names and newest-first
+for runs. Volatile generation timestamps are omitted so check mode is
+reproducible.
 
-This keeps the file stable across runs and short enough to load in the
-root-to-run `AGENTS.md` chain. The caps and CI guard are defined by ADR 0002.
+`meta.json` contains human-authored prose such as level kind, title, question,
+success criteria, hypothesis, and notes. Run notes belong in `run.json`, not a
+separate run-level `meta.json`.
 
-Example repo `AGENTS.md`:
+#### 3. Canonical run record and validation
 
-```markdown
-# codex-rs
+A run record captures, at minimum:
 
-Target codebase for the decider experiments. Rust workspace; sample file caps
-live in each run's `run.json`.
+* schema version, run ID, and creation time;
+* repository identity, revision, dirty state, and source-tree provenance;
+* campaign, experiment, and variant;
+* workflow/recipe identity and input dataset statistics;
+* benchmark-code provenance and runtime/package versions;
+* per-node metrics and usage, selected headline, and aggregate usage;
+* artifact retention mode, location, hashes, inline-artifact state, and notes.
 
-Campaigns:
-- [decider-quality](decider-quality/AGENTS.md)
+The original schema sketch also specifies these validation rules:
 
-Current table: [INDEX.md](INDEX.md).
-```
-
-Example variant `AGENTS.md`:
-
-```markdown
-# voyage-context-4__pplx-packed5-min0.5
-
-Voyage contextual retrieval; Perplexity packed decider; pack_size=5,
-min_score=0.5.
-
-Runs:
-- [2026-11-27T1121Z](runs/2026-11-27T1121Z/AGENTS.md)
-
-Current table: [INDEX.md](INDEX.md).
-```
-
-### 4. `INDEX.md` contract
-
-`INDEX.md` is fully generated by `results index`; it is never hand-edited.
-It is the schema-bearing sister file.
-
-- root: `repo | campaigns | runs | latest`
-- repo: `campaign | question | experiments | runs | latest`
-- campaign: `experiment | variants | runs | best headline | updated`
-- experiment: `variant | config | runs | headline | cost`
-- variant: `run | date | headline | cost | status`
-- run: `node | kind | headline | cost` plus provenance and artifact links
-
-The tables are deterministic and sorted: lexical for names, newest-first for
-runs. `INDEX.md` may change on every run; `AGENTS.md` should not.
-
-### 5. `meta.json`
-
-`meta.json` is the hand-authored prose source for one level:
-
-```json
-{
-  "kind": "campaign",
-  "title": "Decider quality",
-  "question": "Does the decider improve top-k ranking over dense retrieval?",
-  "success": "Compare first-line recall and decision calibration.",
-  "notes": "Do not compare across campaigns without matching the target revision."
-}
-```
-
-Kinds: `root`, `repo`, `campaign`, `experiment`, `variant`.
-`publish` creates a minimal `meta.json` when a level is first created; the
-researcher edits it. `index` tolerates a missing file but uses a deterministic
-default (`kind`, slug-derived title, empty prose).
-
-Run notes live in `run.json.notes`, not in a separate `meta.json`.
-
-### 6. `run.json`
-
-One canonical record per run. Proposed fields:
-
-```json
-{
-  "schema_version": 1,
-  "run_id": "2026-11-27T1121Z",
-  "created_at": "2026-11-27T11:21:33Z",
-  "repo": {
-    "name": "codex-rs",
-    "relative_path": "codex-rs",
-    "revision": "f67868d05034d989bcda1503795039cd7ac8e6a3",
-    "dirty": false,
-    "tree_digest": "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
-  },
-  "campaign": "decider-quality",
-  "experiment": "packed-vs-pointwise",
-  "variant": "voyage-context-4__pplx-packed5-min0.5",
-  "recipe": {"workflow": "codex_rs_310", "graph_digest": "...", "nodes": []},
-  "input": {
-    "files": 310,
-    "bytes": 5141805,
-    "queries": 40,
-    "questions_digest": "..."
-  },
-  "code": {
-    "bench_revision": "e55b2c1",
-    "bench_dirty": false,
-    "code_digest": "...",
-    "package_version": "0.1.0",
-    "python_version": "3.14.9"
-  },
-  "nodes": [
-    {
-      "node_id": "ret",
-      "kind": "retrieve",
-      "metrics": {"first_line_recall@1": 0.35},
-      "usage": {"requests": 29, "input_tokens": 1041519, "cost_usd": 0.12498}
-    }
-  ],
-  "headline": {"metric": "dec.first_line_recall@1", "value": 0.675},
-  "usage": {
-    "requests": 109,
-    "input_tokens": 1196359,
-    "output_tokens": 0,
-    "cost_usd": 0.12808
-  },
-  "artifacts": {
-    "retention_mode": "local_gitignored",
-    "artifact_uri": "file://docs/bench-results/.artifacts/codex-rs/decider-quality/packed-vs-pointwise/voyage-context-4__pplx-packed5-min0.5/2026-11-27T1121Z",
-    "workflow_manifest_sha256": "...",
-    "questions_sha256": "...",
-    "decisions_sha256": "...",
-    "chunks_sha256": "...",
-    "ranked_sha256": "...",
-    "inline_decisions": true
-  },
-  "notes": "Single live sample; not a statistical benchmark."
-}
-```
-
-Rules:
-
-- `run_id` equals the directory name and matches
+* `run_id` matches the directory and the format
   `^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{4}Z(?:-r[0-9]+)?$`.
-- `repo`, `campaign`, `experiment`, and `variant` match their directory names.
-- Metrics are copied from child `metrics.csv`; none are invented.
-- `headline` defaults to the decider node’s `first_line_recall@1`, falling back
-  to retrieval; the selector is recorded.
-- All stored filesystem references are repository-relative POSIX paths or uniform
-  URIs (`file://...`, `s3://...`). Host-local absolute paths are never committed.
-- Unknown fields are rejected during write (`extra="forbid"`), but readers ignore
-  newer non-breaking fields for forward-compatibility.
-- `usage` reflects provider-billed token totals.
+* Repository, campaign, experiment, and variant metadata match their path
+  segments; slugs reject empty values, traversal, separators, and absolute
+  paths.
+* Metrics are copied from workflow outputs; they are not invented.
+* The headline selector defaults to decider `first_line_recall@1`, falling
+  back to retrieval, and the selected metric is recorded.
+* Stored filesystem references are repository-relative POSIX paths or uniform
+  URIs such as `file://`, `s3://`, or `gs://`; host-local absolute paths are
+  never committed.
+* Writes reject unknown fields; readers tolerate newer non-breaking fields
+  for forward compatibility.
 
-### 7. Artifact policy
+The complete example schema and function-level design in the original ADR were
+illustrative. The concrete serialization contract must be kept aligned with
+the `RunRecord` model, serialization tests, and actual consumers; deviations
+from the requirements above must be resolved explicitly rather than inferred
+from an old example.
 
-Committed to Git per run:
+#### 4. Artifact and retention policy
 
-- `run.json`
-- `questions.json` when the source query file is available
-- `metrics/*.csv`
-- `decisions.jsonl` when `<= 1 MiB`
-- `AGENTS.md`, `INDEX.md`
+The Git-tracked per-run record may include:
 
-Never committed to Git:
+* `run.json`;
+* `questions.json` when the source query file is available;
+* `metrics/*.csv`;
+* `decisions.jsonl` when it is at most 1 MiB;
+* generated `AGENTS.md` and `INDEX.md`.
 
-- `chunks.jsonl` (source text)
-- `ranked.jsonl` (source text, regenerable)
-- `queries.jsonl` (query text; `questions.json` is the dataset record)
-- `report.html`
-- embeddings and raw provider payloads
+The following are not committed to Git: source-bearing `chunks.jsonl` and
+`ranked.jsonl`, query payloads where `questions.json` is the dataset record,
+`report.html`, embeddings, and raw provider payloads. The default is to archive raw artifacts outside Git under:
 
-Durable raw retention:
-
-By default, raw artifacts are archived into the repository-local gitignored store:
-```
+```text
 docs/bench-results/.artifacts/<repo>/<campaign>/<experiment>/<variant>/<run_id>/
 ```
-`.artifacts/` is ignored by Git and verified by blob-size guards.
-Optionally, an external blob store URI may be provided via `--artifact-root` (e.g.
-`s3://my-bucket/...` or `gs://...`). If archival is skipped, `retention_mode` is
-`metadata_only`, `artifact_uri` is `null`, and hashes are still recorded.
 
-### 8. Generated indexes
+The local store is intended to be Git-ignored and must be protected by
+blob-size/ignore verification. An external artifact root may be used when the
+deployment supports it. If archival is explicitly skipped, `retention_mode` is
+`metadata_only`, the artifact URI is null, and hashes may still be recorded. A
+local ignored archive is not called durable unless backup and retention
+guarantees support that claim. The record must state what raw evidence remains
+available.
 
-`docs/bench-results/index.json`:
+#### 5. Discovery, publishing, and indexing
 
-```json
-{
-  "schema_version": 1,
-  "runs": [
-    {
-      "run_id": "2026-11-27T1121Z",
-      "repo": "codex-rs",
-      "campaign": "decider-quality",
-      "experiment": "packed-vs-pointwise",
-      "variant": "voyage-context-4__pplx-packed5-min0.5",
-      "created_at": "2026-11-27T11:21:33Z",
-      "headline": {"metric": "dec.first_line_recall@1", "value": 0.675},
-      "usage": {"cost_usd": 0.12808},
-      "path": "codex-rs/decider-quality/packed-vs-pointwise/voyage-context-4__pplx-packed5-min0.5/runs/2026-11-27T1121Z"
-    }
-  ]
-}
-```
+There is one deterministic discovery/enumeration operation for the hierarchy.
+It validates records against paths, rejects invalid identities and duplicates
+under the defined storage identity, and returns a stable ordering. Catalog
+rendering and checks consume this result rather than implementing separate
+membership scans.
 
-`index.json` is generated from `run.json`; it is never hand-edited. Volatile
-non-deterministic timestamps (`generated_at`) are omitted so byte-for-byte
-`--check` remains reproducible. Per-level `index.json` files are omitted;
-`INDEX.md` is the browsing surface.
+Publishing accepts a successful workflow run and:
 
-## Code outline
+1. validates semantic slugs and run identity;
+2. derives a run ID from the workflow timestamp, adding a replicate suffix when
+   the target already exists and replacement was not requested;
+3. builds the canonical record from manifest provenance, node runs, metrics,
+   headline, and usage;
+4. creates the hierarchy and any missing semantic-level `meta.json` files
+   without overwriting existing prose;
+5. copies available questions, metrics, and small decision records;
+6. archives raw child-run artifacts according to the selected retention mode;
+7. writes `run.json`, regenerates generated views, and returns the run path.
 
-### Module: `bench/deepwiki_bench/results.py`
+Publishing and indexing must be repeatable, validate paths, detect stale output,
+and roll back safely on failure. `results index --check` compares generated
+surfaces without writing. `index_results` uses the same discovered records for
+`AGENTS.md`, `INDEX.md`, and root `index.json`, and verifies generated links.
 
-This module owns models, publishing, rendering, and indexing. It does not import
-the CLI or workflow runtime types beyond the manifest JSON shape.
-
-```python
-class ResultsError(ValueError):
-    """Invalid slug, record, duplicate id, or inconsistent path."""
-
-class RepoRef(BenchModel):
-    name: str
-    path: str
-    revision: str | None = None
-    dirty: bool | None = None
-    worktree_digest: str | None = None
-
-class InputStats(BenchModel):
-    files: int
-    bytes: int
-    queries: int
-    questions_digest: str | None = None
-
-class CodeRef(BenchModel):
-    bench_revision: str | None
-    bench_dirty: bool | None
-    code_digest: str
-    package_version: str
-    python_version: str
-
-class NodeRecord(BenchModel):
-    node_id: str
-    kind: str
-    metrics: dict[str, float] = Field(default_factory=dict)
-    usage: Usage = Field(default_factory=Usage)
-
-class Headline(BenchModel):
-    metric: str
-    value: float
-
-class ArtifactRecord(BenchModel):
-    source_run_dir: str
-    artifact_root: str | None = None
-    workflow_manifest_sha256: str
-    questions_sha256: str | None = None
-    decisions_sha256: str | None = None
-    inline_decisions: bool = False
-
-class RunRecord(BenchModel):
-    schema_version: int = 1
-    run_id: str
-    created_at: datetime
-    repo: RepoRef
-    campaign: str
-    experiment: str
-    variant: str
-    recipe: dict[str, Any]
-    input: InputStats
-    code: CodeRef
-    nodes: tuple[NodeRecord, ...]
-    headline: Headline
-    usage: Usage
-    artifacts: ArtifactRecord
-    notes: str | None = None
-
-class LevelMeta(BenchModel):
-    kind: Literal["root", "repo", "campaign", "experiment", "variant"]
-    title: str
-    description: str = ""
-    question: str | None = None
-    success: str | None = None
-    hypothesis: str | None = None
-    notes: str | None = None
-    policy: tuple[str, ...] = ()
-```
-
-Functions:
-
-```python
-def validate_slug(value: str, *, field: str) -> str:
-    """Lowercase path segment; reject '', '.', '..', '/', '\\', and absolute paths."""
-
-def discover_runs(root: Path) -> tuple[RunRecord, ...]:
-    """The single enumeration of the hierarchy. Walk ``root/**/run.json``,
-    validate each record, reject duplicates and path/metadata mismatches, and
-    sort by (repo, campaign, experiment, variant, created_at)."""
-
-def publish_run(
-    workflow_run_dir: Path,
-    *,
-    root: Path,
-    repo: str,
-    campaign: str,
-    experiment: str,
-    variant: str,
-    run_id: str | None = None,
-    notes: str | None = None,
-    questions: Path | None = None,
-    artifact_root: Path | None = None,
-    archive_artifacts: bool = False,
-    force: bool = False,
-) -> Path:
-    """Create one run record, copy small artifacts, ensure level metadata,
-    optionally archive raw child runs, and refresh the hierarchy."""
-
-def index_results(
-    root: Path,
-    *,
-    check: bool = False,
-) -> tuple[Path, ...]:
-    """Regenerate every AGENTS.md and INDEX.md plus index.json. Return changed
-    paths. In check mode, return stale paths and do not write."""
-
-def render_agents(
-    *,
-    level: str,
-    meta: LevelMeta,
-    children: Sequence[str],
-    run: RunRecord | None = None,
-) -> str:
-    """Generated prose router. No tables, metrics, hashes, or artifact paths."""
-
-def render_index(
-    *,
-    level: str,
-    meta: LevelMeta,
-    runs: Sequence[RunRecord],
-) -> str:
-    """Generated structured catalog for one level."""
-
-def load_meta(path: Path, *, kind: str, fallback_title: str) -> LevelMeta:
-    """Read meta.json; use a deterministic default when absent."""
-
-def ensure_meta(path: Path, *, kind: str, title: str) -> LevelMeta:
-    """Create a minimal meta.json if missing; never overwrite an existing one."""
-
-def write_if_changed(path: Path, content: str, *, check: bool) -> bool:
-    """Write atomically or compare; return True when content differs."""
-```
-
-`publish_run` algorithm:
-
-1. Validate `repo`, `campaign`, `experiment`, `variant`, and `run_id` slugs.
-2. Load `<workflow_run_dir>/manifest.json`; require `status == "succeeded"`.
-3. Derive `run_id = created_at.strftime("%Y-%m-%dT%H%MZ")`; append `-r2` if the
-   target exists and `force` is false.
-4. Build `RunRecord` from the workflow manifest:
-   - repo/code/input from provenance;
-   - nodes from `node_runs`;
-   - headline from decider `first_line_recall@1`, falling back to retrieval;
-   - usage from `total_usage`.
-5. Create `root/repo/campaign/experiment/variant/runs/<run_id>/`.
-6. Copy `questions.json` from `--questions` or the first retrieval node’s
-   `manifest.json.queries.path`.
-7. Copy each node’s `metrics.csv` to `metrics/<node_id>.csv`.
-8. Copy `decisions.jsonl` from a decider node when `<= 1 MiB`; hash it and set
-   `inline_decisions=true`.
-9. If `archive_artifacts`, copy each node’s child run to
-   `artifact_root/<node_id>/`; default root
-   `docs/bench-results/.artifacts/<repo>/<campaign>/<experiment>/<variant>/<run_id>`.
-10. Ensure `meta.json` exists at the repo, campaign, experiment, and variant
-    levels; never overwrite existing prose.
-11. Write `run.json` with `runio.write_json`.
-12. Call `index_results(root)`.
-13. Return the run directory.
-
-`index_results` algorithm:
-
-1. `discover_runs(root)` is the only enumeration. No hand-maintained list.
-2. Group records by repo, campaign, experiment, variant.
-3. For each level, load `meta.json`, render `AGENTS.md`, render `INDEX.md`, and
-   `write_if_changed`.
-4. Write `index.json` from the same records.
-5. In `check` mode, compare every generated file and return stale paths without
-   writing.
-6. Validate every child link emitted by `AGENTS.md` and `INDEX.md` resolves to a
-   directory or file that exists.
-
-`AGENTS.md` caps, `llms.txt`, and the CI/precommit guard are defined by ADR
-0002. This generator participates in that repository-wide check; it does not
-define a second cap or docs-generation policy.
-
-### CLI outline
-
-Add a `results` group to `bench/deepwiki_bench/cli.py`:
+The CLI surface is:
 
 ```text
 deepwiki-bench results publish <workflow-run-dir>
@@ -570,139 +347,133 @@ deepwiki-bench results publish <workflow-run-dir>
 deepwiki-bench results index [--root PATH] [--check]
 ```
 
-- `publish` calls `publish_run` and prints the run directory.
-- `index` defaults to `docs/bench-results`.
-- `--check` exits 1 and lists stale generated files; the separate ADR 0002
-  guard reports `AGENTS.md` cap violations.
-- Validation errors exit 2; I/O errors exit 4; stale failures exit 1.
+Validation, I/O, and stale-check failures use distinct nonzero exit codes and
+report actionable diagnostics. The public `deepwiki_bench.results` module
+remains the caller-facing facade while implementation is split across focused
+modules.
 
-### Tests
+#### 6. Pattern candidates
 
-Add `bench/tests/test_results.py`:
+* **Facade — retain at the caller boundary.** `deepwiki_bench.results` offers a
+  stable interface over result operations. This is a useful subsystem boundary
+  and is already part of the public compatibility contract.
+* **Composite — do not impose on the storage hierarchy.** Nested directories
+  and grouped records do not by themselves require primitive and composite
+  objects with a common recursive interface. Ordinary records and grouping
+  data are sufficient unless uniform recursive operations become necessary.
+* **Iterator — defer streaming.** Deterministic discovery may return a sorted
+  collection today. A streaming iterator is justified by demonstrated memory
+  or scale pressure, not by the fact that the storage is hierarchical.
+* **Builder — do not introduce on current evidence.** Constructing a run record
+  from a workflow manifest does not establish a need for a configurable,
+  multi-step builder API.
 
-1. `test_publish_writes_run_json_metrics_and_small_decisions`
-2. `test_publish_does_not_copy_chunks_or_ranked_lists`
-3. `test_publish_copies_questions_from_retrieval_manifest`
-4. `test_publish_rejects_mismatched_metadata_paths`
-5. `test_publish_rejects_duplicate_run_id_without_force`
-6. `test_index_is_idempotent`
-7. `test_index_check_detects_stale_tables`
-8. `test_every_run_appears_in_index`
-9. `test_every_index_link_resolves`
-10. `test_agents_router_contains_no_tables_metrics_or_hashes`
-11. `test_multiple_runs_under_one_variant_render_newest_first`
-12. `test_slug_rejects_traversal_and_separators`
+#### 7. Test and rollout criteria
 
-Fixtures: a minimal workflow manifest, three child run directories with
-`metrics.csv`, one `decisions.jsonl`, and a temporary hierarchy root. No live
-provider is required.
+Tests should cover:
 
-### Migration of the existing codex-rs run
+1. Publishing writes a canonical record, metrics, and small decisions, while
+   keeping heavy source-bearing files out of the published Git-tracked run.
+2. Questions are copied from an explicit source or retrieval manifest when
+   available.
+3. Metadata/path mismatches, unsafe slugs, and duplicate target run IDs are
+   rejected unless the documented replacement behavior is requested.
+4. Index generation is idempotent; check mode detects stale files without
+   writing.
+5. Every discovered run appears exactly once in the root catalog and generated
+   links resolve.
+6. Routers contain no tables, metrics, or hashes.
+7. Multiple runs under one variant render newest-first.
+8. Retention modes, artifact path handling, and publish rollback behave as
+   documented.
 
-Target:
+The original rollout sequence is:
 
-```
-docs/bench-results/codex-rs/decider-quality/packed-vs-pointwise/
-  voyage-context-4__pplx-packed5-min0.5/runs/2026-11-27T1121Z/
-```
+1. Add the result models, publisher, indexer, CLI group, and tests.
+2. Add the documentation-hygiene guard from ADR 0002.
+3. Generate the root bench-results router, catalog, machine index, and metadata.
+4. Publish the initial `codex-rs` sample into the six-level hierarchy, keeping
+   its notes clear that it is one sample and not a statistical benchmark.
+5. Link the hierarchy from `docs/AGENTS.md` and apply the Git-ignore policy.
+6. Run the index check and bench test suite.
 
-Steps:
+## Pros and Cons of the Options
 
-1. `publish` from
-   `%TEMP%\bench-codex-rs\runs\20261127T112133Z-codex_rs_310-codex-rs-codex-rs-310`.
-2. Copy `questions.json` and the decider `decisions.jsonl` (154 KB).
-3. Copy the three `metrics.csv` files and per-query CSVs.
-4. Leave `chunks.jsonl` and `ranked.jsonl` in the artifact store.
-5. Add `docs/bench-results/AGENTS.md` (generated) and
-   `docs/bench-results/.artifacts/` (ignored).
-6. Run `deepwiki-bench results index --check`.
-7. Link the hierarchy from `docs/AGENTS.md`.
+### File-backed semantic hierarchy with canonical per-run records and generated catalogs
 
-The run is a single sample, not a benchmark. Its `notes` field must say so.
+* Good, because it supports progressive navigation and multiple runs without
+  requiring an external service.
+* Good, because one record enumeration can drive deterministic human- and
+  machine-readable indexes.
+* Good, because it matches the repository's results facade and current storage
+  boundaries.
+* Bad, because filesystem traversal, generated views, and schema evolution
+  require ongoing validation and tests.
 
-## Alternatives considered
+### Flat run records with one global catalog
 
-### Flat `docs/bench-results/<run-id>/`
+* Good, because it reduces directory taxonomy and can simplify storage.
+* Bad, because it makes one global catalog the primary navigation surface and
+  weakens campaign/experiment/variant browsing.
+* Bad, because it would require migration and diverge from the accepted
+  hierarchy without a demonstrated need.
 
-Rejected. It recreates the current clutter at 100 runs and provides no
-campaign/experiment grouping.
+### Database or external experiment-tracking service
 
-### `repo / date / run`
+* Good, because it can support richer queries, concurrency, and centralized
+  artifact policy at larger scale.
+* Bad, because it adds operations, credentials, service failure modes, and
+  backup/migration requirements.
+* Bad, because current evidence does not establish requirements that justify
+  those costs.
 
-Rejected. Chronology is easy, but comparing variants across dates and
-experiments means jumping across date directories. Campaigns are the unit of
-research questions, not dates.
+### Repository/date/run or experiment/variant/run without repository
 
-### `experiment / variant / run` without repo
-
-Rejected. Cross-repo campaigns are rare; repo-first keeps the top level small
-and matches how target-specific results are discussed.
+* Good, because chronology is simple in the first layout, and the second omits
+  a level when campaigns span only one repository.
+* Bad, because chronology scatters comparable variants across dates, while
+  omitting the repository level weakens target-specific navigation.
+* Bad, because neither alternative matches the research units and
+  repository-first browsing needs captured by the accepted hierarchy.
 
 ### Put result tables in `AGENTS.md`
 
-Rejected. `AGENTS.md` is loaded into system context; metrics, artifact hashes,
-and run tables would churn the context and turn a router into a schema. Tables
-belong in `INDEX.md`; canonical data belongs in `run.json`.
+* Good, because an agent can see structured results while loading the router.
+* Bad, because tables, metrics, and hashes make context routers verbose and
+  volatile; those belong in generated `INDEX.md` and canonical records.
 
 ### Commit all artifacts
 
-Rejected. Chunks contain source text, ranked lists are regenerable, and 100 runs
-would add hundreds of megabytes.
+* Good, because raw evidence is colocated with each record in Git.
+* Bad, because chunks and ranked lists contain source text, reports are large,
+  and committing them scales poorly while increasing exposure and review cost.
 
-## Consequences
+### Pattern candidates as implementation structure
 
-Positive:
+The pattern intents below are taken from the design-pattern reference. They are
+candidates for the corresponding problem, not mandatory abstractions.
 
-- progressive disclosure for agents and humans;
-- one canonical `run.json` per run;
-- generated indexes cannot drift;
-- `AGENTS.md` remains small and stable;
-- multiple runs per variant are supported without renaming variants;
-- raw artifacts are explicitly external.
+* **Composite:** Good, if recursive operations need a uniform interface over
+  leaf records and grouped levels. Bad, because a directory hierarchy alone
+  does not require an object tree.
+* **Iterator:** Good, if callers need sequential access without knowing storage
+  representation or if records must be streamed. Bad, because current needs are
+  met by deterministic collection discovery and no scale limit is established.
+* **Facade:** Good, because a stable results API hides internal module
+  boundaries. This candidate is retained as the public caller-facing seam.
+* **Builder:** Good, if record construction becomes configurable and
+  multi-stage. Bad, because the current manifest-to-record flow does not show
+  that need.
 
-Negative:
+## More Information
 
-- publishing is a separate step; unpublished runs are invisible;
-- `meta.json` is another file to maintain;
-- the generator and path validation must be tested;
-- `.artifacts/` needs a retention/cleanup policy.
-
-Mitigations:
-
-- `results index --check` in CI;
-- `publish` is the only writer of `run.json`;
-- `meta.json` is only created when missing, never overwritten;
-- tests cover idempotence, stale detection, traversal, duplicates, and orphan
-  links.
-
-## Rollout
-
-1. Add `results.py`, the `results` CLI group, and tests.
-2. Add the shared documentation-hygiene guard from ADR 0002.
-3. Create the root `docs/bench-results/AGENTS.md`, `INDEX.md`, `index.json`, and
-   `meta.json`.
-4. Publish the codex-rs run and verify the six-level path.
-5. Update `docs/AGENTS.md` links and `.gitignore`.
-6. Run `deepwiki-bench results index --check` and the full bench suite.
-7. Commit as `docs(bench): add hierarchical results records`.
-
-## Acceptance criteria
-
-- `results publish` creates the exact hierarchy above.
-- `run.json` validates and path fields match directories.
-- `AGENTS.md` files contain no tables, metrics, costs, hashes, or artifact
-  paths.
-- `INDEX.md` and `index.json` regenerate idempotently.
-- Every run appears exactly once in the root index; every generated link
-  resolves.
-- `results index --check` returns nonzero for stale files.
-- No `chunks.jsonl` or `ranked.jsonl` is committed.
-- The codex-rs run is discoverable from `docs/AGENTS.md` in at most six links.
-- `pytest bench\tests tests\bench` remains green.
-
-## Open questions
-
-None blocking. Defaults to revisit:
-
-1. `decisions.jsonl` inline at `<= 1 MiB`, or always external.
-2. Archive raw child runs by default, or require `--archive-artifacts`.
+* [Documentation router](../AGENTS.md)
+* [ADR 0002: Documentation hygiene](0002-documentation-hygiene.md)
+* [Design-pattern reference cheat sheet](https://iretha.github.io/design-patterns/cheat-sheet)
+* [Results facade](../../bench/deepwiki_bench/results.py)
+* [Results storage and discovery](../../bench/deepwiki_bench/results_store.py)
+* [Results catalog generation](../../bench/deepwiki_bench/results_catalog.py)
+* [Results publication](../../bench/deepwiki_bench/results_publish.py)
+* [Results CLI](../../bench/deepwiki_bench/cli.py)
+* [Results tests](../../bench/tests/test_results.py)
+* [Full ADR template](adr-template-full.md)

@@ -1,0 +1,3 @@
+[core]
+markdown.file_extensions = ["md", "myst.md"]
+# Marksman uses .gitignore / hidden-file rules; add explicit inclusion if needed or test in a non-dot folder
