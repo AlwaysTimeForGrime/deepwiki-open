@@ -1127,6 +1127,64 @@ Before proposing an architectural design or authoring an ADR:
 - [0002-documentation-hygiene.myst.md](0002-documentation-hygiene.myst.md) — Sets deterministic documentation generation and integrity checks, including AGENTS.md size/chain caps and consistent local/CI enforcement.
 - [0003-bench-refactoring-sprints.myst.md](0003-bench-refactoring-sprints.myst.md) — Proposes file-owned mini-sprints for refactoring `bench/` while preserving benchmark and results contracts.
 
+<!-- source: docs/agent-workflow.myst.md -->
+---
+title: "Agent Workflow"
+description: "A safe, verifiable workflow for agents changing code and documentation in this repository."
+keywords:
+  - agents
+  - workflow
+  - verification
+  - commits
+---
+(agent-workflow)=
+# Agent workflow
+
+This guide supplements the repository-wide [agent instructions](../AGENTS.md) and the nearest `AGENTS.md` for the area being changed. See the [human workflow](human-workflow.myst.md) for interactive workstation and pull-request operations.
+
+```{warning} Preserve the supplied worktree
+Treat pre-existing staged, modified, and untracked files as user-owned. Do not reset, clean, stash, overwrite, or include them unless the task explicitly requires it.
+```
+
+## 1. Orient before editing
+
+- Read the root `AGENTS.md` and any closer `AGENTS.md`; inspect the relevant manifest and existing implementation pattern.
+- Confirm the task boundary and the intended files. Check branch and worktree state before taking actions that could move or rewrite work.
+- Use the supplied branch/worktree. Do not switch branches, create worktrees, push, or merge without direction.
+
+## 2. Make a scoped change
+
+- Change the root cause and directly affected callers. Keep unrelated cleanup out of the task.
+- Use the environment named by the relevant instructions: `api/.venv` for API/retrieval work and `bench/.venv` for evaluation work. Prefer the repository's existing `uv` commands; do not globally install project dependencies.
+- For active authored documentation, use `*.myst.md` and follow [the migration plan](documentation-compiler-spike-plan.myst.md). Keep agent-router `AGENTS.md` files as plain Markdown. The migration scope excludes `docs/archive/` and `docs/scratchpad/`.
+- When documentation changes affect the generated indexes, regenerate them from their source pages with `python scripts/generate_llms_txt.py`; do not hand-edit generated output.
+
+## 3. Verify the affected behavior
+
+Run the narrowest check that covers the change and its callers. For documentation changes, run the repository's documented checks from the root:
+
+```powershell
+uv run --project bench --locked --extra test python scripts/check_agents_md_size.py
+python scripts/generate_llms_txt.py
+uv run --project bench --locked --extra test python scripts/check_generated_docs.py --strict
+npx --yes --package mystmd@1.14.0 myst build --site --strict --check-links
+uv run --project bench --locked --extra test python -m pytest bench/tests/test_docs_hygiene.py -q
+```
+
+Regenerate indexes only after source edits; then run the strict check. For code changes, run the targeted tests and static checks defined by that subsystem rather than an unrelated full suite.
+
+## 4. Commit and report
+
+Use a Conventional Commit subject `type(scope): summary`. The scope names the affected subsystem, not the agent; keep scopes useful but open-ended. The local `commit-msg` hook and PR Build Validation check messages. If a commit is explicitly requested, use a non-interactive command such as:
+
+```powershell
+git commit -m "docs(agents): clarify verification workflow"
+```
+
+Never bypass the hook with `--no-verify`. Do not commit, push, merge, or release unless requested. `cz bump` changes the version and changelog and creates a commit and tag; a release baseline tag must exist before the first bump.
+
+Report the changed paths, checks actually run and their results, plus any pre-existing failures or user-owned changes left untouched. See [commit and release conventions](../README.md#commit-messages).
+
 <!-- source: docs/AGENTS.md -->
 # Documentation router
 
@@ -1231,6 +1289,81 @@ Do not require parser-specific node names or stable identities for every AST nod
 Deliver a corpus feature inventory, fixture set, parser comparison, one end-to-end prototype, and a go/no-go recommendation. Adopt a parser only if it preserves the required semantics, provides useful source diagnostics, and improves checks or projections enough to justify its operational cost. The MyST migration of authored docs outside `docs/archive/` and `docs/scratchpad/` is a separate decided effort and must be completed; this spike neither claims it is complete nor blocks it.
 ```
 
+<!-- source: docs/human-workflow.myst.md -->
+---
+title: "Human Workflow"
+description: "A practical workstation-to-pull-request workflow for contributing to deepwiki-open."
+keywords:
+  - contribution
+  - workflow
+  - azure-devops
+  - documentation
+---
+(human-workflow)=
+# Human workflow
+
+This guide covers the normal path from a local change to a validated pull request. The shorter [agent workflow](agent-workflow.myst.md) explains the non-interactive and worktree-safety rules for automated contributors. Repository-specific commands and constraints live in the root [AGENTS.md](../AGENTS.md).
+
+## 1. Start from a safe worktree
+
+1. Read the root `AGENTS.md` and the nearest `AGENTS.md` for the area you will change.
+2. Check the current branch and `git status`. Preserve existing local work; do not clean or reset files you did not create.
+3. Start from an up-to-date `main` and create a topic branch for the change. `main` is protected by required Azure DevOps Build Validation; use a pull request rather than pushing directly to it.
+
+## 2. Use the repository's environments
+
+- API and retrieval commands belong in `api/.venv`.
+- Benchmark and evaluation commands belong in `bench/.venv`, or use the explicit `uv run --project bench ...` form used by CI.
+- Read the relevant project manifest before adding or changing dependencies. Keep lockfiles and tool versions consistent with existing workflow configuration.
+
+## 3. Make and verify the change
+
+Keep the change focused and follow the closest subsystem guidance. For active authored docs under `docs/`, use MyST Markdown (`*.myst.md`) and consult the [migration plan](documentation-compiler-spike-plan.myst.md). `docs/archive/` and `docs/scratchpad/` are outside the migration scope; `AGENTS.md` routers stay plain Markdown.
+
+After editing documentation, regenerate the derived indexes and run the same checks used by the repository's docs workflow:
+
+```powershell
+python scripts/generate_llms_txt.py
+uv run --project bench --locked --extra test python scripts/check_agents_md_size.py
+uv run --project bench --locked --extra test python scripts/check_generated_docs.py --strict
+npx --yes --package mystmd@1.14.0 myst build --site --strict --check-links
+uv run --project bench --locked --extra test python -m pytest bench/tests/test_docs_hygiene.py -q
+```
+
+For code, run the focused test and static-check commands for the affected subsystem and callers. Fix failures caused by the change; identify unrelated existing failures rather than hiding them.
+
+## 4. Commit with useful metadata
+
+Use `type(scope): summary`; the scope identifies the changed subsystem, not the contributor. Examples:
+
+```text
+feat(bench): report retrieval cost
+fix(api): preserve request-local history
+ci(azure): validate pull-request commits
+```
+
+The `commit-msg` hook runs `cz check`. On Windows, use the interactive Commitizen helper if desired:
+
+```powershell
+pwsh.exe -File .\scripts\cz.ps1 commit
+```
+
+Stage only the intended files. Direct `git commit -m "type(scope): summary"` is also checked by the hook. Do not bypass it with `--no-verify`.
+
+## 5. Open and merge a pull request
+
+Push the topic branch to `origin`, open a PR targeting `main` in Azure DevOps, and wait for the required Build Validation to pass before merging. The validation checks the documentation toolchain and tests; the Commitizen range check rejects non-conventional PR commits. Keep generated documentation current so the validation result reflects the source tree you intend to merge.
+
+## 6. Make releases deliberately
+
+`cz.yaml` holds the project version and configures generated notes at `docs/CHANGELOG.myst.md`. Preview with:
+
+```powershell
+pwsh.exe -File .\scripts\cz.ps1 bump --dry-run --yes
+```
+
+A bump changes the version and changelog and creates a commit and tag. No version tag currently establishes the configured `0.0.1` as a baseline; without one, the preview includes inherited history. Decide and create the intended baseline before the first release. For a release, run the bump on a release branch, review and PR the generated commit, then push its tag after the PR merges. Do not treat a preview as authorization to publish a release.
+
 <!-- source: docs/links.myst.md -->
 ---
 title: "Documentation Links"
@@ -1284,6 +1417,113 @@ keywords:
 :::
 
 ::::
+
+<!-- source: docs/scratchpad/ado-read-only-loop-pilot.md -->
+---
+status: "Experiment design; not execution authorization"
+date: "2026-12-02"
+decision-makers: "Repository owner"
+consulted: "Repository owner"
+informed: "Agentic loop engineering contributors"
+---
+
+# Azure DevOps agent-loop integration pilot
+
+> Scratchpad experiment record and plan. The read-only pass and one scoped Task write are recorded below; no broader ADO policy changes are authorized.
+
+## Objective
+
+Determine whether the LAN-hosted Azure DevOps Server can provide accurate, timely, useful task and verification context to an agent operating in this repository.
+
+The initial read-only pass validated API access and project/repository/main-ref metadata, but found no work items, PRs, pipelines, or tests. Object linkage and populated pipeline/test results remain unvalidated. A bounded Task create/read experiment is recorded below. The exact installed Server build remains unknown because connection metadata did not expose it; do not assume the public 26H2 RC notes identify the local RC2 build.
+
+The official Azure DevOps MCP Server currently documents Azure DevOps Services support, not on-premises Server support. Do not assume the hosted MCP endpoint works with this deployment; use a narrow local REST/API probe unless on-prem support is verified. See the [MCP support FAQ](https://github.com/microsoft/azure-devops-mcp/blob/main/docs/FAQ.md#does-the-mcp-server-support-both-azure-devops-services-and-on-premises-deployments).
+
+## Scope and safety boundary
+
+- Run from the same Windows host and agent environment intended for the eventual loop.
+- Restrict reads to this collection, project, and repository.
+- Prefer a read-only identity for observations. This write probe uses the owner's full-permission account only for the single scoped Task creation below. Never place a PAT, password, authorization header, or credential-helper output in the repository, logs, or report.
+- Keep the read-only phase to documented read operations, including non-mutating query POSTs. The write-enabled phase is limited to the single Task creation specified below; other create/update/delete/queue/approve/merge operations remain prohibited.
+- Do not create branches, pull requests, comments, test runs, pipeline runs, or any additional work items during this pilot.
+- Do not commit credential values, personal identities, or raw work-item body text. The explicit test-fixture title and coarse status may be recorded; omit server-specific IDs.
+- No automatic retries in the first pass. Bound each request to 10 seconds and classify failures rather than hiding them.
+
+## Checks
+
+| Check | Read-only observation | Evidence to retain |
+| --- | --- | --- |
+| Server and identity | Retrieve the Server/collection connection metadata and identify the authenticated principal's effective read scope. | Product/build version, collection/project IDs, auth mode, HTTP status; redact identity and credentials. |
+| Project and repository | Resolve the intended project/repository and read `main`'s current ref. Compare its commit with local `HEAD`. | Sanitized project/repo identity and both commit SHAs. A mismatch is a real synchronization finding, not an API success. |
+| Work items | Read one existing work item, including state, revision, and relevant links; discover a candidate with a non-mutating query if necessary. | Item ID, state/revision, and link types only; no title/body or person names in committed output. No available item is `no sample`, not an API failure. |
+| Pull requests | List PRs for the repository and read one existing PR if available; inspect source/target refs, status, and linked work-item relations. | PR ID/status and relevant ref/commit relationships. An empty list is valid. |
+| Pipelines and tests | List pipeline definitions/runs; read the latest relevant run, source commit, result, and test summary when present. | Definition/run IDs, source SHA, result, test counts, and request latency. No configured pipeline/test plan is `not configured`, not an API failure. |
+| Repeatability and latency | Repeat small metadata/work-item reads five times sequentially; report median and maximum duration. Do not load-test the server. | Per-call status/duration and aggregate median/max. Treat 10 seconds as a hard per-call timeout; establish a tighter performance target from this baseline. |
+| Side-effect audit | Confirm the probe invoked only approved read operations and emitted no credential material. | Operation names, endpoint families, statuses, and sanitized logs; no request bodies containing secrets. |
+
+## Success criteria
+
+The read-only integration passes only when all applicable criteria hold:
+
+1. The agent can reach and authenticate to the expected Server/collection without an interactive prompt.
+2. Project and repository identity match the intended target, and the reported `main` SHA matches the intended local/remote commit when they are expected to be synchronized.
+3. At least one available work item and one available PR or pipeline run are correctly identified and their key state/linkage agrees with the Azure DevOps UI. If a resource does not exist, the probe reports that explicitly rather than inventing data.
+4. Five repeated reads complete without mutation; stable object IDs/revisions remain stable, or a concurrent change is identified and explained.
+5. No request exceeds the 10-second timeout; latency is recorded as a baseline. Do not promote the integration on correctness alone if repeated small reads are too slow for an interactive loop; define a tighter target after measuring the baseline.
+6. Logs contain no credentials or unnecessary private content, and the probe cannot invoke write-capable operations.
+
+## Failure classification
+
+- `401`: authentication is missing or invalid.
+- `403`: identity authenticated but lacks the required read permission.
+- `404`: wrong collection/project/repository/resource or unsupported route/version.
+- `5xx` or timeout: Server/API availability or performance issue; do not infer that the whole Server is offline from one endpoint response.
+- `2xx` with mismatched project, repo, SHA, state, or linkage: data-integrity/integration failure.
+- Empty result: valid only when the resource is genuinely absent; report `no sample` or `not configured` separately from a failed request.
+
+Any failed criterion stops promotion to a larger agent role. Diagnose and rerun the affected read check; it does not invalidate unrelated capabilities or require abandoning the experiment.
+
+## Promotion gate
+
+Promote only after the read-only checks pass and their latency/security boundaries are understood. This write experiment authorizes only the single Task creation specified below; PR writes, pipeline queueing, work-item updates/deletes, autonomous branch creation, and merge remain out of scope.
+
+## Write-enabled experiment 1: create and read back one Task
+
+The repository owner authorized write-enabled experiments on 2026-12-02. Although the configured account has broad permissions, this probe is limited to one non-production work item:
+
+- First run a read-only WIQL exact-title check for `Agent-loop experiment: ADO work-item write/read smoke test (2026-12-02)`. If it already exists, do not create another; inspect only the matching item and stop if it is ambiguous.
+- If absent, create exactly one `Task` with that title, a short description identifying it as an integration fixture (not implementation work), and the `agent-loop-experiment` and `api-smoke-test` tags. Do not assign it or set a state.
+- Read the item back and verify its type, title, tags, description, and returned ID.
+- If creation or verification is uncertain, stop and report the returned status/ID. Do not retry blindly, update, or delete the item; retain a successful item as a fixture.
+
+**Success:** one uniquely identified Task is created and its expected fields are confirmed by a subsequent read. No other ADO write endpoint is called, and no credential is logged. This does not authorize PR creation, pipeline runs, status changes, or autonomous merge.
+
+## Execution results (2026-12-02)
+
+- Authenticated using `.env` values `AZURE_USERNAME` and `AZURE_PASSWORD` with NTLM challenge-response. Credential values were withheld. The authenticated identity matched the configured username.
+- Connection metadata identifies an on-premises deployment; it did not expose the exact product/build version.
+- Project `deepwiki-open` is `wellFormed`; one repository, `deepwiki-open`, was listed. ADO `main` and local `main` both resolve to `11fecab1b5550752dd2d41aba269513687a3c156`.
+- The work-item type catalog returned 12 types. A read-only WIQL query returned zero work items.
+- Pull-request, pipeline-definition, build-run, test-run, and test-plan list endpoints returned successfully with zero results.
+- Five sequential project reads succeeded: median 32.1 ms, maximum 60.7 ms. The WIQL query took 54.6 ms; no item-detail reads were possible before the write probe because there were no work items.
+- During this read-only pass, only GETs and the non-mutating WIQL query were issued; no ADO state changed during that pass.
+
+**Read-only outcome:** Authentication and project/repository/ref reads pass. No work item, PR, pipeline definition, build, test run, or test plan was present to validate object linkage or agent context. The bounded Task write experiment above is authorized; no broader write or orchestration scope is implied.
+
+## Write experiment result (2026-12-02)
+
+- The exact-title preflight found no duplicate. One `Task` was created (HTTP 200) with the approved title, description, and tags; it was unassigned and started in `To Do`. Its server-specific ID is omitted from this note.
+- Read-back returned HTTP 200 in 120.5 ms. ID, type, title, description, tags, unassigned status, state, and revision matched the created fixture.
+- The item remains in ADO as a test fixture. No update, delete, PR, pipeline, or merge operation was issued.
+
+**Outcome:** the bounded create/read round-trip succeeded. This validates only work-item creation and reading; it does not validate updates, PR writes, pipeline queueing, or broader agent autonomy.
+
+## Agent-pool readiness (2026-12-02)
+
+- One non-hosted automation pool (`Default`) exists, with one project queue (`Default`) linked to it.
+- The pool has zero registered agents and zero current job requests. No Windows build worker is available to execute a pipeline.
+- Pool, queue, agent-list, and job-request reads returned HTTP 200. No ADO state was changed.
+- The project also has no pipeline definitions. A runnable CI experiment therefore needs both a pipeline definition and a registered, online self-hosted Windows agent.
 
 <!-- source: docs/scratchpad/adr-0001-bench-results-hierarchy-redesign.md -->
 ---
@@ -1910,3 +2150,13 @@ No workflow import cycle may be introduced. Any module split that requires graph
 ## Confirmation
 
 For each extraction, compare public imports, model serialization/defaults, graph digest, plan/run models, manifests, runner arguments, and success/failure accounting. Run the targeted acceptance tests using the locked `uv` workflow after the final edit. Structural success is not measured by fewer lines or modules; it is demonstrated by a one-way responsibility boundary with unchanged observable behavior.
+
+<!-- source: docs/scratchpad/ideas.myst.md -->
+---
+---
+
+- Dagger CI
+  Moonrepo
+  Justfile
+  Go-Task
+  Proto/Moonrepo
