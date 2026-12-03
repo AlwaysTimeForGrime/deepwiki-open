@@ -88,17 +88,38 @@ See `docs/ADR/0002-documentation-hygiene.myst.md` for the specification.
 This is a research repository, not a finished DeepWiki clone or a fixed product specification. Its current purpose is to provide a bounded place to investigate code-aware repository intelligence and SWE-style agent engineering problems while retaining enough structure to make experiments, failures, and architectural decisions inspectable later.
 
 Ideas are allowed to remain uncertain. Evidence should not pretend to be.
+
+For the human contribution checklist, see [Human workflow](docs/human-workflow.myst.md).
+
 ## Commit messages
 
-This repository uses Commitizen with conventional commits. The `commit-msg` hook validates direct `git commit` messages against the same schema. Git-generated merge messages beginning with `Merge` are allowed.
+Use Conventional Commits: `<type>(<scope>): <summary>`. The type communicates intent; the optional scope names the affected subsystem, not the author or agent. Scopes are open vocabulary, not a fixed allowlist. Use `feat`/`fix` for feature and bug work; use `docs`, `test`, `build`, `ci`, `refactor`, `perf`, or `chore` when those better describe the change. Mark breaking changes with `!` or a `BREAKING CHANGE:` footer.
 
-On Windows, use the helper script to compose commits interactively:
+Examples:
+
+```text
+feat(bench): report retrieval cost
+docs(agents): describe commit metadata
+ci(azure): validate pull-request commits
+```
+
+Commit types and scopes make agent changes machine-readable; `cz changelog` can turn release-relevant commits into categorized notes.
+
+The local `commit-msg` hook runs `cz check`. Azure Build Validation and GitHub Actions validate all commits in each PR range. Git-generated merge messages beginning with `Merge` are allowed.
+
+For interactive human use on Windows:
 
 ```powershell
 pwsh.exe -File .\scripts\cz.ps1 commit
 ```
 
-To enable direct-commit validation, install the tools and hook once per clone:
+For agents and other non-interactive callers, pass the conventional subject directly:
+
+```powershell
+git commit -m "docs(agents): describe commit metadata"
+```
+
+Install the tools and hook once per clone:
 
 ```powershell
 uv tool install commitizen
@@ -106,4 +127,8 @@ uv tool install pre-commit
 pre-commit install --hook-type commit-msg
 ```
 
-The hook runs `cz check`; the underlying CLI is provided by the `uv tool` installation (`cz` / `git-cz`).
+## Changelog and versions
+
+`cz.yaml` is the version source. `cz bump` updates it, generates the MyST-compatible `docs/CHANGELOG.myst.md`, and creates a version commit and tag. Preview with `pwsh.exe -File .\scripts\cz.ps1 bump --dry-run --yes`. Perform a release only when explicitly requested: run `pwsh.exe -File .\scripts\cz.ps1 bump --yes` from a release branch, review the generated version/changelog, and submit the commit through PR validation. Push the generated tag only after the PR merges.
+
+If no tag matches the configured version, Commitizen treats inherited history as unreleased. No tags currently exist: the configured `0.0.1` is not an established release baseline, and the non-interactive preview proposes `0.1.0` with inherited history. Establish an intentional `0.0.1` baseline tag before the first release.
