@@ -1,0 +1,73 @@
+---
+title: "Human Workflow"
+description: "A practical workstation-to-pull-request workflow for contributing to deepwiki-open."
+keywords:
+  - contribution
+  - workflow
+  - azure-devops
+  - documentation
+---
+(human-workflow)=
+# Human workflow
+
+This guide covers the normal path from a local change to a validated pull request. The shorter [agent workflow](agent-workflow.myst.md) explains the non-interactive and worktree-safety rules for automated contributors. Repository-specific commands and constraints live in the root [AGENTS.md](../AGENTS.md).
+
+## 1. Start from a safe worktree
+
+1. Read the root `AGENTS.md` and the nearest `AGENTS.md` for the area you will change.
+2. Check the current branch and `git status`. Preserve existing local work; do not clean or reset files you did not create.
+3. Start from an up-to-date `main` and create a topic branch for the change. `main` is protected by required Azure DevOps Build Validation; use a pull request rather than pushing directly to it.
+
+## 2. Use the repository's environments
+
+- API and retrieval commands belong in `api/.venv`.
+- Benchmark and evaluation commands belong in `bench/.venv`, or use the explicit `uv run --project bench ...` form used by CI.
+- Read the relevant project manifest before adding or changing dependencies. Keep lockfiles and tool versions consistent with existing workflow configuration.
+
+## 3. Make and verify the change
+
+Keep the change focused and follow the closest subsystem guidance. For active authored docs under `docs/`, use MyST Markdown (`*.myst.md`) and consult the [migration plan](documentation-compiler-spike-plan.myst.md). `docs/archive/` and `docs/scratchpad/` are outside the migration scope; `AGENTS.md` routers stay plain Markdown.
+
+After editing documentation, regenerate the derived indexes and run the same checks used by the repository's docs workflow:
+
+```powershell
+python scripts/generate_llms_txt.py
+uv run --project bench --locked --extra test python scripts/check_agents_md_size.py
+uv run --project bench --locked --extra test python scripts/check_generated_docs.py --strict
+npx --yes --package mystmd@1.14.0 myst build --site --strict --check-links
+uv run --project bench --locked --extra test python -m pytest bench/tests/test_docs_hygiene.py -q
+```
+
+For code, run the focused test and static-check commands for the affected subsystem and callers. Fix failures caused by the change; identify unrelated existing failures rather than hiding them.
+
+## 4. Commit with useful metadata
+
+Use `type(scope): summary`; the scope identifies the changed subsystem, not the contributor. Examples:
+
+```text
+feat(bench): report retrieval cost
+fix(api): preserve request-local history
+ci(azure): validate pull-request commits
+```
+
+The `commit-msg` hook runs `cz check`. On Windows, use the interactive Commitizen helper if desired:
+
+```powershell
+pwsh.exe -File .\scripts\cz.ps1 commit
+```
+
+Stage only the intended files. Direct `git commit -m "type(scope): summary"` is also checked by the hook. Do not bypass it with `--no-verify`.
+
+## 5. Open and merge a pull request
+
+Push the topic branch to `origin`, open a PR targeting `main` in Azure DevOps, and wait for the required Build Validation to pass before merging. The validation checks the documentation toolchain and tests; the Commitizen range check rejects non-conventional PR commits. Keep generated documentation current so the validation result reflects the source tree you intend to merge.
+
+## 6. Make releases deliberately
+
+`cz.yaml` holds the project version and configures generated notes at `docs/CHANGELOG.myst.md`. Preview with:
+
+```powershell
+pwsh.exe -File .\scripts\cz.ps1 bump --dry-run --yes
+```
+
+A bump changes the version and changelog and creates a commit and tag. No version tag currently establishes the configured `0.0.1` as a baseline; without one, the preview includes inherited history. Decide and create the intended baseline before the first release. For a release, run the bump on a release branch, review and PR the generated commit, then push its tag after the PR merges. Do not treat a preview as authorization to publish a release.
