@@ -90,10 +90,20 @@ This is a research repository, not a finished DeepWiki clone or a fixed product 
 Ideas are allowed to remain uncertain. Evidence should not pretend to be.
 ## Commit messages
 
-This repository uses Commitizen with conventional commits. On Windows, use `pwsh.exe` to invoke the helper script when needed:
+This repository uses Commitizen with conventional commits. The `commit-msg` hook validates direct `git commit` messages against the same schema. Git-generated merge messages beginning with `Merge` are allowed.
+
+On Windows, use the helper script to compose commits interactively:
 
 ```powershell
 pwsh.exe -File .\scripts\cz.ps1 commit
 ```
 
-The underlying CLI is provided by the `uv tool` installation (`cz` / `git-cz`).
+To enable direct-commit validation, install the tools and hook once per clone:
+
+```powershell
+uv tool install commitizen
+uv tool install pre-commit
+pre-commit install --hook-type commit-msg
+```
+
+The hook runs `cz check`; the underlying CLI is provided by the `uv tool` installation (`cz` / `git-cz`).
