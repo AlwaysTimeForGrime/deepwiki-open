@@ -29,6 +29,7 @@ def expected_docs_pages(docs_dir: Path) -> list[str]:
         for path in docs_dir.rglob("*.md")
         if path.is_file()
         and (rel := path.relative_to(docs_dir)).parts[0] not in {"archive", "bench-results"}
+        and rel.as_posix() != "ADR/adr-template-full.myst.md"
     )
 
 
@@ -43,6 +44,10 @@ def test_every_docs_page_is_indexed() -> None:
     required_page = "ADR/0002-documentation-hygiene.myst.md"
     assert (docs_dir / required_page).is_file()
     assert required_page in llms_txt, f"Required page {required_page} is missing from docs/llms.txt"
+    template = "ADR/adr-template-full.myst.md"
+    assert f"]({template})" not in llms_txt
+    llms_full = (docs_dir / "llms-full.txt").read_text(encoding="utf-8")
+    assert f"<!-- source: docs/{template} -->" not in llms_full
 
 
 def test_every_indexed_link_resolves() -> None:

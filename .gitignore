@@ -56,3 +56,7 @@ docs/bench-results/.artifacts/
 
 # MyST build outputs
 _build
+
+# Moonrepo local cache and generated Docker support files
+/.moon/cache/
+/.moon/docker/
