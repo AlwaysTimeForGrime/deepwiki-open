@@ -12,6 +12,8 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - name: Set up Node.js for MyST CLI
         uses: actions/setup-node@v4
         with:
@@ -29,6 +31,10 @@ jobs:
         uses: astral-sh/setup-uv@v3
         with:
           version: "latest"
+
+      - name: Validate PR Conventional Commit messages
+        if: github.event_name == 'pull_request'
+        run: uv tool run --from "commitizen==4.20.1" --python 3.13 cz check --allowed-prefixes Merge --rev-range 'HEAD^1..HEAD^2'
 
       - name: Install deepwiki-bench into environment
         run: |

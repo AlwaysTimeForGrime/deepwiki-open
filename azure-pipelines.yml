@@ -10,6 +10,7 @@ variables:
   UV_PYTHON_BIN_DIR: '$(Agent.ToolsDirectory)\uv\python\shims'
   UV_TOOL_DIR: '$(Agent.ToolsDirectory)\uv\tools\versions'
   UV_TOOL_BIN_DIR: '$(Agent.ToolsDirectory)\uv\tools\shims'
+  commitizenVersion: '4.20.1'
 
 pool:
   name: Default
@@ -17,6 +18,7 @@ pool:
 steps:
 - checkout: self
   clean: true
+  fetchDepth: 0
 
 - task: NodeTool@0
   displayName: Use Node.js 22
@@ -27,6 +29,9 @@ steps:
 
 - script: '"$(uvExe)" --version && "$(uvExe)" python find 3.13'
   displayName: Verify installed uv and Python 3.13
+- script: '"$(uvExe)" tool run --from "commitizen==$(commitizenVersion)" --python 3.13 cz check --allowed-prefixes Merge --rev-range "HEAD^1..HEAD^2"'
+  displayName: Validate PR Conventional Commit messages
+  condition: eq(variables['Build.Reason'], 'PullRequest')
 
 - script: '"$(uvExe)" sync --project bench --locked --extra test --python 3.13'
   displayName: Install locked documentation dependencies
