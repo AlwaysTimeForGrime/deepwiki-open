@@ -1,11 +1,12 @@
 # AGENTS.md
 
 <!--toc:start-->
-
 - [AGENTS.md](AGENTS.md)
-- [bench/AGENTS.md](bench/AGENTS.md)
-- [docs/AGENTS.md](docs/AGENTS.md)
-
+  - [Available Repository & System Tools](#available-repository-system-tools)
+    - [Agent Execution Rules](#agent-execution-rules)
+    - [Commit Metadata for Reporting](#commit-metadata-for-reporting)
+  - [bench/AGENTS.md](bench/AGENTS.md)
+  - [docs/AGENTS.md](docs/AGENTS.md)
 <!--toc:end-->
 
 deepwiki-open repository is one bounded workstream in a much larger agentic-engineering research compendium, not a mere deepwiki-clone.
@@ -41,7 +42,7 @@ The following CLI tools are installed in this environment (note: repo-level conf
 - **Stay non-interactive:** Pass non-interactive flags or write files directly; do not invoke interactive TUI/prompt modes (e.g., `cz commit` without message flags or interactive `tach init`).
 - **Protect repo & worktree state:** Treat `git-branchless` and `worktrunk` state-mutating commands as opt-in unless explicitly requested.
 
-### Commit metadata for reporting
+### Commit Metadata for Reporting
 
 - Use conventional commit subjects: `type(scope): summary`. The scope describes the changed subsystem, not the author or agent; scopes are open vocabulary, not a fixed list.
 - Use `feat` and `fix` for feature and bug work; use `docs`, `test`, `build`, `ci`, `refactor`, `perf`, or `chore` when those better describe the change.
