@@ -14,13 +14,13 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: Set up Node.js for MyST CLI
+      - name: Set up Node.js for Moon and MyST
         uses: actions/setup-node@v4
         with:
           node-version: "22"
 
-      - name: Install MyST CLI
-        run: npm install --global mystmd@1.14.0
+      - name: Install pinned Moon CLI
+        run: npm ci --no-audit --no-fund
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -36,19 +36,8 @@ jobs:
         if: github.event_name == 'pull_request'
         run: uv tool run --from "commitizen==4.20.1" --python 3.13 cz check --allowed-prefixes Merge --rev-range 'HEAD^1..HEAD^2'
 
-      - name: Install deepwiki-bench into environment
-        run: |
-          uv pip install --system -e './bench[test]'
+      - name: Install locked documentation dependencies
+        run: uv sync --project bench --locked --extra test --python 3.13
 
-      - name: Check AGENTS.md size caps
-        run: |
-          python scripts/check_agents_md_size.py
-
-      - name: Check generated documentation freshness
-        run: |
-          python scripts/check_generated_docs.py --strict
-      - name: Build MyST documentation and check links
-        run: myst build --site --strict --check-links
-
-      - name: Test documentation hygiene regressions
-        run: python -m pytest bench/tests/test_docs_hygiene.py -q
+      - name: Run documentation contracts with Moon
+        run: npm exec -- moon run root:docs

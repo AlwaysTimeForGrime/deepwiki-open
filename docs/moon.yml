@@ -4,11 +4,36 @@ project:
   title: Documentation
   description: Documentation sources and deterministic documentation checks.
 
+fileGroups:
+  docs-contract:
+    - '/AGENTS.md'
+    - '/**/AGENTS.md'
+    - '/README.md'
+    - '/api/README.md'
+    - '/tests/README.md'
+    - '/docs/**/*'
+    - '/myst.yml'
+    - '/scripts/**/*.py'
+    - '/bench/AGENTS.md'
+    - '/bench/pyproject.toml'
+    - '/bench/uv.lock'
+    - '/bench/deepwiki_bench/**/*'
+    - '/bench/tests/test_docs_hygiene.py'
+    - '/.gitignore'
+    - '/.pre-commit-config.yaml'
+    - '/.github/workflows/docs-hygiene.yml'
+    - '/azure-pipelines.yml'
+    - '/moon.yml'
+    - '/.moon/workspace.yml'
+
+
 tasks:
   generate-llms:
     command: python
     args:
       - scripts/generate_llms_txt.py
+    inputs:
+      - '@group(docs-contract)'
     options:
       cache: false
       runFromWorkspaceRoot: true
@@ -24,6 +49,8 @@ tasks:
       - test
       - python
       - scripts/check_agents_md_size.py
+    inputs:
+      - '@group(docs-contract)'
     options:
       cache: false
       runFromWorkspaceRoot: true
@@ -40,6 +67,8 @@ tasks:
       - python
       - scripts/check_generated_docs.py
       - --strict
+    inputs:
+      - '@group(docs-contract)'
     options:
       cache: false
       runFromWorkspaceRoot: true
@@ -55,6 +84,8 @@ tasks:
       - --site
       - --strict
       - --check-links
+    inputs:
+      - '@group(docs-contract)'
     options:
       cache: false
       runFromWorkspaceRoot: true
@@ -73,6 +104,8 @@ tasks:
       - pytest
       - bench/tests/test_docs_hygiene.py
       - -q
+    inputs:
+      - '@group(docs-contract)'
     options:
       cache: false
       runFromWorkspaceRoot: true
@@ -84,6 +117,8 @@ tasks:
       - docs:check-generated
       - docs:build
       - docs:test-hygiene
+    inputs:
+      - '@group(docs-contract)'
     options:
       cache: false
       runFromWorkspaceRoot: true

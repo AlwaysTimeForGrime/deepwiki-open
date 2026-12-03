@@ -24,11 +24,19 @@ steps:
   displayName: Use Node.js 22
   inputs:
     versionSpec: '22.x'
+
+- script: npm ci --no-audit --no-fund
+  displayName: Install pinned Moon CLI
+
 - script: '"$(uvExe)" python install 3.13 --install-dir "$(Agent.ToolsDirectory)\uv\python"'
   displayName: Prepare Python 3.13 in agent cache
 
+- script: 'echo ##vso[task.prependpath]$(Agent.ToolsDirectory)\uv\0.13.10'
+  displayName: Add uv to PATH for Moon tasks
+
 - script: '"$(uvExe)" --version && "$(uvExe)" python find 3.13'
   displayName: Verify installed uv and Python 3.13
+
 - script: '"$(uvExe)" tool run --from "commitizen==$(commitizenVersion)" --python 3.13 cz check --allowed-prefixes Merge --rev-range "HEAD^1..HEAD^2"'
   displayName: Validate PR Conventional Commit messages
   condition: eq(variables['Build.Reason'], 'PullRequest')
@@ -36,14 +44,5 @@ steps:
 - script: '"$(uvExe)" sync --project bench --locked --extra test --python 3.13'
   displayName: Install locked documentation dependencies
 
-- script: '"$(uvExe)" run --project bench --locked --extra test python scripts/check_agents_md_size.py'
-  displayName: Check AGENTS.md size limits
-
-- script: '"$(uvExe)" run --project bench --locked --extra test python scripts/check_generated_docs.py --strict'
-  displayName: Check generated documentation freshness
-
-- script: npx --yes --package mystmd@1.14.0 myst build --site --strict --check-links
-  displayName: Build MyST docs and check links
-
-- script: '"$(uvExe)" run --project bench --locked --extra test python -m pytest bench/tests/test_docs_hygiene.py -q'
-  displayName: Test documentation hygiene regressions
+- script: npm exec -- moon run root:docs
+  displayName: Run documentation contracts with Moon

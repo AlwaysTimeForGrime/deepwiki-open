@@ -139,14 +139,20 @@ def test_agents_chain_cap_includes_intermediate_ancestor(
 def test_docs_guards_are_wired_into_precommit_and_ci() -> None:
     precommit = (REPO_ROOT / ".pre-commit-config.yaml").read_text(encoding="utf-8")
     workflow = (REPO_ROOT / ".github" / "workflows" / "docs-hygiene.yml").read_text(encoding="utf-8")
+    azure = (REPO_ROOT / "azure-pipelines.yml").read_text(encoding="utf-8")
+    root_moon = (REPO_ROOT / "moon.yml").read_text(encoding="utf-8")
+    docs_moon = (REPO_ROOT / "docs" / "moon.yml").read_text(encoding="utf-8")
 
     assert "id: generated-docs" in precommit
     assert "entry: python scripts/check_generated_docs.py" in precommit
-    assert "python scripts/check_agents_md_size.py" in workflow
-    assert "python scripts/check_generated_docs.py --strict" in workflow
-    assert "id: myst-docs" in precommit
-    assert "mystmd@1.14.0" in workflow
-    assert "myst build --site --strict --check-links" in workflow
+    for pipeline in (workflow, azure):
+        assert "npm ci --no-audit --no-fund" in pipeline
+        assert "npm exec -- moon run root:docs" in pipeline
+    assert "docs:check" in root_moon
+    assert "check-agents-size:" in docs_moon
+    assert "check-generated:" in docs_moon
+    assert "mystmd@1.14.0" in docs_moon
+    assert "test-hygiene:" in docs_moon
 
 
 def test_docs_guards_run_on_pull_requests() -> None:

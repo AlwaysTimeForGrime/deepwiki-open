@@ -27,21 +27,13 @@ Treat pre-existing staged, modified, and untracked files as user-owned. Do not r
 - Change the root cause and directly affected callers. Keep unrelated cleanup out of the task.
 - Use the environment named by the relevant instructions: `api/.venv` for API/retrieval work and `bench/.venv` for evaluation work. Prefer the repository's existing `uv` commands; do not globally install project dependencies.
 - For active authored documentation, use `*.myst.md` and follow [the migration plan](documentation-compiler-spike-plan.myst.md). Keep agent-router `AGENTS.md` files as plain Markdown. The migration scope excludes `docs/archive/` and `docs/scratchpad/`.
-- When documentation changes affect the generated indexes, regenerate them from their source pages with `python scripts/generate_llms_txt.py`; do not hand-edit generated output.
+- When documentation changes affect generated indexes, run `moon run docs:generate-llms`; do not hand-edit generated output.
 
 ## 3. Verify the affected behavior
 
-Run the narrowest check that covers the change and its callers. For documentation changes, run the repository's documented checks from the root:
+Run the narrowest check that covers the change and its callers. The documentation contract suite is `moon run root:docs`; it runs the router-size, generated-doc freshness, strict MyST/link, and documentation-hygiene checks. Generation stays a separate explicit task and is not part of verification.
 
-```powershell
-uv run --project bench --locked --extra test python scripts/check_agents_md_size.py
-python scripts/generate_llms_txt.py
-uv run --project bench --locked --extra test python scripts/check_generated_docs.py --strict
-npx --yes --package mystmd@1.14.0 myst build --site --strict --check-links
-uv run --project bench --locked --extra test python -m pytest bench/tests/test_docs_hygiene.py -q
-```
-
-Regenerate indexes only after source edits; then run the strict check. For code changes, run the targeted tests and static checks defined by that subsystem rather than an unrelated full suite.
+For code changes, run the focused test and static-check commands for the affected subsystem and callers. Fix failures caused by the change; identify unrelated existing failures rather than hiding them.
 
 ## 4. Commit and report
 
