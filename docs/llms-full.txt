@@ -1012,99 +1012,6 @@ Each item has one owner. No credential/network use, dependency changes, or lockf
 
 **Acceptance:** complete bench suite passes on the supported bench interpreter; generated-doc freshness and results-index checks pass. Report any remaining failure with exact test, environment, and owner.
 
-<!-- source: docs/ADR/adr-template-full.myst.md -->
----
-title: Full ADR template
-description: A full MADR template for documenting context, decisions, consequences, and confirmation.
-label: adr-template-full
----
-
-> **Status:** `{proposed | rejected | accepted | deprecated | … | superseded by ADR-0123}`  
-> **Date:** `{YYYY-MM-DD when the decision was last updated}`  
-> **Decision-makers:** `{list everyone involved in the decision}`  
-> **Consulted:** `{list everyone whose opinions are sought (typically subject-matter experts); and with whom there is a two-way communication}`  
-> **Informed:** `{list everyone who is kept up-to-date on progress; and with whom there is a one-way communication}`
-
-# {short title, representative of solved problem and found solution}
-
-## Context and Problem Statement
-
-{Describe the context and problem statement, e.g., in free form using two to three sentences or in the form of an illustrative story. You may want to articulate the problem in form of a question and add links to collaboration boards or issue management systems.}
-
-<!-- This is an optional element. Feel free to remove. -->
-
-## Decision Drivers
-
-- {decision driver 1, e.g., a force, facing concern, …}
-- {decision driver 2, e.g., a force, facing concern, …}
-- … <!-- numbers of drivers can vary -->
-
-## Considered Options
-
-- {title of option 1}
-- {title of option 2}
-- {title of option 3}
-- … <!-- numbers of options can vary -->
-
-## Decision Outcome
-
-Chosen option: "{title of option 1}", because {justification. e.g., only option, which meets k.o. criterion decision driver | which resolves force \{force} | … | comes out best (see below)}.
-
-## Design Invariants
-
-<!-- This is an optional element. Feel free to remove. -->
-
-### Consequences
-
-- Good, because {positive consequence, e.g., improvement of one or more desired qualities, …}
-- Bad, because {negative consequence, e.g., compromising one or more desired qualities, …}
-- … <!-- numbers of consequences can vary -->
-
-<!-- This is an optional element. Feel free to remove. -->
-
-### Confirmation
-
-{Describe how the implementation of/compliance with the ADR can/will be confirmed. Are the design that was decided for and its implementation in line with the decision made? E.g., a design/code review or a test with a library such as ArchUnit can help validate this. Not that although we classify this element as optional, it is included in many ADRs.}
-
-<!-- Outline the interfaces and defined behaviors of the interfaces -->
-
-### Proposed Solution Outline
-
-<!-- This is an optional element. Feel free to remove. -->
-
-## Pros and Cons of the Options
-
-### {title of option 1}
-
-<!-- This is an optional element. Feel free to remove. -->
-
-{example | description | pointer to more information | …}
-
-- Good, because {argument a}
-- Good, because {argument b}
-
-<!-- use "neutral" if the given argument weights neither for good nor bad -->
-
-- Neutral, because {argument c}
-- Bad, because {argument d}
-- … <!-- numbers of pros and cons can vary -->
-
-### {title of other option}
-
-{example | description | pointer to more information | …}
-
-- Good, because {argument a}
-- Good, because {argument b}
-- Neutral, because {argument c}
-- Bad, because {argument d}
-- …
-
-<!-- This is an optional element. Feel free to remove. -->
-
-## More Information
-
-{You might want to provide additional evidence/confidence for the decision outcome here and/or document the team agreement on the decision and/or define when/how this decision the decision should be realized and if/when it should be re-visited. Links to other decisions and resources might appear here as well.}
-
 <!-- source: docs/ADR/AGENTS.md -->
 # Architecture Decision Records
 
@@ -1524,6 +1431,81 @@ The repository owner authorized write-enabled experiments on 2026-12-02. Althoug
 - The pool has zero registered agents and zero current job requests. No Windows build worker is available to execute a pipeline.
 - Pool, queue, agent-list, and job-request reads returned HTTP 200. No ADO state was changed.
 - The project also has no pipeline definitions. A runnable CI experiment therefore needs both a pipeline definition and a registered, online self-hosted Windows agent.
+
+<!-- source: docs/scratchpad/ado-tool-contract-plan.md -->
+---
+status: "Proposed plan; implementation not authorized by this note"
+date: "2026-12-03"
+decision-makers: "Repository owner"
+consulted: "Repository owner"
+informed: "Agentic loop engineering contributors"
+---
+
+# Azure DevOps local agent-tool contract
+
+> Follow-on to the [Azure DevOps agent-loop pilot](ado-read-only-loop-pilot.md). This is a plan, not authorization to change code or mutate Azure DevOps state.
+
+## Direction
+
+Build a small, typed local contract over Azure DevOps Server REST APIs. Keep its operations independent of the agent transport; add an MCP frontend only if real clients need one.
+
+Do not adopt a community MCP implementation as build-server infrastructure before auditing it. Use those projects as references for endpoint compatibility and authentication. Do not migrate to GitLab solely to obtain an MCP server.
+
+## Current evidence and gaps
+
+- Microsoft's [MCP FAQ](https://github.com/microsoft/azure-devops-mcp/blob/main/docs/FAQ.md) says its MCP server supports Azure DevOps Services, not on-premises Azure DevOps Server. “Local” refers to running the MCP process locally; it does not establish on-prem support.
+- The public [Azure DevOps Server 26H2 RC notes](https://learn.microsoft.com/en-us/azure/devops/server/release-notes/azuredevopsserver26h2?view=azure-devops) do not document a built-in MCP or agent interface.
+- REST access to the LAN Server has been exercised with NTLM and credentials from `.env`. The PR/build calls in this experiment were ad hoc; a reusable typed client, auth provider, and stable tool contract remain future work.
+- Windows Credential Manager/native integrated authentication has not yet been verified through a reusable client. Do not log or commit credentials.
+
+## Scope
+
+**In scope:** a Windows-local, read-only interface that helps an agent inspect this repository’s Azure DevOps PR validation and build state accurately.
+
+**Out of scope for the first implementation:** generic REST passthrough, automatic PR merge, unrestricted work-item mutation, unattended pipeline queueing, adding a third-party MCP package, or making normal PR CI depend on the LAN Server.
+
+## Staged plan
+
+### 1. Define the semantic contract and authentication boundary
+
+- Specify typed inputs, outputs, and normalized errors; do not expose arbitrary URLs, HTTP methods, or REST paths to the model.
+- Start with one useful read operation: `ado.pr.validation_status(repository, pull_request_id)`.
+- Return PR status and merge status, relevant source/target/merge commit SHAs, required Build Validation state, run ID, run result, and the source SHA validated. A build for an older merge SHA must not count as current validation.
+- Resolve the required policy/build relationship from Azure DevOps state where practical; avoid hardcoding a particular run number.
+- Test Windows integrated/Credential Manager authentication first. Keep any explicit credential fallback local and out of source control, logs, and tool output.
+
+### 2. Implement a narrow local read-only client
+
+- Place the client on the Windows workstation or agent host that needs the tools; call the existing LAN Server REST API.
+- Keep transport and authentication behind a small interface so a future MCP frontend can reuse the same behavior.
+- Bound requests and response size. Return explicit `not found`, `no validation`, `pending`, `failed`, `unauthorized`, and `unsupported` states instead of guessing or hiding errors.
+- Do not add retries until observed Server behavior justifies them.
+
+### 3. Add deterministic verification
+
+- Add isolated tests for response normalization and decision logic: matching versus stale validation SHA, pending/failed/succeeded runs, missing validation, and API error mapping.
+- Keep these tests offline and deterministic in normal CI. They must protect the decision an agent consumes, not merely test request wiring.
+- Provide a separate opt-in, read-only smoke check against the LAN Server for auth and API compatibility. Do not make a public or ordinary PR build depend on LAN availability or secrets.
+
+### 4. Pilot the operation in a real agent loop
+
+- Have an agent inspect one PR’s validation state using the tool and compare its structured result with the Azure DevOps UI/API.
+- Success requires the result to match the current PR merge commit and required policy, to distinguish stale/pending/failed validation, and to expose no credentials or unnecessary private content.
+- This pilot is inspection only; it does not authorize merge or other ADO writes.
+
+### 5. Extend only for demonstrated workflows
+
+- If useful, add explicit operations such as `ado.build.queue` and `ado.build.result`, each with bounded inputs and observable outcomes. Keep writes separate from reads; never add a generic “call REST” tool.
+- Add an MCP stdio frontend only when multiple agent clients need it. MCP handlers should call the same typed contract rather than duplicate auth, policy, or business logic.
+- Reassess community implementations only after auditing supported Server versions, URL handling, auth/token handling, TLS behavior, write scope, dependencies, and maintenance status.
+
+## Completion criteria
+
+1. A read-only tool reports the correct current PR validation state and exact validated SHA, agreeing with the Azure DevOps UI/API.
+2. Authentication works without an interactive prompt on the intended Windows host, with no credential leakage.
+3. Deterministic offline tests cover current, stale, pending, failed, missing, and error responses; default CI requires no ADO access.
+4. An agent uses the operation to answer a real repository workflow question without a human manually correlating PR and build pages.
+5. MCP remains an optional transport, not a prerequisite for the underlying capability.
 
 <!-- source: docs/scratchpad/adr-0001-bench-results-hierarchy-redesign.md -->
 ---

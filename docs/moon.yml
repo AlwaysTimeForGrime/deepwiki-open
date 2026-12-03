@@ -1,0 +1,89 @@
+language: unknown
+
+project:
+  title: Documentation
+  description: Documentation sources and deterministic documentation checks.
+
+tasks:
+  generate-llms:
+    command: python
+    args:
+      - scripts/generate_llms_txt.py
+    options:
+      cache: false
+      runFromWorkspaceRoot: true
+
+  check-agents-size:
+    command: uv
+    args:
+      - run
+      - --project
+      - bench
+      - --locked
+      - --extra
+      - test
+      - python
+      - scripts/check_agents_md_size.py
+    options:
+      cache: false
+      runFromWorkspaceRoot: true
+
+  check-generated:
+    command: uv
+    args:
+      - run
+      - --project
+      - bench
+      - --locked
+      - --extra
+      - test
+      - python
+      - scripts/check_generated_docs.py
+      - --strict
+    options:
+      cache: false
+      runFromWorkspaceRoot: true
+
+  build:
+    command: npx
+    args:
+      - --yes
+      - --package
+      - mystmd@1.14.0
+      - myst
+      - build
+      - --site
+      - --strict
+      - --check-links
+    options:
+      cache: false
+      runFromWorkspaceRoot: true
+
+  test-hygiene:
+    command: uv
+    args:
+      - run
+      - --project
+      - bench
+      - --locked
+      - --extra
+      - test
+      - python
+      - -m
+      - pytest
+      - bench/tests/test_docs_hygiene.py
+      - -q
+    options:
+      cache: false
+      runFromWorkspaceRoot: true
+
+  check:
+    command: noop
+    deps:
+      - docs:check-agents-size
+      - docs:check-generated
+      - docs:build
+      - docs:test-hygiene
+    options:
+      cache: false
+      runFromWorkspaceRoot: true

@@ -1,0 +1,10 @@
+language: unknown
+
+tasks:
+  docs:
+    command: noop
+    deps:
+      - docs:check
+    options:
+      cache: false
+      runFromWorkspaceRoot: true

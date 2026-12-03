@@ -76,8 +76,12 @@ def iter_docs(docs_dir: Path) -> list[DocPage]:
     pages: list[DocPage] = []
     for p in sorted(docs_dir.rglob("*.md")):
         rel = PurePosixPath(p.relative_to(docs_dir)).as_posix()
-        # Exclude archive/, bench-results/ (which has its own generated catalog), and generated files
-        if rel.startswith("archive/") or rel.startswith("bench-results/") or rel in ("llms.txt", "llms-full.txt"):
+        # Exclude the reusable template; its placeholders are not documentation content.
+        if (
+            rel.startswith("archive/")
+            or rel.startswith("bench-results/")
+            or rel in ("llms.txt", "llms-full.txt", "ADR/adr-template-full.myst.md")
+        ):
             continue
 
         text = p.read_text(encoding="utf-8-sig").replace("\r\n", "\n")
