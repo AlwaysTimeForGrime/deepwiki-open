@@ -1,0 +1,44 @@
+trigger:
+  branches:
+    include:
+      - main
+
+# Keep the toolchain in the service-accessible agent cache.
+variables:
+  uvExe: '$(Agent.ToolsDirectory)\uv\0.13.10\uv.exe'
+  UV_PYTHON_INSTALL_DIR: '$(Agent.ToolsDirectory)\uv\python'
+  UV_PYTHON_BIN_DIR: '$(Agent.ToolsDirectory)\uv\python\shims'
+  UV_TOOL_DIR: '$(Agent.ToolsDirectory)\uv\tools\versions'
+  UV_TOOL_BIN_DIR: '$(Agent.ToolsDirectory)\uv\tools\shims'
+
+pool:
+  name: Default
+
+steps:
+- checkout: self
+  clean: true
+
+- task: NodeTool@0
+  displayName: Use Node.js 22
+  inputs:
+    versionSpec: '22.x'
+- script: '"$(uvExe)" python install 3.13 --install-dir "$(Agent.ToolsDirectory)\uv\python"'
+  displayName: Prepare Python 3.13 in agent cache
+
+- script: '"$(uvExe)" --version && "$(uvExe)" python find 3.13'
+  displayName: Verify installed uv and Python 3.13
+
+- script: '"$(uvExe)" sync --project bench --locked --extra test --python 3.13'
+  displayName: Install locked documentation dependencies
+
+- script: '"$(uvExe)" run --project bench --locked --extra test python scripts/check_agents_md_size.py'
+  displayName: Check AGENTS.md size limits
+
+- script: '"$(uvExe)" run --project bench --locked --extra test python scripts/check_generated_docs.py --strict'
+  displayName: Check generated documentation freshness
+
+- script: npx --yes --package mystmd@1.14.0 myst build --site --strict --check-links
+  displayName: Build MyST docs and check links
+
+- script: '"$(uvExe)" run --project bench --locked --extra test python -m pytest bench/tests/test_docs_hygiene.py -q'
+  displayName: Test documentation hygiene regressions
