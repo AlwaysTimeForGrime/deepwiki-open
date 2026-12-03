@@ -28,6 +28,9 @@ steps:
 - script: npm ci --no-audit --no-fund
   displayName: Install pinned Moon CLI
 
+- script: 'echo ##vso[task.prependpath]$(Build.SourcesDirectory)\node_modules\.bin'
+  displayName: Add pinned Moon CLI to PATH
+
 - script: '"$(uvExe)" python install 3.13 --install-dir "$(Agent.ToolsDirectory)\uv\python"'
   displayName: Prepare Python 3.13 in agent cache
 
@@ -44,5 +47,5 @@ steps:
 - script: '"$(uvExe)" sync --project bench --locked --extra test --python 3.13'
   displayName: Install locked documentation dependencies
 
-- script: npm exec -- moon run root:docs
+- script: moon run root:docs
   displayName: Run documentation contracts with Moon

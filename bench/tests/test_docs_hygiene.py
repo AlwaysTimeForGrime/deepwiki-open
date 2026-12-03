@@ -147,7 +147,9 @@ def test_docs_guards_are_wired_into_precommit_and_ci() -> None:
     assert "entry: python scripts/check_generated_docs.py" in precommit
     for pipeline in (workflow, azure):
         assert "npm ci --no-audit --no-fund" in pipeline
-        assert "npm exec -- moon run root:docs" in pipeline
+        assert "moon run root:docs" in pipeline
+    assert r"node_modules\.bin" in azure
+    assert "$GITHUB_WORKSPACE/node_modules/.bin" in workflow
     assert "docs:check" in root_moon
     assert "check-agents-size:" in docs_moon
     assert "check-generated:" in docs_moon

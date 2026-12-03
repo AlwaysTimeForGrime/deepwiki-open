@@ -77,9 +77,9 @@ See `docs/ADR/0002-documentation-hygiene.myst.md` for the specification.
 
 Moonrepo provides the repository task graph. The configured projects are the repository root and `docs/`; `api/` and `bench/` are not separate Moon projects.
 
-- `npm ci` installs the Moon CLI version pinned in `package.json` and `package-lock.json`.
-- `npm exec -- moon run root:docs` runs the documentation checks used locally and in CI.
-- `npm exec -- moon run docs:generate-llms` regenerates the documentation indexes after source changes; generation is intentionally separate from verification.
+- `npm ci` installs the pinned Moon CLI under `node_modules/.bin`; add that directory to `PATH` or use a globally installed `moon` command.
+- `moon run root:docs` runs the documentation checks used locally and in CI.
+- `moon run docs:generate-llms` regenerates the documentation indexes after source changes; generation is intentionally separate from verification.
 
 ## Documentation layout
 

@@ -22,6 +22,9 @@ jobs:
       - name: Install pinned Moon CLI
         run: npm ci --no-audit --no-fund
 
+      - name: Add pinned Moon CLI to PATH
+        run: echo "$GITHUB_WORKSPACE/node_modules/.bin" >> "$GITHUB_PATH"
+
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
@@ -40,4 +43,4 @@ jobs:
         run: uv sync --project bench --locked --extra test --python 3.13
 
       - name: Run documentation contracts with Moon
-        run: npm exec -- moon run root:docs
+        run: moon run root:docs
