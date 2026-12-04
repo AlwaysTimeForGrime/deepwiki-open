@@ -91,7 +91,7 @@ The PAT is write-enabled only for Project/Team reads and Test Management writes.
 
 ## Agentic run evidence
 
-The validation pipeline maps its existing `System.AccessToken` only to HTTPS reads of the current PR, linked work-item IDs, and run-ID tags; inaccessible metadata is marked unavailable rather than guessed. The token is not available to test code or MCP tools.
+The validation pipeline maps its existing `System.AccessToken` only to the manifest task, which makes read-only HTTPS requests to the current PR, linked work-item IDs, and run-ID tags through `ADO_HTTPS_COLLECTION_URI`. It rejects HTTP collection URLs and leaves inaccessible metadata unavailable rather than guessing. The token is not available to test code or MCP tools.
 
 The OpenWiki YAML is configured to publish the source commit, updater commit, PR ID, and updater result for its Test Plan case. That case remains unexecuted until the YAML is registered and its provider credentials and cost controls are verified. Neither pipeline merges a PR.
 
