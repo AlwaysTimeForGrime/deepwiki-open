@@ -69,5 +69,11 @@ explicit merge action and, after current policies pass, syncs local `main`.
 See the linked guide for its fast-forward preflight and success contract. Do
 not run push, complete, or sync commands unless the task authorizes them.
 
+
+When merge is already authorized and a review pause is unnecessary,
+`moon run root:ado-pr -- ship` combines PR create/reuse, policy-gated completion,
+and verified main sync. Use the review-first sequence above when inspection is
+needed; invoking `ship` itself authorizes the merge.
+
 Report the changed paths, checks actually run and their results, plus any pre-existing failures or user-owned changes left untouched. See [commit and release conventions](../README.md#commit-messages).
 

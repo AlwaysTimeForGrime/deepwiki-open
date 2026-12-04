@@ -355,6 +355,15 @@ def create_pr(args: argparse.Namespace, client: AdoClient) -> None:
     _print_pr(pr)
 
 
+def ship_pr(args: argparse.Namespace, client: AdoClient) -> None:
+    """Push/create the current branch PR, then explicitly complete and sync it."""
+    create_pr(args, client)
+    complete_pr(
+        argparse.Namespace(pr_id=None, sync_main=True, timeout=args.timeout),
+        client,
+    )
+
+
 def resolve_pr_id(client: AdoClient, repo_id: str, pr_id: int | None) -> int:
     if pr_id is not None:
         return pr_id
@@ -529,6 +538,14 @@ def build_parser() -> argparse.ArgumentParser:
     create = commands.add_parser("create", help="Push the current topic branch and create/reuse its PR.")
     create.add_argument("--title")
     create.add_argument("--description")
+    ship = commands.add_parser(
+        "ship",
+        help="Push/create or reuse a PR, pass policies, merge, and sync main.",
+    )
+    ship.add_argument("--title")
+    ship.add_argument("--description")
+    ship.add_argument("--timeout", type=int, default=1800, help="Maximum policy/merge wait in seconds.")
+
     status = commands.add_parser("status", help="Show PR and required-policy state.")
     status.add_argument("pr_id", type=int, nargs="?")
     complete = commands.add_parser(
@@ -558,6 +575,7 @@ def main(argv: list[str] | None = None) -> int:
             client = AdoClient()
             {
                 "create": create_pr,
+                "ship": ship_pr,
                 "status": show_status,
                 "complete": complete_pr,
             }[args.command](args, client)

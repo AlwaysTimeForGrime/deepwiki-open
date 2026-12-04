@@ -18,6 +18,7 @@ from ado_pr import (
     preflight_main_sync,
     require_main_target,
     resolve_pr_id,
+    ship_pr,
     sync_main,
 )
 
@@ -215,6 +216,39 @@ class PrResolutionTests(unittest.TestCase):
             complete_pr(args, client)
         sync_main.assert_not_called()
 
+
+
+
+
+class ShipWorkflowTests(unittest.TestCase):
+    def test_ship_creates_pr_then_completes_and_syncs_main(self) -> None:
+        args = build_parser().parse_args(
+            ["ship", "--title", "Title", "--description", "Description", "--timeout", "45"]
+        )
+        client = Mock()
+        with (
+            patch("ado_pr.create_pr") as create,
+            patch("ado_pr.complete_pr") as complete,
+        ):
+            ship_pr(args, client)
+
+        create.assert_called_once_with(args, client)
+        complete_args, complete_client = complete.call_args.args
+        self.assertIsNone(complete_args.pr_id)
+        self.assertTrue(complete_args.sync_main)
+        self.assertEqual(complete_args.timeout, 45)
+        self.assertIs(complete_client, client)
+
+    def test_create_failure_prevents_ship_completion(self) -> None:
+        args = build_parser().parse_args(["ship"])
+        client = Mock()
+        with (
+            patch("ado_pr.create_pr", side_effect=AdoError("push failed")),
+            patch("ado_pr.complete_pr") as complete,
+            self.assertRaisesRegex(AdoError, "push failed"),
+        ):
+            ship_pr(args, client)
+        complete.assert_not_called()
 
 
 class PolicyProgressTests(unittest.TestCase):
