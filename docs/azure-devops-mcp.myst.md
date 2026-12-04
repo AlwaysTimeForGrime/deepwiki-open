@@ -102,6 +102,20 @@ further local changes. If the command fails or omits the confirmation, do not
 assume sync succeeded. Use standalone `sync-main` when the merge is already
 complete or synchronization is not part of the authorized completion.
 
+When merge is already authorized and a review pause is unnecessary, use the
+one-shot command:
+
+```powershell
+moon run root:ado-pr -- ship
+```
+
+`ship` pushes the current clean topic branch, creates or reuses its PR, prints
+the PR details, then applies the same blocking-policy/SHA checks, merges, and
+syncs `main`. Invoking `ship` explicitly authorizes that merge; it does not
+pause for separate review and it retains the source branch. Use the review-first
+sequence above when inspection is needed.
+
+
 The helper reads `AZURE_USERNAME` and `AZURE_PASSWORD` from the repository
 `.env`, uses NTLM over HTTPS, and validates the server with the local PEM
 certificate. Credentials are sent to `curl.exe` through stdin, not command-line
