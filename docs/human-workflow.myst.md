@@ -64,9 +64,10 @@ moon run root:ado-pr -- complete --sync-main
 also accept an explicit PR ID. Inspect validation with `status`, then run
 `complete` only when merge is authorized. `complete` waits for current blocking
 policies, refuses stale validation or conflicts, and verifies that `main`
-points to the merge commit. `--sync-main` preflights a clean worktree, then
-switches to `main` and fast-forward pulls only after the merge is verified.
-Without that option, use `moon run root:ado-pr -- sync-main` separately. See the
+points to the merge commit. `--sync-main` preflights a clean worktree and
+fast-forwardable local `main` before the ADO merge; after pulling, it confirms
+the fetched SHA and clean worktree. Without that option, use
+`moon run root:ado-pr -- sync-main` separately. See the
 [ADO PR workflow and credential boundary](azure-devops-mcp.myst.md#azure-devops-pr-workflow).
 
 ## 6. Make releases deliberately

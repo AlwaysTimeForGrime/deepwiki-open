@@ -1323,10 +1323,12 @@ same branch). Its default title is the latest commit subject. `status` and
 PR from the current topic branch and fail closed on `main`, no match, or
 ambiguity. `complete` waits for current blocking policies, requests a
 no-fast-forward merge without deleting the topic branch, and verifies that
-`main` points at the merge commit. Add `--sync-main` to preflight a clean
-worktree and, after verified completion, switch to `main` and fast-forward pull
-from `origin`. Use the standalone `sync-main` command when the merge is already
-complete or synchronization is not part of the authorized completion.
+`main` points at the merge commit. With `--sync-main`, it first checks that the
+worktree is clean and local `main` can fast-forward to freshly fetched
+`origin/main`, before making any ADO merge request. After the pull it verifies
+that local `HEAD` matches the fetched commit, rechecks cleanliness, and prints
+the synchronized SHA. Use the standalone `sync-main` command when the merge is
+already complete or synchronization is not part of the authorized completion.
 
 The helper reads `AZURE_USERNAME` and `AZURE_PASSWORD` from the repository
 `.env`, uses NTLM over HTTPS, and validates the server with the local PEM
@@ -1535,9 +1537,10 @@ moon run root:ado-pr -- complete --sync-main
 also accept an explicit PR ID. Inspect validation with `status`, then run
 `complete` only when merge is authorized. `complete` waits for current blocking
 policies, refuses stale validation or conflicts, and verifies that `main`
-points to the merge commit. `--sync-main` preflights a clean worktree, then
-switches to `main` and fast-forward pulls only after the merge is verified.
-Without that option, use `moon run root:ado-pr -- sync-main` separately. See the
+points to the merge commit. `--sync-main` preflights a clean worktree and
+fast-forwardable local `main` before the ADO merge; after pulling, it confirms
+the fetched SHA and clean worktree. Without that option, use
+`moon run root:ado-pr -- sync-main` separately. See the
 [ADO PR workflow and credential boundary](azure-devops-mcp.myst.md#azure-devops-pr-workflow).
 
 ## 6. Make releases deliberately
