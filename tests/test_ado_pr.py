@@ -2,11 +2,22 @@ from __future__ import annotations
 
 import sys
 import unittest
+from contextlib import redirect_stdout
+from io import StringIO
 from pathlib import Path
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-
-from ado_pr import AdoError, blocking_policy_failures, require_main_target
+from ado_pr import (
+    AdoError,
+    _print_changed_progress,
+    blocking_policy_failures,
+    build_parser,
+    complete_pr,
+    policy_wait_summary,
+    require_main_target,
+    resolve_pr_id,
+)
 
 
 class BlockingPolicyTests(unittest.TestCase):
@@ -71,6 +82,158 @@ class BlockingPolicyTests(unittest.TestCase):
         failures = blocking_policy_failures([], [self.evaluation], self.pr)
         self.assertTrue(any("No enabled blocking policy" in failure for failure in failures))
 
+
+
+class PrResolutionTests(unittest.TestCase):
+    @patch("ado_pr._current_branch", return_value="feature/workflow")
+    def test_resolves_unique_pr_from_current_topic_branch(self, current_branch) -> None:
+        client = Mock()
+        client.active_pr_for_branch.return_value = {"pullRequestId": 6}
+
+        self.assertEqual(resolve_pr_id(client, "repo-id", None), 6)
+        client.active_pr_for_branch.assert_called_once_with("repo-id", "feature/workflow")
+
+    def test_explicit_pr_id_does_not_require_a_topic_branch(self) -> None:
+        with patch("ado_pr._current_branch", side_effect=AssertionError):
+            self.assertEqual(resolve_pr_id(Mock(), "repo-id", 6), 6)
+
+    @patch("ado_pr._current_branch", return_value="feature/no-pr")
+    def test_missing_active_pr_fails_closed(self, _) -> None:
+        client = Mock()
+        client.active_pr_for_branch.return_value = None
+        with self.assertRaisesRegex(AdoError, "No active PR"):
+            resolve_pr_id(client, "repo-id", None)
+
+    @patch("ado_pr._current_branch", return_value="feature/multiple-prs")
+    def test_ambiguous_active_prs_fail_closed(self, _) -> None:
+        client = Mock()
+        client.active_pr_for_branch.side_effect = AdoError("Found 2 active PRs; refusing to choose.")
+        with self.assertRaisesRegex(AdoError, "Found 2 active PRs"):
+            resolve_pr_id(client, "repo-id", None)
+
+
+    @patch("ado_pr._current_branch", side_effect=AdoError("Run this operation from a topic branch"))
+    def test_omitted_pr_id_on_main_fails_closed(self, _):
+        with self.assertRaisesRegex(AdoError, "topic branch"):
+            resolve_pr_id(Mock(), "repo-id", None)
+
+    def test_optional_pr_id_and_sync_flag_parse(self) -> None:
+        parser = build_parser()
+        self.assertIsNone(parser.parse_args(["status"]).pr_id)
+        complete = parser.parse_args(["complete", "--sync-main"])
+        self.assertIsNone(complete.pr_id)
+        self.assertTrue(complete.sync_main)
+        self.assertEqual(parser.parse_args(["sync-main"]).command, "sync-main")
+
+    def test_sync_cleanliness_is_checked_before_api_access(self) -> None:
+        args = build_parser().parse_args(["complete", "6", "--sync-main"])
+        client = Mock()
+        with (
+            patch("ado_pr._require_clean_worktree", side_effect=AdoError("dirty worktree")),
+            self.assertRaisesRegex(AdoError, "dirty worktree"),
+        ):
+            complete_pr(args, client)
+        client.repository_id.assert_not_called()
+
+    def test_sync_occurs_only_after_verified_completion(self) -> None:
+        args = build_parser().parse_args(["complete", "6", "--sync-main"])
+        client = Mock()
+        client.repository_id.return_value = "repo-id"
+        client.pull_request.return_value = {
+            "pullRequestId": 6,
+            "status": "completed",
+            "targetRefName": "refs/heads/main",
+            "lastMergeCommit": {"commitId": "merge-sha"},
+        }
+        client.request.return_value = {
+            "value": [{"name": "refs/heads/main", "objectId": "merge-sha"}]
+        }
+        with (
+            patch("ado_pr._require_clean_worktree"),
+            patch("ado_pr.sync_main") as sync_main,
+        ):
+            complete_pr(args, client)
+        sync_main.assert_called_once_with(args, None)
+
+    def test_sync_does_not_run_if_main_verification_fails(self) -> None:
+        args = build_parser().parse_args(["complete", "6", "--sync-main"])
+        client = Mock()
+        client.repository_id.return_value = "repo-id"
+        client.pull_request.return_value = {
+            "pullRequestId": 6,
+            "status": "completed",
+            "targetRefName": "refs/heads/main",
+            "lastMergeCommit": {"commitId": "merge-sha"},
+        }
+        client.request.return_value = {"value": []}
+        with (
+            patch("ado_pr._require_clean_worktree"),
+            patch("ado_pr.sync_main") as sync_main,
+            self.assertRaisesRegex(AdoError, "main does not point"),
+        ):
+            complete_pr(args, client)
+        sync_main.assert_not_called()
+
+
+
+class PolicyProgressTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.pr = {
+            "lastMergeSourceCommit": {"commitId": "source-sha"},
+            "lastMergeTargetCommit": {"commitId": "target-sha"},
+            "mergeStatus": "queued",
+        }
+        self.policy = {"id": 7, "type": {"displayName": "Build"}}
+
+    def test_running_build_progress_names_policy_and_build(self) -> None:
+        evaluation = {
+            "configuration": {"id": 7},
+            "status": "running",
+            "context": {
+                "buildId": 22,
+                "lastMergeSourceCommitId": "source-sha",
+                "lastMergeTargetCommitId": "target-sha",
+            },
+        }
+        summary = policy_wait_summary([self.policy], [evaluation], self.pr)
+        self.assertIn("Build policy 7: running, build 22", summary)
+        self.assertIn("mergeability: queued", summary)
+
+    def test_missing_evaluation_is_named(self) -> None:
+        summary = policy_wait_summary([self.policy], [], self.pr)
+        self.assertIn("Build policy 7: awaiting evaluation", summary)
+
+    def test_stale_source_validation_is_named(self) -> None:
+        evaluation = {
+            "configuration": {"id": 7},
+            "status": "approved",
+            "context": {
+                "lastMergeSourceCommitId": "old-source-sha",
+                "lastMergeTargetCommitId": "target-sha",
+            },
+        }
+        summary = policy_wait_summary([self.policy], [evaluation], self.pr)
+        self.assertIn("source SHA mismatch", summary)
+
+    def test_current_approved_policy_has_no_pending_summary(self) -> None:
+        evaluation = {
+            "configuration": {"id": 7},
+            "status": "approved",
+            "context": {
+                "lastMergeSourceCommitId": "source-sha",
+                "lastMergeTargetCommitId": "target-sha",
+            },
+        }
+        pr = {**self.pr, "mergeStatus": "succeeded"}
+        self.assertIsNone(policy_wait_summary([self.policy], [evaluation], pr))
+
+    def test_unchanged_progress_is_printed_once(self) -> None:
+
+        output = StringIO()
+        with redirect_stdout(output):
+            previous = _print_changed_progress("Build policy 7: running", None)
+            _print_changed_progress("Build policy 7: running", previous)
+        self.assertEqual(output.getvalue().count("Waiting for ADO:"), 1)
 
 if __name__ == "__main__":
     unittest.main()
