@@ -28,3 +28,14 @@ tasks:
     options:
       cache: false
       runFromWorkspaceRoot: true
+  ado-pr:
+    command: pwsh
+    args:
+      - -NoLogo
+      - -NoProfile
+      - -NonInteractive
+      - -File
+      - scripts/ado_pr.ps1
+    options:
+      cache: false
+      runFromWorkspaceRoot: true

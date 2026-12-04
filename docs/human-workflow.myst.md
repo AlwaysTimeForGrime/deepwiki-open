@@ -52,7 +52,24 @@ Stage only the intended files. Direct `git commit -m "type(scope): summary"` is 
 
 ## 5. Open and merge a pull request
 
-Push the topic branch to `origin`, open a PR targeting `main` in Azure DevOps, and wait for the required Build Validation to pass before merging. The validation checks the documentation toolchain and tests; the Commitizen range check rejects non-conventional PR commits. Keep generated documentation current so the validation result reflects the source tree you intend to merge.
+Push and create a PR from a clean topic branch with the local helper:
+
+```powershell
+moon run root:ado-pr -- create
+```
+
+It prints the PR ID; inspect validation with `status` and explicitly merge with
+`complete` only when authorized:
+
+```powershell
+moon run root:ado-pr -- status <pr-id>
+moon run root:ado-pr -- complete <pr-id>
+moon run root:ado-pr -- sync-main
+```
+
+`complete` waits for current blocking policies, refuses stale validation or
+conflicts, and verifies that `main` points to the merge commit. `sync-main`
+requires a clean worktree. See the [ADO PR workflow and credential boundary](azure-devops-mcp.myst.md#azure-devops-pr-workflow).
 
 ## 6. Make releases deliberately
 
