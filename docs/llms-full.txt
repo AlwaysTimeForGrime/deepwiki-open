@@ -1057,8 +1057,9 @@ Treat pre-existing staged, modified, and untracked files as user-owned. Do not r
 
 - Read the root `AGENTS.md` and any closer `AGENTS.md`; inspect the relevant manifest and existing implementation pattern.
 - Confirm the task boundary and intended files. Check branch and per-path worktree state with `git status --short --branch` before actions that could move or rewrite work.
-- Optional repository orientation: see [Git tooling](git-tooling.myst.md) for the assessed read-only Git Extras commands and their limits.
-- Use the supplied branch/worktree. Do not switch branches, create worktrees, push, or merge without direction.
+- For explicitly PR-bound work, use or establish a topic branch before editing or committing. If the supplied checkout is `main`, establish a topic branch only as part of that requested PR workflow; do not make PR-bound commits on `main` or push directly to it. Preserve the supplied worktree.
+- For Azure DevOps PR/merge tasks, read the [local ADO workflow and credential guide](azure-devops-mcp.myst.md#azure-devops-pr-workflow) first and use `moon run root:ado-pr` for PR operations. The standard PR path uses `.env` plus the pinned local TLS certificate; the MCP does not expose PR writes.
+- Optional repository orientation: see [Git tooling](git-tooling.myst.md) for the assessed read-only Git Extras commands and their limits. Do not switch branches or create worktrees unless the requested task requires it.
 
 ## 2. Make a scoped change
 
@@ -1311,19 +1312,21 @@ the root Moon project:
 
 ```powershell
 moon run root:ado-pr -- create
-moon run root:ado-pr -- status <pr-id>
-moon run root:ado-pr -- complete <pr-id>
-moon run root:ado-pr -- sync-main
+moon run root:ado-pr -- status
+moon run root:ado-pr -- complete --sync-main
 ```
 
 `create` requires a clean worktree on a topic branch, pushes that branch to
 `origin`, and creates a PR to `main` (or reports the existing active PR for the
-same branch). Its default title is the latest commit subject. `status` reports
-the PR and blocking-policy evaluations. `complete` waits for current blocking
-policies to pass, requests a no-fast-forward merge without deleting the topic
-branch, and verifies that `main` points at the merge commit. `sync-main`
-requires a clean worktree, switches to `main`, and fast-forward pulls from
-`origin`.
+same branch). Its default title is the latest commit subject. `status` and
+`complete` accept an optional PR ID; without one, they resolve the unique active
+PR from the current topic branch and fail closed on `main`, no match, or
+ambiguity. `complete` waits for current blocking policies, requests a
+no-fast-forward merge without deleting the topic branch, and verifies that
+`main` points at the merge commit. Add `--sync-main` to preflight a clean
+worktree and, after verified completion, switch to `main` and fast-forward pull
+from `origin`. Use the standalone `sync-main` command when the merge is already
+complete or synchronization is not part of the authorized completion.
 
 The helper reads `AZURE_USERNAME` and `AZURE_PASSWORD` from the repository
 `.env`, uses NTLM over HTTPS, and validates the server with the local PEM
@@ -1484,7 +1487,7 @@ This guide covers the normal path from a local change to a validated pull reques
 
 1. Read the root `AGENTS.md` and the nearest `AGENTS.md` for the area you will change.
 2. Check the current branch and `git status`. Preserve existing local work; do not clean or reset files you did not create.
-3. Start from an up-to-date `main` and create a topic branch for the change. `main` is protected by required Azure DevOps Build Validation; use a pull request rather than pushing directly to it.
+3. Start from an up-to-date `main` and create a topic branch **before editing or committing**. `main` is protected by required Azure DevOps Build Validation; use a pull request rather than pushing directly to it.
 
 ## 2. Use the repository's environments
 
@@ -1524,20 +1527,18 @@ Push and create a PR from a clean topic branch with the local helper:
 
 ```powershell
 moon run root:ado-pr -- create
+moon run root:ado-pr -- status
+moon run root:ado-pr -- complete --sync-main
 ```
 
-It prints the PR ID; inspect validation with `status` and explicitly merge with
-`complete` only when authorized:
-
-```powershell
-moon run root:ado-pr -- status <pr-id>
-moon run root:ado-pr -- complete <pr-id>
-moon run root:ado-pr -- sync-main
-```
-
-`complete` waits for current blocking policies, refuses stale validation or
-conflicts, and verifies that `main` points to the merge commit. `sync-main`
-requires a clean worktree. See the [ADO PR workflow and credential boundary](azure-devops-mcp.myst.md#azure-devops-pr-workflow).
+`status` and `complete` resolve the active PR for the current topic branch; both
+also accept an explicit PR ID. Inspect validation with `status`, then run
+`complete` only when merge is authorized. `complete` waits for current blocking
+policies, refuses stale validation or conflicts, and verifies that `main`
+points to the merge commit. `--sync-main` preflights a clean worktree, then
+switches to `main` and fast-forward pulls only after the merge is verified.
+Without that option, use `moon run root:ado-pr -- sync-main` separately. See the
+[ADO PR workflow and credential boundary](azure-devops-mcp.myst.md#azure-devops-pr-workflow).
 
 ## 6. Make releases deliberately
 
