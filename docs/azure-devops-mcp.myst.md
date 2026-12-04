@@ -108,6 +108,7 @@ blocking; this is clearer progress output, not a relaxation of the merge gate.
 
 The helper labels the push/PR-creation stages and reports policy-state changes
 immediately, then repeats an unchanged wait status every 30 seconds.
+Git push uses its progress meter and streams its diagnostics to task output.
 
 When merge is already authorized and a review pause is unnecessary, use the
 one-shot command:
