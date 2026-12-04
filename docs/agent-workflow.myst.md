@@ -20,8 +20,9 @@ Treat pre-existing staged, modified, and untracked files as user-owned. Do not r
 
 - Read the root `AGENTS.md` and any closer `AGENTS.md`; inspect the relevant manifest and existing implementation pattern.
 - Confirm the task boundary and intended files. Check branch and per-path worktree state with `git status --short --branch` before actions that could move or rewrite work.
-- Optional repository orientation: see [Git tooling](git-tooling.myst.md) for the assessed read-only Git Extras commands and their limits.
-- Use the supplied branch/worktree. Do not switch branches, create worktrees, push, or merge without direction.
+- For explicitly PR-bound work, use or establish a topic branch before editing or committing. If the supplied checkout is `main`, establish a topic branch only as part of that requested PR workflow; do not make PR-bound commits on `main` or push directly to it. Preserve the supplied worktree.
+- For Azure DevOps PR/merge tasks, read the [local ADO workflow and credential guide](azure-devops-mcp.myst.md#azure-devops-pr-workflow) first and use `moon run root:ado-pr` for PR operations. The standard PR path uses `.env` plus the pinned local TLS certificate; the MCP does not expose PR writes.
+- Optional repository orientation: see [Git tooling](git-tooling.myst.md) for the assessed read-only Git Extras commands and their limits. Do not switch branches or create worktrees unless the requested task requires it.
 
 ## 2. Make a scoped change
 

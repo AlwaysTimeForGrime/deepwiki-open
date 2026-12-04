@@ -78,6 +78,62 @@ def blocking_policy_failures(
     return failures
 
 
+def policy_wait_summary(
+    policies: list[dict[str, Any]],
+    evaluations: list[dict[str, Any]],
+    pr: dict[str, Any],
+) -> str | None:
+    """Describe blocking policy work that still prevents PR completion."""
+    if not policies:
+        pending = ["no enabled blocking policy is configured for main"]
+    else:
+        evaluations_by_id = {
+            str((item.get("configuration") or {}).get("id")): item
+            for item in evaluations
+        }
+        source_sha = (pr.get("lastMergeSourceCommit") or {}).get("commitId")
+        target_sha = (pr.get("lastMergeTargetCommit") or {}).get("commitId")
+        pending = []
+
+        for policy in policies:
+            policy_id = str(policy.get("id"))
+            name = (policy.get("type") or {}).get("displayName") or "Required policy"
+            evaluation = evaluations_by_id.get(policy_id)
+            if evaluation is None:
+                pending.append(f"{name} policy {policy_id}: awaiting evaluation")
+                continue
+
+            context = evaluation.get("context") or {}
+            issues = []
+            status = evaluation.get("status") or "unknown"
+            if status != "approved":
+                issues.append(status)
+            if context.get("buildIsNotCurrent") is True:
+                issues.append("stale validation")
+            if name.lower() == "build":
+                if context.get("lastMergeSourceCommitId") != source_sha:
+                    issues.append("source SHA mismatch")
+                if context.get("lastMergeTargetCommitId") != target_sha:
+                    issues.append("target SHA mismatch")
+            if issues:
+                build_id = context.get("buildId")
+                build = f", build {build_id}" if build_id is not None else ""
+                pending.append(
+                    f"{name} policy {policy_id}: {', '.join(issues)}{build}"
+                )
+
+    merge_status = pr.get("mergeStatus")
+    if merge_status != "succeeded":
+        pending.append(f"mergeability: {merge_status or 'awaiting evaluation'}")
+    return "; ".join(pending) or None
+
+
+def _print_changed_progress(current: str | None, previous: str | None) -> str | None:
+    if current is not None and current != previous:
+        print(f"Waiting for ADO: {current}", flush=True)
+    return current
+
+
 class AdoClient:
     def __init__(self) -> None:
         values = dotenv_values(ROOT / ".env")
@@ -299,10 +355,21 @@ def create_pr(args: argparse.Namespace, client: AdoClient) -> None:
     _print_pr(pr)
 
 
+def resolve_pr_id(client: AdoClient, repo_id: str, pr_id: int | None) -> int:
+    if pr_id is not None:
+        return pr_id
+    branch = _current_branch()
+    pr = client.active_pr_for_branch(repo_id, branch)
+    if pr is None:
+        raise AdoError(f"No active PR from topic branch {branch!r} targets main.")
+    return int(pr["pullRequestId"])
+
+
 def show_status(args: argparse.Namespace, client: AdoClient) -> None:
     repo_id = client.repository_id()
-    pr = client.pull_request(repo_id, args.pr_id)
-    policies, evaluations = client.policy_state(repo_id, args.pr_id)
+    pr_id = resolve_pr_id(client, repo_id, args.pr_id)
+    pr = client.pull_request(repo_id, pr_id)
+    policies, evaluations = client.policy_state(repo_id, pr_id)
     _print_pr(pr)
     print(
         json.dumps(
@@ -335,24 +402,30 @@ def require_main_target(pr: dict[str, Any]) -> None:
 
 
 def complete_pr(args: argparse.Namespace, client: AdoClient) -> None:
+    if args.sync_main:
+        _require_clean_worktree()
     repo_id = client.repository_id()
+    pr_id = resolve_pr_id(client, repo_id, args.pr_id)
     deadline = time.monotonic() + args.timeout
     pr: dict[str, Any]
+    last_progress: str | None = None
     while True:
-        pr = client.pull_request(repo_id, args.pr_id)
+        pr = client.pull_request(repo_id, pr_id)
         require_main_target(pr)
         if pr.get("status") == "completed":
             verify_main(client, repo_id, pr)
             _print_pr(pr)
+            if args.sync_main:
+                sync_main(args, None)
             return
         if pr.get("status") != "active":
-            raise AdoError(f"PR {args.pr_id} is {pr.get('status')!r}, not active.")
+            raise AdoError(f"PR {pr_id} is {pr.get('status')!r}, not active.")
         if pr.get("isDraft"):
             raise AdoError("Draft PRs cannot be completed by this helper.")
         if pr.get("mergeStatus") == "conflicts":
             raise AdoError("ADO reports merge conflicts; refusing completion.")
 
-        policies, evaluations = client.policy_state(repo_id, args.pr_id)
+        policies, evaluations = client.policy_state(repo_id, pr_id)
         failures = blocking_policy_failures(policies, evaluations, pr)
         if not failures and pr.get("mergeStatus") == "succeeded":
             source_commit = (pr.get("lastMergeSourceCommit") or {}).get("commitId")
@@ -360,7 +433,7 @@ def complete_pr(args: argparse.Namespace, client: AdoClient) -> None:
                 raise AdoError("ADO did not report the current source commit SHA.")
             client.request(
                 "PATCH",
-                f"{quote(PROJECT, safe='')}/_apis/git/repositories/{repo_id}/pullrequests/{args.pr_id}",
+                f"{quote(PROJECT, safe='')}/_apis/git/repositories/{repo_id}/pullrequests/{pr_id}",
                 body={
                     "status": "completed",
                     "lastMergeSourceCommit": {"commitId": source_commit},
@@ -382,21 +455,29 @@ def complete_pr(args: argparse.Namespace, client: AdoClient) -> None:
         )
         if terminal_failure:
             raise AdoError("Required policy failed: " + "; ".join(failures))
+        progress = policy_wait_summary(policies, evaluations, pr)
         if time.monotonic() >= deadline:
-            raise AdoError("Timed out waiting for current blocking policies: " + "; ".join(failures))
-        print("Waiting for current mergeability and blocking policy approval...", flush=True)
+            raise AdoError(
+                "Timed out waiting for current blocking policies: "
+                + ("; ".join(failures) or progress or "mergeability is still pending.")
+            )
+        last_progress = _print_changed_progress(progress, last_progress)
         time.sleep(min(15, max(1, deadline - time.monotonic())))
 
     while time.monotonic() < deadline:
-        pr = client.pull_request(repo_id, args.pr_id)
+        pr = client.pull_request(repo_id, pr_id)
         if pr.get("status") == "completed":
             verify_main(client, repo_id, pr)
             _print_pr(pr)
+            if args.sync_main:
+                sync_main(args, None)
             return
         if pr.get("mergeStatus") in {"conflicts", "failure", "rejectedByPolicy"}:
             raise AdoError(f"ADO did not complete the merge: {pr.get('mergeStatus')}.")
         time.sleep(5)
     raise AdoError("ADO accepted completion but the PR did not finish before the timeout.")
+
+
 
 
 def verify_main(client: AdoClient, repo_id: str, pr: dict[str, Any]) -> None:
@@ -430,11 +511,22 @@ def build_parser() -> argparse.ArgumentParser:
     create.add_argument("--title")
     create.add_argument("--description")
     status = commands.add_parser("status", help="Show PR and required-policy state.")
-    status.add_argument("pr_id", type=int)
-    complete = commands.add_parser("complete", help="Wait for policies, complete the PR, and verify main.")
-    complete.add_argument("pr_id", type=int)
+    status.add_argument("pr_id", type=int, nargs="?")
+    complete = commands.add_parser(
+        "complete",
+        help="Wait for policies, complete the PR, and verify main.",
+    )
+    complete.add_argument("pr_id", type=int, nargs="?")
+    complete.add_argument(
+        "--sync-main",
+        action="store_true",
+        help="After verified merge, switch to main and fast-forward pull.",
+    )
     complete.add_argument("--timeout", type=int, default=1800, help="Maximum policy/merge wait in seconds.")
-    commands.add_parser("sync-main", help="Switch to main and fast-forward pull; requires a clean worktree.")
+    commands.add_parser(
+        "sync-main",
+        help="Switch to main and fast-forward pull; requires a clean worktree.",
+    )
     return parser
 
 

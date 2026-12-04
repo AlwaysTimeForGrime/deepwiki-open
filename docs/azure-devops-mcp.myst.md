@@ -81,19 +81,21 @@ the root Moon project:
 
 ```powershell
 moon run root:ado-pr -- create
-moon run root:ado-pr -- status <pr-id>
-moon run root:ado-pr -- complete <pr-id>
-moon run root:ado-pr -- sync-main
+moon run root:ado-pr -- status
+moon run root:ado-pr -- complete --sync-main
 ```
 
 `create` requires a clean worktree on a topic branch, pushes that branch to
 `origin`, and creates a PR to `main` (or reports the existing active PR for the
-same branch). Its default title is the latest commit subject. `status` reports
-the PR and blocking-policy evaluations. `complete` waits for current blocking
-policies to pass, requests a no-fast-forward merge without deleting the topic
-branch, and verifies that `main` points at the merge commit. `sync-main`
-requires a clean worktree, switches to `main`, and fast-forward pulls from
-`origin`.
+same branch). Its default title is the latest commit subject. `status` and
+`complete` accept an optional PR ID; without one, they resolve the unique active
+PR from the current topic branch and fail closed on `main`, no match, or
+ambiguity. `complete` waits for current blocking policies, requests a
+no-fast-forward merge without deleting the topic branch, and verifies that
+`main` points at the merge commit. Add `--sync-main` to preflight a clean
+worktree and, after verified completion, switch to `main` and fast-forward pull
+from `origin`. Use the standalone `sync-main` command when the merge is already
+complete or synchronization is not part of the authorized completion.
 
 The helper reads `AZURE_USERNAME` and `AZURE_PASSWORD` from the repository
 `.env`, uses NTLM over HTTPS, and validates the server with the local PEM
