@@ -133,10 +133,10 @@ For agents and other non-interactive callers, pass the conventional subject dire
 git commit -m "docs(agents): describe commit metadata"
 ```
 
-Install the tools and hook once per clone:
+Install the tools and hook once per clone. Keep the local Commitizen version aligned with CI:
 
 ```powershell
-uv tool install commitizen
+uv tool install "commitizen==4.20.1"
 uv tool install pre-commit
 pre-commit install --hook-type commit-msg
 ```
