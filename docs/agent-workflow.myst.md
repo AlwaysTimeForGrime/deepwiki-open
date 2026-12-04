@@ -49,7 +49,7 @@ Use a Conventional Commit subject `type(scope): summary`. The scope names the af
 git commit -m "docs(agents): clarify verification workflow"
 ```
 
-Never bypass the hook with `--no-verify`. Do not commit, push, merge, or release unless requested. `cz bump` changes the version and changelog and creates a commit and tag; a release baseline tag must exist before the first bump.
+Never bypass the hook with `--no-verify`. Do not commit, push, merge, or release unless requested. `cz bump` changes the version and changelog and creates a commit and tag; a release baseline tag matching `cz.yaml` must exist before the first bump. A normal bump also requires an eligible conventional commit after that tag. `NO_COMMITS_FOUND` means no bump was made; do not use `--allow-no-commit` unless a version-only release was explicitly requested.
 
 ### Azure DevOps pull request workflow
 
