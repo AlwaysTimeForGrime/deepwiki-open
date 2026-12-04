@@ -15,8 +15,10 @@ from ado_pr import (
     build_parser,
     complete_pr,
     policy_wait_summary,
+    preflight_main_sync,
     require_main_target,
     resolve_pr_id,
+    sync_main,
 )
 
 
@@ -125,15 +127,26 @@ class PrResolutionTests(unittest.TestCase):
         self.assertTrue(complete.sync_main)
         self.assertEqual(parser.parse_args(["sync-main"]).command, "sync-main")
 
-    def test_sync_cleanliness_is_checked_before_api_access(self) -> None:
+    def test_sync_preflight_runs_before_api_access(self) -> None:
         args = build_parser().parse_args(["complete", "6", "--sync-main"])
         client = Mock()
         with (
-            patch("ado_pr._require_clean_worktree", side_effect=AdoError("dirty worktree")),
-            self.assertRaisesRegex(AdoError, "dirty worktree"),
+            patch("ado_pr.preflight_main_sync", side_effect=AdoError("dirty or diverged main")),
+            self.assertRaisesRegex(AdoError, "dirty or diverged"),
         ):
             complete_pr(args, client)
         client.repository_id.assert_not_called()
+
+    def test_preflight_rejects_non_fast_forward_before_remote_write(self) -> None:
+        with (
+            patch("ado_pr._require_clean_worktree"),
+            patch("ado_pr._git", side_effect=["", AdoError("not an ancestor")]) as git,
+            self.assertRaisesRegex(AdoError, "cannot fast-forward"),
+        ):
+            preflight_main_sync()
+        git.assert_any_call("fetch", "origin", "main")
+        git.assert_any_call("merge-base", "--is-ancestor", "main", "FETCH_HEAD")
+
 
     def test_sync_occurs_only_after_verified_completion(self) -> None:
         args = build_parser().parse_args(["complete", "6", "--sync-main"])
@@ -149,11 +162,39 @@ class PrResolutionTests(unittest.TestCase):
             "value": [{"name": "refs/heads/main", "objectId": "merge-sha"}]
         }
         with (
-            patch("ado_pr._require_clean_worktree"),
+            patch("ado_pr.preflight_main_sync"),
             patch("ado_pr.sync_main") as sync_main,
         ):
             complete_pr(args, client)
         sync_main.assert_called_once_with(args, None)
+
+    def test_sync_reports_verified_clean_head(self) -> None:
+        args = build_parser().parse_args(["sync-main"])
+        output = StringIO()
+        with (
+            patch("ado_pr.preflight_main_sync"),
+            patch(
+                "ado_pr._git",
+                side_effect=["feature/workflow", "", "", "abcdef0123456789", "abcdef0123456789"],
+            ),
+            patch("ado_pr._require_clean_worktree") as require_clean,
+            redirect_stdout(output),
+        ):
+            sync_main(args, None)
+        self.assertIn("abcdef012345", output.getvalue())
+        self.assertIn("worktree clean", output.getvalue())
+        require_clean.assert_called_once_with()
+
+    def test_sync_refuses_to_report_if_local_head_differs_from_fetched_main(self) -> None:
+        args = build_parser().parse_args(["sync-main"])
+        with (
+            patch("ado_pr.preflight_main_sync"),
+            patch("ado_pr._git", side_effect=["main", "", "fetched-sha", "local-sha"]),
+            patch("ado_pr._require_clean_worktree"),
+            self.assertRaisesRegex(AdoError, "does not match fetched origin/main"),
+        ):
+            sync_main(args, None)
+
 
     def test_sync_does_not_run_if_main_verification_fails(self) -> None:
         args = build_parser().parse_args(["complete", "6", "--sync-main"])
@@ -167,7 +208,7 @@ class PrResolutionTests(unittest.TestCase):
         }
         client.request.return_value = {"value": []}
         with (
-            patch("ado_pr._require_clean_worktree"),
+            patch("ado_pr.preflight_main_sync"),
             patch("ado_pr.sync_main") as sync_main,
             self.assertRaisesRegex(AdoError, "main does not point"),
         ):
