@@ -5,21 +5,39 @@ description: Provides repository development and test entrypoints and explains d
 tags: [operations, testing, documentation-hygiene, ci]
 verified:
   - by: openwiki/0.9.0
-    at: 2026-11-30T02:38:51.337Z
+    at: 2026-12-04T19:16:07.938Z
 sources:
   - id: openwiki-source-dc5a77ea87637470e8b09c6f
     resource: repo://.github/workflows/docs-hygiene.yml
+  - id: openwiki-source-6d4b4e707b8d60b6ccfa3425
+    resource: repo://.github/workflows/openwiki-update.yml
   - id: openwiki-source-4d1645cb6317345817452838
     resource: repo://.pre-commit-config.yaml
   - id: openwiki-source-3735ab176e28991527cac53d
     resource: repo://api/pyproject.toml
   - id: openwiki-source-5fede8072dc5e1997edd8ad3
     resource: repo://api/README.md
+  - id: openwiki-source-a34c71bdf7a2fddbac30f06f
+    resource: repo://azure-openwiki.yml
+  - id: openwiki-source-1f98a15b17672601d63fde98
+    resource: repo://docs/moon.yml
+  - id: openwiki-source-d946d2db0e3011f41cb02487
+    resource: repo://docs/openwiki-workflow.myst.md
+  - id: openwiki-source-ba0f683052f0828216e448d4
+    resource: repo://moon.yml
+  - id: openwiki-source-112653815ecb1506042bafa1
+    resource: repo://myst.yml
+  - id: openwiki-source-23775c3de52f3ab95a13cb8b
+    resource: repo://README.md
   - id: openwiki-source-a090569a3ae095d93b504c48
     resource: repo://scripts/check_agents_md_size.py
   - id: openwiki-source-347c8c7bad28f4b4d07a7587
     resource: repo://scripts/check_generated_docs.py
-generated: { by: "omp", at: "2026-11-30T02:38:51.337Z" }
+  - id: openwiki-source-ad4f0c94121857bb5458bd25
+    resource: repo://scripts/generate_llms_txt.py
+  - id: openwiki-source-1e046b2675b52d9e13976e40
+    resource: repo://scripts/openwiki_ado_pr.ps1
+generated: { by: "omp", at: "2026-12-04T19:16:07.938Z" }
 ---
 
 # Development and Repository Guards
@@ -36,9 +54,15 @@ The bench is a separately installable project with a `deepwiki-bench` CLI and a 
 
 `check_agents_md_size.py` uses Git's tracked-file listing and standard-library Python to enforce three context budgets: root `AGENTS.md`, each non-root file, and the cumulative root-to-leaf chain. It normalizes line endings before counting, avoiding cross-platform count drift.
 
-`check_generated_docs.py` invokes generated-doc check modes rather than rewriting outputs. It always checks the generated `llms.txt` surfaces; when it finds a Python interpreter that can import the bench CLI and the results module exists, it also runs `deepwiki-bench results index --check`. In strict mode or CI, absence of a usable bench interpreter is an error; outside strict mode it reports that the results check was skipped.
+`check_generated_docs.py` always runs `scripts/generate_llms_txt.py --check`. It adds the bench results-index check only when a usable Python interpreter can import the bench CLI and `bench/deepwiki_bench/results.py` exists. If no usable interpreter is found, strict mode or CI fails; non-strict local mode reports that the results-index check was skipped.
 
-The docs-hygiene GitHub Actions workflow runs on pushes and pull requests targeting `main`. It installs the bench test extra, checks AGENTS limits, checks generated docs with `--strict`, and runs `bench/tests/test_docs_hygiene.py`. Pre-commit wires the same AGENTS and generated-doc checkers as always-run local hooks; other hooks cover whitespace, conflict markers, file types, private keys, large files, and Python lint/format. These local checks complement, but do not replace, focused project tests.
+The GitHub docs-hygiene workflow runs on pushes and pull requests targeting `main`; it installs the locked bench test extra and runs `moon run root:docs`. The root task runs the AGENTS size checker, generated-doc freshness checks, strict MyST build/link validation, and `bench/tests/test_docs_hygiene.py`. Azure Pipelines invokes the same Moon task; local pre-commit hooks also run the AGENTS, generated-doc, and MyST checks as always-run hooks. These repository contracts complement focused project tests.
+
+## OpenWiki adjunct
+
+The repository keeps `openwiki/` as a generated, claim-backed code-navigation wiki, separate from authored documentation and the API's runtime `/wiki/tasks` flow. It is excluded from the MyST site and LLM corpus; the [OpenWiki workflow](../../docs/openwiki-workflow.myst.md) covers its lifecycle.
+
+`azure-openwiki.yml` is the canonical daily/manual updater. It runs from `main`, generates with pinned OpenWiki dependencies, and creates or updates an ADO PR on `openwiki/update`; it never auto-merges. The ADO setup still requires pipeline registration, protected model credentials, Build Service permissions, and a Windows agent that trusts and can reach the HTTPS collection. The GitHub workflow retains only manual dispatch as a legacy trigger, creates GitHub PRs, and excludes itself from staging so it cannot restore the schedule.
 
 ## Research and documentation conventions
 

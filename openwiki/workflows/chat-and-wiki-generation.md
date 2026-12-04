@@ -5,7 +5,7 @@ description: Traces repository chat and asynchronous wiki-generation requests th
 tags: [workflow, chat, wiki-generation, streaming]
 verified:
   - by: openwiki/0.9.0
-    at: 2026-11-30T02:38:51.337Z
+    at: 2026-12-04T19:16:07.938Z
 sources:
   - id: openwiki-source-965274a870615da26b0de779
     resource: repo://api/routers/wiki.py
@@ -15,12 +15,22 @@ sources:
     resource: repo://api/services/wiki/io.py
   - id: openwiki-source-e29613fdf740ae9dbfe8a9c7
     resource: repo://api/services/wiki/tasks.py
-generated: { by: "omp", at: "2026-11-30T02:38:51.337Z" }
+  - id: openwiki-source-a34c71bdf7a2fddbac30f06f
+    resource: repo://azure-openwiki.yml
+  - id: openwiki-source-d946d2db0e3011f41cb02487
+    resource: repo://docs/openwiki-workflow.myst.md
+  - id: openwiki-source-23775c3de52f3ab95a13cb8b
+    resource: repo://README.md
+  - id: openwiki-source-1e046b2675b52d9e13976e40
+    resource: repo://scripts/openwiki_ado_pr.ps1
+generated: { by: "omp", at: "2026-12-04T19:16:07.938Z" }
 ---
 
 # Chat and Wiki Generation Workflows
 
 Repository chat and wiki creation share the RAG-backed chat service and configured model streamers. The chat endpoint returns model output as it arrives; wiki generation orchestrates a task that reuses that stream to first choose a page structure and then create each page. For the shared repository/index lifecycle see [Repository Intelligence Architecture](../architecture/repository-intelligence.md), and for provider construction see [Model Provider Integrations](../integrations/model-providers.md).
+
+This page describes the application's user-facing `/wiki/tasks` generation. The separate repository-level OpenWiki code wiki under `openwiki/` is an adjunct for navigation, not the application's generated wiki or a replacement for authored docs; see [Repository Quickstart](../quickstart.md). Its unattended updater is the ADO pipeline `azure-openwiki.yml`, which proposes changes through a review PR; the GitHub workflow is manual-only legacy automation.
 
 ## Repository chat
 

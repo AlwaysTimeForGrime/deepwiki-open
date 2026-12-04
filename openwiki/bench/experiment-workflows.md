@@ -5,7 +5,7 @@ description: Follows corpus discovery, retrieval and generation runs, and recipe
 tags: [benchmark, experiment, retrieval, generation]
 verified:
   - by: openwiki/0.9.0
-    at: 2026-11-30T02:38:51.337Z
+    at: 2026-12-04T19:16:07.938Z
 sources:
   - id: openwiki-source-680be363cb4d2dc03635b07f
     resource: repo://bench/deepwiki_bench_cli/cli_recipe.py
@@ -15,7 +15,7 @@ sources:
     resource: repo://bench/deepwiki_bench/runners/generate.py
   - id: openwiki-source-10a8d2d1dd81469ab803cde0
     resource: repo://bench/deepwiki_bench/runners/retrieval.py
-generated: { by: "omp", at: "2026-11-30T02:38:51.337Z" }
+generated: { by: "omp", at: "2026-12-04T19:16:07.938Z" }
 ---
 
 # Benchmark Experiment Workflows

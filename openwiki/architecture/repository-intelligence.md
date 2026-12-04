@@ -5,7 +5,7 @@ description: Describes how the FastAPI service acquires repositories, builds per
 tags: [architecture, api, repository-indexing, retrieval]
 verified:
   - by: openwiki/0.9.0
-    at: 2026-11-30T02:38:51.337Z
+    at: 2026-12-04T19:16:07.938Z
 sources:
   - id: openwiki-source-7a0fd883429b1c5d382d41ca
     resource: repo://api/main.py
@@ -13,9 +13,17 @@ sources:
     resource: repo://api/rag/pipeline.py
   - id: openwiki-source-2d8fa6067d9e9b491be82566
     resource: repo://api/routers/repo.py
+  - id: openwiki-source-965274a870615da26b0de779
+    resource: repo://api/routers/wiki.py
   - id: openwiki-source-f8fd65c3ad65d89bcd73f4b5
     resource: repo://api/services/codemap.py
-generated: { by: "omp", at: "2026-11-30T02:38:51.337Z" }
+  - id: openwiki-source-d946d2db0e3011f41cb02487
+    resource: repo://docs/openwiki-workflow.myst.md
+  - id: openwiki-source-112653815ecb1506042bafa1
+    resource: repo://myst.yml
+  - id: openwiki-source-ad4f0c94121857bb5458bd25
+    resource: repo://scripts/generate_llms_txt.py
+generated: { by: "omp", at: "2026-12-04T19:16:07.938Z" }
 ---
 
 # Repository Intelligence Architecture
@@ -41,6 +49,11 @@ Index preparation first attempts to load a saved `LocalDB` state. It reuses tran
 `api.rag` supplies the common retrieval preparation and RAG components used by API services. The codemap workflow demonstrates the full path: it prepares a retriever with repository and filtering options, retrieves chunks for the question, groups context by source file and line range, and asks the configured model to produce a typed codemap. A later enrichment step can add diagrams and guides; if enrichment fails, the valid skeleton remains usable. Citation ranges are grounded by locating quoted snippets in repository files rather than trusting model-supplied line numbers. The file-reading endpoint resolves repository-relative paths and rejects directory traversal and symlink escapes.
 
 Chat and wiki generation are adjacent consumers of repository context and provider integrations; their request-level behavior is covered in [Chat and Wiki Generation Workflows](../workflows/chat-and-wiki-generation.md). Provider configuration, embeddings, and model clients are covered in [Model Provider Integrations](../integrations/model-providers.md).
+
+
+## Repository-level OpenWiki boundary
+
+The API's `/wiki/tasks` endpoint submits a runtime repository-indexing and wiki-generation task; it is distinct from the repository's `openwiki/` code-navigation wiki. OpenWiki is a generated, claim-backed adjunct to authored documentation. `myst.yml` excludes `openwiki/**` from the MyST site, and the LLM corpus generator enumerates `docs/` only. See [OpenWiki workflow](../../docs/openwiki-workflow.myst.md) for regeneration and review.
 
 ## Persistence and operational boundaries
 
