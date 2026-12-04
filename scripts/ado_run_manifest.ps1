@@ -59,7 +59,11 @@ if ($Kind -eq 'validation') {
         }
         else {
             try {
-                $collection = [Uri]$env:SYSTEM_COLLECTIONURI
+                $collectionUri = $env:ADO_HTTPS_COLLECTION_URI
+                if ([string]::IsNullOrWhiteSpace($collectionUri)) {
+                    $collectionUri = $env:SYSTEM_COLLECTIONURI
+                }
+                $collection = [Uri]$collectionUri
                 if ($collection.Scheme -ne 'https') {
                     $pullRequestMetadataStatus = 'insecure-url'
                     $workItemLookupStatus = 'insecure-url'

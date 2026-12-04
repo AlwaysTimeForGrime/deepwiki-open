@@ -20,6 +20,7 @@ variables:
   adoTestSuiteId: '5'
   adoTestCaseDocsId: '7'
   adoTestCasePrHelperId: '8'
+  adoHttpsCollectionUri: 'https://192.168.1.5:8445/DefaultCollection'
 
 pool:
   name: Default
@@ -114,6 +115,7 @@ steps:
   env:
     BUILD_ARTIFACTSTAGINGDIRECTORY: $(Build.ArtifactStagingDirectory)
     SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+    ADO_HTTPS_COLLECTION_URI: $(adoHttpsCollectionUri)
     SYSTEM_COLLECTIONURI: $(System.CollectionUri)
     SYSTEM_TEAMPROJECT: $(System.TeamProject)
     BUILD_REPOSITORY_ID: $(Build.Repository.ID)
