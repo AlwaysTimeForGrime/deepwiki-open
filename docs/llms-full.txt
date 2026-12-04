@@ -1012,99 +1012,6 @@ Each item has one owner. No credential/network use, dependency changes, or lockf
 
 **Acceptance:** complete bench suite passes on the supported bench interpreter; generated-doc freshness and results-index checks pass. Report any remaining failure with exact test, environment, and owner.
 
-<!-- source: docs/ADR/adr-template-full.myst.md -->
----
-title: Full ADR template
-description: A full MADR template for documenting context, decisions, consequences, and confirmation.
-label: adr-template-full
----
-
-> **Status:** `{proposed | rejected | accepted | deprecated | … | superseded by ADR-0123}`  
-> **Date:** `{YYYY-MM-DD when the decision was last updated}`  
-> **Decision-makers:** `{list everyone involved in the decision}`  
-> **Consulted:** `{list everyone whose opinions are sought (typically subject-matter experts); and with whom there is a two-way communication}`  
-> **Informed:** `{list everyone who is kept up-to-date on progress; and with whom there is a one-way communication}`
-
-# {short title, representative of solved problem and found solution}
-
-## Context and Problem Statement
-
-{Describe the context and problem statement, e.g., in free form using two to three sentences or in the form of an illustrative story. You may want to articulate the problem in form of a question and add links to collaboration boards or issue management systems.}
-
-<!-- This is an optional element. Feel free to remove. -->
-
-## Decision Drivers
-
-- {decision driver 1, e.g., a force, facing concern, …}
-- {decision driver 2, e.g., a force, facing concern, …}
-- … <!-- numbers of drivers can vary -->
-
-## Considered Options
-
-- {title of option 1}
-- {title of option 2}
-- {title of option 3}
-- … <!-- numbers of options can vary -->
-
-## Decision Outcome
-
-Chosen option: "{title of option 1}", because {justification. e.g., only option, which meets k.o. criterion decision driver | which resolves force \{force} | … | comes out best (see below)}.
-
-## Design Invariants
-
-<!-- This is an optional element. Feel free to remove. -->
-
-### Consequences
-
-- Good, because {positive consequence, e.g., improvement of one or more desired qualities, …}
-- Bad, because {negative consequence, e.g., compromising one or more desired qualities, …}
-- … <!-- numbers of consequences can vary -->
-
-<!-- This is an optional element. Feel free to remove. -->
-
-### Confirmation
-
-{Describe how the implementation of/compliance with the ADR can/will be confirmed. Are the design that was decided for and its implementation in line with the decision made? E.g., a design/code review or a test with a library such as ArchUnit can help validate this. Not that although we classify this element as optional, it is included in many ADRs.}
-
-<!-- Outline the interfaces and defined behaviors of the interfaces -->
-
-### Proposed Solution Outline
-
-<!-- This is an optional element. Feel free to remove. -->
-
-## Pros and Cons of the Options
-
-### {title of option 1}
-
-<!-- This is an optional element. Feel free to remove. -->
-
-{example | description | pointer to more information | …}
-
-- Good, because {argument a}
-- Good, because {argument b}
-
-<!-- use "neutral" if the given argument weights neither for good nor bad -->
-
-- Neutral, because {argument c}
-- Bad, because {argument d}
-- … <!-- numbers of pros and cons can vary -->
-
-### {title of other option}
-
-{example | description | pointer to more information | …}
-
-- Good, because {argument a}
-- Good, because {argument b}
-- Neutral, because {argument c}
-- Bad, because {argument d}
-- …
-
-<!-- This is an optional element. Feel free to remove. -->
-
-## More Information
-
-{You might want to provide additional evidence/confidence for the decision outcome here and/or document the team agreement on the decision and/or define when/how this decision the decision should be realized and if/when it should be re-visited. Links to other decisions and resources might appear here as well.}
-
 <!-- source: docs/ADR/AGENTS.md -->
 # Architecture Decision Records
 
@@ -1157,21 +1064,13 @@ Treat pre-existing staged, modified, and untracked files as user-owned. Do not r
 - Change the root cause and directly affected callers. Keep unrelated cleanup out of the task.
 - Use the environment named by the relevant instructions: `api/.venv` for API/retrieval work and `bench/.venv` for evaluation work. Prefer the repository's existing `uv` commands; do not globally install project dependencies.
 - For active authored documentation, use `*.myst.md` and follow [the migration plan](documentation-compiler-spike-plan.myst.md). Keep agent-router `AGENTS.md` files as plain Markdown. The migration scope excludes `docs/archive/` and `docs/scratchpad/`.
-- When documentation changes affect the generated indexes, regenerate them from their source pages with `python scripts/generate_llms_txt.py`; do not hand-edit generated output.
+- When documentation changes affect generated indexes, run `moon run docs:generate-llms`; do not hand-edit generated output.
 
 ## 3. Verify the affected behavior
 
-Run the narrowest check that covers the change and its callers. For documentation changes, run the repository's documented checks from the root:
+Run the narrowest check that covers the change and its callers. The documentation contract suite is `moon run root:docs`; it runs the router-size, generated-doc freshness, strict MyST/link, and documentation-hygiene checks. Generation stays a separate explicit task and is not part of verification.
 
-```powershell
-uv run --project bench --locked --extra test python scripts/check_agents_md_size.py
-python scripts/generate_llms_txt.py
-uv run --project bench --locked --extra test python scripts/check_generated_docs.py --strict
-npx --yes --package mystmd@1.14.0 myst build --site --strict --check-links
-uv run --project bench --locked --extra test python -m pytest bench/tests/test_docs_hygiene.py -q
-```
-
-Regenerate indexes only after source edits; then run the strict check. For code changes, run the targeted tests and static checks defined by that subsystem rather than an unrelated full suite.
+For code changes, run the focused test and static-check commands for the affected subsystem and callers. Fix failures caused by the change; identify unrelated existing failures rather than hiding them.
 
 ## 4. Commit and report
 
@@ -1216,6 +1115,82 @@ Read the guidance or plan relevant to your task:
 - [ADR/AGENTS.md](ADR/AGENTS.md) — architectural and research decision records.
 - [archive/AGENTS.md](archive/AGENTS.md) — historical plans, handoffs, and research; preserve archival material.
 - [bench-results/AGENTS.md](bench-results/AGENTS.md) — benchmark results and their catalog.
+
+<!-- source: docs/azure-devops-mcp.myst.md -->
+---
+title: "Azure DevOps MCP Integration"
+description: "The local on-premises Azure DevOps Server MCP connection, credential boundary, and supported tool scope."
+keywords:
+  - azure-devops
+  - mcp
+  - agent-tools
+  - security
+---
+(azure-devops-mcp)=
+# Azure DevOps MCP integration
+
+This repository can mount the community `@ahouben/azure-devops-mcp` server into the current OMP session. It targets the LAN Azure DevOps Server collection over HTTPS; it does not make CI depend on that server.
+
+## Start the connection
+
+Run `npm ci` once, then open this repository in an OMP session. The project configuration in `.omp/mcp.json` registers the `azure-devops` server; check `/mcp list` for its connection status. OMP starts the stdio process when needed.
+
+The project config launches `pwsh` and runs `scripts/ado_devops_mcp.ps1` directly. It does not use `npm exec` or `npx`. This requires OMP project-MCP loading to be enabled. If it is disabled, mount manually from the OMP shell:
+
+```powershell
+o2ctl mcp mount azure-devops --replace --cwd . -- pwsh -NoLogo -NoProfile -NonInteractive -File scripts/ado_devops_mcp.ps1
+```
+
+`o2ctl` is OMP-managed shell tooling, not a system executable or Moon task.
+
+The package version is pinned in `package.json`. Its installation scripts are intentionally not required; the fork's preinstall behavior must not rewrite the user's npm registry configuration.
+
+## Credential setup
+
+The launcher reads the PAT from the current Windows user's Credential Manager under `DeepwikiOpen/AzureDevOps/DefaultCollection`. It does not read `.env` or put the PAT in the MCP command line.
+
+Create a PAT for the `ub` Azure DevOps account with only these scopes:
+
+- **Project and Team: Read**
+- **Test Management: Read & write**
+
+The Test Management write scope enables the fork's explicit Test Plans create/update tools. Do not select Full access, Work Items write, Build write, or unrelated scopes. The organization currently enforces a 30-day expiration; renew before expiry.
+
+To store or replace a PAT without echoing it, run the prompt locally and paste into the hidden secure prompt:
+
+```powershell
+pwsh -NoProfile -File .\scripts\ado_devops_mcp.ps1 -StoreCredential -PromptForCredential
+```
+
+To remove only the local Credential Manager entry:
+
+```powershell
+pwsh -NoProfile -File .\scripts\ado_devops_mcp.ps1 -DeleteCredential
+```
+
+That removes the local secret, not the Azure DevOps PAT itself. Revoke the PAT separately in Azure DevOps when retiring it. Never paste a PAT into chat, commit it, or put it in `.env`.
+
+## Network and startup behavior
+
+The collection URL is `https://192.168.1.5:8445/DefaultCollection`. The MCP process trusts the public self-signed certificate through `NODE_EXTRA_CA_CERTS`; it does not disable TLS validation. The certificate PEM stays under `%LOCALAPPDATA%\DeepwikiOpen` and is not checked into the repository. Port 8085 remains the existing HTTP endpoint; port 8445 is limited by the server firewall rule to the MCP host.
+
+The fork currently performs an unnecessary cloud tenant lookup during startup. The launcher gives only this child process an isolated profile and a short-lived `DefaultCollection` cache entry, avoiding that external request. PAT-authenticated API calls still go directly to the LAN collection. Revalidate this workaround when updating the pinned fork.
+
+## Available tools and write boundary
+
+The launcher exposes only the `core` and `test-plans` domains. The core tools are read-only. Test Plans includes read tools and these write-capable operations:
+
+- `testplan_create_test_plan`
+- `testplan_create_test_suite`
+- `testplan_add_test_cases_to_suite`
+- `testplan_create_test_case`
+- `testplan_update_test_case_steps`
+
+The PAT is write-enabled only for Project/Team reads and Test Management writes. A tool being available does not authorize an agent to mutate ADO state: create/update operations still require a specific user request and a bounded target. The MCP connection does not enable PR, work-item, pipeline, merge, or generic REST write tools.
+
+## Verification and CI boundary
+
+The on-prem TLS route, authenticated project listing, Test Plans read, and MCP handshake were smoke-tested. The connection exposed five write-capable Test Plans tools; no ADO write operation was invoked. The package is optional developer tooling; ordinary tests and CI require neither this MCP server nor an ADO credential.
 
 <!-- source: docs/documentation-compiler-spike-plan.myst.md -->
 ---
@@ -1320,15 +1295,7 @@ This guide covers the normal path from a local change to a validated pull reques
 
 Keep the change focused and follow the closest subsystem guidance. For active authored docs under `docs/`, use MyST Markdown (`*.myst.md`) and consult the [migration plan](documentation-compiler-spike-plan.myst.md). `docs/archive/` and `docs/scratchpad/` are outside the migration scope; `AGENTS.md` routers stay plain Markdown.
 
-After editing documentation, regenerate the derived indexes and run the same checks used by the repository's docs workflow:
-
-```powershell
-python scripts/generate_llms_txt.py
-uv run --project bench --locked --extra test python scripts/check_agents_md_size.py
-uv run --project bench --locked --extra test python scripts/check_generated_docs.py --strict
-npx --yes --package mystmd@1.14.0 myst build --site --strict --check-links
-uv run --project bench --locked --extra test python -m pytest bench/tests/test_docs_hygiene.py -q
-```
+After editing documentation, run `moon run docs:generate-llms` if source changes affect generated indexes, then run `moon run root:docs` to execute the documentation checks used locally and in CI. Generation is separate from the check task; never hand-edit generated output.
 
 For code, run the focused test and static-check commands for the affected subsystem and callers. Fix failures caused by the change; identify unrelated existing failures rather than hiding them.
 

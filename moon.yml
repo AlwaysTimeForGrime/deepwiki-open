@@ -1,0 +1,30 @@
+language: unknown
+
+tasks:
+  docs:
+    command: noop
+    deps:
+      - docs:check
+    inputs:
+      - AGENTS.md
+      - '**/AGENTS.md'
+      - README.md
+      - api/README.md
+      - tests/README.md
+      - docs/**/*
+      - myst.yml
+      - scripts/**/*.py
+      - bench/AGENTS.md
+      - bench/pyproject.toml
+      - bench/uv.lock
+      - bench/deepwiki_bench/**/*
+      - bench/tests/test_docs_hygiene.py
+      - .gitignore
+      - .pre-commit-config.yaml
+      - .github/workflows/docs-hygiene.yml
+      - azure-pipelines.yml
+      - moon.yml
+      - .moon/workspace.yml
+    options:
+      cache: false
+      runFromWorkspaceRoot: true

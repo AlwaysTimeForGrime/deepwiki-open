@@ -28,15 +28,7 @@ This guide covers the normal path from a local change to a validated pull reques
 
 Keep the change focused and follow the closest subsystem guidance. For active authored docs under `docs/`, use MyST Markdown (`*.myst.md`) and consult the [migration plan](documentation-compiler-spike-plan.myst.md). `docs/archive/` and `docs/scratchpad/` are outside the migration scope; `AGENTS.md` routers stay plain Markdown.
 
-After editing documentation, regenerate the derived indexes and run the same checks used by the repository's docs workflow:
-
-```powershell
-python scripts/generate_llms_txt.py
-uv run --project bench --locked --extra test python scripts/check_agents_md_size.py
-uv run --project bench --locked --extra test python scripts/check_generated_docs.py --strict
-npx --yes --package mystmd@1.14.0 myst build --site --strict --check-links
-uv run --project bench --locked --extra test python -m pytest bench/tests/test_docs_hygiene.py -q
-```
+After editing documentation, run `moon run docs:generate-llms` if source changes affect generated indexes, then run `moon run root:docs` to execute the documentation checks used locally and in CI. Generation is separate from the check task; never hand-edit generated output.
 
 For code, run the focused test and static-check commands for the affected subsystem and callers. Fix failures caused by the change; identify unrelated existing failures rather than hiding them.
 

@@ -1,0 +1,8 @@
+{
+  "name": "deepwiki-open-tooling",
+  "private": true,
+  "devDependencies": {
+    "@ahouben/azure-devops-mcp": "2.4.400",
+    "@moonrepo/cli": "2.6.8"
+  }
+}
