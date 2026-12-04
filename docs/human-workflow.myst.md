@@ -66,7 +66,9 @@ also accept an explicit PR ID. Inspect validation with `status`, then run
 policies, refuses stale validation or conflicts, and verifies that `main`
 points to the merge commit. `--sync-main` preflights a clean worktree and
 fast-forwardable local `main` before the ADO merge; after pulling, it confirms
-the fetched SHA and clean worktree. Without that option, use
+the fetched SHA and clean worktree. Treat the successful helper output as final
+local proof; don't run a duplicate `git status` or `git log` unless subsequent
+local actions occurred. Without that option, use
 `moon run root:ado-pr -- sync-main` separately. See the
 [ADO PR workflow and credential boundary](azure-devops-mcp.myst.md#azure-devops-pr-workflow).
 
