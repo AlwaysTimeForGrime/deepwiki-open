@@ -16,7 +16,7 @@ This guide covers the normal path from a local change to a validated pull reques
 
 1. Read the root `AGENTS.md` and the nearest `AGENTS.md` for the area you will change.
 2. Check the current branch and `git status`. Preserve existing local work; do not clean or reset files you did not create.
-3. Start from an up-to-date `main` and create a topic branch for the change. `main` is protected by required Azure DevOps Build Validation; use a pull request rather than pushing directly to it.
+3. Start from an up-to-date `main` and create a topic branch **before editing or committing**. `main` is protected by required Azure DevOps Build Validation; use a pull request rather than pushing directly to it.
 
 ## 2. Use the repository's environments
 
@@ -56,20 +56,18 @@ Push and create a PR from a clean topic branch with the local helper:
 
 ```powershell
 moon run root:ado-pr -- create
+moon run root:ado-pr -- status
+moon run root:ado-pr -- complete --sync-main
 ```
 
-It prints the PR ID; inspect validation with `status` and explicitly merge with
-`complete` only when authorized:
-
-```powershell
-moon run root:ado-pr -- status <pr-id>
-moon run root:ado-pr -- complete <pr-id>
-moon run root:ado-pr -- sync-main
-```
-
-`complete` waits for current blocking policies, refuses stale validation or
-conflicts, and verifies that `main` points to the merge commit. `sync-main`
-requires a clean worktree. See the [ADO PR workflow and credential boundary](azure-devops-mcp.myst.md#azure-devops-pr-workflow).
+`status` and `complete` resolve the active PR for the current topic branch; both
+also accept an explicit PR ID. Inspect validation with `status`, then run
+`complete` only when merge is authorized. `complete` waits for current blocking
+policies, refuses stale validation or conflicts, and verifies that `main`
+points to the merge commit. `--sync-main` preflights a clean worktree, then
+switches to `main` and fast-forward pulls only after the merge is verified.
+Without that option, use `moon run root:ado-pr -- sync-main` separately. See the
+[ADO PR workflow and credential boundary](azure-devops-mcp.myst.md#azure-devops-pr-workflow).
 
 ## 6. Make releases deliberately
 
