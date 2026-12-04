@@ -1368,6 +1368,12 @@ certificate. Credentials are sent to `curl.exe` through stdin, not command-line
 arguments or output. This is separate from the MCP's least-privilege PAT in
 Windows Credential Manager; do not put a PAT in `.env`.
 
+`ship` pushes through `origin` independently of the REST helper. When `origin`
+uses HTTP (the current LAN Git endpoint is on port 8085), REST HTTPS does not
+protect Git transport. Git Credential Manager's unencrypted-HTTP warning is
+intentional and is not suppressed. Prefer a server-supported HTTPS Git endpoint
+with a trusted certificate; do not bypass the warning solely to quiet output.
+
 These commands are local developer tooling, not CI dependencies. `complete` is
 an explicit merge action; it does not bypass policy or merge stale validation.
 
