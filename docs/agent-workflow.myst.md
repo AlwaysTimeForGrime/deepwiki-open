@@ -50,4 +50,23 @@ git commit -m "docs(agents): clarify verification workflow"
 
 Never bypass the hook with `--no-verify`. Do not commit, push, merge, or release unless requested. `cz bump` changes the version and changelog and creates a commit and tag; a release baseline tag must exist before the first bump.
 
+### Azure DevOps pull request workflow
+
+For this repository's on-premises Azure DevOps Server, use the local
+[PR helper](azure-devops-mcp.myst.md#azure-devops-pr-workflow):
+
+```powershell
+moon run root:ado-pr -- create
+moon run root:ado-pr -- status <pr-id>
+moon run root:ado-pr -- complete <pr-id>
+moon run root:ado-pr -- sync-main
+```
+
+`create` requires a clean topic branch, pushes it, and creates or reuses its PR.
+`complete` is an explicit merge action; it waits for current blocking policies
+and fails closed on stale validation or conflicts. `sync-main` requires a clean
+worktree and fast-forward pulls `main`. Do not run push, complete, or sync
+commands unless the task authorizes those operations.
+
 Report the changed paths, checks actually run and their results, plus any pre-existing failures or user-owned changes left untouched. See [commit and release conventions](../README.md#commit-messages).
+
