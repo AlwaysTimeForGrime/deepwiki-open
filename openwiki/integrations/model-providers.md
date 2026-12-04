@@ -5,7 +5,7 @@ description: Describes how JSON and environment configuration select generation 
 tags: [integrations, models, providers, configuration]
 verified:
   - by: openwiki/0.9.0
-    at: 2026-11-30T02:38:51.337Z
+    at: 2026-12-04T19:16:07.938Z
 sources:
   - id: openwiki-source-974d76e83d0299126f63f73b
     resource: repo://api/chat/_stream.py
@@ -13,7 +13,9 @@ sources:
     resource: repo://api/clients/litellm.py
   - id: openwiki-source-21d85d8e7d85d9fa5d60e9f9
     resource: repo://api/config.py
-generated: { by: "omp", at: "2026-11-30T02:38:51.337Z" }
+  - id: openwiki-source-a34c71bdf7a2fddbac30f06f
+    resource: repo://azure-openwiki.yml
+generated: { by: "omp", at: "2026-12-04T19:16:07.938Z" }
 ---
 
 # Model Provider Integrations
@@ -31,6 +33,11 @@ At import, the loader reads credentials such as OpenAI, Google, OpenRouter, Lite
 `ChatStreamer` is a provider-keyed registry: provider implementations register through subclass creation, and `create` chooses the streamer for the requested provider/model. Provider-specific streamers adapt the upstream API to an async iterator of text. OpenAI-compatible clients share an adapter; Ollama and OpenRouter have dedicated stream implementations. `api.clients` centralizes the client exports, mixing upstream AdalFlow clients with project adapters for LiteLLM, OpenRouter, Bedrock, Dashscope, Ollama, Google embeddings, and Anthropic on Bedrock.
 
 The LiteLLM adapter subclasses the OpenAI client because LiteLLM exposes the OpenAI-compatible API. It resolves `LITELLM_BASE_URL` (default `http://localhost:4000`), ensures a `/v1` suffix, and initializes synchronous and asynchronous OpenAI SDK clients using `LITELLM_API_KEY` (or the adapter's dummy default when absent). Other providers need their corresponding credentials or endpoint configuration when selected; the supported environment variables and setup are documented in `api/README.md`.
+
+## Repository OpenWiki updater
+
+The separate ADO `azure-openwiki.yml` task runs the OpenWiki CLI with `OPENWIKI_PROVIDER=openai` and `OPENWIKI_MODEL_ID=gpt-5.6-terra`; connector and optional tracing keys come from protected pipeline variables. This automation configuration is separate from the API's `api/config.py` provider profiles and client factories, so changing the updater model does not change runtime API provider selection.
+
 
 ## Embedding clients
 

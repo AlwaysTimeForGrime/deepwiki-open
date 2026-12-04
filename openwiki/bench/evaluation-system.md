@@ -5,7 +5,7 @@ description: Explains the reusable benchmark package, its composable evaluation 
 tags: [benchmark, evaluation, workflow, architecture]
 verified:
   - by: openwiki/0.9.0
-    at: 2026-11-30T02:38:51.337Z
+    at: 2026-12-04T19:16:07.938Z
 sources:
   - id: openwiki-source-66d5aa5d532bb8d33edde9c0
     resource: repo://bench/deepwiki_bench_cli/cli.py
@@ -17,7 +17,7 @@ sources:
     resource: repo://bench/deepwiki_bench/workflow.py
   - id: openwiki-source-0e4873fe2b307e6d174b3fed
     resource: repo://bench/pyproject.toml
-generated: { by: "omp", at: "2026-11-30T02:38:51.337Z" }
+generated: { by: "omp", at: "2026-12-04T19:16:07.938Z" }
 ---
 
 # Evaluation System Architecture
