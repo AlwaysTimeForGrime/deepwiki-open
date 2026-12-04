@@ -106,6 +106,9 @@ During policy waits, absent source/target commit IDs are reported as pending
 validation metadata, not SHA mismatches. Missing or stale values remain
 blocking; this is clearer progress output, not a relaxation of the merge gate.
 
+The helper labels the push/PR-creation stages and reports policy-state changes
+immediately, then repeats an unchanged wait status every 30 seconds.
+
 When merge is already authorized and a review pause is unnecessary, use the
 one-shot command:
 
