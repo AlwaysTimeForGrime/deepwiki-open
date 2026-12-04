@@ -1086,7 +1086,7 @@ Use a Conventional Commit subject `type(scope): summary`. The scope names the af
 git commit -m "docs(agents): clarify verification workflow"
 ```
 
-Never bypass the hook with `--no-verify`. Do not commit, push, merge, or release unless requested. `cz bump` changes the version and changelog and creates a commit and tag; a release baseline tag must exist before the first bump.
+Never bypass the hook with `--no-verify`. Do not commit, push, merge, or release unless requested. `cz bump` changes the version and changelog and creates a commit and tag; a release baseline tag matching `cz.yaml` must exist before the first bump. A normal bump also requires an eligible conventional commit after that tag. `NO_COMMITS_FOUND` means no bump was made; do not use `--allow-no-commit` unless a version-only release was explicitly requested.
 
 ### Azure DevOps pull request workflow
 
@@ -1589,7 +1589,7 @@ use the review-first commands above when inspection is needed.
 pwsh.exe -File .\scripts\cz.ps1 bump --dry-run --yes
 ```
 
-A bump changes the version and changelog and creates a commit and tag. No version tag currently establishes the configured `0.0.1` as a baseline; without one, the preview includes inherited history. Decide and create the intended baseline before the first release. For a release, run the bump on a release branch, review and PR the generated commit, then push its tag after the PR merges. Do not treat a preview as authorization to publish a release.
+A bump changes the version and changelog and creates a commit and tag. Before the first release, establish and publish a baseline tag matching the configured `cz.yaml` version. A normal bump requires at least one eligible conventional commit after that tag; if `HEAD` is at the baseline, `[NO_COMMITS_FOUND]` means no release was produced. Do not use `--allow-no-commit` unless a version-only release is intended. For a release, run the bump on a release branch, review and PR the generated commit, then push its tag after the PR merges. See the [full release procedure](../README.md#changelog-and-versions).
 
 <!-- source: docs/links.myst.md -->
 ---
