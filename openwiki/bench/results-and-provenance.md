@@ -5,7 +5,7 @@ description: Explains how workflow runs capture provenance, how successful runs 
 tags: [benchmark, results, provenance, storage]
 verified:
   - by: openwiki/0.9.0
-    at: 2026-11-30T02:38:51.337Z
+    at: 2026-12-04T19:16:07.938Z
 sources:
   - id: openwiki-source-fdacb265e3503dd04391b5e5
     resource: repo://bench/deepwiki_bench/provenance.py
@@ -15,12 +15,12 @@ sources:
     resource: repo://bench/deepwiki_bench/results_publish.py
   - id: openwiki-source-17a286af077345619d1d2f12
     resource: repo://bench/deepwiki_bench/results_store.py
-generated: { by: "omp", at: "2026-11-30T02:38:51.337Z" }
+generated: { by: "omp", at: "2026-12-04T19:16:07.938Z" }
 ---
 
 # Benchmark Results and Provenance
 
-The bench separates execution output from its curated results catalog. A workflow writes its run manifest and artifacts first; publication then creates a canonical record under a research-semantic hierarchy, manages optional raw-artifact retention, and regenerates human- and machine-readable navigation. The accepted storage decision is documented in [ADR 0001](../../docs/ADR/0001-bench-results-hierarchy.md); it records explicit differences between that design and current implementation, so use the source behavior below as the operational contract.
+The bench separates execution output from its curated results catalog. A workflow writes its run manifest and artifacts first; publication then creates a canonical record under a research-semantic hierarchy, manages optional raw-artifact retention, and regenerates human- and machine-readable navigation. The accepted storage decision is documented in [ADR 0001](../../docs/ADR/0001-bench-results-hierarchy.myst.md); it records explicit differences between that design and current implementation, so use the source behavior below as the operational contract.
 
 ## Run provenance
 

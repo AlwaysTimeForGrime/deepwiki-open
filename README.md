@@ -96,6 +96,8 @@ The OMP project config `.omp/mcp.json` registers the optional on-premises Azure 
 - `docs/archive/` — historical research, plans, and handoffs.
 - `docs/llms.txt` — generated short documentation index.
 - `docs/llms-full.txt` — generated full documentation corpus for external ingestion.
+- `openwiki/` — generated, claim-backed code wiki for optional repository navigation; an adjunct to authored docs, excluded from the MyST site and LLM corpus.
+- `docs/openwiki-workflow.myst.md` — regeneration guidance for the adjunct OpenWiki code wiki and its ADO migration boundary.
 
 ## Status
 

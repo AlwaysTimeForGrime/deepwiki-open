@@ -1,0 +1,163 @@
+trigger: none
+pr: none
+
+schedules:
+- cron: "0 8 * * *"
+  displayName: Daily OpenWiki update
+  branches:
+    include:
+    - main
+  always: true
+
+pool:
+  name: Default
+  demands:
+  - Agent.OS -equals Windows_NT
+
+variables:
+  openwikiVersion: '0.9.0'
+  mermaidVersion: '11.16.0'
+  jsdomVersion: '29.1.1'
+  LANGSMITH_API_KEY: ''
+
+steps:
+- checkout: none
+
+- task: PowerShell@2
+  displayName: Clone main over verified HTTPS
+  inputs:
+    targetType: inline
+    pwsh: true
+    script: |
+      $ErrorActionPreference = 'Stop'
+      if ($env:BUILD_SOURCEBRANCH -ne 'refs/heads/main') {
+        throw "OpenWiki updater must run from refs/heads/main; got '$env:BUILD_SOURCEBRANCH'."
+      }
+      if ([string]::IsNullOrWhiteSpace($env:SYSTEM_ACCESSTOKEN)) {
+        throw 'System.AccessToken is unavailable; map it to this task and grant the pipeline identity repository access.'
+      }
+      $collection = [Uri]$env:SYSTEM_COLLECTIONURI
+      if ($collection.Scheme -ne 'https') {
+        throw 'Refusing to send System.AccessToken: System.CollectionUri is not HTTPS.'
+      }
+      if ([string]::IsNullOrWhiteSpace($env:BUILD_SOURCEVERSION)) {
+        throw 'Build.SourceVersion is unavailable.'
+      }
+
+      $project = [Uri]::EscapeDataString($env:SYSTEM_TEAMPROJECT)
+      $repository = [Uri]::EscapeDataString($env:BUILD_REPOSITORY_NAME)
+      $gitUrl = "$($collection.AbsoluteUri.TrimEnd('/'))/$project/_git/$repository"
+      $repoRoot = Join-Path $env:BUILD_SOURCESDIRECTORY 'openwiki-repo'
+      if (Test-Path -LiteralPath $repoRoot) {
+        Remove-Item -LiteralPath $repoRoot -Recurse -Force
+      }
+      New-Item -ItemType Directory -Path $env:BUILD_SOURCESDIRECTORY -Force | Out-Null
+
+      $env:GIT_TERMINAL_PROMPT = '0'
+      $env:GIT_CONFIG_COUNT = '2'
+      $env:GIT_CONFIG_KEY_0 = 'http.extraheader'
+      $env:GIT_CONFIG_VALUE_0 = "AUTHORIZATION: bearer $env:SYSTEM_ACCESSTOKEN"
+      $env:GIT_CONFIG_KEY_1 = 'http.sslVerify'
+      $env:GIT_CONFIG_VALUE_1 = 'true'
+      try {
+        & git clone --branch main --single-branch --no-tags $gitUrl $repoRoot
+        if ($LASTEXITCODE -ne 0) { throw "HTTPS clone failed with exit code $LASTEXITCODE." }
+        & git -C $repoRoot checkout --detach $env:BUILD_SOURCEVERSION
+        if ($LASTEXITCODE -ne 0) { throw "Could not check out pipeline source commit $env:BUILD_SOURCEVERSION." }
+        $shallow = & git -C $repoRoot rev-parse --is-shallow-repository
+        if ($LASTEXITCODE -ne 0 -or $shallow -ne 'false') {
+          throw 'OpenWiki requires complete Git history; the clone is shallow or unreadable.'
+        }
+        $head = & git -C $repoRoot rev-parse HEAD
+        if ($LASTEXITCODE -ne 0 -or $head -ne $env:BUILD_SOURCEVERSION) {
+          throw 'The cloned repository does not match the pipeline source commit.'
+        }
+      }
+      finally {
+        Remove-Item Env:GIT_CONFIG_COUNT, Env:GIT_CONFIG_KEY_0, Env:GIT_CONFIG_VALUE_0, Env:GIT_CONFIG_KEY_1, Env:GIT_CONFIG_VALUE_1, Env:GIT_TERMINAL_PROMPT -ErrorAction SilentlyContinue
+      }
+
+      Write-Host "##vso[task.setvariable variable=OpenWikiRepoRoot]$repoRoot"
+  env:
+    SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+    SYSTEM_COLLECTIONURI: $(System.CollectionUri)
+    SYSTEM_TEAMPROJECT: $(System.TeamProject)
+    BUILD_REPOSITORY_NAME: $(Build.Repository.Name)
+    BUILD_SOURCESDIRECTORY: $(Build.SourcesDirectory)
+    BUILD_SOURCEBRANCH: $(Build.SourceBranch)
+    BUILD_SOURCEVERSION: $(Build.SourceVersion)
+
+- task: NodeTool@0
+  displayName: Use Node.js 22
+  inputs:
+    versionSpec: '22.x'
+
+- task: PowerShell@2
+  displayName: Install pinned OpenWiki dependencies
+  inputs:
+    targetType: inline
+    pwsh: true
+    script: |
+      $ErrorActionPreference = 'Stop'
+      $prefix = Join-Path $env:AGENT_TEMPDIRECTORY 'openwiki-cli'
+      & npm install --prefix $prefix --no-audit --no-fund "openwiki@$(openwikiVersion)" "mermaid@$(mermaidVersion)" "jsdom@$(jsdomVersion)"
+      if ($LASTEXITCODE -ne 0) { throw "npm install failed with exit code $LASTEXITCODE." }
+
+- task: PowerShell@2
+  displayName: Run OpenWiki update
+  continueOnError: true
+  inputs:
+    targetType: inline
+    pwsh: true
+    workingDirectory: $(OpenWikiRepoRoot)
+    script: |
+      $ErrorActionPreference = 'Continue'
+      $cli = Join-Path $env:AGENT_TEMPDIRECTORY 'openwiki-cli\node_modules\.bin\openwiki.cmd'
+      Write-Host '##vso[task.setvariable variable=OpenWikiFailed]true'
+      if (-not (Test-Path -LiteralPath $cli -PathType Leaf)) {
+        throw "OpenWiki CLI was not installed at '$cli'."
+      }
+      & $cli code --update --print
+      $exitCode = $LASTEXITCODE
+      $failed = $exitCode -ne 0
+      $failedValue = if ($failed) { 'true' } else { 'false' }
+      Write-Host "##vso[task.setvariable variable=OpenWikiFailed]$failedValue"
+      if ($failed) {
+        Write-Host "##vso[task.logissue type=error]OpenWiki exited with code $exitCode. Completed page work will still be offered for review."
+        exit $exitCode
+      }
+  env:
+    OPENWIKI_PROVIDER: openai
+    OPENAI_API_KEY: $(OPENAI_API_KEY)
+    OPENWIKI_MODEL_ID: gpt-5.6-terra
+    OPENWIKI_LANGSMITH_API_KEY: $(OPENWIKI_LANGSMITH_API_KEY)
+    LANGSMITH_API_KEY: $(LANGSMITH_API_KEY)
+    LANGCHAIN_PROJECT: openwiki
+    LANGCHAIN_TRACING_V2: 'true'
+
+- task: PowerShell@2
+  displayName: Create or update ADO review PR
+  condition: and(not(canceled()), ne(variables['OpenWikiFailed'], ''))
+  inputs:
+    targetType: filePath
+    filePath: $(OpenWikiRepoRoot)\scripts\openwiki_ado_pr.ps1
+    pwsh: true
+    workingDirectory: $(OpenWikiRepoRoot)
+  env:
+    SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+    SYSTEM_COLLECTIONURI: $(System.CollectionUri)
+    SYSTEM_TEAMPROJECT: $(System.TeamProject)
+    BUILD_REPOSITORY_ID: $(Build.Repository.ID)
+    BUILD_REPOSITORY_NAME: $(Build.Repository.Name)
+    BUILD_SOURCEBRANCH: $(Build.SourceBranch)
+    OPENWIKI_REPO_ROOT: $(OpenWikiRepoRoot)
+    OPENWIKI_FAILED: $(OpenWikiFailed)
+
+- task: PowerShell@2
+  displayName: Propagate OpenWiki generation failure
+  condition: and(not(canceled()), eq(variables['OpenWikiFailed'], 'true'))
+  inputs:
+    targetType: inline
+    pwsh: true
+    script: |
+      throw 'OpenWiki generation failed. Any completed pages were preserved in the ADO review PR.'
