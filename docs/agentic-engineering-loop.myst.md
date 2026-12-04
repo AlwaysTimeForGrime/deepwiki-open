@@ -83,3 +83,4 @@ Generate from the intended source set, include the authored sources and their ge
 - [Documentation compiler/AST plan](documentation-compiler-spike-plan.myst.md)
 - [Documentation-hygiene ADR](ADR/0002-documentation-hygiene.myst.md)
 - [Azure DevOps MCP integration](azure-devops-mcp.myst.md)
+- [Azure DevOps pilot baseline](agentic-loop-baseline.myst.md)
