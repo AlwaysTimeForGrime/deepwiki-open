@@ -58,16 +58,16 @@ For this repository's on-premises Azure DevOps Server, use the local
 
 ```powershell
 moon run root:ado-pr -- create
-moon run root:ado-pr -- status <pr-id>
-moon run root:ado-pr -- complete <pr-id>
-moon run root:ado-pr -- sync-main
+moon run root:ado-pr -- status
+moon run root:ado-pr -- complete --sync-main
 ```
 
-`create` requires a clean topic branch, pushes it, and creates or reuses its PR.
-`complete` is an explicit merge action; it waits for current blocking policies
-and fails closed on stale validation or conflicts. `sync-main` requires a clean
-worktree and fast-forward pulls `main`. Do not run push, complete, or sync
-commands unless the task authorizes those operations.
+`create` requires a clean topic branch and creates or reuses its PR. `status`
+and `complete` resolve the active PR from the current topic branch and also
+accept explicit IDs. Inspect with `status`; `complete --sync-main` is the
+explicit merge action and, after current policies pass, syncs local `main`.
+See the linked guide for its fast-forward preflight and success contract. Do
+not run push, complete, or sync commands unless the task authorizes them.
 
 Report the changed paths, checks actually run and their results, plus any pre-existing failures or user-owned changes left untouched. See [commit and release conventions](../README.md#commit-messages).
 
