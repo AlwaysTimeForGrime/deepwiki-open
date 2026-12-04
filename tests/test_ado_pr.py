@@ -382,12 +382,12 @@ class GitProgressTests(unittest.TestCase):
         kwargs = run.call_args.kwargs
         self.assertEqual(kwargs["stdout"], subprocess.PIPE)
         self.assertNotIn("capture_output", kwargs)
-        self.assertNotIn("stderr", kwargs)
+        self.assertIs(kwargs["stderr"], sys.stdout)
 
     @patch("ado_pr.subprocess.run")
     def test_streamed_git_failure_still_raises(self, run: Mock) -> None:
         run.return_value = Mock(returncode=1, stdout="", stderr=None)
-        with self.assertRaisesRegex(AdoError, "see streamed stderr output"):
+        with self.assertRaisesRegex(AdoError, "see streamed Git output"):
             _git("push", "--progress", stream_stderr=True)
 
 

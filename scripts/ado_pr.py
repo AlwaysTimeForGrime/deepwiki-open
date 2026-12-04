@@ -314,6 +314,7 @@ def _git(*args: str, stream_stderr: bool = False) -> str:
             ["git", *args],
             cwd=ROOT,
             stdout=subprocess.PIPE,
+            stderr=sys.stdout,
             text=True,
             check=False,
         )
@@ -328,7 +329,7 @@ def _git(*args: str, stream_stderr: bool = False) -> str:
     if result.returncode:
         detail = (result.stderr or "").strip() or (result.stdout or "").strip()
         if not detail and stream_stderr:
-            detail = "see streamed stderr output"
+            detail = "see streamed Git output"
         raise AdoError(f"git {' '.join(args)} failed: {detail}")
     return (result.stdout or "").strip()
 
