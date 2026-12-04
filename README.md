@@ -81,6 +81,10 @@ Moonrepo provides the repository task graph. The configured projects are the rep
 - `moon run root:docs` runs the documentation checks used locally and in CI.
 - `moon run docs:generate-llms` regenerates the documentation indexes after source changes; generation is intentionally separate from verification.
 
+## Azure DevOps MCP
+
+The OMP project config `.omp/mcp.json` registers the optional on-premises Azure DevOps MCP server for repository sessions. `npm ci` installs its pinned package. See the [integration guide](docs/azure-devops-mcp.myst.md) for credential setup, TLS trust, tools, and write boundaries. It is not a CI dependency.
+
 ## Documentation layout
 
 - `AGENTS.md` — repository-level agent router and scope.

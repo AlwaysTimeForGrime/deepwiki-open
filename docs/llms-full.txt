@@ -1116,6 +1116,82 @@ Read the guidance or plan relevant to your task:
 - [archive/AGENTS.md](archive/AGENTS.md) — historical plans, handoffs, and research; preserve archival material.
 - [bench-results/AGENTS.md](bench-results/AGENTS.md) — benchmark results and their catalog.
 
+<!-- source: docs/azure-devops-mcp.myst.md -->
+---
+title: "Azure DevOps MCP Integration"
+description: "The local on-premises Azure DevOps Server MCP connection, credential boundary, and supported tool scope."
+keywords:
+  - azure-devops
+  - mcp
+  - agent-tools
+  - security
+---
+(azure-devops-mcp)=
+# Azure DevOps MCP integration
+
+This repository can mount the community `@ahouben/azure-devops-mcp` server into the current OMP session. It targets the LAN Azure DevOps Server collection over HTTPS; it does not make CI depend on that server.
+
+## Start the connection
+
+Run `npm ci` once, then open this repository in an OMP session. The project configuration in `.omp/mcp.json` registers the `azure-devops` server; check `/mcp list` for its connection status. OMP starts the stdio process when needed.
+
+The project config launches `pwsh` and runs `scripts/ado_devops_mcp.ps1` directly. It does not use `npm exec` or `npx`. This requires OMP project-MCP loading to be enabled. If it is disabled, mount manually from the OMP shell:
+
+```powershell
+o2ctl mcp mount azure-devops --replace --cwd . -- pwsh -NoLogo -NoProfile -NonInteractive -File scripts/ado_devops_mcp.ps1
+```
+
+`o2ctl` is OMP-managed shell tooling, not a system executable or Moon task.
+
+The package version is pinned in `package.json`. Its installation scripts are intentionally not required; the fork's preinstall behavior must not rewrite the user's npm registry configuration.
+
+## Credential setup
+
+The launcher reads the PAT from the current Windows user's Credential Manager under `DeepwikiOpen/AzureDevOps/DefaultCollection`. It does not read `.env` or put the PAT in the MCP command line.
+
+Create a PAT for the `ub` Azure DevOps account with only these scopes:
+
+- **Project and Team: Read**
+- **Test Management: Read & write**
+
+The Test Management write scope enables the fork's explicit Test Plans create/update tools. Do not select Full access, Work Items write, Build write, or unrelated scopes. The organization currently enforces a 30-day expiration; renew before expiry.
+
+To store or replace a PAT without echoing it, run the prompt locally and paste into the hidden secure prompt:
+
+```powershell
+pwsh -NoProfile -File .\scripts\ado_devops_mcp.ps1 -StoreCredential -PromptForCredential
+```
+
+To remove only the local Credential Manager entry:
+
+```powershell
+pwsh -NoProfile -File .\scripts\ado_devops_mcp.ps1 -DeleteCredential
+```
+
+That removes the local secret, not the Azure DevOps PAT itself. Revoke the PAT separately in Azure DevOps when retiring it. Never paste a PAT into chat, commit it, or put it in `.env`.
+
+## Network and startup behavior
+
+The collection URL is `https://192.168.1.5:8445/DefaultCollection`. The MCP process trusts the public self-signed certificate through `NODE_EXTRA_CA_CERTS`; it does not disable TLS validation. The certificate PEM stays under `%LOCALAPPDATA%\DeepwikiOpen` and is not checked into the repository. Port 8085 remains the existing HTTP endpoint; port 8445 is limited by the server firewall rule to the MCP host.
+
+The fork currently performs an unnecessary cloud tenant lookup during startup. The launcher gives only this child process an isolated profile and a short-lived `DefaultCollection` cache entry, avoiding that external request. PAT-authenticated API calls still go directly to the LAN collection. Revalidate this workaround when updating the pinned fork.
+
+## Available tools and write boundary
+
+The launcher exposes only the `core` and `test-plans` domains. The core tools are read-only. Test Plans includes read tools and these write-capable operations:
+
+- `testplan_create_test_plan`
+- `testplan_create_test_suite`
+- `testplan_add_test_cases_to_suite`
+- `testplan_create_test_case`
+- `testplan_update_test_case_steps`
+
+The PAT is write-enabled only for Project/Team reads and Test Management writes. A tool being available does not authorize an agent to mutate ADO state: create/update operations still require a specific user request and a bounded target. The MCP connection does not enable PR, work-item, pipeline, merge, or generic REST write tools.
+
+## Verification and CI boundary
+
+The on-prem TLS route, authenticated project listing, Test Plans read, and MCP handshake were smoke-tested. The connection exposed five write-capable Test Plans tools; no ADO write operation was invoked. The package is optional developer tooling; ordinary tests and CI require neither this MCP server nor an ADO credential.
+
 <!-- source: docs/documentation-compiler-spike-plan.myst.md -->
 ---
 title: "Documentation Compiler/AST Spike Plan"
