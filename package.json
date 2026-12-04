@@ -4,5 +4,8 @@
   "devDependencies": {
     "@ahouben/azure-devops-mcp": "2.4.400",
     "@moonrepo/cli": "2.6.8"
+  },
+  "dependencies": {
+    "mystmd": "^1.15.0"
   }
 }

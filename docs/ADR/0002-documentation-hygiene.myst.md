@@ -176,13 +176,13 @@ result:
   a heading for each page. It is for external LLM ingestion, not automatic
   `AGENTS.md` context loading.
 
-The corpus is defined as `docs/**/*.md` minus explicit exclusions. The accepted
-default excludes `docs/archive/**` and generated or internal artifacts whose
-parent index already summarizes them. `SECTIONS` controls order and grouping;
-`ABSORB` assigns every otherwise uncurated in-scope page to a fallback section.
-Every included page appears in both outputs. Tests independently compare the
-outputs to the docs tree so omissions cannot be hidden by reusing the
-generator's own enumeration as the test oracle.
+The corpus is defined as `docs/**/*.md` minus explicit exclusions. The public
+LLM corpus excludes `docs/archive/**` and `docs/scratchpad/**`, plus generated
+and internal artifacts whose parent index already summarizes them. `SECTIONS`
+controls order and grouping; `ABSORB` assigns every otherwise uncurated in-scope
+page to a fallback section. Every included page appears in both outputs. Tests
+independently compare the outputs to the docs tree so omissions cannot be
+hidden by reusing the generator's own enumeration as the test oracle.
 
 The generator writes atomically, emits a header naming its generator, and
 supports `--check`. Check mode compares rendered content after line-ending
@@ -236,7 +236,7 @@ Tests cover the following behaviors:
 1. Every included docs page is indexed and appears in the full output.
 2. Every indexed link resolves, each page is listed once, and uncurated pages
    land in the fallback section.
-3. Archive exclusions are applied explicitly.
+3. Archive and scratchpad exclusions are applied explicitly.
 4. Root, per-file, and chain caps are measured correctly and violations name
    their paths and sizes.
 5. Generated-doc checks detect stale files and remain deterministic.

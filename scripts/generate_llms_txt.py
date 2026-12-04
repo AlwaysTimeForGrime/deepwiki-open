@@ -7,7 +7,7 @@ Outputs:
 
 Rules:
   - iter_docs() is the single source of truth for docs membership.
-  - Excludes docs/archive/** by default.
+  - Excludes docs/archive/**, docs/scratchpad/**, and generated/internal artifacts.
   - SECTIONS curates order and grouping; ABSORB puts uncurated pages into a fallback section.
   - --check exits 1 if disk output is stale compared to rendered output.
   - Stdlib-only: zero external dependencies.
@@ -76,9 +76,11 @@ def iter_docs(docs_dir: Path) -> list[DocPage]:
     pages: list[DocPage] = []
     for p in sorted(docs_dir.rglob("*.md")):
         rel = PurePosixPath(p.relative_to(docs_dir)).as_posix()
-        # Exclude the reusable template; its placeholders are not documentation content.
+        # Match the site and active-docs plan: neither archive nor scratchpad
+        # content belongs in the published LLM corpus.
         if (
             rel.startswith("archive/")
+            or rel.startswith("scratchpad/")
             or rel.startswith("bench-results/")
             or rel in ("llms.txt", "llms-full.txt", "ADR/adr-template-full.myst.md")
         ):

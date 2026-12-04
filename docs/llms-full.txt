@@ -666,13 +666,13 @@ result:
   a heading for each page. It is for external LLM ingestion, not automatic
   `AGENTS.md` context loading.
 
-The corpus is defined as `docs/**/*.md` minus explicit exclusions. The accepted
-default excludes `docs/archive/**` and generated or internal artifacts whose
-parent index already summarizes them. `SECTIONS` controls order and grouping;
-`ABSORB` assigns every otherwise uncurated in-scope page to a fallback section.
-Every included page appears in both outputs. Tests independently compare the
-outputs to the docs tree so omissions cannot be hidden by reusing the
-generator's own enumeration as the test oracle.
+The corpus is defined as `docs/**/*.md` minus explicit exclusions. The public
+LLM corpus excludes `docs/archive/**` and `docs/scratchpad/**`, plus generated
+and internal artifacts whose parent index already summarizes them. `SECTIONS`
+controls order and grouping; `ABSORB` assigns every otherwise uncurated in-scope
+page to a fallback section. Every included page appears in both outputs. Tests
+independently compare the outputs to the docs tree so omissions cannot be
+hidden by reusing the generator's own enumeration as the test oracle.
 
 The generator writes atomically, emits a header naming its generator, and
 supports `--check`. Check mode compares rendered content after line-ending
@@ -726,7 +726,7 @@ Tests cover the following behaviors:
 1. Every included docs page is indexed and appears in the full output.
 2. Every indexed link resolves, each page is listed once, and uncurated pages
    land in the fallback section.
-3. Archive exclusions are applied explicitly.
+3. Archive and scratchpad exclusions are applied explicitly.
 4. Root, per-file, and chain caps are measured correctly and violations name
    their paths and sizes.
 5. Generated-doc checks detect stale files and remain deterministic.
@@ -1056,7 +1056,8 @@ Treat pre-existing staged, modified, and untracked files as user-owned. Do not r
 ## 1. Orient before editing
 
 - Read the root `AGENTS.md` and any closer `AGENTS.md`; inspect the relevant manifest and existing implementation pattern.
-- Confirm the task boundary and the intended files. Check branch and worktree state before taking actions that could move or rewrite work.
+- Confirm the task boundary and intended files. Check branch and per-path worktree state with `git status --short --branch` before actions that could move or rewrite work.
+- Optional repository orientation: see [Git tooling](git-tooling.myst.md) for the assessed read-only Git Extras commands and their limits.
 - Use the supplied branch/worktree. Do not switch branches, create worktrees, push, or merge without direction.
 
 ## 2. Make a scoped change
@@ -1065,6 +1066,10 @@ Treat pre-existing staged, modified, and untracked files as user-owned. Do not r
 - Use the environment named by the relevant instructions: `api/.venv` for API/retrieval work and `bench/.venv` for evaluation work. Prefer the repository's existing `uv` commands; do not globally install project dependencies.
 - For active authored documentation, use `*.myst.md` and follow [the migration plan](documentation-compiler-spike-plan.myst.md). Keep agent-router `AGENTS.md` files as plain Markdown. The migration scope excludes `docs/archive/` and `docs/scratchpad/`.
 - When documentation changes affect generated indexes, run `moon run docs:generate-llms`; do not hand-edit generated output.
+
+The root `AGENTS.md` remains plain Markdown and is excluded from the MyST site. Its standard heading-fragment links trigger MyST's advisory about implicit targets; adding MyST-only `(label)=` anchors would make those markers visible to CommonMark readers. Use explicit labels for headings in authored `.myst.md` pages.
+
+Generated documentation is rendered from the files present in the working tree. The LLM indexer excludes `docs/archive/**` and `docs/scratchpad/**`; an untracked or unrelated Markdown file under another included `docs/` path can still enter `llms.txt` and `llms-full.txt` even when it is outside the commit, so CI may see a different source set. Generate after establishing the intended source set, and validate against a clean committed tree when unrelated documentation is present.
 
 ## 3. Verify the affected behavior
 
@@ -1083,6 +1088,93 @@ git commit -m "docs(agents): clarify verification workflow"
 Never bypass the hook with `--no-verify`. Do not commit, push, merge, or release unless requested. `cz bump` changes the version and changelog and creates a commit and tag; a release baseline tag must exist before the first bump.
 
 Report the changed paths, checks actually run and their results, plus any pre-existing failures or user-owned changes left untouched. See [commit and release conventions](../README.md#commit-messages).
+
+<!-- source: docs/agentic-engineering-loop.myst.md -->
+---
+title: "Agentic Engineering Loop"
+description: "A contract-first cycle for turning agent proposals into evidence-backed engineering changes."
+keywords:
+  - agents
+  - contracts
+  - evidence
+  - deterministic-checks
+  - engineering-workflow
+---
+(agentic-engineering-loop)=
+# Agentic engineering loop
+
+This repository treats agentic engineering as an iterative evidence process, not as a sequence of successful-looking tool calls. Agents can propose hypotheses and changes; explicit contracts define acceptance; executable evidence tests the proposed change against those contracts; counterexamples refine the implementation or the contract.
+
+```mermaid
+flowchart TD
+    P[Agent proposes a change] --> C[Contract states observable acceptance]
+    C --> E[Evidence exercises the contract]
+    E --> G{Pass?}
+    G -->|Yes| V[Change meets the contract]
+    G -->|No, counterexample| R[Counterexample exposes a gap]
+    R --> I[Refine implementation or contract]
+    I --> P
+```
+
+## Responsibilities in the loop
+
+### Proposal
+
+An agent may explore the repository, form a hypothesis, draft code or documentation, and run tools. A tool call or a self-reported success is not evidence that the intended behavior holds. The proposal should identify the consumer-visible claim and the failure mode it is meant to address.
+
+### Contract
+
+A contract turns that claim into a reviewable acceptance condition: the input or state under test, the required result, and a reproducible pass/fail rule. Contracts can be tests, type checks, generated-file comparisons, link checks, repository policy, or a human decision for qualities that are not mechanically observable.
+
+Prefer contracts that test behavior and named edge cases over checks that merely recognize implementation details. Keep diagnostics actionable and the predicate stable. Do not make an LLM the authoritative CI judge for a rule that can be stated as a deterministic condition.
+
+### Evidence
+
+Evidence is the observed result of exercising the contract against the proposed change. Examples include focused test output, a successful build, a generated-artifact freshness check, or a required PR validation. Record the command and result; distinguish a local check from a CI result and a read-only inspection from an external mutation.
+
+A failure is useful evidence. It may show that the implementation violates the intended contract, that the contract omits a relevant case, or that the check does not run against the source set the contributor intended. Do not hide the failure by suppressing errors or weakening scope without a reasoned contract change.
+
+### Refinement
+
+A counterexample can require an implementation correction, a better-specified contract, or both. Refine the smallest boundary that explains the evidence, preserve the original user intent, and rerun the affected checks. A contract change is itself an engineering decision; state why it better captures the intended invariant rather than merely making the current patch pass.
+
+## How repository systems support the loop
+
+### Moonrepo: runnable contracts, not a correctness oracle
+
+Moonrepo provides a task graph, dependencies, inputs, and shared task names for local and CI workflows. It makes checks easier to invoke consistently; it does not make a task meaningful by itself. A task is useful evidence only when its command has a clear, reproducible acceptance result and the relevant CI path runs it.
+
+For example, `moon run root:docs` groups the documentation contracts, while `moon run docs:generate-llms` is an explicit generation step. Generation and verification remain separate so a check cannot silently repair the artifact it is supposed to judge. The task graph is the execution structure; the underlying check defines the contract.
+
+### MyST: structured documents that can carry semantic contracts
+
+MyST provides structured constructs such as front matter, directives, roles, anchors, and resolvable references that a compiler can expose through an AST. This enables deterministic checks over document identity, link targets, metadata, and generated views without relying solely on fragile text matching.
+
+Markdown is not inherently unparseable: Markdown parsers can also produce ASTs. The useful distinction is whether the chosen syntax and compiler preserve the semantic structures a contract needs. A `.myst.md` extension alone does not guarantee correctness; parser behavior, explicit semantics, and deterministic validation do.
+
+### Azure DevOps MCP: bounded access to an external system
+
+An MCP connection gives an agent a tool interface to external system state and operations. Tool availability is capability, not blanket authorization. Keep credentials scoped to the needed domain, separate read operations from writes, and require a specific bounded request before an external mutation. The repository's [Azure DevOps MCP guide](azure-devops-mcp.myst.md) records the current tool and credential boundary.
+
+External writes, source changes, commits, and PR merges are distinct actions. Evidence from one does not imply authorization for the others.
+
+### CI: an independent execution of the contract
+
+Local checks provide fast feedback; PR validation checks the submitted source tree under the repository's CI environment. A green result is evidence for the contracts that ran, not a claim that every possible property is correct. Branch policy makes those checks part of the merge boundary rather than relying on an agent's final summary.
+
+## Source-set integrity for generated documentation
+
+The generator excludes `docs/archive/**` and `docs/scratchpad/**` from the published corpus. Other untracked or unrelated Markdown files under included `docs/` paths can still be absent from the commit and CI checkout; if generated output includes them, CI sees different inputs and reports the artifact as stale.
+
+Generate from the intended source set, include the authored sources and their generated outputs together, and use a clean committed-tree check when unrelated documentation is present. See the [agent workflow](agent-workflow.myst.md) and [documentation-hygiene ADR](ADR/0002-documentation-hygiene.myst.md) for the operational commands and freshness contract.
+
+## Related guidance
+
+- [Research philosophy](../README.md#research-philosophy)
+- [Agent workflow](agent-workflow.myst.md)
+- [Documentation compiler/AST plan](documentation-compiler-spike-plan.myst.md)
+- [Documentation-hygiene ADR](ADR/0002-documentation-hygiene.myst.md)
+- [Azure DevOps MCP integration](azure-devops-mcp.myst.md)
 
 <!-- source: docs/AGENTS.md -->
 # Documentation router
@@ -1115,6 +1207,7 @@ Read the guidance or plan relevant to your task:
 - [ADR/AGENTS.md](ADR/AGENTS.md) — architectural and research decision records.
 - [archive/AGENTS.md](archive/AGENTS.md) — historical plans, handoffs, and research; preserve archival material.
 - [bench-results/AGENTS.md](bench-results/AGENTS.md) — benchmark results and their catalog.
+- [Git tooling](git-tooling.myst.md) — assessed Git Extras commands, Toolbelt availability, and safe use.
 
 <!-- source: docs/azure-devops-mcp.myst.md -->
 ---
@@ -1264,6 +1357,65 @@ Do not require parser-specific node names or stable identities for every AST nod
 Deliver a corpus feature inventory, fixture set, parser comparison, one end-to-end prototype, and a go/no-go recommendation. Adopt a parser only if it preserves the required semantics, provides useful source diagnostics, and improves checks or projections enough to justify its operational cost. The MyST migration of authored docs outside `docs/archive/` and `docs/scratchpad/` is a separate decided effort and must be completed; this spike neither claims it is complete nor blocks it.
 ```
 
+<!-- source: docs/git-tooling.myst.md -->
+---
+title: "Git tooling"
+description: "Assessed Git Extras and Git Toolbelt utilities for safe repository workflows."
+keywords:
+  - git
+  - tooling
+  - git-extras
+  - git-toolbelt
+---
+(git-tooling)=
+# Git tooling for repository work
+
+This guide records which installed Git helpers add value to this repository's agent workflow. They are optional conveniences, not dependencies of the project or correctness contracts.
+
+## Inventory and availability
+
+The inspected `C:\Program Files\Git\mingw64\bin` directory contained 80 `git-*` executable entries (79 shell scripts and one Windows executable). `git extras --version` reported 7.2.0. The local `git extras --help` lookup fails because its man page is missing; use the upstream [Git Extras command catalog](https://github.com/tj/git-extras/blob/main/Commands.md) for descriptions.
+
+The separate [`nvie/git-toolbelt`](https://github.com/nvie/git-toolbelt) command set was not present in that directory or discoverable in the Git Bash `PATH` used for this review. Distinctive commands such as `git-current-branch`, `git-modified-since`, `git-diff-since`, `git-cleanup`, and `git-fixup` were unavailable. `git-root`, `git-local-commits`, and `git-wip` do exist, but are Git Extras commands here; their presence does not mean Toolbelt is installed. No repository workflow depends on Toolbelt.
+
+The inventory covered every `git-*` entry, checked file types, and screened command sources for common repository, filesystem, and network side effects. Only read-only candidates were executed; mutating, networked, interactive, and credential-facing helpers were not run against the supplied worktree.
+
+## Useful optional commands
+
+### Repository orientation
+
+```bash
+git status --short --branch
+git summary --output-style oneline
+```
+
+`git summary` adds repository age, activity, commit count, branch, and an aggregate uncommitted-change count. It does not identify changed paths. Treat `git status` and `git diff` as authoritative; the summary is a quick orientation line only.
+
+### Inspect commits not on the configured upstream
+
+Use this only when a push is explicitly requested:
+
+```bash
+git status --short --branch
+git local-commits
+```
+
+`git local-commits` lists `@{upstream}..@`; it does not push. It requires an upstream branch. The standard Git equivalent is `git log --oneline '@{upstream}..HEAD'`.
+
+### Explore per-file commit activity
+
+```bash
+git effort --above 5 -- --since='6 months ago'
+```
+
+This reports commit counts and active days per tracked file. Use it as a historical scoping clue when exploring an unfamiliar area, not as a measure of correctness, dependency importance, or test coverage. It runs history queries per file and is not a routine check.
+
+## Commands not standardized
+
+The remaining entries were reviewed but do not improve the default loop enough to make them workflow requirements. Read-only reports such as `git root`, `git delta`, `git missing`, `git brv`, and `git show-tree` overlap with `git rev-parse`, `git diff`, `git log`, and `git branch`. `git info` is especially unsuitable for sharing: its default output includes `.git/config`, including remote URLs and user identity settings.
+
+Other helpers change files, the index, branches, tags, history, remotes, or working-tree state; open browsers or invoke network/credential flows; or provide interactive/bulk operations. Examples include `git clear`, `git delete-*`, `git force-clone`, `git merge-into`, `git obliterate`, `git rebase-patch`, `git release`, `git reset-file`, `git sync`, `git undo`, `git wip`, `git unwip`, `git bulk`, and `git repl`. Do not use these as routine agent steps. Check their behavior and obtain explicit task authorization before a command that mutates repository or external state.
+
 <!-- source: docs/human-workflow.myst.md -->
 ---
 title: "Human Workflow"
@@ -1384,746 +1536,3 @@ keywords:
 :::
 
 ::::
-
-<!-- source: docs/scratchpad/ado-read-only-loop-pilot.md -->
----
-status: "Experiment design; not execution authorization"
-date: "2026-12-02"
-decision-makers: "Repository owner"
-consulted: "Repository owner"
-informed: "Agentic loop engineering contributors"
----
-
-# Azure DevOps agent-loop integration pilot
-
-> Scratchpad experiment record and plan. The read-only pass and one scoped Task write are recorded below; no broader ADO policy changes are authorized.
-
-## Objective
-
-Determine whether the LAN-hosted Azure DevOps Server can provide accurate, timely, useful task and verification context to an agent operating in this repository.
-
-The initial read-only pass validated API access and project/repository/main-ref metadata, but found no work items, PRs, pipelines, or tests. Object linkage and populated pipeline/test results remain unvalidated. A bounded Task create/read experiment is recorded below. The exact installed Server build remains unknown because connection metadata did not expose it; do not assume the public 26H2 RC notes identify the local RC2 build.
-
-The official Azure DevOps MCP Server currently documents Azure DevOps Services support, not on-premises Server support. Do not assume the hosted MCP endpoint works with this deployment; use a narrow local REST/API probe unless on-prem support is verified. See the [MCP support FAQ](https://github.com/microsoft/azure-devops-mcp/blob/main/docs/FAQ.md#does-the-mcp-server-support-both-azure-devops-services-and-on-premises-deployments).
-
-## Scope and safety boundary
-
-- Run from the same Windows host and agent environment intended for the eventual loop.
-- Restrict reads to this collection, project, and repository.
-- Prefer a read-only identity for observations. This write probe uses the owner's full-permission account only for the single scoped Task creation below. Never place a PAT, password, authorization header, or credential-helper output in the repository, logs, or report.
-- Keep the read-only phase to documented read operations, including non-mutating query POSTs. The write-enabled phase is limited to the single Task creation specified below; other create/update/delete/queue/approve/merge operations remain prohibited.
-- Do not create branches, pull requests, comments, test runs, pipeline runs, or any additional work items during this pilot.
-- Do not commit credential values, personal identities, or raw work-item body text. The explicit test-fixture title and coarse status may be recorded; omit server-specific IDs.
-- No automatic retries in the first pass. Bound each request to 10 seconds and classify failures rather than hiding them.
-
-## Checks
-
-| Check | Read-only observation | Evidence to retain |
-| --- | --- | --- |
-| Server and identity | Retrieve the Server/collection connection metadata and identify the authenticated principal's effective read scope. | Product/build version, collection/project IDs, auth mode, HTTP status; redact identity and credentials. |
-| Project and repository | Resolve the intended project/repository and read `main`'s current ref. Compare its commit with local `HEAD`. | Sanitized project/repo identity and both commit SHAs. A mismatch is a real synchronization finding, not an API success. |
-| Work items | Read one existing work item, including state, revision, and relevant links; discover a candidate with a non-mutating query if necessary. | Item ID, state/revision, and link types only; no title/body or person names in committed output. No available item is `no sample`, not an API failure. |
-| Pull requests | List PRs for the repository and read one existing PR if available; inspect source/target refs, status, and linked work-item relations. | PR ID/status and relevant ref/commit relationships. An empty list is valid. |
-| Pipelines and tests | List pipeline definitions/runs; read the latest relevant run, source commit, result, and test summary when present. | Definition/run IDs, source SHA, result, test counts, and request latency. No configured pipeline/test plan is `not configured`, not an API failure. |
-| Repeatability and latency | Repeat small metadata/work-item reads five times sequentially; report median and maximum duration. Do not load-test the server. | Per-call status/duration and aggregate median/max. Treat 10 seconds as a hard per-call timeout; establish a tighter performance target from this baseline. |
-| Side-effect audit | Confirm the probe invoked only approved read operations and emitted no credential material. | Operation names, endpoint families, statuses, and sanitized logs; no request bodies containing secrets. |
-
-## Success criteria
-
-The read-only integration passes only when all applicable criteria hold:
-
-1. The agent can reach and authenticate to the expected Server/collection without an interactive prompt.
-2. Project and repository identity match the intended target, and the reported `main` SHA matches the intended local/remote commit when they are expected to be synchronized.
-3. At least one available work item and one available PR or pipeline run are correctly identified and their key state/linkage agrees with the Azure DevOps UI. If a resource does not exist, the probe reports that explicitly rather than inventing data.
-4. Five repeated reads complete without mutation; stable object IDs/revisions remain stable, or a concurrent change is identified and explained.
-5. No request exceeds the 10-second timeout; latency is recorded as a baseline. Do not promote the integration on correctness alone if repeated small reads are too slow for an interactive loop; define a tighter target after measuring the baseline.
-6. Logs contain no credentials or unnecessary private content, and the probe cannot invoke write-capable operations.
-
-## Failure classification
-
-- `401`: authentication is missing or invalid.
-- `403`: identity authenticated but lacks the required read permission.
-- `404`: wrong collection/project/repository/resource or unsupported route/version.
-- `5xx` or timeout: Server/API availability or performance issue; do not infer that the whole Server is offline from one endpoint response.
-- `2xx` with mismatched project, repo, SHA, state, or linkage: data-integrity/integration failure.
-- Empty result: valid only when the resource is genuinely absent; report `no sample` or `not configured` separately from a failed request.
-
-Any failed criterion stops promotion to a larger agent role. Diagnose and rerun the affected read check; it does not invalidate unrelated capabilities or require abandoning the experiment.
-
-## Promotion gate
-
-Promote only after the read-only checks pass and their latency/security boundaries are understood. This write experiment authorizes only the single Task creation specified below; PR writes, pipeline queueing, work-item updates/deletes, autonomous branch creation, and merge remain out of scope.
-
-## Write-enabled experiment 1: create and read back one Task
-
-The repository owner authorized write-enabled experiments on 2026-12-02. Although the configured account has broad permissions, this probe is limited to one non-production work item:
-
-- First run a read-only WIQL exact-title check for `Agent-loop experiment: ADO work-item write/read smoke test (2026-12-02)`. If it already exists, do not create another; inspect only the matching item and stop if it is ambiguous.
-- If absent, create exactly one `Task` with that title, a short description identifying it as an integration fixture (not implementation work), and the `agent-loop-experiment` and `api-smoke-test` tags. Do not assign it or set a state.
-- Read the item back and verify its type, title, tags, description, and returned ID.
-- If creation or verification is uncertain, stop and report the returned status/ID. Do not retry blindly, update, or delete the item; retain a successful item as a fixture.
-
-**Success:** one uniquely identified Task is created and its expected fields are confirmed by a subsequent read. No other ADO write endpoint is called, and no credential is logged. This does not authorize PR creation, pipeline runs, status changes, or autonomous merge.
-
-## Execution results (2026-12-02)
-
-- Authenticated using `.env` values `AZURE_USERNAME` and `AZURE_PASSWORD` with NTLM challenge-response. Credential values were withheld. The authenticated identity matched the configured username.
-- Connection metadata identifies an on-premises deployment; it did not expose the exact product/build version.
-- Project `deepwiki-open` is `wellFormed`; one repository, `deepwiki-open`, was listed. ADO `main` and local `main` both resolve to `11fecab1b5550752dd2d41aba269513687a3c156`.
-- The work-item type catalog returned 12 types. A read-only WIQL query returned zero work items.
-- Pull-request, pipeline-definition, build-run, test-run, and test-plan list endpoints returned successfully with zero results.
-- Five sequential project reads succeeded: median 32.1 ms, maximum 60.7 ms. The WIQL query took 54.6 ms; no item-detail reads were possible before the write probe because there were no work items.
-- During this read-only pass, only GETs and the non-mutating WIQL query were issued; no ADO state changed during that pass.
-
-**Read-only outcome:** Authentication and project/repository/ref reads pass. No work item, PR, pipeline definition, build, test run, or test plan was present to validate object linkage or agent context. The bounded Task write experiment above is authorized; no broader write or orchestration scope is implied.
-
-## Write experiment result (2026-12-02)
-
-- The exact-title preflight found no duplicate. One `Task` was created (HTTP 200) with the approved title, description, and tags; it was unassigned and started in `To Do`. Its server-specific ID is omitted from this note.
-- Read-back returned HTTP 200 in 120.5 ms. ID, type, title, description, tags, unassigned status, state, and revision matched the created fixture.
-- The item remains in ADO as a test fixture. No update, delete, PR, pipeline, or merge operation was issued.
-
-**Outcome:** the bounded create/read round-trip succeeded. This validates only work-item creation and reading; it does not validate updates, PR writes, pipeline queueing, or broader agent autonomy.
-
-## Agent-pool readiness (2026-12-02)
-
-- One non-hosted automation pool (`Default`) exists, with one project queue (`Default`) linked to it.
-- The pool has zero registered agents and zero current job requests. No Windows build worker is available to execute a pipeline.
-- Pool, queue, agent-list, and job-request reads returned HTTP 200. No ADO state was changed.
-- The project also has no pipeline definitions. A runnable CI experiment therefore needs both a pipeline definition and a registered, online self-hosted Windows agent.
-
-<!-- source: docs/scratchpad/adr-0001-bench-results-hierarchy-redesign.md -->
----
-status: "Draft for discussion; canonical ADR 0001 remains accepted"
-date: "TBD — set when reviewed"
-decision-makers: "DeepWiki open research bench (to confirm)"
-consulted: "Owners of bench results storage and publishing (to confirm)"
-informed: "Bench contributors"
----
-
-# Draft redesign of ADR 0001: Keep benchmark results traceable and navigable
-
-> Scratchpad draft only. The accepted [`docs/ADR/0001-bench-results-hierarchy.myst.md`](../ADR/0001-bench-results-hierarchy.myst.md) remains in force. This draft does not supersede it; confirm the current implementation and owners before considering any canonical update.
-
-## Context and Problem Statement
-
-Benchmark runs produce canonical metadata, derived metrics, and potentially large or source-bearing artifacts. Researchers need to navigate results progressively, compare multiple runs of a configuration, and recover provenance without committing large raw artifacts or letting generated indexes drift.
-
-The current implementation has a file-backed hierarchy, a `RunRecord` model, a single results discovery path, generated catalogs, and a stable `deepwiki_bench.results` import surface. However, some detailed proposals in the accepted ADR no longer match the code: for example, artifact archiving is configurable and the present record model differs from the original schema sketch. The decision is which durable storage and discovery boundaries to preserve, and which details must be defined from current code and actual retention requirements rather than historical examples.
-
-## Decision Drivers
-
-- Preserve run identity, provenance, configuration, and metric meaning.
-- Support repeated runs of a variant without changing the hierarchy shape.
-- Make results browsable by humans and agents, from a small router to detailed records.
-- Keep generated views reproducible and derived from one authoritative enumeration.
-- Keep large/source-bearing artifacts out of Git while stating artifact-retention guarantees accurately.
-- Avoid a database, service, or object framework unless a concrete scale or query requirement justifies it.
-- Preserve the public Python and CLI interfaces while internal modules evolve.
-
-## Considered Options
-
-1. **File-backed semantic hierarchy with canonical per-run records and generated catalogs.** Store each run under repository/campaign/experiment/variant/run, and generate navigation and indexes from discovered run records.
-2. **Flat run records with a single global catalog.** Store runs in one flat location and rely on one index or search for navigation.
-3. **Database or external experiment-tracking service.** Store records and query/index data in a separate service, retaining only references in the repository.
-
-## Decision Outcome
-
-Chosen option: **File-backed semantic hierarchy with canonical per-run records and generated catalogs**, subject to the explicit contracts below. Keep the hierarchy as a storage and navigation convention, not as a requirement to model directories as a polymorphic object tree.
-
-- A single per-run record is authoritative for the run's metadata and provenance. Derive `AGENTS.md`, `INDEX.md`, and machine catalogs from discovered records; generated files are not hand-edited.
-- Keep one deterministic discovery/enumeration function for the hierarchy. Catalogs and checks consume its result rather than implementing separate membership scans. Preserve the current `discover_runs()` role unless a measured need justifies an explicit change.
-- Keep `AGENTS.md` as short prose navigation, structured/higher-volume information in `INDEX.md`, and the canonical run record in `run.json`. Tests must verify the generated surfaces agree with the canonical records.
-- Make artifact retention a separate, explicit contract. The current publisher defaults to archiving heavy artifacts but allows that behavior to be disabled and accepts an external artifact root. Do not describe the storage as durable unless the chosen deployment guarantees it; document whether a published run is complete when raw artifacts are not archived.
-- Treat path safety, deterministic ordering/rendering, repeat publishing, stale detection, and rollback behavior as contracts with tests. Define whether run IDs are unique globally or within a variant; the current storage identity includes the full path, so the implementation permits the same run ID under different variants.
-- Derive the record schema and compatibility policy from the current `RunRecord` model and serialization tests. Do not promote the old ADR's illustrative schema, sample metrics, or unknown-field policy to requirements without checking current code and consumers.
-
-### Pattern candidates
-
-The [design-pattern cheat sheet](https://iretha.github.io/design-patterns/cheat-sheet) supplies candidates, not prescriptions:
-
-- **Facade — retain.** `bench/deepwiki_bench/results.py` deliberately re-exports the results API used by tests and CLI code. Preserve this as the stable caller-facing surface while implementation modules evolve.
-- **Composite — do not select for the storage hierarchy.** Nested directories and grouped records do not by themselves require a class tree with uniform primitive/composite behavior. Use ordinary record and grouping data unless recursive operations with a common interface become necessary.
-- **Iterator — defer.** `discover_runs()` currently produces a deterministically sorted collection. A streaming iterator would be justified by a demonstrated memory or scale problem, not by the pattern name.
-- **Builder — do not select on current evidence.** Constructing a record during publication does not establish a need for a configurable multi-step builder API.
-
-## Consequences
-
-### Good
-
-- A run has a clear source of truth while its navigation surfaces remain reproducible.
-- The file hierarchy supports progressive inspection and multiple runs per variant without introducing a service dependency.
-- The existing results facade gives callers a stable seam for future internal extraction.
-- Explicit artifact policy prevents a metadata record from overstating the availability of raw evidence.
-
-### Bad
-
-- Filesystem traversal and generated views need ongoing checks as the schema and directory conventions evolve.
-- Large catalogs may eventually make full in-memory enumeration expensive; that would require evidence and a separate design decision.
-- Local or optional artifact archiving is not equivalent to a durable managed artifact store.
-- Maintaining both human and machine-readable views creates generation and stale-check work.
-
-## Confirmation
-
-- Tests cover the canonical record serialization and hierarchy/path validation, multiple runs per variant, deterministic ordering, and safe identifiers.
-- Publishing tests verify the selected artifact-retention policy, path handling, idempotence/stale detection, and rollback behavior.
-- Catalog tests verify that all records discovered by the single enumeration appear in the appropriate generated surfaces, with no unintended duplicates or dangling links.
-- `results index --check` detects stale generated files without writing; generated routers contain prose only.
-- Review the public `deepwiki_bench.results` imports and CLI behavior as compatibility contracts.
-- Before accepting a revised retention or identity policy, test it against real run/artifact sizes and confirm the requirement with bench owners.
-
-## Pros and Cons of the Options
-
-### File-backed semantic hierarchy with canonical per-run records and generated catalogs
-
-* Good, because it supports progressive navigation and multiple runs without an external service.
-* Good, because a single record enumeration can drive deterministic human- and machine-readable indexes.
-* Good, because it matches the current implementation's storage and results facade boundaries.
-* Bad, because generated catalogs and filesystem consistency require explicit checks.
-
-### Flat run records with a single global catalog
-
-* Good, because it reduces directory taxonomy and can simplify storage operations.
-* Bad, because it weakens campaign/experiment/variant navigation and makes one global catalog the primary progressive-entry point.
-* Bad, because it would require migration and would diverge from the accepted hierarchy without a demonstrated need.
-
-### Database or external experiment-tracking service
-
-* Good, because it could support richer queries, concurrency, and centralized artifact policy at larger scale.
-* Bad, because it adds service operations, credentials, failure modes, and migration/backup requirements.
-* Bad, because current evidence does not establish query or scale requirements that justify those costs.
-
-## More Information
-
-- [Design-pattern reference cheat sheet](https://iretha.github.io/design-patterns/cheat-sheet)
-- [Accepted ADR 0001](../ADR/0001-bench-results-hierarchy.myst.md)
-- [ADR 0002: Documentation hygiene](../ADR/0002-documentation-hygiene.myst.md)
-- [Results facade](../../bench/deepwiki_bench/results.py)
-- [Results storage/discovery](../../bench/deepwiki_bench/results_store.py)
-- [Results catalog generation](../../bench/deepwiki_bench/results_catalog.py)
-- [Results publication](../../bench/deepwiki_bench/results_publish.py)
-- [Results tests](../../bench/tests/test_results.py)
-- [Repository MADR template](../ADR/adr-template-full.myst.md)
-
-The implementation details above were checked against the current results modules and tests. Revalidate schema, artifact-retention behavior, and any claimed acceptance coverage before moving this draft into the canonical ADR.
-
-<!-- source: docs/scratchpad/adr-0002-documentation-hygiene-redesign.md -->
----
-status: "Draft for discussion; canonical ADR 0002 remains accepted"
-date: "TBD — set when reviewed"
-decision-makers: "DeepWiki open research bench (to confirm)"
-consulted: "Documentation and CI maintainers (to confirm)"
-informed: "Repository contributors"
----
-
-# Draft redesign of ADR 0002: Make documentation policy executable and consistent
-
-> Scratchpad draft only. The accepted [`docs/ADR/0002-documentation-hygiene.myst.md`](../ADR/0002-documentation-hygiene.myst.md) remains in force. This draft does not supersede it; confirm policy and implementation with documentation owners before considering a canonical update.
-
-## Context and Problem Statement
-
-Documentation hygiene depends on predictable generated outputs, complete navigation, and `AGENTS.md` files that fit within the context loader's per-file and chain limits. The accepted ADR established these principles and they are now implemented in scripts, tests, pre-commit hooks, and CI. The current implementation has evolved from its original outline, though: the generator also excludes `bench-results/`, unmatched pages use a fallback section rather than the proposed prefix table, the results check is conditionally registered, and the size checker hard-codes the hint cap instead of reading the loader's limit. The docs generator also treats Markdown as text; it does not perform MyST, front-matter, link, or Mermaid transformations.
-
-The decision is how to keep the policy, scripts, tests, local hooks, and CI aligned while making corpus membership and limit ownership explicit. The solution should strengthen deterministic guarantees without introducing a generic plugin framework or claiming transformations that the repository does not perform.
-
-## Decision Drivers
-
-- Every eligible source page is represented in generated navigation, with no accidental omission or duplicate entry.
-- Generated outputs are deterministic, reproducible, and checked without writing during validation.
-- `AGENTS.md` stays prose-only and within explicit per-file and root-to-leaf chain limits.
-- Local and CI enforcement use the same deterministic predicates; CI remains authoritative when hooks are skipped.
-- Policy details have one source of truth, with automated checks for any unavoidable boundary between the loader and guard.
-- Documentation tooling remains simple, diagnosable, and independent of probabilistic or LLM-based enforcement.
-- The behavior of both Markdown and MyST files, and any generated or historical content, is explicit.
-
-## Considered Options
-
-1. **Explicit corpus and guard policy with simple deterministic generators/checks.** Define inclusion/exclusion, grouping, limits, and registered checks as an executable policy; generate outputs and test the policy behavior.
-2. **Hand-curated membership and per-output generators.** Maintain page membership or separate page scans for each output.
-3. **Generalized pattern-driven pipeline.** Introduce interchangeable renderer strategies, handler chains, or command objects for all generation and validation tasks.
-
-## Decision Outcome
-
-Chosen option: **Explicit corpus and guard policy with simple deterministic generators/checks.** Keep one authoritative enumeration for each generated corpus; curation may control ordering and grouping but must not silently decide membership. Keep generators and checks as straightforward functions unless a real need for interchangeable implementations appears.
-
-- Define the documentation corpus explicitly as eligible Markdown under `docs/` minus named exclusions and generated outputs. The current code excludes `archive/` and `bench-results/`; retain or change those exclusions only through an explicit policy decision and corresponding tests. Curated sections order/group eligible pages; every unmatched eligible page must still land in a documented fallback section.
-- Make the policy for `.md` and `.myst.md` files explicit. The current enumeration includes Markdown-like files, including both ADR 0002 forms. Either treat both as separate pages intentionally or establish an explicit canonical-page rule; do not deduplicate implicitly by title or filename similarity.
-- Generate `llms.txt` and `llms-full.txt` from the same page enumeration. `--check` renders expected content, compares deterministically, reports stale paths, and never writes. Generation writes atomically. Keep generated outputs marked and do not hand-edit them.
-- Keep `AGENTS.md` prose-only. Preserve the accepted limits until an explicit review changes them: root 12,100 characters, non-root hint 32,000 characters, and root-to-leaf chain 30,600 characters, measured after line-ending normalization. Check tracked files and every applicable ancestor chain, reporting the exact file/chain and sizes.
-- Establish one authoritative source for each limit and verify it against the context loader. Prefer a shared importable policy; if the loader's value cannot be imported, add a deterministic drift check rather than silently hard-coding a second value. The current checker does not read the loader's hint value, so this is a concrete gap to resolve.
-- Run the same generated-doc and size checks locally and in CI. Hooks are fast feedback and may be skipped; CI is the enforcement backstop. CI must fail if a required check cannot run. Keep interpreter discovery and conditional bench-results integration explicit and tested.
-- Tests independently verify the corpus boundary and generated behavior: every eligible page appears as intended, each index link resolves, no page is duplicated, uncurated pages reach the fallback, exclusions are deliberate, stale files fail `--check`, writes are idempotent, caps include intermediate ancestors, and local/CI wiring invokes the checks.
-- Do not promise MyST rendering, front-matter stripping, link rewriting, or Mermaid conversion as part of this decision. The current `llms` generator extracts titles/descriptions and copies Markdown text. Add a transformation only for a named consumer need, with separately specified and tested semantics.
-
-### Pattern candidates
-
-The [design-pattern cheat sheet](https://iretha.github.io/design-patterns/cheat-sheet) supplies candidates, not prescriptions:
-
-- **Facade — retain narrowly.** `scripts/check_generated_docs.py` is a single orchestration entry point over registered checks. Keep it simple; this does not justify a general facade framework.
-- **Template Method — candidate only if workflows genuinely vary.** Generation has an enumerate/render/check-or-write shape, but the current functions do not require an inheritance-based template framework.
-- **Strategy — defer.** Sectioning and corpus rules are currently simple policy/data choices. Add interchangeable strategies only if multiple callers actually need different corpus or renderer policies.
-- **Command — retain only at the CLI/process boundary.** Existing scripts and subprocess invocations already expose explicit operations. A generic command-object registry is not needed by the current checks.
-- **Chain of Responsibility — reject for AGENTS ancestry.** `chain_for()` computes a parent-file chain; it does not pass a request through successive handlers. Similar terminology is not evidence of a pattern fit.
-
-## Consequences
-
-### Good
-
-- Corpus membership and generated behavior become reviewable and testable rather than implicit in scattered globs or curated lists.
-- The accepted deterministic guarantees remain enforceable without LLM judgment.
-- A single limit policy and drift check reduce the risk that the guard and context loader disagree.
-- Simple function-based tooling remains easy to run locally and in CI.
-
-### Bad
-
-- Explicit exclusions, corpus rules, and loader limits require deliberate updates when repository policy changes.
-- Independent tests must avoid merely reusing the same implementation enumeration, or they can reproduce the same omission.
-- Including both `.md` and `.myst.md` versions can create duplicate-looking entries until authors choose a canonical corpus policy.
-- Adding checks for every edge case increases test and maintenance work; tests should assert user-visible guarantees rather than implementation details.
-
-## Confirmation
-
-- Run the generator in write mode and then `--check`; verify the second run is clean and that `--check` does not modify files.
-- Test corpus membership from an independent filesystem walk against explicit exclusions; cover a synthetic uncurated page, duplicate detection, link resolution, and generated outputs.
-- Test the root cap, non-root hint cap, and every root-to-leaf chain, including an over-limit intermediate ancestor; verify LF/CRLF normalization and exact diagnostics.
-- Assert that local hooks and the CI job invoke the same checks, and that CI fails when a required interpreter or check is unavailable.
-- Verify limits against the actual context loader and test the configured source-of-truth/drift mechanism.
-- Run the documentation-hygiene tests and generated-doc checks after changing corpus policy; refresh generated outputs only through their owning generator.
-
-## Pros and Cons of the Options
-
-### Explicit corpus and guard policy with simple deterministic generators/checks
-
-* Good, because one enumeration prevents independently generated outputs from disagreeing about membership.
-* Good, because independent tests can prove completeness, links, fallback behavior, and staleness.
-* Good, because it preserves the accepted local/CI guardrail while addressing known policy-to-code drift.
-* Bad, because corpus exclusions and loader-limit synchronization must be maintained explicitly.
-
-### Hand-curated membership and per-output generators
-
-* Good, because a hand-edited list can control order and visibility precisely.
-* Bad, because new pages can disappear from generated outputs unless every list is updated.
-* Bad, because separate scans and lists can drift and undermine the one-enumeration guarantee.
-
-### Generalized pattern-driven pipeline
-
-* Good, because patterns can offer vocabulary if multiple genuinely interchangeable policies or workflows emerge.
-* Bad, because the current implementation has no demonstrated need for a renderer strategy, handler chain, or generic command-object system.
-* Bad, because added indirection would make deterministic policy harder to trace without improving the current generation/check behavior.
-
-## More Information
-
-- [Design-pattern reference cheat sheet](https://iretha.github.io/design-patterns/cheat-sheet)
-- [Accepted ADR 0002](../ADR/0002-documentation-hygiene.myst.md)
-- [ADR 0001: Bench-results hierarchy](../ADR/0001-bench-results-hierarchy.myst.md)
-- [Docs generator](../../scripts/generate_llms_txt.py)
-- [AGENTS size/chain guard](../../scripts/check_agents_md_size.py)
-- [Generated-doc dispatcher](../../scripts/check_generated_docs.py)
-- [Hygiene tests](../../bench/tests/test_docs_hygiene.py)
-- [Repository MADR template](../ADR/adr-template-full.myst.md)
-
-The current-state claims above were checked against the scripts, hooks, CI job, and tests. Recheck the corpus and loader policies with maintainers before adopting the draft; it is not itself an authorization to change the accepted ADR or generated outputs.
-
-<!-- source: docs/scratchpad/adr-0003-bench-refactoring-redesign.md -->
----
-status: "Draft for discussion; not accepted"
-date: "TBD — set when reviewed"
-decision-makers: "DeepWiki open research bench (to confirm)"
-consulted: "Owners of current bench changes (to confirm)"
-informed: "Bench contributors"
----
-
-# Draft redesign of ADR 0003: Refactor bench around cohesive responsibilities
-
-> Scratchpad draft only. This does not modify or supersede [`docs/ADR/0003-bench-refactoring-sprints.myst.md`](../ADR/0003-bench-refactoring-sprints.myst.md). Confirm current ownership and implementation state before adopting it.
-
-## Context and Problem Statement
-
-The reusable evaluation bench contains distinct responsibilities for repository ingestion, evaluation, runners, providers, workflow execution, results storage and publication, and CLI commands. The current tree already has meaningful seams, but further structural refactoring can easily affect benchmark semantics, public imports, command behavior, and work owned by other contributors.
-
-The decision is how to guide further refactoring so responsibilities remain cohesive and changes stay independently reviewable, without turning a list of design-pattern names or a changing sprint handoff into permanent architecture. The existing ADR 0003's sprint ownership and progress snapshot is coordination state; it must be revalidated rather than treated as current fact.
-
-## Decision Drivers
-
-- Preserve benchmark meaning, metric interpretation, fixtures, controls, artifact formats, and comparability.
-- Keep existing public Python imports, CLI commands, options, output, and exit behavior stable unless a separate decision explicitly changes them.
-- Improve cohesion only at demonstrated responsibility or dependency boundaries.
-- Make changes small enough to test and review, with safe ownership for concurrent contributors.
-- Preserve constraints in ADR 0001 and ADR 0002.
-- Avoid speculative abstractions, unnecessary dependencies, and structure introduced only to match a named pattern.
-
-## Considered Options
-
-1. **Responsibility-first modularization with explicit integration seams.** Organize implementation by cohesive responsibility, retaining stable public surfaces where callers depend on them. Use bounded, file-owned refactoring steps.
-2. **Pattern-led redesign.** Apply Facade, Command, Strategy, and Adapter abstractions broadly as the organizing architecture, whether or not each boundary requires them.
-3. **No shared refactoring direction.** Keep the current organization and make only local opportunistic changes, without a common ownership and contract-preservation approach.
-
-## Decision Outcome
-
-Chosen option: **Responsibility-first modularization with explicit integration seams.** Refactor a module only when a concrete responsibility, coupling, or change-isolation problem justifies it. Do not split files merely to reduce line count, and do not require every subsystem to use the same pattern.
-
-Use patterns as candidates based on observed seams:
-
-- **Facade — select for the results public surface.** `bench/deepwiki_bench/results.py` re-exports result models, rendering, storage, catalog, and transaction functions; tests and CLI code call through it. Keep this surface stable while moving implementation behind it. Consider a comparable facade elsewhere only when callers need a stable boundary; do not assume `workflow.py` is already just a facade.
-- **Command — retain for CLI command registration/modules.** The CLI has explicit command modules and registration functions. Continue extracting command groups behind explicit registration while preserving the existing CLI contract. A generic command-object hierarchy or queue is not justified by the current need.
-- **Strategy — candidate only if a real interchangeable-algorithm boundary emerges.** Separate evaluator or runner implementations alone do not prove that a Strategy interface is needed. Add one only when callers must select among substitutable implementations through a stable contract.
-- **Adapter — use only for a concrete compatibility seam.** Preserve local adapters where they serve an identified interface mismatch; do not add a package-wide adapter layer by default.
-
-Execute the work as bounded refactoring steps. Before each step, record its responsibility boundary, exact file/test ownership, invariants to preserve, relevant checks, and stop condition. Assign one integration owner for shared facades, registries, or tests; allow concurrent work only on disjoint ownership. Establish a baseline and resolve active merge or ownership conflicts before editing. Do not stage, resolve, or commit another contributor's work.
-
-Treat the following as hard constraints:
-
-- ADR 0001's results hierarchy and canonical records remain intact; `discover_runs()` remains the single results enumeration, generated catalogs remain deterministic, and the workflow kernel and graph model are not changed by this refactor.
-- ADR 0002's documentation-generation and integrity contracts remain intact.
-- Preserve benchmark semantics and existing contracts. Use the repository's `uv` workflow; do not change locked dependencies as part of structural extraction.
-- Run scoped tests after each step and the full bench suite after integration. Do not use live providers for structural-refactor verification.
-
-## Consequences
-
-### Good
-
-- Changes follow actual responsibilities and dependencies rather than a pattern checklist.
-- Existing callers can retain stable import and CLI surfaces while implementation is reorganized.
-- Smaller owned steps make regressions and integration conflicts easier to isolate.
-- The record describes durable architectural constraints without embedding a soon-stale sprint status table.
-
-### Bad
-
-- Responsibility boundaries and file ownership require review as the code and contributor activity change.
-- Preserving facades and contracts can temporarily leave forwarding modules or explicit registration code.
-- This decision does not provide a complete sprint schedule; that coordination belongs in a separately maintained plan or handoff.
-- Some abstractions that could become useful later (for example, a Strategy interface) are intentionally deferred until a concrete selection requirement exists.
-
-## Confirmation
-
-For each refactoring step, review the diff against its stated boundary and verify that no unrelated behavior changed. Run the relevant tests using the existing `uv` workflow, including contract coverage for affected public imports and CLI behavior. For results changes, verify the results tests and `results index --check`; for workflow changes, verify workflow tests and confirm the graph model and serialized contracts are unchanged. Run the full bench suite after integration. Record exact failures and environment details rather than treating unverified failures as pre-existing.
-
-## Pros and Cons of the Options
-
-### Responsibility-first modularization with explicit integration seams
-
-* Good, because it matches the module boundaries already visible in results, CLI, evaluator, runner, and provider code.
-* Good, because Facade and Command are used where current code demonstrates their value, without requiring patterns elsewhere.
-* Good, because bounded ownership and explicit contract checks support parallel work without broad overlapping edits.
-* Bad, because it requires case-by-case judgment about whether a boundary is cohesive and worth extracting.
-
-### Pattern-led redesign
-
-* Good, because named patterns can provide useful vocabulary when a real design problem matches them.
-* Bad, because applying them broadly would introduce interfaces and indirection without demonstrated needs; current code does not establish a general Strategy boundary, and the local Adapter use does not justify a package-wide one.
-* Bad, because pattern-first decomposition can distract from preserving benchmark behavior and existing contracts.
-
-### No shared refactoring direction
-
-* Good, because it avoids up-front coordination and architectural constraints.
-* Bad, because changes across shared facades, tests, and result/workflow contracts would have no common ownership or verification expectations.
-* Bad, because it does not provide a consistent way to isolate regressions or safely parallelize the remaining work.
-
-## More Information
-
-- [Design-pattern reference cheat sheet](https://iretha.github.io/design-patterns/cheat-sheet) — source of candidate patterns, not prescriptions.
-- [ADR 0001: Bench-results hierarchy](../ADR/0001-bench-results-hierarchy.myst.md)
-- [ADR 0002: Documentation hygiene](../ADR/0002-documentation-hygiene.myst.md)
-- [Bench guidance](../../bench/AGENTS.md)
-- [Repository MADR template](../ADR/adr-template-full.myst.md)
-
-Current code evidence reviewed for this draft includes `bench/deepwiki_bench/results.py`, `workflow.py`, `bench/deepwiki_bench_cli/cli.py`, `cli_results.py`, and the evaluator/runner modules. Recheck those boundaries, contributor ownership, and the actual test state before proposing or accepting this draft; the handoff snapshot in canonical ADR 0003 may be stale.
-
-<!-- source: docs/scratchpad/adr-0004-workflow-mini-sprints.md -->
----
-status: "Draft implementation schedule; not accepted"
-date: "2026-11-29"
-decision-makers: "DeepWiki open research bench (to confirm)"
----
-
-# Workflow refactor mini-sprints
-
-> Companion schedule for [Plan: Refactor workflow implementation behind preserved contracts](adr-0004-workflow-refactor-plan.md). Scratchpad only; does not authorize edits or supersede ADR 0001, ADR 0002, or proposed ADR 0003. Revalidate concurrent ownership before each sprint. One integration owner owns `workflow.py`, internal workflow modules, and `test_workflow.py` throughout.
-
-## Shared rules
-
-- Preserve behavior and public imports. No live providers, credentials, or network calls.
-- Use `uv` and locked dependencies. Do not change dependencies or benchmark meaning.
-- A sprint is done only when its stated check passes after its final edit. A failing check blocks the next dependent sprint until fixed or explicitly recorded as a blocker; do not narrow the contract to obtain a pass.
-- Each sprint owns only the listed files. Coordinate any unavoidable shared-file overlap with the integration owner; no concurrent edits to the shared facade or workflow test file.
-- Proposed internal module names are candidates. If imports would cycle or responsibility boundaries do not hold, stop that extraction and retain the existing implementation rather than adding indirection.
-
-## Sprint 0 — Ownership and baseline
-
-**Goal:** establish a safe, measurable starting point.
-
-**Files:** none.
-
-**Work:** confirm clean ownership/merge state for `workflow.py`, `workflow_types.py`, `provenance.py`, `test_workflow.py`, `recipes.py`, and direct consumers. Run the scoped baseline and record environment and exact failures. Identify existing assertions for public imports, node serialization, graph behavior/digest, manifests, failure usage, recipe compilation, and results publication. Add no tests unless an externally observable behavior at risk is currently unprotected.
-
-**Check:**
-
-```text
-uv run --project bench --locked --extra test pytest bench/tests/test_workflow.py bench/tests/test_recipes.py bench/tests/test_results.py
-```
-
-**Stop:** unresolved ownership, active merge conflicts, or baseline failure without an assigned disposition. Do not edit around those conditions.
-
-## Sprint 1 — Extract node support helpers
-
-**Goal:** separate generic node dispatch helpers from graph/run orchestration so node implementations can depend on them without importing the workflow facade.
-
-**Files:** `workflow.py`, new `workflow_node_support.py` only if its import direction is one-way.
-
-**Work:** move `_resolve_provider` and `_require_run_input` together. Keep node-ID-before-kind provider lookup, fallback caching, builder call timing, missing-slot error text, and runtime behavior unchanged. Do not move `_usage_from_provider` or `_node_provider_model`; those depend on concrete node kinds and stay with lifecycle integration until an acyclic boundary is demonstrated.
-
-**Check:**
-
-```text
-uv run --project bench --locked --extra test pytest bench/tests/test_workflow.py
-```
-
-**Stop:** changed provider precedence/cache mutation or error behavior; new dependency from helper module to concrete node classes.
-
-## Sprint 2 — Extract retrieval preparation
-
-**Goal:** separate retrieval preparation/caching and baseline-path resolution from graph orchestration without changing cache keys or prepared values.
-
-**Files:** `workflow.py`, new `workflow_preparation.py` only if imports remain one-way, `test_workflow.py` only if an uncovered observable contract needs protection.
-
-**Work:** move `_retrieval_spec`, `_prepared_key`, `_prepared_for`, `_retrieval_prepared`, `_average_chunk_tokens`, and `_resolve_baseline` as a cohesive preparation group. Keep exact serialization inputs, digests, file reads, cache behavior, path candidate order, and error messages. Leave node calls and provider selection in place.
-
-**Check:**
-
-```text
-uv run --project bench --locked --extra test pytest bench/tests/test_workflow.py
-```
-
-**Stop:** any change to digest inputs, retrieval preparation count/order, plan estimates, or baseline resolution.
-
-## Sprint 3 — Extract concrete workflow nodes
-
-**Goal:** move node schemas and node-specific planning/execution to one cohesive implementation module while retaining canonical `workflow` exports.
-
-**Files:** `workflow.py`, new `workflow_nodes.py` only if the import direction holds, `test_workflow.py` (integration owner).
-
-**Work:** move `BaseStageNode`, `RetrieveNode`, `RerankNode`, `PurityNode`, `GenerateNode`, `DeciderNode`, `FunctionNode`, and the discriminated `WorkflowNode` union together. Keep fields/defaults/validators, provider construction, runner arguments, callable resolution, node outputs, and imports through `deepwiki_bench.workflow` unchanged. Keep graph validation, plan/run orchestration, and manifest lifecycle in place. Nodes may import `workflow_node_support`, `workflow_preparation`, and `workflow_types`; they must not import the `workflow` facade. Avoid splitting classes from their union in a way that changes Pydantic parsing.
-
-**Check:**
-
-```text
-uv run --project bench --locked --extra test pytest bench/tests/test_workflow.py bench/tests/test_recipes.py
-```
-
-**Stop:** cycle between node definitions and graph model, Pydantic discriminator/schema changes, changed provider preflight timing, or changed `FunctionNode` artifacts/errors. If the module boundary does not hold, stop and preserve the single module.
-
-## Sprint 4 — Extract graph algorithms
-
-**Goal:** isolate graph topology and deterministic identity from workflow side effects.
-
-**Files:** `workflow.py`, new `workflow_graph.py` only if a one-way dependency is demonstrated, `test_workflow.py` (integration owner).
-
-**Work:** extract graph validation, effective edges, incoming-slot mapping, terminal detection, topological order, and graph digest as a cohesive unit. Preserve `BenchWorkflow` construction and methods through the existing public surface. Keep planning and execution loops in `workflow.py` for this sprint; no persistence or provider behavior changes. Do not create a second graph representation.
-
-**Check:**
-
-```text
-uv run --project bench --locked --extra test pytest bench/tests/test_workflow.py bench/tests/test_recipes.py
-```
-
-**Stop:** any difference in implicit sequential edges, explicit slots, validation errors, topological order, or graph digest.
-
-## Sprint 5 — Extract workflow run lifecycle
-
-**Goal:** isolate workflow manifest lifecycle and success/failure accounting only if it can consume graph/node contracts without a reverse dependency.
-
-**Files:** `workflow.py`, new `workflow_execution.py` only if justified, `test_workflow.py` (integration owner).
-
-**Work:** move workflow run directory creation, initial/final manifest writes, node dispatch, usage aggregation, failure record construction, and `WorkflowRunError` wrapping as one lifecycle responsibility. Preserve exact preflight-before-directory behavior, execution ordering, manifest fields/status, exceptions, partial usage accounting, outputs, and timestamps' placement. Keep `FunctionNode`'s child-run manifest path distinct; do not unify it as part of this sprint. `_usage_from_provider` and `_node_provider_model` may move with lifecycle only if their concrete-node dependency is one-way.
-
-**Check:**
-
-```text
-uv run --project bench --locked --extra test pytest bench/tests/test_workflow.py bench/tests/test_results.py
-```
-
-**Stop:** any observable manifest, failure, usage, provider lookup, or run lineage change; any import cycle between graph, nodes, and execution. Abandon extraction rather than introduce callbacks/registries solely to force it.
-
-## Sprint 6 — Review workflow type dependency direction
-
-**Goal:** make an evidence-based decision on the retrieval runner type imported by shared workflow contracts.
-
-**Files:** `workflow_types.py`, `workflow.py` facade/imports only if needed, `test_workflow.py` (integration owner).
-
-**Work:** inspect the actual `PreparedRetrieval` shape and cache consumers. Remove the concrete runner import only if an existing contract or minimal type boundary preserves runtime validation, cache behavior, and single-source ownership. Otherwise leave the import unchanged and record it as an accepted residual dependency; no new generic cache interface.
-
-**Check:**
-
-```text
-uv run --project bench --locked --extra test pytest bench/tests/test_workflow.py bench/tests/test_recipes.py
-```
-
-**Stop:** weaker runtime guarantees, duplicate value schema, changed cache behavior, or circular import.
-
-## Sprint 7 — Facade and consumer integration
-
-**Goal:** ensure all current workflow symbols and callers continue to resolve through existing public paths after extractions.
-
-**Files:** `workflow.py`, `recipes.py` or CLI caller files only if a missed direct import must migrate, `test_workflow.py`, `test_recipes.py`, `test_cli.py`, `test_cli_entrypoint.py`, `test_results.py` as needed.
-
-**Work:** check `workflow.__all__` against current public exports; retain the stable facade and migrate no consumer unless required. Remove superseded code and temporary forwarding paths, not established public re-exports. Verify CLI recipe behavior and results consumption without changing command or results contracts.
-
-**Check:**
-
-```text
-uv run --project bench --locked --extra test pytest bench/tests/test_workflow.py bench/tests/test_recipes.py bench/tests/test_cli.py bench/tests/test_cli_entrypoint.py bench/tests/test_results.py
-```
-
-**Stop:** any consumer must import a new internal module, or CLI/result behavior changes as a side effect.
-
-## Sprint 8 — Final integration and closeout
-
-**Goal:** establish whole-bench compatibility after all structural edits are complete.
-
-**Files:** affected workflow modules and tests only; no unrelated cleanup.
-
-**Work:** review new import directions for cycles and redundant ownership; compare public imports, model serialization/defaults, graph digest, plans/runs, manifests, provider accounting, and representative artifact lineage with the baseline. Run the full bench suite once. Run results-index and generated-document checks only if result/generated surfaces were touched; workflow-only refactoring should not regenerate docs.
-
-**Check:**
-
-```text
-uv run --project bench --locked --extra test pytest bench/tests
-```
-
-**Exit:** all protected contracts pass; residual dependencies are documented; no live-provider calls; no unrelated files changed as part of this work.
-
-## Dependency order and parallelism
-
-Sprints 0–2 are prerequisites. Sprints 3–6 are strictly serial: each changes the shared workflow implementation boundary and must be accepted before the next begins. Sprint 7 follows all extractions; Sprint 8 is final integration. Do not parallelize these workflow sprints. Independent bench work may proceed only on disjoint files and must not edit the shared workflow tests or facade.
-
-<!-- source: docs/scratchpad/adr-0004-workflow-refactor-plan.md -->
----
-status: "Implementation plan for discussion; not an accepted ADR"
-date: "2026-11-29"
-decision-makers: "DeepWiki open research bench (to confirm)"
-consulted: "Owners of current bench changes (to confirm)"
-informed: "Bench contributors"
----
-
-# Plan: Refactor workflow implementation behind preserved contracts
-
-> Scratchpad plan only. This document does not amend or supersede ADR 0001, ADR 0002, or proposed ADR 0003. Revalidate contributor ownership and the current state of the worktree before implementation.
-
-## Context and problem
-
-`bench/deepwiki_bench/workflow.py` combines the serialized node types and their validation, planning, provider construction, and runner calls with graph validation/execution, run-manifest persistence, usage accounting, retrieval preparation/caching, baseline resolution, and provenance initialization. `workflow_types.py` also imports `PreparedRetrieval` from a concrete retrieval runner. The package already has task-specific runners and provider transports; the problem is the workflow kernel's responsibility concentration and its dependency direction, not a lack of a replacement benchmark system.
-
-Workflow consumers include `recipes.py`, `deepwiki_bench_cli/cli_recipe.py`, and tests importing `deepwiki_bench.workflow`. Workflow output is consumed by results publication. Existing node schemas, graph semantics, plans, run records, artifacts, provenance, provider injection, and CLI behavior are compatibility constraints.
-
-## Decision proposed
-
-Refactor the workflow implementation in bounded steps, preserving all existing behavior and public import paths. Keep `deepwiki_bench.workflow` as the canonical compatibility facade for the current exported symbols. Separate cohesive implementation responsibilities only where existing dependencies support a clear boundary. Do not replace the graph model, runners, provider protocols, persistence formats, or evaluation system. Do not introduce a generic plugin/strategy framework.
-
-Treat compatibility as exact for serialized field names/defaults, node kinds, graph digest inputs, manifest shape and lineage, errors and timing, usage totals, provider lookup precedence, recipe compilation, CLI output/exit behavior, and benchmark metric meaning. Any behavior change discovered as necessary requires a separate decision and plan.
-
-## Boundaries and target dependency direction
-
-Target organization, subject to the extraction checks below:
-
-- **Workflow contract/facade (`workflow.py`):** preserve established public names and imports; explicitly re-export implementation symbols. Keep this facade thin after extraction.
-- **Node definitions and adapters:** own node schemas, node-specific validation/planning/execution, and translation to existing runners. They may depend on workflow value contracts, cost/configuration, provider transports, and runners; they must not own graph traversal or workflow manifest lifecycle.
-- **Graph kernel:** own graph validation, edge handling, topological order, graph digest, plan aggregation, and dispatch of the existing node contract. It must not construct provider SDK clients or implement retrieval preparation.
-- **Run lifecycle/provenance:** isolate only the concrete cohesive responsibility proven during extraction—workflow run directory/manifest lifecycle, provenance attachment, and total/failure usage recording. Avoid creating an abstraction whose sole purpose is moving lines.
-- **Shared workflow contracts (`workflow_types.py`):** keep serialized Pydantic contracts stable. Remove the concrete `PreparedRetrieval` import only if a narrow type boundary can be expressed without weakening runtime behavior or adding a generic abstraction. Otherwise leave this dependency explicit and document it as a deferred knot.
-- **Existing components:** runners remain the authority for task execution and child artifacts; `providers.live_transports` remains the authority for provider transports; `runio` remains the artifact/run I/O utility; `provenance.py` remains the source of provenance capture and digest behavior.
-
-No workflow import cycle may be introduced. Any module split that requires graph types, nodes, and execution to import each other cyclically is not a valid extraction boundary; retain a single implementation module for that responsibility instead.
-
-## Contracts to preserve
-
-1. **Public Python surface:** symbols currently in `workflow.__all__` remain importable from `deepwiki_bench.workflow`; recipe and CLI callers keep their current imports.
-2. **Node serialization:** discriminators `retrieve`, `rerank`, `purity`, `generate`, `decider`, `function`; fields, defaults, validation, JSON representations, and `FunctionNode.callable_ref` behavior remain unchanged.
-3. **Graph semantics:** implicit sequential edges when no explicit edges are provided; explicit slot behavior; duplicate/missing/self-edge and cycle rejection; ranked-input capability checks; stable topological execution behavior; graph digest payload and hashing remain unchanged.
-4. **Planning:** the same prepared retrieval inputs, plan fields/order, cost quotes, estimates, provenance digests, and unpriced-model behavior.
-5. **Providers:** injected node ID takes precedence over kind-key fallback, fallback is cached by node ID, live provider authentication is checked before run-directory creation, and provider usage is accounted on success/failure as today.
-6. **Execution and persistence:** same node order, runner arguments, child-run lineage, workflow run directory naming, manifest fields/status transitions, artifact paths, success/failure records, exception wrapping, and error codes/messages.
-7. **Recipe and CLI behavior:** preserve recipe formats/legacy-stage compilation, overrides, plan/dry-run and cost confirmation behavior, command options, output, and exit codes.
-8. **Research validity:** no changes to datasets, fixtures, metric formulas, evaluation interpretation, or artifact meaning.
-9. **ADR 0001/0002:** keep results hierarchy and canonical record behavior unchanged; preserve deterministic generated docs and checks. Workflow implementation refactoring does not authorize results-storage changes.
-
-## Migration sequence
-
-### 0. Ownership and baseline
-
-- Assign one integration owner for `workflow.py`, workflow contract modules, and `test_workflow.py`; check ownership/merge state before edits.
-- Record the current targeted test baseline, including exact failures and environment, without editing unrelated work.
-- Capture representative serialized workflow/node/plan/run/manifests and graph-digest behavior from existing tests or fixtures. Do not create new tests merely to echo implementation details; add assertions only for uncovered externally observable contracts that are at risk in the extraction.
-- No live providers or credential/network use.
-
-**Exit:** ownership is unambiguous; targeted baseline is recorded; contract assertions cover the observable surfaces touched by the first extraction.
-
-### 1. Extract node implementation
-
-- Move concrete node classes, node union, node-specific helpers, and runner/provider adapters into one focused internal module if imports can be made acyclic.
-- Leave `workflow.py` exporting the same public symbols through explicit re-exports.
-- Keep graph code and node behavior byte-/value-equivalent; do not change schemas or provider resolution semantics.
-
-**Files:** `workflow.py`, new internal node module only if justified, `test_workflow.py` (integration owner).
-
-**Acceptance:** `uv run --project bench --locked --extra test pytest bench/tests/test_workflow.py bench/tests/test_recipes.py`; also run `bench/tests/test_results.py` because workflow output is consumed by results publishing. No live provider calls.
-
-### 2. Isolate graph kernel from run lifecycle
-
-- After step 1 settles, extract workflow graph operations from workflow run lifecycle only where the node/kernel contract remains one-way and explicit.
-- Keep graph validation, digest, planning and execution ordering identical. Keep manifest lifecycle, provenance, failure accounting, and provider usage semantics identical.
-- Avoid a second persistence path: preserve the existing runner artifact conventions and `FunctionNode` callable/artifact semantics. Do not unify its distinct artifact output with run output unless exact compatibility is demonstrated.
-
-**Files:** `workflow.py`, focused internal module(s) only as warranted, `workflow_types.py` only if its contract changes internally without changing serialized behavior, and `test_workflow.py`.
-
-**Acceptance:** repeat workflow, recipe, and results tests above; include CLI recipe contract coverage via `bench/tests/test_cli.py` and `bench/tests/test_cli_entrypoint.py` if the CLI boundary or output path changes.
-
-### 3. Evaluate dependency direction and close
-
-- Reassess the `workflow_types.py → runners.retrieval.PreparedRetrieval` edge. Remove it only if replacing it with an existing suitable contract or a minimal local value type preserves actual cache behavior and introduces no duplicate source of truth. Otherwise retain it and explicitly defer.
-- Review every new module's import direction and public exports. Remove superseded implementations; no aliases beyond the established public facade.
-- Verify with the scoped checks above after the final edit. At final integration, run the full bench test suite once under the existing `uv` workflow and perform the relevant results-index/documentation checks if generated or results surfaces were affected.
-
-**Exit:** no changed behavior in protected contracts; no unnecessary abstraction; all affected tests pass; unresolved deviations are recorded as failures rather than silently narrowed scope.
-
-## Options considered
-
-1. **Local fixes only:** lowest immediate migration risk, but leaves provider construction, node behavior, graph operations, and run persistence entangled in one kernel. Rejected as the complete plan.
-2. **Bounded structural refactor behind current contracts:** chosen. Addresses observed coupling while reusing tested nodes, runners, providers, models, storage, and caller-facing imports.
-3. **Rebuild workflow or all of bench:** rejected. Current tests and separate runners/providers/evaluators/results components demonstrate reusable behavior and coherent seams. Rebuilding increases semantic and data-format risk without evidence that the existing graph or task execution contracts are defective.
-
-## Consequences
-
-### Benefits
-
-- Node-specific changes and graph/lifecycle changes can be reviewed and verified at their respective boundaries.
-- Consumers retain current imports and serialized formats while internals move.
-- Existing runners and provider transports remain the execution authority; benchmark semantics are not rewritten.
-- The dependency on runner-owned retrieval preparation is addressed only if there is a sound, behavior-preserving seam.
-
-### Costs and risks
-
-- Explicit re-exports and temporary forwarding modules are required during extraction.
-- The node union, graph validator, `FunctionNode`, and Pydantic parsing may impose tighter coupling than filenames suggest; a proposed split must be abandoned if it creates cyclic imports or duplicated schema ownership.
-- Manifest/error/accounting differences can change reproducibility and downstream result interpretation despite unchanged successful metrics.
-- Existing tests provide strong workflow coverage but may not freeze every external consumer's serialized expectations. The extraction must preserve current behavior, not merely satisfy a narrowed test selection.
-
-## Relationship to existing decisions
-
-- **ADR 0001:** results hierarchy and canonical records remain unchanged; changing workflow graph semantics remains out of scope.
-- **ADR 0002:** generated-doc integrity rules remain unchanged; scratchpad plans are not generated documentation sources.
-- **Proposed ADR 0003:** this plan specializes the workflow slice. Its handoff/ownership notes are coordination data and must be revalidated. The proposed graph-model non-goal is respected: only internal responsibility placement changes.
-- **`bench/AGENTS.md`:** benchmark meaning, fixtures, metrics, determinism, and controls remain protected.
-
-## Confirmation
-
-For each extraction, compare public imports, model serialization/defaults, graph digest, plan/run models, manifests, runner arguments, and success/failure accounting. Run the targeted acceptance tests using the locked `uv` workflow after the final edit. Structural success is not measured by fewer lines or modules; it is demonstrated by a one-way responsibility boundary with unchanged observable behavior.
-
-<!-- source: docs/scratchpad/ideas.myst.md -->
----
----
-
-- Dagger CI
-  Moonrepo
-  Justfile
-  Go-Task
-  Proto/Moonrepo

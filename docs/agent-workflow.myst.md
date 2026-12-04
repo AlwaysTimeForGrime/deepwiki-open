@@ -19,7 +19,8 @@ Treat pre-existing staged, modified, and untracked files as user-owned. Do not r
 ## 1. Orient before editing
 
 - Read the root `AGENTS.md` and any closer `AGENTS.md`; inspect the relevant manifest and existing implementation pattern.
-- Confirm the task boundary and the intended files. Check branch and worktree state before taking actions that could move or rewrite work.
+- Confirm the task boundary and intended files. Check branch and per-path worktree state with `git status --short --branch` before actions that could move or rewrite work.
+- Optional repository orientation: see [Git tooling](git-tooling.myst.md) for the assessed read-only Git Extras commands and their limits.
 - Use the supplied branch/worktree. Do not switch branches, create worktrees, push, or merge without direction.
 
 ## 2. Make a scoped change
@@ -28,6 +29,10 @@ Treat pre-existing staged, modified, and untracked files as user-owned. Do not r
 - Use the environment named by the relevant instructions: `api/.venv` for API/retrieval work and `bench/.venv` for evaluation work. Prefer the repository's existing `uv` commands; do not globally install project dependencies.
 - For active authored documentation, use `*.myst.md` and follow [the migration plan](documentation-compiler-spike-plan.myst.md). Keep agent-router `AGENTS.md` files as plain Markdown. The migration scope excludes `docs/archive/` and `docs/scratchpad/`.
 - When documentation changes affect generated indexes, run `moon run docs:generate-llms`; do not hand-edit generated output.
+
+The root `AGENTS.md` remains plain Markdown and is excluded from the MyST site. Its standard heading-fragment links trigger MyST's advisory about implicit targets; adding MyST-only `(label)=` anchors would make those markers visible to CommonMark readers. Use explicit labels for headings in authored `.myst.md` pages.
+
+Generated documentation is rendered from the files present in the working tree. The LLM indexer excludes `docs/archive/**` and `docs/scratchpad/**`; an untracked or unrelated Markdown file under another included `docs/` path can still enter `llms.txt` and `llms-full.txt` even when it is outside the commit, so CI may see a different source set. Generate after establishing the intended source set, and validate against a clean committed tree when unrelated documentation is present.
 
 ## 3. Verify the affected behavior
 
