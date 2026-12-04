@@ -59,6 +59,7 @@ try {
     $diffExitCode = $LASTEXITCODE
     if ($diffExitCode -eq 0) {
         Write-Host 'No staged OpenWiki changes; no ADO PR update is needed.'
+        Write-Host '##vso[task.setvariable variable=OpenWikiOutcome]no-changes'
         return
     }
     if ($diffExitCode -ne 1) {
@@ -68,6 +69,9 @@ try {
     Invoke-Git @('config', 'user.name', 'OpenWiki ADO updater')
     Invoke-Git @('config', 'user.email', 'openwiki-updater@users.noreply')
     Invoke-Git @('commit', '-m', 'docs(openwiki): update repository wiki')
+    $updateCommitSha = & git rev-parse HEAD
+    if ($LASTEXITCODE -ne 0) { throw 'Could not resolve the OpenWiki update commit SHA.' }
+    Write-Host "##vso[task.setvariable variable=OpenWikiCommitSha]$updateCommitSha"
 
     $env:GIT_TERMINAL_PROMPT = '0'
     $env:GIT_CONFIG_COUNT = '2'
@@ -87,6 +91,9 @@ try {
     if ($activePullRequests.count -gt 0) {
         $pullRequest = $activePullRequests.value[0]
         Write-Host "Updated existing ADO pull request $($pullRequest.pullRequestId)."
+        Write-Host "##vso[task.setvariable variable=OpenWikiPRId]$($pullRequest.pullRequestId)"
+        $updateOutcome = if ($env:OPENWIKI_FAILED -eq 'true') { 'updated-partial-failure' } else { 'updated' }
+        Write-Host "##vso[task.setvariable variable=OpenWikiOutcome]$updateOutcome"
         return
     }
 
@@ -106,6 +113,9 @@ Review generated pages and Claims before merging. This pull request is never aut
     } | ConvertTo-Json -Depth 8
     $createdPullRequest = Invoke-RestMethod -Method Post -Uri "$apiRoot/pullrequests?api-version=7.1" -Headers $headers -ContentType 'application/json' -Body $body -ErrorAction Stop
     Write-Host "Created ADO pull request $($createdPullRequest.pullRequestId)."
+    Write-Host "##vso[task.setvariable variable=OpenWikiPRId]$($createdPullRequest.pullRequestId)"
+    $creationOutcome = if ($env:OPENWIKI_FAILED -eq 'true') { 'created-partial-failure' } else { 'created' }
+    Write-Host "##vso[task.setvariable variable=OpenWikiOutcome]$creationOutcome"
 }
 finally {
     Pop-Location
