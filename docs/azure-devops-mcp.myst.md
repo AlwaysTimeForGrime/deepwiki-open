@@ -92,10 +92,12 @@ same branch). Its default title is the latest commit subject. `status` and
 PR from the current topic branch and fail closed on `main`, no match, or
 ambiguity. `complete` waits for current blocking policies, requests a
 no-fast-forward merge without deleting the topic branch, and verifies that
-`main` points at the merge commit. Add `--sync-main` to preflight a clean
-worktree and, after verified completion, switch to `main` and fast-forward pull
-from `origin`. Use the standalone `sync-main` command when the merge is already
-complete or synchronization is not part of the authorized completion.
+`main` points at the merge commit. With `--sync-main`, it first checks that the
+worktree is clean and local `main` can fast-forward to freshly fetched
+`origin/main`, before making any ADO merge request. After the pull it verifies
+that local `HEAD` matches the fetched commit, rechecks cleanliness, and prints
+the synchronized SHA. Use the standalone `sync-main` command when the merge is
+already complete or synchronization is not part of the authorized completion.
 
 The helper reads `AZURE_USERNAME` and `AZURE_PASSWORD` from the repository
 `.env`, uses NTLM over HTTPS, and validates the server with the local PEM
