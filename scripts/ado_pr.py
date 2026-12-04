@@ -139,10 +139,26 @@ def policy_wait_summary(
     return "; ".join(pending) or None
 
 
-def _print_changed_progress(current: str | None, previous: str | None) -> str | None:
-    if current is not None and current != previous:
+def _report_policy_progress(
+    current: str | None,
+    previous: str | None,
+    last_reported_at: float,
+    now: float,
+) -> tuple[str | None, float]:
+    if current is None:
+        return previous, last_reported_at
+    if current != previous:
         print(f"Waiting for ADO: {current}", flush=True)
-    return current
+        return current, now
+
+    elapsed = now - last_reported_at
+    if elapsed >= 30:
+        print(
+            f"Still waiting for ADO: {current} ({int(elapsed)}s since last update)",
+            flush=True,
+        )
+        return current, now
+    return previous, last_reported_at
 
 
 class AdoClient:
@@ -342,8 +358,10 @@ def create_pr(args: argparse.Namespace, client: AdoClient) -> None:
     title = args.title or _git("log", "-1", "--format=%s")
     if not title:
         raise AdoError("The latest commit has no subject; pass --title explicitly.")
+    print(f"Pushing topic branch {branch!r} to origin...", flush=True)
     _git("push", "--set-upstream", "origin", branch)
 
+    print("Branch pushed; looking for an active PR...", flush=True)
     repo_id = client.repository_id()
     existing = client.active_pr_for_branch(repo_id, branch)
     if existing:
@@ -351,6 +369,7 @@ def create_pr(args: argparse.Namespace, client: AdoClient) -> None:
         _print_pr(existing)
         return
 
+    print(f"No active PR found; creating one targeting {TARGET_BRANCH}...", flush=True)
     pr = client.request(
         "POST",
         f"{quote(PROJECT, safe='')}/_apis/git/repositories/{repo_id}/pullrequests",
@@ -429,6 +448,8 @@ def complete_pr(args: argparse.Namespace, client: AdoClient) -> None:
     deadline = time.monotonic() + args.timeout
     pr: dict[str, Any]
     last_progress: str | None = None
+    last_progress_at = time.monotonic()
+    policy_check_started = False
     while True:
         pr = client.pull_request(repo_id, pr_id)
         require_main_target(pr)
@@ -445,6 +466,9 @@ def complete_pr(args: argparse.Namespace, client: AdoClient) -> None:
         if pr.get("mergeStatus") == "conflicts":
             raise AdoError("ADO reports merge conflicts; refusing completion.")
 
+        if not policy_check_started:
+            print(f"Checking required policies for PR {pr_id}...", flush=True)
+            policy_check_started = True
         policies, evaluations = client.policy_state(repo_id, pr_id)
         failures = blocking_policy_failures(policies, evaluations, pr)
         if not failures and pr.get("mergeStatus") == "succeeded":
@@ -481,7 +505,9 @@ def complete_pr(args: argparse.Namespace, client: AdoClient) -> None:
                 "Timed out waiting for current blocking policies: "
                 + ("; ".join(failures) or progress or "mergeability is still pending.")
             )
-        last_progress = _print_changed_progress(progress, last_progress)
+        last_progress, last_progress_at = _report_policy_progress(
+            progress, last_progress, last_progress_at, time.monotonic()
+        )
         time.sleep(min(15, max(1, deadline - time.monotonic())))
 
     while time.monotonic() < deadline:
