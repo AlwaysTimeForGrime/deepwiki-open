@@ -55,6 +55,13 @@ class BlockingPolicyTests(unittest.TestCase):
         failures = blocking_policy_failures([self.policy], [evaluation], self.pr)
         self.assertTrue(any("is running" in failure for failure in failures))
 
+    def test_approved_build_without_hash_metadata_still_blocks_completion(self) -> None:
+        evaluation = {**self.evaluation, "context": {"buildId": 22}}
+        failures = blocking_policy_failures([self.policy], [evaluation], self.pr)
+        self.assertTrue(any("current source SHA" in failure for failure in failures))
+        self.assertTrue(any("current target SHA" in failure for failure in failures))
+
+
     def test_stale_build_source_blocks_completion(self) -> None:
         evaluation = {
             **self.evaluation,
@@ -277,6 +284,17 @@ class PolicyProgressTests(unittest.TestCase):
     def test_missing_evaluation_is_named(self) -> None:
         summary = policy_wait_summary([self.policy], [], self.pr)
         self.assertIn("Build policy 7: awaiting evaluation", summary)
+
+    def test_queued_build_without_hashes_reports_pending_metadata(self) -> None:
+        evaluation = {
+            "configuration": {"id": 7},
+            "status": "queued",
+            "context": {"buildId": 37},
+        }
+        summary = policy_wait_summary([self.policy], [evaluation], self.pr)
+        self.assertIn("validation metadata pending (source SHA, target SHA)", summary)
+        self.assertNotIn("SHA mismatch", summary)
+
 
     def test_stale_source_validation_is_named(self) -> None:
         evaluation = {

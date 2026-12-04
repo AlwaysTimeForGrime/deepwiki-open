@@ -111,10 +111,21 @@ def policy_wait_summary(
             if context.get("buildIsNotCurrent") is True:
                 issues.append("stale validation")
             if name.lower() == "build":
-                if context.get("lastMergeSourceCommitId") != source_sha:
+                evaluated_source = context.get("lastMergeSourceCommitId")
+                evaluated_target = context.get("lastMergeTargetCommitId")
+                missing_sha = []
+                if not source_sha or not evaluated_source:
+                    missing_sha.append("source SHA")
+                elif evaluated_source != source_sha:
                     issues.append("source SHA mismatch")
-                if context.get("lastMergeTargetCommitId") != target_sha:
+                if not target_sha or not evaluated_target:
+                    missing_sha.append("target SHA")
+                elif evaluated_target != target_sha:
                     issues.append("target SHA mismatch")
+                if missing_sha:
+                    issues.append(
+                        f"validation metadata pending ({', '.join(missing_sha)})"
+                    )
             if issues:
                 build_id = context.get("buildId")
                 build = f", build {build_id}" if build_id is not None else ""
