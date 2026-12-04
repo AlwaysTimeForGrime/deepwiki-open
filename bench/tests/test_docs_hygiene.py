@@ -29,6 +29,7 @@ def expected_docs_pages(docs_dir: Path) -> list[str]:
         for path in docs_dir.rglob("*.md")
         if path.is_file()
         and (rel := path.relative_to(docs_dir)).parts[0] not in {"archive", "bench-results"}
+        and rel.as_posix() != "ADR/adr-template-full.myst.md"
     )
 
 
@@ -43,6 +44,10 @@ def test_every_docs_page_is_indexed() -> None:
     required_page = "ADR/0002-documentation-hygiene.myst.md"
     assert (docs_dir / required_page).is_file()
     assert required_page in llms_txt, f"Required page {required_page} is missing from docs/llms.txt"
+    template = "ADR/adr-template-full.myst.md"
+    assert f"]({template})" not in llms_txt
+    llms_full = (docs_dir / "llms-full.txt").read_text(encoding="utf-8")
+    assert f"<!-- source: docs/{template} -->" not in llms_full
 
 
 def test_every_indexed_link_resolves() -> None:
@@ -134,14 +139,22 @@ def test_agents_chain_cap_includes_intermediate_ancestor(
 def test_docs_guards_are_wired_into_precommit_and_ci() -> None:
     precommit = (REPO_ROOT / ".pre-commit-config.yaml").read_text(encoding="utf-8")
     workflow = (REPO_ROOT / ".github" / "workflows" / "docs-hygiene.yml").read_text(encoding="utf-8")
+    azure = (REPO_ROOT / "azure-pipelines.yml").read_text(encoding="utf-8")
+    root_moon = (REPO_ROOT / "moon.yml").read_text(encoding="utf-8")
+    docs_moon = (REPO_ROOT / "docs" / "moon.yml").read_text(encoding="utf-8")
 
     assert "id: generated-docs" in precommit
     assert "entry: python scripts/check_generated_docs.py" in precommit
-    assert "python scripts/check_agents_md_size.py" in workflow
-    assert "python scripts/check_generated_docs.py --strict" in workflow
-    assert "id: myst-docs" in precommit
-    assert "mystmd@1.14.0" in workflow
-    assert "myst build --site --strict --check-links" in workflow
+    for pipeline in (workflow, azure):
+        assert "npm ci --no-audit --no-fund" in pipeline
+        assert "moon run root:docs" in pipeline
+    assert r"node_modules\.bin" in azure
+    assert "$GITHUB_WORKSPACE/node_modules/.bin" in workflow
+    assert "docs:check" in root_moon
+    assert "check-agents-size:" in docs_moon
+    assert "check-generated:" in docs_moon
+    assert "mystmd@1.14.0" in docs_moon
+    assert "test-hygiene:" in docs_moon
 
 
 def test_docs_guards_run_on_pull_requests() -> None:

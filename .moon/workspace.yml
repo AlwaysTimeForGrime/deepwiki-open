@@ -1,0 +1,7 @@
+projects:
+  root: .
+  docs: docs
+
+vcs:
+  defaultBranch: main
+  provider: other
