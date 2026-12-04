@@ -403,7 +403,7 @@ def require_main_target(pr: dict[str, Any]) -> None:
 
 def complete_pr(args: argparse.Namespace, client: AdoClient) -> None:
     if args.sync_main:
-        _require_clean_worktree()
+        preflight_main_sync()
     repo_id = client.repository_id()
     pr_id = resolve_pr_id(client, repo_id, args.pr_id)
     deadline = time.monotonic() + args.timeout
@@ -497,11 +497,30 @@ def verify_main(client: AdoClient, repo_id: str, pr: dict[str, Any]) -> None:
         raise AdoError("PR reports completed, but main does not point to its merge commit.")
 
 
-def sync_main(_: argparse.Namespace, __: AdoClient | None) -> None:
+def preflight_main_sync() -> None:
+    """Fail before remote merge if local main cannot fast-forward to origin/main."""
     _require_clean_worktree()
+    _git("fetch", "origin", TARGET_BRANCH)
+    try:
+        _git("merge-base", "--is-ancestor", TARGET_BRANCH, "FETCH_HEAD")
+    except AdoError as exc:
+        raise AdoError(
+            f"Local {TARGET_BRANCH} cannot fast-forward to fetched "
+            f"origin/{TARGET_BRANCH}; synchronize it before merging."
+        ) from exc
+
+
+def sync_main(_: argparse.Namespace, __: AdoClient | None) -> None:
+    preflight_main_sync()
     if _git("branch", "--show-current") != TARGET_BRANCH:
         _git("switch", TARGET_BRANCH)
     _git("pull", "--ff-only", "origin", TARGET_BRANCH)
+    fetched_head = _git("rev-parse", "FETCH_HEAD")
+    head = _git("rev-parse", "HEAD")
+    if head != fetched_head:
+        raise AdoError("Local main does not match fetched origin/main after pull.")
+    _require_clean_worktree()
+    print(f"Local main synchronized with origin/main at {head[:12]}; worktree clean.")
 
 
 def build_parser() -> argparse.ArgumentParser:
