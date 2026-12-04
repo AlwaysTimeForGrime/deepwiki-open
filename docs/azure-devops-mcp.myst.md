@@ -96,8 +96,11 @@ no-fast-forward merge without deleting the topic branch, and verifies that
 worktree is clean and local `main` can fast-forward to freshly fetched
 `origin/main`, before making any ADO merge request. After the pull it verifies
 that local `HEAD` matches the fetched commit, rechecks cleanliness, and prints
-the synchronized SHA. Use the standalone `sync-main` command when the merge is
-already complete or synchronization is not part of the authorized completion.
+the synchronized SHA. A zero exit plus that success line is the complete local
+sync proof; no separate `git status` or `git log` is needed unless you make
+further local changes. If the command fails or omits the confirmation, do not
+assume sync succeeded. Use standalone `sync-main` when the merge is already
+complete or synchronization is not part of the authorized completion.
 
 The helper reads `AZURE_USERNAME` and `AZURE_PASSWORD` from the repository
 `.env`, uses NTLM over HTTPS, and validates the server with the local PEM
