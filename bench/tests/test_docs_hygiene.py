@@ -28,7 +28,10 @@ def expected_docs_pages(docs_dir: Path) -> list[str]:
         rel.as_posix()
         for path in docs_dir.rglob("*.md")
         if path.is_file()
-        and (rel := path.relative_to(docs_dir)).parts[0] not in {"archive", "bench-results"}
+        and (
+            (rel := path.relative_to(docs_dir)).parts[0]
+            not in {"archive", "bench-results", "scratchpad"}
+        )
         and rel.as_posix() != "ADR/adr-template-full.myst.md"
     )
 
@@ -61,12 +64,15 @@ def test_every_indexed_link_resolves() -> None:
         assert target_path.exists(), f"Target {target} in llms.txt does not exist on disk"
 
 
-def test_archive_is_excluded(tmp_path: Path) -> None:
+def test_archive_and_scratchpad_are_excluded(tmp_path: Path) -> None:
     generator = load_script("generate_llms_txt")
     docs_dir = tmp_path / "docs"
     archive = docs_dir / "archive" / "nested"
     archive.mkdir(parents=True)
     (archive / "old.md").write_text("# Archived page\n", encoding="utf-8")
+    scratchpad = docs_dir / "scratchpad" / "nested"
+    scratchpad.mkdir(parents=True)
+    (scratchpad / "draft.md").write_text("# Scratchpad page\n", encoding="utf-8")
     (docs_dir / "current.md").write_text("# Current page\n", encoding="utf-8")
 
     assert generator.main(["--repo", str(tmp_path)]) == 0
@@ -76,6 +82,8 @@ def test_archive_is_excluded(tmp_path: Path) -> None:
     assert "<!-- source: docs/current.md -->" in full
     assert "](archive/nested/old.md)" not in index
     assert "<!-- source: docs/archive/nested/old.md -->" not in full
+    assert "](scratchpad/nested/draft.md)" not in index
+    assert "<!-- source: docs/scratchpad/nested/draft.md -->" not in full
 
 
 def test_llms_full_contains_every_page() -> None:

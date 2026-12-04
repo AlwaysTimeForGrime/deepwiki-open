@@ -14,8 +14,9 @@ Its focus is code-aware repository intelligence for agentic engineering, informe
 other research areas should use separate repos/projects. I want room for original ideas as well as paper-derived methods,
 without rigid process constraining exploration.
 
-This AGENTS.md is a router for other AGENTS.md files deeper in the repository,
-and you will always find where they all are, in the TOC table above.
+This AGENTS.md is a router for top-level AGENTS.md files in `bench/` and
+`docs/`; their own routers link to more specific guidance for progressive
+disclosure. The TOC table above lists those top-level routers.
 
 Attn all agents, the following tools are made available to you when working
 in this repository. Make sure you are certain which tools need non-interactive
