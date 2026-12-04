@@ -308,18 +308,29 @@ class AdoClient:
         return matches[0] if matches else None
 
 
-def _git(*args: str) -> str:
-    result = subprocess.run(
-        ["git", *args],
-        cwd=ROOT,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+def _git(*args: str, stream_stderr: bool = False) -> str:
+    if stream_stderr:
+        result = subprocess.run(
+            ["git", *args],
+            cwd=ROOT,
+            stdout=subprocess.PIPE,
+            text=True,
+            check=False,
+        )
+    else:
+        result = subprocess.run(
+            ["git", *args],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
     if result.returncode:
-        detail = result.stderr.strip() or result.stdout.strip()
+        detail = (result.stderr or "").strip() or (result.stdout or "").strip()
+        if not detail and stream_stderr:
+            detail = "see streamed stderr output"
         raise AdoError(f"git {' '.join(args)} failed: {detail}")
-    return result.stdout.strip()
+    return (result.stdout or "").strip()
 
 
 def _require_clean_worktree() -> None:
@@ -359,7 +370,14 @@ def create_pr(args: argparse.Namespace, client: AdoClient) -> None:
     if not title:
         raise AdoError("The latest commit has no subject; pass --title explicitly.")
     print(f"Pushing topic branch {branch!r} to origin...", flush=True)
-    _git("push", "--set-upstream", "origin", branch)
+    _git(
+        "push",
+        "--progress",
+        "--set-upstream",
+        "origin",
+        branch,
+        stream_stderr=True,
+    )
 
     print("Branch pushed; looking for an active PR...", flush=True)
     repo_id = client.repository_id()

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import subprocess
 import sys
 import unittest
 from contextlib import redirect_stdout
@@ -10,6 +11,7 @@ from unittest.mock import Mock, patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from ado_pr import (
     AdoError,
+    _git,
     _report_policy_progress,
     blocking_policy_failures,
     build_parser,
@@ -363,7 +365,31 @@ class PrCreationProgressTests(unittest.TestCase):
             create_pr(args, client)
         self.assertIn("Pushing topic branch 'feature/progress' to origin...", output.getvalue())
         self.assertIn("Branch pushed; looking for an active PR...", output.getvalue())
-        git.assert_any_call("push", "--set-upstream", "origin", "feature/progress")
+        git.assert_any_call(
+            "push",
+            "--progress",
+            "--set-upstream",
+            "origin",
+            "feature/progress",
+            stream_stderr=True,
+        )
+
+class GitProgressTests(unittest.TestCase):
+    @patch("ado_pr.subprocess.run")
+    def test_git_streams_stderr_and_captures_stdout(self, run: Mock) -> None:
+        run.return_value = Mock(returncode=0, stdout=" push output\n", stderr=None)
+        self.assertEqual(_git("push", "--progress", stream_stderr=True), "push output")
+        kwargs = run.call_args.kwargs
+        self.assertEqual(kwargs["stdout"], subprocess.PIPE)
+        self.assertNotIn("capture_output", kwargs)
+        self.assertNotIn("stderr", kwargs)
+
+    @patch("ado_pr.subprocess.run")
+    def test_streamed_git_failure_still_raises(self, run: Mock) -> None:
+        run.return_value = Mock(returncode=1, stdout="", stderr=None)
+        with self.assertRaisesRegex(AdoError, "see streamed stderr output"):
+            _git("push", "--progress", stream_stderr=True)
+
 
 if __name__ == "__main__":
     unittest.main()
