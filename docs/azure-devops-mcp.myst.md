@@ -72,3 +72,34 @@ The PAT is write-enabled only for Project/Team reads and Test Management writes.
 ## Verification and CI boundary
 
 The on-prem TLS route, authenticated project listing, Test Plans read, and MCP handshake were smoke-tested. The connection exposed five write-capable Test Plans tools; no ADO write operation was invoked. The package is optional developer tooling; ordinary tests and CI require neither this MCP server nor an ADO credential.
+
+(azure-devops-pr-workflow)=
+## Local PR workflow
+
+For this repository's on-premises PR operations, use the local helper through
+the root Moon project:
+
+```powershell
+moon run root:ado-pr -- create
+moon run root:ado-pr -- status <pr-id>
+moon run root:ado-pr -- complete <pr-id>
+moon run root:ado-pr -- sync-main
+```
+
+`create` requires a clean worktree on a topic branch, pushes that branch to
+`origin`, and creates a PR to `main` (or reports the existing active PR for the
+same branch). Its default title is the latest commit subject. `status` reports
+the PR and blocking-policy evaluations. `complete` waits for current blocking
+policies to pass, requests a no-fast-forward merge without deleting the topic
+branch, and verifies that `main` points at the merge commit. `sync-main`
+requires a clean worktree, switches to `main`, and fast-forward pulls from
+`origin`.
+
+The helper reads `AZURE_USERNAME` and `AZURE_PASSWORD` from the repository
+`.env`, uses NTLM over HTTPS, and validates the server with the local PEM
+certificate. Credentials are sent to `curl.exe` through stdin, not command-line
+arguments or output. This is separate from the MCP's least-privilege PAT in
+Windows Credential Manager; do not put a PAT in `.env`.
+
+These commands are local developer tooling, not CI dependencies. `complete` is
+an explicit merge action; it does not bypass policy or merge stale validation.
