@@ -102,6 +102,10 @@ further local changes. If the command fails or omits the confirmation, do not
 assume sync succeeded. Use standalone `sync-main` when the merge is already
 complete or synchronization is not part of the authorized completion.
 
+During policy waits, absent source/target commit IDs are reported as pending
+validation metadata, not SHA mismatches. Missing or stale values remain
+blocking; this is clearer progress output, not a relaxation of the merge gate.
+
 When merge is already authorized and a review pause is unnecessary, use the
 one-shot command:
 
