@@ -10,10 +10,11 @@ from unittest.mock import Mock, patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from ado_pr import (
     AdoError,
-    _print_changed_progress,
+    _report_policy_progress,
     blocking_policy_failures,
     build_parser,
     complete_pr,
+    create_pr,
     policy_wait_summary,
     preflight_main_sync,
     require_main_target,
@@ -320,13 +321,49 @@ class PolicyProgressTests(unittest.TestCase):
         pr = {**self.pr, "mergeStatus": "succeeded"}
         self.assertIsNone(policy_wait_summary([self.policy], [evaluation], pr))
 
-    def test_unchanged_progress_is_printed_once(self) -> None:
-
+    def test_progress_changes_immediately_and_heartbeats_are_throttled(self) -> None:
+        progress = "Build policy 7: queued"
         output = StringIO()
         with redirect_stdout(output):
-            previous = _print_changed_progress("Build policy 7: running", None)
-            _print_changed_progress("Build policy 7: running", previous)
-        self.assertEqual(output.getvalue().count("Waiting for ADO:"), 1)
+            previous, reported_at = _report_policy_progress(progress, None, 100, 100)
+            previous, reported_at = _report_policy_progress(
+                progress, previous, reported_at, 129
+            )
+            previous, reported_at = _report_policy_progress(
+                "Build policy 7: running", previous, reported_at, 129
+            )
+            previous, reported_at = _report_policy_progress(
+                previous, previous, reported_at, 158
+            )
+            _report_policy_progress(previous, previous, reported_at, 159)
+        self.assertEqual(output.getvalue().count("Waiting for ADO:"), 2)
+        self.assertIn("Still waiting for ADO: Build policy 7: running (30s", output.getvalue())
+
+
+class PrCreationProgressTests(unittest.TestCase):
+    def test_push_and_lookup_stages_are_reported(self) -> None:
+        args = build_parser().parse_args(["create", "--title", "Test PR"])
+        client = Mock()
+        client.repository_id.return_value = "repo-id"
+        client.active_pr_for_branch.return_value = {
+            "pullRequestId": 7,
+            "title": "Test PR",
+            "status": "active",
+            "mergeStatus": "queued",
+            "sourceRefName": "refs/heads/feature/progress",
+            "targetRefName": "refs/heads/main",
+        }
+        output = StringIO()
+        with (
+            patch("ado_pr._require_clean_worktree"),
+            patch("ado_pr._current_branch", return_value="feature/progress"),
+            patch("ado_pr._git", return_value="source-sha") as git,
+            redirect_stdout(output),
+        ):
+            create_pr(args, client)
+        self.assertIn("Pushing topic branch 'feature/progress' to origin...", output.getvalue())
+        self.assertIn("Branch pushed; looking for an active PR...", output.getvalue())
+        git.assert_any_call("push", "--set-upstream", "origin", "feature/progress")
 
 if __name__ == "__main__":
     unittest.main()
