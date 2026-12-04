@@ -95,6 +95,59 @@ class BlockingPolicyTests(unittest.TestCase):
         failures = blocking_policy_failures([], [self.evaluation], self.pr)
         self.assertTrue(any("No enabled blocking policy" in failure for failure in failures))
 
+    def test_pending_reviewer_policy_blocks_completion(self) -> None:
+        policy = {
+            "id": 8,
+            "type": {"displayName": "Minimum number of reviewers"},
+        }
+        evaluation = {
+            "configuration": {"id": 8},
+            "status": "running",
+            "context": {},
+        }
+
+        failures = blocking_policy_failures([policy], [evaluation], self.pr)
+
+        self.assertEqual(
+            failures,
+            ["Minimum number of reviewers policy 8 is running."],
+        )
+
+    def test_complete_does_not_merge_while_reviewer_policy_is_pending(self) -> None:
+        args = build_parser().parse_args(["complete", "6", "--timeout", "1"])
+        client = Mock()
+        client.repository_id.return_value = "repo-id"
+        client.pull_request.return_value = {
+            "pullRequestId": 6,
+            "status": "active",
+            "targetRefName": "refs/heads/main",
+            "isDraft": False,
+            "mergeStatus": "succeeded",
+            "lastMergeSourceCommit": {"commitId": "source-sha"},
+            "lastMergeTargetCommit": {"commitId": "target-sha"},
+        }
+        reviewer_policy = {
+            "id": 8,
+            "type": {"displayName": "Minimum number of reviewers"},
+        }
+        reviewer_evaluation = {
+            "configuration": {"id": 8},
+            "status": "running",
+            "context": {},
+        }
+        client.policy_state.return_value = ([reviewer_policy], [reviewer_evaluation])
+
+        with (
+            patch("ado_pr.time.monotonic", side_effect=[0.0, 0.0, 2.0]),
+            patch("ado_pr.time.sleep"),
+            self.assertRaisesRegex(
+                AdoError, "Timed out waiting for current blocking policies"
+            ),
+        ):
+            complete_pr(args, client)
+
+        client.request.assert_not_called()
+
 
 
 class PrResolutionTests(unittest.TestCase):

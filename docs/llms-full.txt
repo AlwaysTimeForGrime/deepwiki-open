@@ -1201,6 +1201,53 @@ Generate from the intended source set, include the authored sources and their ge
 - [Documentation compiler/AST plan](documentation-compiler-spike-plan.myst.md)
 - [Documentation-hygiene ADR](ADR/0002-documentation-hygiene.myst.md)
 - [Azure DevOps MCP integration](azure-devops-mcp.myst.md)
+- [Azure DevOps pilot baseline](agentic-loop-baseline.myst.md)
+
+<!-- source: docs/agentic-loop-baseline.myst.md -->
+---
+title: "Azure DevOps Agentic Loop Pilot Baseline"
+description: "Observed CI, Test Plan, and review-gate evidence from the first on-premises Azure DevOps pilot run."
+keywords:
+  - azure-devops
+  - agentic-engineering
+  - baseline
+  - evidence
+---
+(ado-agentic-loop-pilot-baseline)=
+# Azure DevOps agentic-loop pilot baseline
+
+This is the first end-to-end ADO pilot observation, not a before/after comparison. One successful run establishes a baseline; it does not show that the loop improved engineering outcomes.
+
+## Run trace
+
+| Field | Observed value |
+| --- | --- |
+| Work item | Task #2, `Pilot: ADO agentic engineering loop` |
+| Run ID / attempt | `ado-loop-20261204-44ec45c` / 1 |
+| Pull request | PR #19, `docs/ado-agentic-loop-grand-plan` → `main`; active and unmerged |
+| Topic commit | `b811953d79cf352bfcad6adf552736be61ea0e38` |
+| Target commit | `700687574ab887d4a8389a49186aadf9c2f7f2c2` |
+| PR merge-ref build version | `8beffce4075714a9c19d61c610fbec44f5a91154` |
+| Validation build | Build #66, `Documentation hygiene (Windows)`, succeeded |
+| Blocking policy | Build policy #1 approved the exact topic and target SHAs above |
+| Test Plan | Plan #3, suite #5; run #3 completed against build #66 |
+
+The run manifest reports the linked Task and PR, source and target SHAs, branch, attempt, check outcomes, and Test Plan case IDs. It is a whitelisted JSON artifact; the pipeline token and unrelated environment values are not serialized. The manifest used the configured HTTPS collection endpoint and resolved run ID `ado-loop-20261204-44ec45c` from the linked Task tag.
+
+## Observed checks
+
+- CI `moon run root:docs`: passed. The local verification of the same source reported 19 documentation-hygiene tests passed and 17 third-party LangSmith deprecation warnings.
+- CI Test Run #2, `ADO PR helper unit tests`: 33 passed, 0 failed.
+- Test Plan run #3: case #7, deterministic documentation hygiene, passed; case #8, stale blocking-policy SHA rejection, passed. Both results are attached to their Test Plan points and Build #66.
+- PR #19 remains active. Auto-complete is unset; no merge was requested or performed.
+
+## Boundaries and open gates
+
+- OpenWiki case #6 remains `Ready` / `Unspecified`. `azure-openwiki.yml` is not registered as a pipeline, and its provider credentials and cost controls have not been verified; no updater run was triggered.
+- The MCP PAT scopes remain Project/Team read and Test Management read/write. No Work Item or Build operation was added to the agent-facing MCP surface; a dedicated least-privilege identity is not ready.
+- Reviewer policy #2 is blocking on `main` with one required approval, creator votes counted, and approvals reset on source push. The maintainer confirmed they are the only project-team member. This supports explicit solo self-review, not independent review. PR #19 lists `ub` with no vote; its reviewer evaluation is queued.
+
+This baseline records process and validation outcomes only. It makes no claim about time saved, defect reduction, or quality improvement; those require repeated comparable runs and a defined human-reviewed outcome measure.
 
 <!-- source: docs/AGENTS.md -->
 # Documentation router
@@ -1273,7 +1320,7 @@ Create a PAT for the `ub` Azure DevOps account with only these scopes:
 - **Project and Team: Read**
 - **Test Management: Read & write**
 
-The Test Management write scope enables the fork's explicit Test Plans create/update tools. Do not select Full access, Work Items write, Build write, or unrelated scopes. The organization currently enforces a 30-day expiration; renew before expiry.
+The Test Management write scope enables the fork's explicit Test Plans create/update tools. It does not grant Azure Boards Work Item creation; the MCP test-case creation call returned HTTP 401 during the pilot. Do not select Full access, Work Items write, Build write, or unrelated scopes. For this pilot, create test-case work items through the separately authorized interactive account, then add them to a suite through Test Management. The organization currently enforces a 30-day expiration; renew before expiry.
 
 To store or replace a PAT without echoing it, run the prompt locally and paste into the hidden secure prompt:
 
@@ -1291,7 +1338,26 @@ That removes the local secret, not the Azure DevOps PAT itself. Revoke the PAT s
 
 ## Network and startup behavior
 
-The collection URL is `https://192.168.1.5:8445/DefaultCollection`. The MCP process trusts the public self-signed certificate through `NODE_EXTRA_CA_CERTS`; it does not disable TLS validation. The certificate PEM stays under `%LOCALAPPDATA%\DeepwikiOpen` and is not checked into the repository. Port 8085 remains the existing HTTP endpoint; port 8445 is limited by the server firewall rule to the MCP host.
+The collection URL is `https://192.168.1.5:8445/DefaultCollection`. The MCP process
+trusts the server certificate through `NODE_EXTRA_CA_CERTS`; TLS validation
+remains enabled. The PEM stays under `%LOCALAPPDATA%\DeepwikiOpen` and is not
+checked into the repository.
+
+The same HTTPS listener serves authenticated Git smart-HTTP at
+`https://192.168.1.5:8445/DefaultCollection/deepwiki-open/_git/deepwiki-open`.
+
+The bound certificate has SAN `IP:192.168.1.5`, SHA-256 fingerprint
+`FC:62:21:75:1D:7E:E1:50:EF:FC:B2:12:A9:EB:D1:35:0D:F0:5D:D9:37:8E:B0:64:35:5D:0B:1E:C0:45:FE:80`,
+and expires 2029-12-03. Its pin is installed in `LocalMachine\Root` on the only
+permitted client (`192.168.1.10`), which also runs the `deepwiki-open-win-01`
+build agent as `LocalSystem`. The public pin file is
+`%LOCALAPPDATA%\DeepwikiOpen\ado-server-192.168.1.5-pinned.cer`. Renewal owner:
+Adrian Garcia; after renewal, update the client/agent machine-store pin and
+file, then verify Git and API access.
+
+Port 8085 remains the legacy HTTP endpoint; port 8445 is restricted by the
+server firewall to `192.168.1.10`. Other clients require explicit firewall
+authorization and certificate setup.
 
 The fork currently performs an unnecessary cloud tenant lookup during startup. The launcher gives only this child process an isolated profile and a short-lived `DefaultCollection` cache entry, avoiding that external request. PAT-authenticated API calls still go directly to the LAN collection. Revalidate this workaround when updating the pinned fork.
 
@@ -1307,9 +1373,16 @@ The launcher exposes only the `core` and `test-plans` domains. The core tools ar
 
 The PAT is write-enabled only for Project/Team reads and Test Management writes. A tool being available does not authorize an agent to mutate ADO state: create/update operations still require a specific user request and a bounded target. The MCP connection does not enable PR, work-item, pipeline, merge, or generic REST write tools.
 
+
+## Agentic run evidence
+
+The validation pipeline maps its existing `System.AccessToken` only to the manifest task, which makes read-only HTTPS requests to the current PR, linked work-item IDs, and run-ID tags through `ADO_HTTPS_COLLECTION_URI`. It rejects HTTP collection URLs and leaves inaccessible metadata unavailable rather than guessing. The token is not available to test code or MCP tools.
+
+The OpenWiki YAML is configured to publish the source commit, updater commit, PR ID, and updater result for its Test Plan case. That case remains unexecuted until the YAML is registered and its provider credentials and cost controls are verified. Neither pipeline merges a PR.
+
 ## Verification and CI boundary
 
-The on-prem TLS route, authenticated project listing, Test Plans read, and MCP handshake were smoke-tested. The connection exposed five write-capable Test Plans tools; no ADO write operation was invoked. The package is optional developer tooling; ordinary tests and CI require neither this MCP server nor an ADO credential.
+The HTTPS route, authenticated project listing, Test Plans reads, and MCP handshake were smoke-tested. During the pilot, plan and suite creation through MCP succeeded, but Test Case work-item creation returned HTTP 401. The PAT was not broadened: cases were created through the interactive Windows account and attached through the Test Plan API. No Work Item or Build capability was added to the MCP surface. The package is optional developer tooling; ordinary tests require neither this MCP server nor its PAT. CI uses its pipeline-provided `System.AccessToken` only where YAML maps it; test execution does not depend on the MCP credential.
 
 (azure-devops-pr-workflow)=
 ## Local PR workflow
@@ -1369,11 +1442,13 @@ certificate. Credentials are sent to `curl.exe` through stdin, not command-line
 arguments or output. This is separate from the MCP's least-privilege PAT in
 Windows Credential Manager; do not put a PAT in `.env`.
 
-`ship` pushes through `origin` independently of the REST helper. When `origin`
-uses HTTP (the current LAN Git endpoint is on port 8085), REST HTTPS does not
-protect Git transport. Git Credential Manager's unencrypted-HTTP warning is
-intentional and is not suppressed. Prefer a server-supported HTTPS Git endpoint
-with a trusted certificate; do not bypass the warning solely to quiet output.
+`ship` pushes through `origin` independently of the REST helper. `origin` uses the
+trusted HTTPS Git URL above; authenticated clone, fetch, and push were verified
+using Git Credential Manager, and the disposable test branch was deleted. GCM
+authenticates through Windows Credential Manager; no secret is stored in the
+remote URL or repository. Port 8085 remains available for legacy ADO traffic, but
+this repository's Git remote must not fall back to HTTP. Never disable TLS
+verification to bypass a trust or certificate error.
 
 These commands are local developer tooling, not CI dependencies. `complete` is
 an explicit merge action; it does not bypass policy or merge stale validation.
