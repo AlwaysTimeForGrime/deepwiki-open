@@ -49,6 +49,8 @@ LLMs and agents may help generate hypotheses, explore implementations, or interp
 
 This distinction is intentional. Probabilistic reasoning is useful for discovery; deterministic checks are preferred for enforcement.
 
+See [Agentic engineering loop](docs/agentic-engineering-loop.myst.md) for how the repository translates that pattern into contracts, evidence, and tooling.
+
 ## Bench
 
 `bench/` contains the reusable `deepwiki-bench` package for evaluating codebase-intelligence approaches. It includes corpus and source handling, chunking, ranking, retrieval and generation evaluation, metrics, providers, caching, reporting, workflow execution, and result management.
