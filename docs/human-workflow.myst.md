@@ -72,6 +72,11 @@ local actions occurred. Without that option, use
 `moon run root:ado-pr -- sync-main` separately. See the
 [ADO PR workflow and credential boundary](azure-devops-mcp.myst.md#azure-devops-pr-workflow).
 
+When merge is already authorized and a review pause is unnecessary, the
+one-shot `moon run root:ado-pr -- ship` command creates/reuses the PR, waits for
+current policies, merges, and syncs `main`. Invocation authorizes the merge;
+use the review-first commands above when inspection is needed.
+
 ## 6. Make releases deliberately
 
 `cz.yaml` holds the project version and configures generated notes at `docs/CHANGELOG.myst.md`. Preview with:

@@ -1106,6 +1106,12 @@ explicit merge action and, after current policies pass, syncs local `main`.
 See the linked guide for its fast-forward preflight and success contract. Do
 not run push, complete, or sync commands unless the task authorizes them.
 
+
+When merge is already authorized and a review pause is unnecessary,
+`moon run root:ado-pr -- ship` combines PR create/reuse, policy-gated completion,
+and verified main sync. Use the review-first sequence above when inspection is
+needed; invoking `ship` itself authorizes the merge.
+
 Report the changed paths, checks actually run and their results, plus any pre-existing failures or user-owned changes left untouched. See [commit and release conventions](../README.md#commit-messages).
 
 <!-- source: docs/agentic-engineering-loop.myst.md -->
@@ -1333,6 +1339,20 @@ further local changes. If the command fails or omits the confirmation, do not
 assume sync succeeded. Use standalone `sync-main` when the merge is already
 complete or synchronization is not part of the authorized completion.
 
+When merge is already authorized and a review pause is unnecessary, use the
+one-shot command:
+
+```powershell
+moon run root:ado-pr -- ship
+```
+
+`ship` pushes the current clean topic branch, creates or reuses its PR, prints
+the PR details, then applies the same blocking-policy/SHA checks, merges, and
+syncs `main`. Invoking `ship` explicitly authorizes that merge; it does not
+pause for separate review and it retains the source branch. Use the review-first
+sequence above when inspection is needed.
+
+
 The helper reads `AZURE_USERNAME` and `AZURE_PASSWORD` from the repository
 `.env`, uses NTLM over HTTPS, and validates the server with the local PEM
 certificate. Credentials are sent to `curl.exe` through stdin, not command-line
@@ -1547,6 +1567,11 @@ local proof; don't run a duplicate `git status` or `git log` unless subsequent
 local actions occurred. Without that option, use
 `moon run root:ado-pr -- sync-main` separately. See the
 [ADO PR workflow and credential boundary](azure-devops-mcp.myst.md#azure-devops-pr-workflow).
+
+When merge is already authorized and a review pause is unnecessary, the
+one-shot `moon run root:ado-pr -- ship` command creates/reuses the PR, waits for
+current policies, merges, and syncs `main`. Invocation authorizes the merge;
+use the review-first commands above when inspection is needed.
 
 ## 6. Make releases deliberately
 
