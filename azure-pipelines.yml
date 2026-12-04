@@ -11,6 +11,16 @@ variables:
   UV_TOOL_DIR: '$(Agent.ToolsDirectory)\uv\tools\versions'
   UV_TOOL_BIN_DIR: '$(Agent.ToolsDirectory)\uv\tools\shims'
   commitizenVersion: '4.20.1'
+  DocsCheckStatus: 'not-run'
+  AdoPrTestStatus: 'not-run'
+  adoWorkItemId: ''
+  adoRunId: ''
+  adoAttempt: ''
+  adoTestPlanId: '3'
+  adoTestSuiteId: '5'
+  adoTestCaseDocsId: '7'
+  adoTestCasePrHelperId: '8'
+  adoHttpsCollectionUri: 'https://192.168.1.5:8445/DefaultCollection'
 
 pool:
   name: Default
@@ -47,5 +57,93 @@ steps:
 - script: '"$(uvExe)" sync --project bench --locked --extra test --python 3.13'
   displayName: Install locked documentation dependencies
 
-- script: moon run root:docs
+
+- task: PowerShell@2
+  displayName: Run ADO PR helper unit tests
+  inputs:
+    targetType: inline
+    pwsh: true
+    workingDirectory: $(Build.SourcesDirectory)
+    script: |
+      $ErrorActionPreference = 'Continue'
+      $evidencePath = Join-Path $env:BUILD_ARTIFACTSTAGINGDIRECTORY 'agent-run-evidence'
+      New-Item -ItemType Directory -Path $evidencePath -Force | Out-Null
+      $report = Join-Path $evidencePath 'ado-pr-tests.xml'
+      & "$(uvExe)" run --no-project --with "pytest==9.2.0" --with "python-dotenv==1.2.4" --python 3.13 python -m pytest tests/test_ado_pr.py --junitxml $report
+      $exitCode = $LASTEXITCODE
+      $status = if ($exitCode -eq 0) { 'passed' } else { 'failed' }
+      Write-Host "##vso[task.setvariable variable=AdoPrTestStatus]$status"
+      if ($exitCode -ne 0) { exit $exitCode }
+  env:
+    BUILD_ARTIFACTSTAGINGDIRECTORY: $(Build.ArtifactStagingDirectory)
+
+- task: PublishTestResults@2
+  displayName: Publish ADO PR helper test results
+  condition: always()
+  inputs:
+    testResultsFormat: JUnit
+    testResultsFiles: ado-pr-tests.xml
+    searchFolder: '$(Build.ArtifactStagingDirectory)\agent-run-evidence'
+    testRunTitle: ADO PR helper unit tests
+    failTaskOnFailedTests: true
+    failTaskOnMissingResultsFile: false
+
+- task: PowerShell@2
   displayName: Run documentation contracts with Moon
+  condition: succeededOrFailed()
+  inputs:
+    targetType: inline
+    pwsh: true
+    workingDirectory: $(Build.SourcesDirectory)
+    script: |
+      $ErrorActionPreference = 'Continue'
+      & moon run root:docs
+      $exitCode = $LASTEXITCODE
+      $status = if ($exitCode -eq 0) { 'passed' } else { 'failed' }
+      Write-Host "##vso[task.setvariable variable=DocsCheckStatus]$status"
+      if ($exitCode -ne 0) { exit $exitCode }
+
+- task: PowerShell@2
+  displayName: Write whitelisted ADO run manifest
+  condition: always()
+  inputs:
+    targetType: filePath
+    filePath: '$(Build.SourcesDirectory)\scripts\ado_run_manifest.ps1'
+    arguments: '-Kind validation'
+    pwsh: true
+    workingDirectory: '$(Build.SourcesDirectory)'
+  env:
+    BUILD_ARTIFACTSTAGINGDIRECTORY: $(Build.ArtifactStagingDirectory)
+    SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+    ADO_HTTPS_COLLECTION_URI: $(adoHttpsCollectionUri)
+    SYSTEM_COLLECTIONURI: $(System.CollectionUri)
+    SYSTEM_TEAMPROJECT: $(System.TeamProject)
+    BUILD_REPOSITORY_ID: $(Build.Repository.ID)
+    BUILD_REPOSITORY_NAME: $(Build.Repository.Name)
+    BUILD_SOURCEBRANCH: $(Build.SourceBranch)
+    BUILD_SOURCEVERSION: $(Build.SourceVersion)
+    BUILD_BUILDID: $(Build.BuildId)
+    BUILD_BUILDURI: $(Build.BuildUri)
+    BUILD_DEFINITIONNAME: $(Build.DefinitionName)
+    SYSTEM_PULLREQUEST_PULLREQUESTID: $(System.PullRequest.PullRequestId)
+    SYSTEM_PULLREQUEST_SOURCEBRANCH: $(System.PullRequest.SourceBranch)
+    SYSTEM_PULLREQUEST_TARGETBRANCH: $(System.PullRequest.TargetBranch)
+    SYSTEM_JOBATTEMPT: $(System.JobAttempt)
+    AGENT_JOBSTATUS: $(Agent.JobStatus)
+    DOCS_CHECK_STATUS: $(DocsCheckStatus)
+    ADO_PR_TEST_STATUS: $(AdoPrTestStatus)
+    ADO_WORK_ITEM_ID: $(adoWorkItemId)
+    ADO_RUN_ID: $(adoRunId)
+    ADO_ATTEMPT: $(adoAttempt)
+    ADO_TEST_PLAN_ID: $(adoTestPlanId)
+    ADO_TEST_SUITE_ID: $(adoTestSuiteId)
+    ADO_TEST_CASE_DOCS_ID: $(adoTestCaseDocsId)
+    ADO_TEST_CASE_PR_HELPER_ID: $(adoTestCasePrHelperId)
+
+- task: PublishBuildArtifacts@1
+  displayName: Publish agent run evidence
+  condition: always()
+  inputs:
+    PathtoPublish: '$(Build.ArtifactStagingDirectory)\agent-run-evidence'
+    ArtifactName: agent-run-evidence
+    publishLocation: Container
