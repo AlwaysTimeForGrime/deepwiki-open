@@ -19,6 +19,12 @@ This is the backend API for DeepWiki, providing smart code analysis and AI-power
 uv sync --project api
 ```
 
+For tests and development tools, include the optional `dev` extra:
+
+```bash
+uv sync --project api --locked --extra dev
+```
+
 ### Step 2: Set Up Environment Variables
 
 Create a `.env` file in the project root:

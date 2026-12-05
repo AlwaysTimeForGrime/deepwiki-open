@@ -176,6 +176,7 @@ class AdoClient:
             raise AdoError(f"ADO TLS certificate not found: {self.certificate}")
         self._auth = _curl_quote(f"{username}:{password}")
         self._certificate = _curl_quote(str(self.certificate))
+        self._project_id: str | None = None
 
     def request(
         self,
@@ -286,11 +287,15 @@ class AdoClient:
 
     @property
     def project_id(self) -> str:
-        result = self.request("GET", "_apis/projects", params={"projectNameFilter": PROJECT})
-        for project in result.get("value", []):
-            if project.get("name") == PROJECT:
-                return project["id"]
-        raise AdoError(f"Project {PROJECT!r} was not found.")
+        if self._project_id is None:
+            result = self.request("GET", "_apis/projects", params={"projectNameFilter": PROJECT})
+            for project in result.get("value", []):
+                if project.get("name") == PROJECT:
+                    self._project_id = project["id"]
+                    break
+            else:
+                raise AdoError(f"Project {PROJECT!r} was not found.")
+        return self._project_id
 
     def active_pr_for_branch(self, repo_id: str, branch: str) -> dict[str, Any] | None:
         result = self.request(

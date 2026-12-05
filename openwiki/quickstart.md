@@ -5,7 +5,7 @@ description: Orients researchers to the DeepWiki API, reusable evaluation bench,
 tags: [quickstart, navigation, research]
 verified:
   - by: openwiki/0.9.0
-    at: 2026-12-04T19:16:07.938Z
+    at: 2026-12-05T15:38:45.362Z
 sources:
   - id: openwiki-source-6d4b4e707b8d60b6ccfa3425
     resource: repo://.github/workflows/openwiki-update.yml
@@ -29,7 +29,7 @@ sources:
     resource: repo://scripts/generate_llms_txt.py
   - id: openwiki-source-1e046b2675b52d9e13976e40
     resource: repo://scripts/openwiki_ado_pr.ps1
-generated: { by: "omp", at: "2026-12-04T19:16:07.938Z" }
+generated: { by: "omp", at: "2026-12-05T15:38:45.362Z" }
 ---
 
 # Repository Quickstart

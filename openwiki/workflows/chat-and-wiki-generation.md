@@ -5,7 +5,7 @@ description: Traces repository chat and asynchronous wiki-generation requests th
 tags: [workflow, chat, wiki-generation, streaming]
 verified:
   - by: openwiki/0.9.0
-    at: 2026-12-04T19:16:07.938Z
+    at: 2026-12-05T15:38:45.362Z
 sources:
   - id: openwiki-source-965274a870615da26b0de779
     resource: repo://api/routers/wiki.py
@@ -23,7 +23,7 @@ sources:
     resource: repo://README.md
   - id: openwiki-source-1e046b2675b52d9e13976e40
     resource: repo://scripts/openwiki_ado_pr.ps1
-generated: { by: "omp", at: "2026-12-04T19:16:07.938Z" }
+generated: { by: "omp", at: "2026-12-05T15:38:45.362Z" }
 ---
 
 # Chat and Wiki Generation Workflows

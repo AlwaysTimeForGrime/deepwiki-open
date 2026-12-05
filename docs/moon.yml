@@ -78,7 +78,7 @@ tasks:
     args:
       - --yes
       - --package
-      - mystmd@1.14.0
+      - mystmd@1.15.0
       - myst
       - build
       - --site

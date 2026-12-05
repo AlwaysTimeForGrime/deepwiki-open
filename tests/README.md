@@ -1,126 +1,73 @@
-# DeepWiki Tests
+# Test suites and commands
 
-This directory contains all tests for the DeepWiki project, organized by type and scope.
+The repository has separate API and benchmark Python environments. Use the
+named Moon tasks below rather than the legacy `tests/run_tests.py` directory
+runner; that runner omitted current suites and executed individual files as
+scripts instead of using pytest discovery.
 
-## Directory Structure
+## Local offline checks
 
-```
-tests/
-├── unit/                 # Unit tests - test individual components in isolation
-│   ├── test_google_embedder.py          # Tests for Google AI embedder client
-│   └── test_google_embedder_fix.py      # Tests for embedding response parsing fix
-├── integration/          # Integration tests - test component interactions
-│   └── test_full_integration.py         # Full pipeline integration test
-├── api/                  # API tests - test HTTP endpoints
-│   └── test_api.py                      # API endpoint tests
-└── run_tests.py         # Test runner script
-```
-
-## Running Tests
-
-### All Tests
-```bash
-python tests/run_tests.py
-```
-
-### Unit Tests Only
-```bash
-python tests/run_tests.py --unit
-```
-
-### Integration Tests Only
-```bash
-python tests/run_tests.py --integration
-```
-
-### API Tests Only
-```bash
-python tests/run_tests.py --api
-```
-
-### Individual Test Files
-```bash
-# Unit tests
-python tests/unit/test_google_embedder.py
-python tests/unit/test_google_embedder_fix.py
-
-# Integration tests
-python tests/integration/test_full_integration.py
-
-# API tests
-python tests/api/test_api.py
-```
-
-## Test Requirements
-
-### Environment Variables
-- `GOOGLE_API_KEY`: Required for Google AI embedder tests
-- `OPENAI_API_KEY`: Required for some integration tests
-- `DEEPWIKI_EMBEDDER_TYPE`: Set to 'google' for Google embedder tests
-
-### Dependencies
-All test dependencies are included in the main project requirements:
-- `python-dotenv`: For loading environment variables
-- `adalflow`: Core framework for embeddings
-- `google-generativeai`: Google AI API client
-- `requests`: For API testing
-
-## Test Categories
-
-### Unit Tests
-- **Purpose**: Test individual components in isolation
-- **Speed**: Fast (< 1 second per test)
-- **Dependencies**: Minimal external dependencies
-- **Examples**: Testing embedder response parsing, configuration loading
-
-### Integration Tests  
-- **Purpose**: Test how components work together
-- **Speed**: Medium (1-10 seconds per test)
-- **Dependencies**: May require API keys and external services
-- **Examples**: End-to-end embedding pipeline, RAG workflow
-
-### API Tests
-- **Purpose**: Test HTTP endpoints and WebSocket connections
-- **Speed**: Medium-slow (5-30 seconds per test)
-- **Dependencies**: Requires running API server
-- **Examples**: Chat completion endpoints, streaming responses
-
-## Adding New Tests
-
-1. **Choose the right category**: Determine if your test is unit, integration, or API
-2. **Create the test file**: Place it in the appropriate subdirectory
-3. **Follow naming convention**: `test_<component_name>.py`
-4. **Add proper imports**: Use the project root path setup pattern
-5. **Document the test**: Add docstrings explaining what the test does
-6. **Update this README**: Add your test to the appropriate section
-
-## Troubleshooting
-
-### Import Errors
-If you get import errors, ensure the test file includes the project root path setup:
-
-```python
-from pathlib import Path
-import sys
-
-# Add the project root to the Python path
-project_root = Path(__file__).parent.parent.parent
-sys.path.insert(0, str(project_root))
-```
-
-### API Key Issues
-Make sure you have a `.env` file in the project root with the required API keys:
-
-```
-GOOGLE_API_KEY=your_google_api_key_here
-OPENAI_API_KEY=your_openai_api_key_here
-DEEPWIKI_EMBEDDER_TYPE=google
-```
-
-### Server Dependencies
-For API tests, ensure the FastAPI server is running on the expected port:
+From the repository root:
 
 ```bash
-cd api
-python main.py
+# Offline API, backend, and repository-tool tests
+moon run root:api-tests
+
+# Entire deepwiki-bench test suite
+moon run root:bench-tests
+
+# Both suites, in their intended uv environments
+moon run root:tests
+
+# Both test suites plus the documentation contracts
+moon run root:local-checks
 ```
+
+`root:api-tests` uses `api/` with the `dev` extra. It excludes the integration
+directory, provider-calling embedder scripts, and tests marked `network`.
+`root:bench-tests` uses `bench/` with its `test` extra. The aggregate task does
+not run provider-backed or live-network tests.
+
+The `pytest.ini` configuration applies repository-wide. The API and benchmark
+tasks pass explicit paths so pytest does not mix the two environments during
+collection or execution.
+
+## Opt-in provider and network tests
+
+Some embedder tests can call configured providers and incur provider usage.
+Run them only when the relevant credentials and costs are intended:
+
+```bash
+uv run --project api --locked --extra dev python -m pytest \
+  tests/integration \
+  tests/unit/test_google_embedder.py \
+  tests/unit/test_all_embedders.py
+```
+
+The public-repository clone test requires an explicit opt-in. In PowerShell:
+
+```powershell
+$env:RUN_NETWORK_TESTS = "1"
+uv run --project api --locked --extra dev python -m pytest `
+  tests/test_repository.py -m network
+```
+
+## Manual API smoke test
+
+`tests/api/test_api.py` is a manual streaming client, not an automated pytest
+suite. Start the API server first; its default port is `8001`, and the client
+uses `PORT` when set:
+
+```bash
+uv run --project api --locked --extra dev python tests/api/test_api.py \
+  <repo-url> <question>
+```
+
+This request may clone a repository and invoke configured model providers.
+
+## CI scope
+
+Azure Pipeline validation runs `tests/test_ado_pr.py` and the documentation
+contracts. The GitHub documentation workflow runs the documentation contracts.
+Neither currently claims to run the full API and benchmark suites; use the
+explicit local tasks above for those suites.

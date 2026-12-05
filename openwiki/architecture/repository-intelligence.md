@@ -5,7 +5,7 @@ description: Describes how the FastAPI service acquires repositories, builds per
 tags: [architecture, api, repository-indexing, retrieval]
 verified:
   - by: openwiki/0.9.0
-    at: 2026-12-04T19:16:07.938Z
+    at: 2026-12-05T15:38:45.362Z
 sources:
   - id: openwiki-source-7a0fd883429b1c5d382d41ca
     resource: repo://api/main.py
@@ -23,7 +23,7 @@ sources:
     resource: repo://myst.yml
   - id: openwiki-source-ad4f0c94121857bb5458bd25
     resource: repo://scripts/generate_llms_txt.py
-generated: { by: "omp", at: "2026-12-04T19:16:07.938Z" }
+generated: { by: "omp", at: "2026-12-05T15:38:45.362Z" }
 ---
 
 # Repository Intelligence Architecture

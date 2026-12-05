@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:0a23d0b1c7028141c45a4c118348b632a497252880cc41063924d2980c20f9f1",
+  "pageVersion": "sha256:ab4aa54bb90be3254ad3fe506bad1cb56bf45db609a4dad9743b39b505724fc4",
   "claims": [
     {
       "id": "claim_5946d5cdae58486ea7b0f6f718faea93",
@@ -66,15 +66,15 @@
     },
     {
       "id": "claim_38b8f79063484be9bd6ff3378e5dc9b3",
-      "statement": "The repository's OpenWiki corpus is a generated, claim-backed code-navigation adjunct, distinct from the API's `/wiki/tasks` flow, and is excluded from the MyST site and LLM corpus.",
+      "statement": "The repository’s OpenWiki corpus is a generated, claim-backed code-navigation adjunct, distinct from the API’s `/wiki/tasks` flow; `openwiki/**` is excluded from the MyST site, and the LLM corpus is enumerated from `docs/`.",
       "evidence": [
         {
           "resource": "repo://api/routers/wiki.py#L234-L244",
           "version": "repo-lines-v1:sha256:e3a1a221efb603791b08053f15aa694d59bc382dc3766e713d4188943c43084e:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjYzMWUwNWFkZjYzNWJmZjFhNmVhY2YyZTUxZWMxNzVlNTdhYWIyMzIxOGQxYjYxODEyMGFjMGZiZmQwNDk1Y2UiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImM5MjIwNGM2NWY1MDJkYzE2NDU0YjYyNDA4NTZhOWFiN2FkZTAwM2E4ZTlmODYzMzNlYzBiN2M5ZTQwOTQ5MWQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImI2YWQyMzM1ZDM5NGEwMTE2NjAyYjcyMGNiNzJjNDdmN2NiNDk5YTM3MzM0MzMzMmEwNGU4OTRjMDE3MjkxMmIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImQwZjEzM2ExY2JiN2Q0MmRhNWFjZWI5NjQyOTA2MjE4MzRhNjEwYzc4ZDZmMzdhZjNjOTcyZTQ1MjY5MDNkNTEifQ"
         },
         {
-          "resource": "repo://docs/openwiki-workflow.myst.md#L15-L17",
-          "version": "repo-lines-v1:sha256:b4e4bc00684e4aa4b7aa105900a770fcd53a36a0af041749dca1f3a58b6a0a90:eyJzZWxlY3RlZExpbmVDb3VudCI6MywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiODIyZDQxNzdiMWRhOTY1ZTI5OTY5MDk1NmM1NjFiOGEyMmI5ZTM2YjJlYjMxZmEwYTE1YWYxMTU1Y2Q4ZDUzNSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZWI4Yzk0MmExY2RkMWMzNjlmY2YyNmFmMGZmMDZmODQ4MjQ4NTk4OTNjZDM4MDM5ZGI0NTk2OTVhYTkzODUzOSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMzIwYzcxOTQzZWI3YmU1ZGYyNTYyN2E4YjUxZmVkMGFlYjE2ZTkxY2QyM2Y1YmVkMzk5ZDkwZjViMDZhMTU4ZiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYjdkYWRhN2Q0MmNmY2IwMDBlMmM2ODVlZTRhNzI2ZGJkN2RmM2I2ZGEwY2FhMDRlYjBlNGQyYWZjMmRiN2Y1MyJ9"
+          "resource": "repo://docs/openwiki-workflow.myst.md#L13-L17",
+          "version": "repo-lines-v1:sha256:0e5c4c196cca2540e2c01e9c88a84dd0aa1e0811fbd857288daab280178964e4:eyJzZWxlY3RlZExpbmVDb3VudCI6NSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZmE1YzkzYjhlNzFkYzlhODE5YTk5YmY1YmQ3YTY3YzA4YzA3NWFhOGRiMzI4NTUwYjRlZTIzNTZmOTRjOWZkMiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiODk0Y2EyYjJjZDIwZTAyNGUwZjdkMDFiZmQyZTZjYjJjNzVlZTQxOWU0NzA2MTJhYmY1MGUzMThjMjBlOTEzMSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYmNjZTA4MWY0ZjNkNzVlZjA2Y2ZiYzA5ZTM0YTBjOGQ5NTkzMzZjODFiYzM4MWM3OGYwNjExYjk4NjcwNWQ4YiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNjQ0MGFkYzNhOTY2ZjhmZWU2NTNmZWIwMTJjMDM1ZGVkYzY2YzU4MzkyOTQxMzNlMTEwOWIzYjU5ZjU1ZWUyNyJ9"
         },
         {
           "resource": "repo://myst.yml#L11-L12",
@@ -89,6 +89,6 @@
   ],
   "verification": {
     "by": "openwiki/0.9.0",
-    "at": "2026-12-04T19:16:07.938Z"
+    "at": "2026-12-05T15:38:45.362Z"
   }
 }
