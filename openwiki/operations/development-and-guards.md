@@ -5,7 +5,7 @@ description: Provides repository development and test entrypoints and explains d
 tags: [operations, testing, documentation-hygiene, ci]
 verified:
   - by: openwiki/0.9.0
-    at: 2026-12-04T19:16:07.938Z
+    at: 2026-12-05T15:38:45.362Z
 sources:
   - id: openwiki-source-dc5a77ea87637470e8b09c6f
     resource: repo://.github/workflows/docs-hygiene.yml
@@ -37,7 +37,7 @@ sources:
     resource: repo://scripts/generate_llms_txt.py
   - id: openwiki-source-1e046b2675b52d9e13976e40
     resource: repo://scripts/openwiki_ado_pr.ps1
-generated: { by: "omp", at: "2026-12-04T19:16:07.938Z" }
+generated: { by: "omp", at: "2026-12-05T15:38:45.362Z" }
 ---
 
 # Development and Repository Guards
@@ -48,7 +48,7 @@ This repository has separate Python projects for the API (`api/`) and reusable e
 
 For the API, use Python 3.13 or 3.14 and sync its project from the repository root with `uv sync --project api`. Start the service with `uv run --project api python -m api.main`; `PORT` defaults to 8001. `api/pyproject.toml` declares pytest, pytest-asyncio, and httpx in the `dev` extra.
 
-The bench is a separately installable project with a `deepwiki-bench` CLI and a `test` extra. Its contributor rules in `bench/AGENTS.md` require the existing `uv` workflow and relevant focused tests after bench changes. The root `tests/README.md` describes API test categories and a runner (`python tests/run_tests.py`, with `--unit`, `--integration`, or `--api` filters); it notes that some integration tests require provider credentials or external services. Check that guidance against the actual test under work before relying on an individual invocation.
+The bench is a separately installable project with a `deepwiki-bench` CLI and a `test` extra. Its contributor rules in `bench/AGENTS.md` require focused tests after bench changes. Root Moon targets expose `root:api-tests` and `root:bench-tests`, with `root:tests` aggregating both and `root:local-checks` adding documentation contracts. The API task excludes live-network integration and provider-calling embedder tests; `tests/README.md` documents those opt-in commands and the manual API smoke client.
 
 ## Deterministic documentation guards
 

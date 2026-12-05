@@ -10,6 +10,7 @@ from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from ado_pr import (
+    AdoClient,
     AdoError,
     _git,
     _report_policy_progress,
@@ -24,6 +25,51 @@ from ado_pr import (
     ship_pr,
     sync_main,
 )
+
+
+class AdoClientPolicyStateCacheTests(unittest.TestCase):
+    def test_project_id_is_cached_while_policy_and_evaluations_are_refetched(self) -> None:
+        policy = {
+            "id": 7,
+            "isEnabled": True,
+            "isBlocking": True,
+            "type": {"displayName": "Build"},
+            "settings": {
+                "scope": [
+                    {
+                        "refName": "refs/heads/main",
+                        "repositoryId": "repo-id",
+                    }
+                ]
+            },
+        }
+        pending = {"configuration": {"id": 7}, "status": "running"}
+        approved = {"configuration": {"id": 7}, "status": "approved"}
+        client = AdoClient.__new__(AdoClient)
+        client._project_id = None
+        client.request = Mock(
+            side_effect=[
+                {"value": [policy]},
+                {"value": [{"name": "deepwiki-open", "id": "project-id"}]},
+                {"value": [pending]},
+                {"value": [policy]},
+                {"value": [approved]},
+            ]
+        )
+
+        first_policies, first_evaluations = client.policy_state("repo-id", 6)
+        second_policies, second_evaluations = client.policy_state("repo-id", 6)
+
+        self.assertEqual(first_policies, [policy])
+        self.assertEqual(first_evaluations, [pending])
+        self.assertEqual(second_policies, [policy])
+        self.assertEqual(second_evaluations, [approved])
+        self.assertEqual(client.request.call_count, 5)
+        project_lookups = [
+            call for call in client.request.call_args_list
+            if call.args[1] == "_apis/projects"
+        ]
+        self.assertEqual(len(project_lookups), 1)
 
 
 class BlockingPolicyTests(unittest.TestCase):

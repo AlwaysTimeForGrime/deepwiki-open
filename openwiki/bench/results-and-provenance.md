@@ -5,7 +5,7 @@ description: Explains how workflow runs capture provenance, how successful runs 
 tags: [benchmark, results, provenance, storage]
 verified:
   - by: openwiki/0.9.0
-    at: 2026-12-04T19:16:07.938Z
+    at: 2026-12-05T15:38:45.362Z
 sources:
   - id: openwiki-source-fdacb265e3503dd04391b5e5
     resource: repo://bench/deepwiki_bench/provenance.py
@@ -15,7 +15,7 @@ sources:
     resource: repo://bench/deepwiki_bench/results_publish.py
   - id: openwiki-source-17a286af077345619d1d2f12
     resource: repo://bench/deepwiki_bench/results_store.py
-generated: { by: "omp", at: "2026-12-04T19:16:07.938Z" }
+generated: { by: "omp", at: "2026-12-05T15:38:45.362Z" }
 ---
 
 # Benchmark Results and Provenance

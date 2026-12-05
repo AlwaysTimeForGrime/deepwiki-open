@@ -39,3 +39,58 @@ tasks:
     options:
       cache: false
       runFromWorkspaceRoot: true
+  api-tests:
+    command: uv
+    args:
+      - run
+      - --project
+      - api
+      - --locked
+      - --extra
+      - dev
+      - python
+      - -m
+      - pytest
+      - tests
+      - -m
+      - "not network"
+      - --ignore=tests/integration
+      - --ignore=tests/unit/test_google_embedder.py
+      - --ignore=tests/unit/test_all_embedders.py
+      - -q
+    options:
+      cache: false
+      runFromWorkspaceRoot: true
+  bench-tests:
+    command: uv
+    args:
+      - run
+      - --project
+      - bench
+      - --locked
+      - --extra
+      - test
+      - python
+      - -m
+      - pytest
+      - bench/tests
+      - -q
+    options:
+      cache: false
+      runFromWorkspaceRoot: true
+  tests:
+    command: noop
+    deps:
+      - root:api-tests
+      - root:bench-tests
+    options:
+      cache: false
+      runFromWorkspaceRoot: true
+  local-checks:
+    command: noop
+    deps:
+      - root:tests
+      - root:docs
+    options:
+      cache: false
+      runFromWorkspaceRoot: true

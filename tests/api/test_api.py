@@ -1,4 +1,5 @@
 import json
+import os
 import sys
 
 import requests
@@ -13,7 +14,8 @@ def streaming_endpoint(repo_url, query):
         query (str): The query to send
     """
     # Define the API endpoint
-    url = "http://localhost:8000/chat/completions/stream"
+    port = os.environ.get("PORT", "8001")
+    url = f"http://localhost:{port}/chat/completions/stream"
 
     # Define the request payload
     payload = {
