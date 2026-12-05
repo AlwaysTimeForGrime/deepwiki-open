@@ -24,7 +24,7 @@ o2ctl mcp mount azure-devops --replace --cwd . -- pwsh -NoLogo -NoProfile -NonIn
 
 `o2ctl` is OMP-managed shell tooling, not a system executable or Moon task.
 
-The package version is pinned in `package.json`. Its installation scripts are intentionally not required; the fork's preinstall behavior must not rewrite the user's npm registry configuration.
+The package version is pinned in `package.json`, and its `preinstall` script is explicitly approved there. That script runs `npm config set registry https://registry.npmjs.org/` during installation, changing the npm registry for the invoking user. Keep this approval only if that registry change is intended.
 
 ## Credential setup
 
