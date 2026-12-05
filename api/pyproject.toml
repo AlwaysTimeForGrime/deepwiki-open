@@ -79,4 +79,6 @@ dev = [
     "ruff>=0.17.6",
     "adr-tools-python>=1.0.3",
 ]
+[tool.uv]
+preview-features = true
 

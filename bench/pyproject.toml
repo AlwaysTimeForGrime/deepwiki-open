@@ -55,3 +55,4 @@ test = [
 
 [tool.uv]
 package = true
+preview-features = true
