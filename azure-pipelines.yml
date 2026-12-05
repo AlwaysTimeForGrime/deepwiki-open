@@ -41,6 +41,9 @@ steps:
 - script: 'echo ##vso[task.prependpath]$(Build.SourcesDirectory)\node_modules\.bin'
   displayName: Add pinned Moon CLI to PATH
 
+- script: moon run root:ado-mcp-tests
+  displayName: Run ADO read-only MCP tests
+
 - script: '"$(uvExe)" python install 3.13 --install-dir "$(Agent.ToolsDirectory)\uv\python"'
   displayName: Prepare Python 3.13 in agent cache
 
