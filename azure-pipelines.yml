@@ -57,6 +57,9 @@ steps:
   displayName: Validate PR Conventional Commit messages
   condition: eq(variables['Build.Reason'], 'PullRequest')
 
+- script: '"$(uvExe)" lock --refresh --preview-features lockfile-format-check --project bench'
+  displayName: Refresh uv lock before locked sync
+
 - script: '"$(uvExe)" sync --project bench --locked --extra test --python 3.13'
   displayName: Install locked documentation dependencies
 
