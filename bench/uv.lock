@@ -630,47 +630,6 @@ test = [
     { name = "pytest" },
 ]
 
-[package.metadata]
-requires-dist = [
-    { name = "click", specifier = ">=8.1" },
-    { name = "diagnose", specifier = ">=5.0.1" },
-    { name = "diagnostic", specifier = ">=3.0.0" },
-    { name = "diagnostics", specifier = ">=0.2.4" },
-    { name = "diskcache", specifier = ">=5.6.3" },
-    { name = "docutils", specifier = ">=0.23" },
-    { name = "griffe", specifier = ">=2.4.1" },
-    { name = "httpx", specifier = ">=0.27" },
-    { name = "ir-measures", specifier = ">=0.3.3" },
-    { name = "latexmk", specifier = ">=0.0.2" },
-    { name = "loguru", specifier = ">=0.7" },
-    { name = "mamba", specifier = ">=0.11.3" },
-    { name = "mdformat", specifier = ">=1.0.0" },
-    { name = "mdformat-myst", specifier = ">=0.3.0" },
-    { name = "mini-swe-agent", specifier = ">=2.4.6" },
-    { name = "mypy", specifier = ">=2.4.1" },
-    { name = "myst-nb", specifier = ">=1.4.0" },
-    { name = "myst-parser", specifier = ">=5.2.0" },
-    { name = "mystmd", specifier = ">=1.14.0" },
-    { name = "numpy", specifier = ">=1.26" },
-    { name = "openai", specifier = ">=1.0" },
-    { name = "pandoc", specifier = ">=2.4" },
-    { name = "pydantic", specifier = ">=2.0.0" },
-    { name = "pytest", marker = "extra == 'test'", specifier = ">=7.0.0" },
-    { name = "rank-eval", specifier = ">=0.1.3" },
-    { name = "requests", specifier = ">=2.31" },
-    { name = "rich", specifier = ">=13.0" },
-    { name = "sphinx", specifier = ">=9.2.0" },
-    { name = "sphinx-autodoc2", specifier = ">=0.5.0" },
-    { name = "structlog", specifier = ">=26.1.0" },
-    { name = "tenacity", specifier = ">=8.0.0" },
-    { name = "tiktoken", specifier = ">=0.7" },
-    { name = "tree-sitter", specifier = ">=0.23" },
-    { name = "tree-sitter-language-pack", specifier = ">=1.0" },
-    { name = "tree-sitter-rust", specifier = ">=0.23" },
-    { name = "voyageai", specifier = ">=0.3" },
-]
-provides-extras = ["test"]
-
 [[package]]
 name = "diagnose"
 version = "5.0.1"
