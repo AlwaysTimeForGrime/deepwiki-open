@@ -161,7 +161,7 @@ def test_docs_guards_are_wired_into_precommit_and_ci() -> None:
     assert "docs:check" in root_moon
     assert "check-agents-size:" in docs_moon
     assert "check-generated:" in docs_moon
-    assert "mystmd@1.14.0" in docs_moon
+    assert "mystmd@1.15.0" in docs_moon
     assert "test-hygiene:" in docs_moon
 
 

@@ -77,12 +77,21 @@ See `docs/ADR/0002-documentation-hygiene.myst.md` for the specification.
 
 ## Moonrepo tasks
 
-Moonrepo provides the repository task graph. The configured projects are the repository root and `docs/`; `api/` and `bench/` are not separate Moon projects.
+Moonrepo provides the repository task graph. The configured projects are the
+repository root and `docs/`; `api/` and `bench/` are separate `uv` projects
+invoked by root tasks.
 
-- `npm ci` installs the pinned Moon CLI under `node_modules/.bin`; add that directory to `PATH` or use a globally installed `moon` command.
-- `moon run root:docs` runs the documentation checks used locally and in CI.
-- `moon run docs:generate-llms` regenerates the documentation indexes after source changes; generation is intentionally separate from verification.
+- `npm ci` installs the pinned Moon CLI and MyST toolchain; add `node_modules/.bin`
+  to `PATH` or use a globally installed `moon`.
+- `moon run root:api-tests` runs the offline API/repository test slice.
+- `moon run root:bench-tests` runs the benchmark package tests.
+- `moon run root:tests` runs both suites in their intended Python environments.
+- `moon run root:local-checks` adds the documentation contracts to those tests.
+- `moon run root:docs` runs only documentation checks.
+- `moon run docs:generate-llms` regenerates documentation indexes after source changes.
 
+Provider-backed tests, network repository tests, and the manual API smoke test are
+opt-in; see `tests/README.md` before running them.
 ## Azure DevOps MCP
 
 The OMP project config `.omp/mcp.json` registers the optional on-premises Azure DevOps MCP server for repository sessions. `npm ci` installs its pinned package. See the [integration guide](docs/azure-devops-mcp.myst.md) for credential setup, TLS trust, tools, and write boundaries. It is not a CI dependency.
