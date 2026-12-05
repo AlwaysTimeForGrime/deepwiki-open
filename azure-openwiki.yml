@@ -18,7 +18,6 @@ variables:
   openwikiVersion: '0.9.0'
   mermaidVersion: '11.16.0'
   jsdomVersion: '29.1.1'
-  LANGSMITH_API_KEY: ''
   OpenWikiFailed: ''
   OpenWikiPRId: ''
   OpenWikiCommitSha: ''
@@ -141,9 +140,6 @@ steps:
     OPENAI_API_KEY: $(OPENAI_API_KEY)
     OPENWIKI_MODEL_ID: gpt-5.6-terra
     OPENWIKI_LANGSMITH_API_KEY: $(OPENWIKI_LANGSMITH_API_KEY)
-    LANGSMITH_API_KEY: $(LANGSMITH_API_KEY)
-    LANGCHAIN_PROJECT: openwiki
-    LANGCHAIN_TRACING_V2: 'true'
 
 - task: PowerShell@2
   displayName: Create or update ADO review PR
