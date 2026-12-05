@@ -78,11 +78,20 @@ tasks:
     options:
       cache: false
       runFromWorkspaceRoot: true
+  ado-mcp-tests:
+    command: node
+    args:
+      - --test
+      - scripts/ado_read_mcp.test.mjs
+    options:
+      cache: false
+      runFromWorkspaceRoot: true
   tests:
     command: noop
     deps:
       - root:api-tests
       - root:bench-tests
+      - root:ado-mcp-tests
     options:
       cache: false
       runFromWorkspaceRoot: true
