@@ -27,3 +27,4 @@
 - [Git tooling for repository work](git-tooling.myst.md): This guide records which installed Git helpers add value to this repository's agent workflow. They are optional conveniences, not dependencies of the project or correctness contracts.
 - [Human workflow](human-workflow.myst.md): This guide covers the normal path from a local change to a validated pull request. The shorter agent workflow explains the non-interactive and worktree-safety rules for automated contributors. Repository-specific commands and constraints live in the root AGENTS.md.
 - [OpenWiki workflow](openwiki-workflow.myst.md)
+- [Agentic Loop Friction: Investigation and Remediation Plan](plans/agentic-loop-friction-remediation-plan.myst.md): Plan and implementation record. This document records repository-visible workflow friction and code-level
