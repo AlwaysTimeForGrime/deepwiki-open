@@ -5,7 +5,7 @@ description: Describes how JSON and environment configuration select generation 
 tags: [integrations, models, providers, configuration]
 verified:
   - by: openwiki/0.9.0
-    at: 2026-12-04T19:16:07.938Z
+    at: 2026-12-05T15:38:45.362Z
 sources:
   - id: openwiki-source-974d76e83d0299126f63f73b
     resource: repo://api/chat/_stream.py
@@ -15,7 +15,7 @@ sources:
     resource: repo://api/config.py
   - id: openwiki-source-a34c71bdf7a2fddbac30f06f
     resource: repo://azure-openwiki.yml
-generated: { by: "omp", at: "2026-12-04T19:16:07.938Z" }
+generated: { by: "omp", at: "2026-12-05T15:38:45.362Z" }
 ---
 
 # Model Provider Integrations
