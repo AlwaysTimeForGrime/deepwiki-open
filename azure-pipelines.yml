@@ -5,7 +5,7 @@ trigger:
 
 # Keep the toolchain in the service-accessible agent cache.
 variables:
-  uvExe: '$(Agent.ToolsDirectory)\uv\0.13.10\uv.exe'
+  uvExe: '$(Agent.ToolsDirectory)\uv\0.13.12\uv.exe'
   UV_PYTHON_INSTALL_DIR: '$(Agent.ToolsDirectory)\uv\python'
   UV_PYTHON_BIN_DIR: '$(Agent.ToolsDirectory)\uv\python\shims'
   UV_TOOL_DIR: '$(Agent.ToolsDirectory)\uv\tools\versions'
@@ -47,7 +47,7 @@ steps:
 - script: '"$(uvExe)" python install 3.13 --install-dir "$(Agent.ToolsDirectory)\uv\python"'
   displayName: Prepare Python 3.13 in agent cache
 
-- script: 'echo ##vso[task.prependpath]$(Agent.ToolsDirectory)\uv\0.13.10'
+- script: 'echo ##vso[task.prependpath]$(Agent.ToolsDirectory)\uv\0.13.12'
   displayName: Add uv to PATH for Moon tasks
 
 - script: '"$(uvExe)" --version && "$(uvExe)" python find 3.13'
