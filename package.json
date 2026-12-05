@@ -7,5 +7,8 @@
   },
   "dependencies": {
     "mystmd": "^1.15.0"
+  },
+  "allowScripts": {
+    "@ahouben/azure-devops-mcp@2.4.400": true
   }
 }
