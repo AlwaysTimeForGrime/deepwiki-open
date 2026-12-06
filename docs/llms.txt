@@ -31,6 +31,7 @@
 - [Agentic Loop Friction: Investigation and Remediation Plan](plans/agentic-loop-friction-remediation-plan.myst.md): Plan and implementation record. This document records repository-visible workflow friction and code-level
 - [Local Agent Task Tracing with Langfuse Lite](plans/langfuse-agentic-task-tracing-plan.myst.md): Plan and execution record. The command tracer is an optional local observability
 - [Benchmark Run Deltas in Langfuse](plans/langfuse-benchmark-delta-plan.myst.md): Implementation plan. Comparison traces are a derived view; the canonical run
+- [Declared Metric Directions in Langfuse](plans/langfuse-benchmark-metric-direction-plan.myst.md): Implementation plan. Direction-aware scores are opt-in and derived; the raw
 - [Replicated Benchmark Comparisons in Langfuse](plans/langfuse-benchmark-replicate-comparison-plan.myst.md): Implementation plan. Cohort comparisons are descriptive derived views; canonical
 - [Benchmark Run Scores in Langfuse Lite](plans/langfuse-benchmark-score-export-plan.myst.md): Plan and execution record. Benchmark artifacts stay canonical in the file-backed
 - [Benchmark Repeatability in Langfuse](plans/langfuse-benchmark-stability-plan.myst.md): Implementation plan. Repeatability summaries are descriptive views; canonical

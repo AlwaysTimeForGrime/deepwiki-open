@@ -8,7 +8,7 @@ import math
 import os
 import statistics
 from pathlib import Path
-from typing import Any, Sequence
+from typing import Any, Mapping, Sequence
 from urllib.parse import urlsplit
 from uuid import NAMESPACE_URL, uuid5
 
@@ -397,9 +397,42 @@ def stability_main(argv: list[str] | None = None) -> int:
     return 0
 
 
+def _validated_metric_directions(
+    requested: Mapping[str, str] | None, metric_names: set[str]
+) -> dict[str, str]:
+    directions = dict(requested or {})
+    invalid = {value for value in directions.values()} - {"maximize", "minimize"}
+    if invalid:
+        raise ValueError(
+            f"Metric directions must be 'maximize' or 'minimize'; got {sorted(invalid)}."
+        )
+    unknown = directions.keys() - metric_names
+    if unknown:
+        raise ValueError(f"Unknown metric direction targets: {sorted(unknown)}.")
+    return dict(sorted(directions.items()))
+
+
+def _collect_metric_directions(
+    maximize: Sequence[str], minimize: Sequence[str]
+) -> dict[str, str]:
+    directions: dict[str, str] = {}
+    for direction, metric_names in (
+        ("maximize", maximize),
+        ("minimize", minimize),
+    ):
+        for metric_name in metric_names:
+            if metric_name in directions:
+                raise ValueError(
+                    f"Metric direction declared more than once: {metric_name}."
+                )
+            directions[metric_name] = direction
+    return directions
+
+
 def _replicate_comparison_data(
     baseline_runs: Sequence[RunRecord],
     candidate_runs: Sequence[RunRecord],
+    metric_directions: Mapping[str, str] | None = None,
 ) -> tuple[str, str, dict[str, Any], list[dict[str, Any]], dict[str, Any]]:
     baseline_ids = {run.run_id for run in baseline_runs}
     candidate_ids = {run.run_id for run in candidate_runs}
@@ -419,12 +452,16 @@ def _replicate_comparison_data(
         raise ValueError("Baseline and candidate cohorts must use different variants.")
     if baseline_summary.keys() != candidate_summary.keys():
         raise ValueError("Metric sets differ between baseline and candidate cohorts.")
+    metric_directions = _validated_metric_directions(
+        metric_directions, set(baseline_summary)
+    )
 
     baseline_run_ids = baseline_metadata["run_ids"]
     candidate_run_ids = candidate_metadata["run_ids"]
-    identity = json.dumps(
-        [baseline_run_ids, candidate_run_ids], separators=(",", ":")
-    )
+    identity_parts: list[Any] = [baseline_run_ids, candidate_run_ids]
+    if metric_directions:
+        identity_parts.append(metric_directions)
+    identity = json.dumps(identity_parts, separators=(",", ":"))
     trace_id = uuid5(
         NAMESPACE_URL, f"deepwiki-bench:replicate-comparison:{identity}"
     ).hex
@@ -442,6 +479,8 @@ def _replicate_comparison_data(
         "candidate_replicate_count": len(candidate_run_ids),
         "metric_count": len(baseline_summary),
     }
+    if metric_directions:
+        metadata["metric_directions"] = metric_directions
 
     comparison: dict[str, dict[str, float]] = {}
     scores: list[dict[str, Any]] = []
@@ -457,19 +496,24 @@ def _replicate_comparison_data(
             "baseline.range": baseline["range"],
             "candidate.range": candidate["range"],
         }
+        direction = metric_directions.get(metric_name)
+        if direction:
+            values["effect"] = (
+                median_delta if direction == "maximize" else -median_delta
+            )
         comparison[metric_name] = values
         for statistic, value in values.items():
-            score_name = f"{statistic}.{metric_name}"
-            scores.append(
-                {
-                    "score_id": uuid5(
-                        NAMESPACE_URL,
-                        f"deepwiki-bench:replicate-comparison-score:{identity}:{score_name}",
-                    ).hex,
-                    "name": score_name,
-                    "value": value,
-                }
-            )
+            score: dict[str, Any] = {
+                "score_id": uuid5(
+                    NAMESPACE_URL,
+                    f"deepwiki-bench:replicate-comparison-score:{identity}:{statistic}.{metric_name}",
+                ).hex,
+                "name": f"{statistic}.{metric_name}",
+                "value": value,
+            }
+            if statistic == "effect":
+                score["direction"] = direction
+            scores.append(score)
     return trace_id, session_id, metadata, scores, comparison
 
 
@@ -477,9 +521,13 @@ def export_replicate_comparison(
     baseline_runs: Sequence[RunRecord],
     candidate_runs: Sequence[RunRecord],
     langfuse: Any,
+    metric_directions: Mapping[str, str] | None = None,
 ) -> tuple[str, int]:
     return _export_replicate_comparison_data(
-        _replicate_comparison_data(baseline_runs, candidate_runs), langfuse
+        _replicate_comparison_data(
+            baseline_runs, candidate_runs, metric_directions
+        ),
+        langfuse,
     )
 
 
@@ -502,30 +550,37 @@ def _export_replicate_comparison_data(
             metadata=metadata,
         ) as observation,
     ):
-        observation.update(
-            output={
-                "median_delta_definition": "candidate median - baseline median",
-                "spread_definitions": {
-                    "mad": "median absolute deviation from the median",
-                    "range": "maximum minus minimum",
-                },
-                "metrics": comparison,
-            }
-        )
+        output = {
+            "median_delta_definition": "candidate median - baseline median",
+            "spread_definitions": {
+                "mad": "median absolute deviation from the median",
+                "range": "maximum minus minimum",
+            },
+            "metrics": comparison,
+        }
+        if "metric_directions" in metadata:
+            output["effect_definition"] = (
+                "positive values agree with the operator-declared direction"
+            )
+            output["metric_directions"] = metadata["metric_directions"]
+        observation.update(output=output)
 
     for score in scores:
+        score_metadata = {
+            "baseline_variant": metadata["baseline_variant"],
+            "candidate_variant": metadata["candidate_variant"],
+            "baseline_replicate_count": metadata["baseline_replicate_count"],
+            "candidate_replicate_count": metadata["candidate_replicate_count"],
+        }
+        if "direction" in score:
+            score_metadata["metric_direction"] = score["direction"]
         langfuse.create_score(
             score_id=score["score_id"],
             trace_id=trace_id,
             name=score["name"],
             value=score["value"],
             data_type="NUMERIC",
-            metadata={
-                "baseline_variant": metadata["baseline_variant"],
-                "candidate_variant": metadata["candidate_variant"],
-                "baseline_replicate_count": metadata["baseline_replicate_count"],
-                "candidate_replicate_count": metadata["candidate_replicate_count"],
-            },
+            metadata=score_metadata,
         )
     langfuse.flush()
     return trace_id, len(scores)
@@ -554,6 +609,20 @@ def replicate_comparison_main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Allow sending the allowlisted comparison off this machine.",
     )
+    parser.add_argument(
+        "--maximize",
+        action="append",
+        default=[],
+        metavar="METRIC",
+        help="Declare a metric higher-is-better; may be repeated.",
+    )
+    parser.add_argument(
+        "--minimize",
+        action="append",
+        default=[],
+        metavar="METRIC",
+        help="Declare a metric lower-is-better; may be repeated.",
+    )
     args = parser.parse_args(argv)
     try:
         baseline_runs = [
@@ -564,8 +633,11 @@ def replicate_comparison_main(argv: list[str] | None = None) -> int:
             RunRecord.model_validate_json(path.read_text(encoding="utf-8"))
             for path in args.candidate
         ]
+        metric_directions = _collect_metric_directions(
+            args.maximize, args.minimize
+        )
         comparison_data = _replicate_comparison_data(
-            baseline_runs, candidate_runs
+            baseline_runs, candidate_runs, metric_directions
         )
         _configure_langfuse_environment(allow_remote=args.allow_remote)
         from langfuse import get_client
