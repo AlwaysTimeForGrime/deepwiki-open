@@ -234,9 +234,9 @@ def export_comparison(
     return trace_id, len(scores)
 
 
-def _stability_data(
+def _stability_summary(
     runs: Sequence[RunRecord],
-) -> tuple[str, str, dict[str, Any], list[dict[str, Any]], dict[str, Any]]:
+) -> tuple[dict[str, Any], dict[str, dict[str, float]]]:
     if len(runs) < 2:
         raise ValueError("At least two runs are required for a stability summary.")
 
@@ -259,9 +259,6 @@ def _stability_data(
         raise ValueError("Metric sets differ across replicate runs.")
 
     run_ids = sorted(run.run_id for run in runs)
-    identity = json.dumps(run_ids, separators=(",", ":"))
-    trace_id = uuid5(NAMESPACE_URL, f"deepwiki-bench:stability:{identity}").hex
-    session_id = f"bench:{first.campaign}:{first.experiment}"
     metadata: dict[str, Any] = {
         "campaign": first.campaign,
         "experiment": first.experiment,
@@ -270,9 +267,7 @@ def _stability_data(
         "replicate_count": len(runs),
         "metric_count": len(metric_names),
     }
-
     summary: dict[str, dict[str, float]] = {}
-    scores: list[dict[str, Any]] = []
     for name in metric_names:
         values = [metrics[name] for metrics in metrics_by_run]
         median = float(statistics.median(values))
@@ -282,7 +277,21 @@ def _stability_data(
         if not all(math.isfinite(value) for value in (median, mad, spread)):
             raise ValueError(f"Non-finite stability summary for {name}.")
         summary[name] = {"median": median, "mad": mad, "range": spread}
-        for statistic, value in summary[name].items():
+    return metadata, summary
+
+
+def _stability_data(
+    runs: Sequence[RunRecord],
+) -> tuple[str, str, dict[str, Any], list[dict[str, Any]], dict[str, Any]]:
+    metadata, summary = _stability_summary(runs)
+    run_ids = metadata["run_ids"]
+    identity = json.dumps(run_ids, separators=(",", ":"))
+    trace_id = uuid5(NAMESPACE_URL, f"deepwiki-bench:stability:{identity}").hex
+    session_id = f"bench:{metadata['campaign']}:{metadata['experiment']}"
+
+    scores: list[dict[str, Any]] = []
+    for name, values in summary.items():
+        for statistic, value in values.items():
             scores.append(
                 {
                     "score_id": uuid5(
@@ -383,6 +392,193 @@ def stability_main(argv: list[str] | None = None) -> int:
 
     print(
         f"Summarized {len(runs)} replicate runs: "
+        f"{score_count} scores; trace {trace_id}"
+    )
+    return 0
+
+
+def _replicate_comparison_data(
+    baseline_runs: Sequence[RunRecord],
+    candidate_runs: Sequence[RunRecord],
+) -> tuple[str, str, dict[str, Any], list[dict[str, Any]], dict[str, Any]]:
+    baseline_ids = {run.run_id for run in baseline_runs}
+    candidate_ids = {run.run_id for run in candidate_runs}
+    if baseline_ids & candidate_ids:
+        raise ValueError("Run IDs must be unique across both cohorts.")
+
+    baseline_metadata, baseline_summary = _stability_summary(baseline_runs)
+    candidate_metadata, candidate_summary = _stability_summary(candidate_runs)
+    if baseline_runs[0].repo.name != candidate_runs[0].repo.name:
+        raise ValueError("Cohorts must belong to the same repository.")
+    if (
+        baseline_metadata["campaign"] != candidate_metadata["campaign"]
+        or baseline_metadata["experiment"] != candidate_metadata["experiment"]
+    ):
+        raise ValueError("Cohorts must belong to the same campaign and experiment.")
+    if baseline_metadata["variant"] == candidate_metadata["variant"]:
+        raise ValueError("Baseline and candidate cohorts must use different variants.")
+    if baseline_summary.keys() != candidate_summary.keys():
+        raise ValueError("Metric sets differ between baseline and candidate cohorts.")
+
+    baseline_run_ids = baseline_metadata["run_ids"]
+    candidate_run_ids = candidate_metadata["run_ids"]
+    identity = json.dumps(
+        [baseline_run_ids, candidate_run_ids], separators=(",", ":")
+    )
+    trace_id = uuid5(
+        NAMESPACE_URL, f"deepwiki-bench:replicate-comparison:{identity}"
+    ).hex
+    session_id = (
+        f"bench:{baseline_metadata['campaign']}:{baseline_metadata['experiment']}"
+    )
+    metadata: dict[str, Any] = {
+        "campaign": baseline_metadata["campaign"],
+        "experiment": baseline_metadata["experiment"],
+        "baseline_variant": baseline_metadata["variant"],
+        "candidate_variant": candidate_metadata["variant"],
+        "baseline_run_ids": baseline_run_ids,
+        "candidate_run_ids": candidate_run_ids,
+        "baseline_replicate_count": len(baseline_run_ids),
+        "candidate_replicate_count": len(candidate_run_ids),
+        "metric_count": len(baseline_summary),
+    }
+
+    comparison: dict[str, dict[str, float]] = {}
+    scores: list[dict[str, Any]] = []
+    for metric_name, baseline in baseline_summary.items():
+        candidate = candidate_summary[metric_name]
+        median_delta = candidate["median"] - baseline["median"]
+        if not math.isfinite(median_delta):
+            raise ValueError(f"Non-finite median delta for {metric_name}.")
+        values = {
+            "delta.median": median_delta,
+            "baseline.mad": baseline["mad"],
+            "candidate.mad": candidate["mad"],
+            "baseline.range": baseline["range"],
+            "candidate.range": candidate["range"],
+        }
+        comparison[metric_name] = values
+        for statistic, value in values.items():
+            score_name = f"{statistic}.{metric_name}"
+            scores.append(
+                {
+                    "score_id": uuid5(
+                        NAMESPACE_URL,
+                        f"deepwiki-bench:replicate-comparison-score:{identity}:{score_name}",
+                    ).hex,
+                    "name": score_name,
+                    "value": value,
+                }
+            )
+    return trace_id, session_id, metadata, scores, comparison
+
+
+def export_replicate_comparison(
+    baseline_runs: Sequence[RunRecord],
+    candidate_runs: Sequence[RunRecord],
+    langfuse: Any,
+) -> tuple[str, int]:
+    return _export_replicate_comparison_data(
+        _replicate_comparison_data(baseline_runs, candidate_runs), langfuse
+    )
+
+
+def _export_replicate_comparison_data(
+    comparison_data: tuple[
+        str, str, dict[str, Any], list[dict[str, Any]], dict[str, Any]
+    ],
+    langfuse: Any,
+) -> tuple[str, int]:
+    from langfuse import propagate_attributes
+
+    trace_id, session_id, metadata, scores, comparison = comparison_data
+    with (
+        propagate_attributes(session_id=session_id),
+        langfuse.start_as_current_observation(
+            trace_context={"trace_id": trace_id},
+            as_type="span",
+            name="deepwiki-benchmark-replicate-comparison",
+            input={"kind": "aggregate-replicate-comparison"},
+            metadata=metadata,
+        ) as observation,
+    ):
+        observation.update(
+            output={
+                "median_delta_definition": "candidate median - baseline median",
+                "spread_definitions": {
+                    "mad": "median absolute deviation from the median",
+                    "range": "maximum minus minimum",
+                },
+                "metrics": comparison,
+            }
+        )
+
+    for score in scores:
+        langfuse.create_score(
+            score_id=score["score_id"],
+            trace_id=trace_id,
+            name=score["name"],
+            value=score["value"],
+            data_type="NUMERIC",
+            metadata={
+                "baseline_variant": metadata["baseline_variant"],
+                "candidate_variant": metadata["candidate_variant"],
+                "baseline_replicate_count": metadata["baseline_replicate_count"],
+                "candidate_replicate_count": metadata["candidate_replicate_count"],
+            },
+        )
+    langfuse.flush()
+    return trace_id, len(scores)
+
+
+def replicate_comparison_main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description="Compare benchmark variants using repeated runs per variant."
+    )
+    parser.add_argument(
+        "--baseline",
+        nargs="+",
+        type=Path,
+        required=True,
+        help="Two or more baseline-variant run.json files",
+    )
+    parser.add_argument(
+        "--candidate",
+        nargs="+",
+        type=Path,
+        required=True,
+        help="Two or more candidate-variant run.json files",
+    )
+    parser.add_argument(
+        "--allow-remote",
+        action="store_true",
+        help="Allow sending the allowlisted comparison off this machine.",
+    )
+    args = parser.parse_args(argv)
+    try:
+        baseline_runs = [
+            RunRecord.model_validate_json(path.read_text(encoding="utf-8"))
+            for path in args.baseline
+        ]
+        candidate_runs = [
+            RunRecord.model_validate_json(path.read_text(encoding="utf-8"))
+            for path in args.candidate
+        ]
+        comparison_data = _replicate_comparison_data(
+            baseline_runs, candidate_runs
+        )
+        _configure_langfuse_environment(allow_remote=args.allow_remote)
+        from langfuse import get_client
+
+        trace_id, score_count = _export_replicate_comparison_data(
+            comparison_data, get_client()
+        )
+    except (OSError, ValueError) as exc:
+        parser.error(str(exc))
+
+    print(
+        f"Compared {len(baseline_runs)} baseline and "
+        f"{len(candidate_runs)} candidate replicates: "
         f"{score_count} scores; trace {trace_id}"
     )
     return 0

@@ -8,6 +8,7 @@ from deepwiki_bench.langfuse_export import (
     _comparison_data,
     _configure_langfuse_environment,
     _export_data,
+    _replicate_comparison_data,
     _stability_data,
 )
 from deepwiki_bench.results_models import RunRecord
@@ -286,6 +287,134 @@ class LangfuseBenchmarkExportTests(unittest.TestCase):
         ]
         with self.assertRaisesRegex(ValueError, "Non-finite stability summary"):
             _stability_data(runs)
+    def test_replicate_comparison_reports_median_delta_and_spread(self) -> None:
+        template = self.make_run()
+        baseline = [
+            self.replicate_run(template, "baseline-1", 0.7, 0.65),
+            self.replicate_run(template, "baseline-2", 0.8, 0.75),
+            self.replicate_run(template, "baseline-3", 0.9, 0.8),
+        ]
+        candidate = [
+            self.replicate_run(
+                template, "candidate-1", 0.8, 0.7, variant="ranker-c"
+            ),
+            self.replicate_run(
+                template, "candidate-2", 0.9, 0.8, variant="ranker-c"
+            ),
+            self.replicate_run(
+                template, "candidate-3", 1.0, 0.85, variant="ranker-c"
+            ),
+        ]
+
+        result = _replicate_comparison_data(baseline, candidate)
+        reordered = _replicate_comparison_data(
+            list(reversed(baseline)), list(reversed(candidate))
+        )
+        trace_id, session_id, metadata, scores, comparison = result
+
+        self.assertEqual(trace_id, reordered[0])
+        self.assertEqual(scores, reordered[3])
+        self.assertEqual(session_id, "bench:retrieval-study:ranker-comparison")
+        self.assertEqual(metadata["baseline_variant"], "ranker-b")
+        self.assertEqual(metadata["candidate_variant"], "ranker-c")
+        self.assertEqual(metadata["baseline_replicate_count"], 3)
+        self.assertEqual(metadata["candidate_replicate_count"], 3)
+        self.assertAlmostEqual(comparison["retrieve.recall@5"]["delta.median"], 0.1)
+        self.assertAlmostEqual(comparison["retrieve.recall@5"]["baseline.mad"], 0.1)
+        self.assertAlmostEqual(comparison["retrieve.recall@5"]["candidate.mad"], 0.1)
+        self.assertAlmostEqual(comparison["retrieve.recall@5"]["baseline.range"], 0.2)
+        self.assertAlmostEqual(comparison["retrieve.recall@5"]["candidate.range"], 0.2)
+        self.assertAlmostEqual(comparison["rank.mrr"]["delta.median"], 0.05)
+        self.assertEqual(len(scores), 10)
+        self.assertEqual(
+            {score["name"] for score in scores if score["name"].startswith("delta.")},
+            {"delta.median.retrieve.recall@5", "delta.median.rank.mrr"},
+        )
+
+        serialized = repr(metadata) + repr(scores) + repr(comparison)
+        for private_value in (
+            "private-repository",
+            "private-commit",
+            "private_config",
+            "private-digest",
+            "private note",
+            "private/path",
+            "cost_usd",
+        ):
+            self.assertNotIn(private_value, serialized)
+
+    def test_replicate_comparison_rejects_incompatible_cohorts(self) -> None:
+        template = self.make_run()
+        baseline = [
+            self.replicate_run(template, "baseline-1", 0.7, 0.65),
+            self.replicate_run(template, "baseline-2", 0.8, 0.75),
+        ]
+        candidate = [
+            self.replicate_run(
+                template, "candidate-1", 0.8, 0.7, variant="ranker-c"
+            ),
+            self.replicate_run(
+                template, "candidate-2", 0.9, 0.8, variant="ranker-c"
+            ),
+        ]
+        with self.assertRaisesRegex(ValueError, "At least two runs"):
+            _replicate_comparison_data(baseline[:1], candidate)
+        with self.assertRaisesRegex(ValueError, "unique across both cohorts"):
+            _replicate_comparison_data(baseline, [baseline[0], candidate[1]])
+        with self.assertRaisesRegex(ValueError, "different variants"):
+            _replicate_comparison_data(baseline, [
+                run.model_copy(update={"variant": "ranker-b"}) for run in candidate
+            ])
+        with self.assertRaisesRegex(ValueError, "same campaign and experiment"):
+            _replicate_comparison_data(
+                baseline,
+                [run.model_copy(update={"campaign": "other"}) for run in candidate],
+            )
+        with self.assertRaisesRegex(ValueError, "same repository"):
+            other_repo = [
+                run.model_copy(
+                    update={"repo": run.repo.model_copy(update={"name": "other-repo"})}
+                )
+                for run in candidate
+            ]
+            _replicate_comparison_data(baseline, other_repo)
+        with self.assertRaisesRegex(ValueError, "Metric sets differ"):
+            changed_metrics = [
+                run.model_copy(
+                    update={
+                        "nodes": (
+                            run.nodes[0],
+                            run.nodes[1].model_copy(
+                                update={"metrics": {"precision": 0.9}}
+                            ),
+                        )
+                    }
+                )
+                for run in candidate
+            ]
+            _replicate_comparison_data(baseline, changed_metrics)
+
+    def test_replicate_comparison_rejects_non_finite_median_delta(self) -> None:
+        template = self.make_run()
+        baseline = [
+            self.replicate_run(template, "baseline-1", -1e308, 0.65),
+            self.replicate_run(template, "baseline-2", -1e308, 0.7),
+            self.replicate_run(template, "baseline-3", -1e308, 0.75),
+        ]
+        candidate = [
+            self.replicate_run(
+                template, "candidate-1", 1e308, 0.7, variant="ranker-c"
+            ),
+            self.replicate_run(
+                template, "candidate-2", 1e308, 0.75, variant="ranker-c"
+            ),
+            self.replicate_run(
+                template, "candidate-3", 1e308, 0.8, variant="ranker-c"
+            ),
+        ]
+        with self.assertRaisesRegex(ValueError, "Non-finite median delta"):
+            _replicate_comparison_data(baseline, candidate)
+
 
 
 
