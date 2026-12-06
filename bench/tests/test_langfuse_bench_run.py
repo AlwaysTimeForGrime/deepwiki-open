@@ -5,6 +5,7 @@ import unittest
 from unittest.mock import patch
 
 from deepwiki_bench.langfuse_export import (
+    _collect_metric_directions,
     _comparison_data,
     _configure_langfuse_environment,
     _export_data,
@@ -415,6 +416,84 @@ class LangfuseBenchmarkExportTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Non-finite median delta"):
             _replicate_comparison_data(baseline, candidate)
 
+
+    def test_metric_directions_add_opt_in_oriented_effect_scores(self) -> None:
+        template = self.make_run()
+        baseline = [
+            self.replicate_run(template, "baseline-1", 0.7, 0.65),
+            self.replicate_run(template, "baseline-2", 0.8, 0.75),
+            self.replicate_run(template, "baseline-3", 0.9, 0.8),
+        ]
+        candidate = [
+            self.replicate_run(
+                template, "candidate-1", 0.8, 0.7, variant="ranker-c"
+            ),
+            self.replicate_run(
+                template, "candidate-2", 0.9, 0.8, variant="ranker-c"
+            ),
+            self.replicate_run(
+                template, "candidate-3", 1.0, 0.85, variant="ranker-c"
+            ),
+        ]
+        directions = {
+            "retrieve.recall@5": "maximize",
+            "rank.mrr": "minimize",
+        }
+        raw = _replicate_comparison_data(baseline, candidate)
+        oriented = _replicate_comparison_data(
+            baseline, candidate, directions
+        )
+        reordered = _replicate_comparison_data(
+            list(reversed(baseline)),
+            list(reversed(candidate)),
+            dict(reversed(list(directions.items()))),
+        )
+        trace_id, _, metadata, scores, comparison = oriented
+        score_values = {score["name"]: score["value"] for score in scores}
+
+        self.assertNotEqual(trace_id, raw[0])
+        self.assertEqual(trace_id, reordered[0])
+        self.assertEqual(scores, reordered[3])
+        self.assertEqual(metadata["metric_directions"], directions)
+        self.assertAlmostEqual(
+            comparison["retrieve.recall@5"]["delta.median"], 0.1
+        )
+        self.assertAlmostEqual(
+            comparison["retrieve.recall@5"]["effect"], 0.1
+        )
+        self.assertAlmostEqual(comparison["rank.mrr"]["delta.median"], 0.05)
+        self.assertAlmostEqual(comparison["rank.mrr"]["effect"], -0.05)
+        self.assertAlmostEqual(score_values["effect.retrieve.recall@5"], 0.1)
+        self.assertAlmostEqual(score_values["effect.rank.mrr"], -0.05)
+        self.assertEqual(len(scores), 12)
+
+    def test_metric_direction_declarations_reject_invalid_targets(self) -> None:
+        with self.assertRaisesRegex(ValueError, "more than once"):
+            _collect_metric_directions(
+                ["retrieve.recall@5"], ["retrieve.recall@5"]
+            )
+
+        template = self.make_run()
+        baseline = [
+            self.replicate_run(template, "baseline-1", 0.7, 0.65),
+            self.replicate_run(template, "baseline-2", 0.8, 0.75),
+        ]
+        candidate = [
+            self.replicate_run(
+                template, "candidate-1", 0.8, 0.7, variant="ranker-c"
+            ),
+            self.replicate_run(
+                template, "candidate-2", 0.9, 0.8, variant="ranker-c"
+            ),
+        ]
+        with self.assertRaisesRegex(ValueError, "Unknown metric direction"):
+            _replicate_comparison_data(
+                baseline, candidate, {"missing.metric": "maximize"}
+            )
+        with self.assertRaisesRegex(ValueError, "maximize.*minimize"):
+            _replicate_comparison_data(
+                baseline, candidate, {"retrieve.recall@5": "higher"}
+            )
 
 
 

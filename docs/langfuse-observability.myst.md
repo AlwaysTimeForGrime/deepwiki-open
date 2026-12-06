@@ -1,6 +1,6 @@
 ---
 title: "Operating Langfuse Observability"
-description: "How to capture repository command traces, export metrics, compare benchmark variants, and summarize repeatability in Langfuse Lite."
+description: "How to capture repository command traces, export metrics, compare variants, and summarize repeatability in Langfuse Lite."
 keywords:
   - "langfuse"
   - "observability"
@@ -147,20 +147,36 @@ Langfuse receives data.
 uv run --project bench --locked --extra observability python scripts/langfuse_bench_replicate_compare.py --baseline baseline/repeat-1/run.json baseline/repeat-2/run.json --candidate candidate/repeat-1/run.json candidate/repeat-2/run.json
 ```
 
+Metric directions are not inferred. To add direction-aligned effect scores,
+declare only the metric orientations you know using flattened metric names:
+
+```bash
+uv run --project bench --locked --extra observability python scripts/langfuse_bench_replicate_compare.py --maximize retrieve.recall@5 --minimize rank.mrr --baseline baseline/repeat-1/run.json baseline/repeat-2/run.json --candidate candidate/repeat-1/run.json candidate/repeat-2/run.json
+```
+
+The raw `delta.median.<metric>` remains candidate minus baseline. Each declared
+metric also gets `effect.<metric>`: the raw delta for `maximize`, its negation
+for `minimize`. Positive effect means only that the delta agrees with the
+operator-declared direction; it is not a significance or quality judgment.
+Unknown metrics, duplicate declarations, and unsupported directions are
+rejected before export. Direction declarations affect trace and score IDs.
+
 The comparison creates a `deepwiki-benchmark-replicate-comparison` trace in the
 shared experiment session. For every metric, numeric scores report
 `delta.median.<metric>` (candidate median minus baseline median), plus
 `baseline.mad.<metric>`, `candidate.mad.<metric>`,
 `baseline.range.<metric>`, and `candidate.range.<metric>`. MAD is the median
 absolute deviation from the cohort median; range is maximum minus minimum.
-These are descriptive statistics, not significance tests. A positive median
-delta does not imply an improvement; metric direction is experiment-specific.
-Input order within each cohort does not affect trace or score identity.
+These are descriptive statistics, not significance tests. A positive raw median
+delta does not imply an improvement; metric direction is experiment-specific
+unless the operator explicitly declares it. Input order within each cohort does
+not affect trace or score identity.
 
-Only campaign/experiment/variant labels, run IDs, metric names, and numeric
-aggregates are exported. Repository identity/path, per-query records, source or
-generated text, artifacts, digests, usage/cost, recipe configuration, and
-free-text notes remain local. The run files and result catalog are unchanged.
+Only campaign/experiment/variant labels, explicitly declared metric directions,
+run IDs, metric names, and numeric aggregates are exported. Repository
+identity/path, per-query records, source or generated text, artifacts, digests,
+usage/cost, recipe configuration, and free-text notes remain local. The run
+files and result catalog are unchanged.
 
 ### Endpoint safety
 
@@ -220,4 +236,5 @@ Related plans and execution evidence:
 - [Benchmark run comparison](plans/langfuse-benchmark-delta-plan.myst.md)
 - [Benchmark repeatability](plans/langfuse-benchmark-stability-plan.myst.md)
 - [Replicated benchmark comparisons](plans/langfuse-benchmark-replicate-comparison-plan.myst.md)
+- [Declared metric directions](plans/langfuse-benchmark-metric-direction-plan.myst.md)
 - [Benchmark result hierarchy](ADR/0001-bench-results-hierarchy.myst.md)
