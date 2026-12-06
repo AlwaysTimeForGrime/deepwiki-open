@@ -429,10 +429,24 @@ def _collect_metric_directions(
     return directions
 
 
+def _question_set_status(runs: Sequence[RunRecord]) -> str:
+    digests = {
+        run.input.questions_digest
+        for run in runs
+        if run.input.questions_digest
+    }
+    if len(digests) > 1:
+        return "mismatch"
+    if len(digests) == 1 and all(run.input.questions_digest for run in runs):
+        return "matched"
+    return "unverified"
+
+
 def _replicate_comparison_data(
     baseline_runs: Sequence[RunRecord],
     candidate_runs: Sequence[RunRecord],
     metric_directions: Mapping[str, str] | None = None,
+    require_matched_questions: bool = False,
 ) -> tuple[str, str, dict[str, Any], list[dict[str, Any]], dict[str, Any]]:
     baseline_ids = {run.run_id for run in baseline_runs}
     candidate_ids = {run.run_id for run in candidate_runs}
@@ -455,6 +469,13 @@ def _replicate_comparison_data(
     metric_directions = _validated_metric_directions(
         metric_directions, set(baseline_summary)
     )
+    question_set_status = _question_set_status(
+        [*baseline_runs, *candidate_runs]
+    )
+    if require_matched_questions and question_set_status != "matched":
+        raise ValueError(
+            "Question-set fingerprints are not fully matched across cohorts."
+        )
 
     baseline_run_ids = baseline_metadata["run_ids"]
     candidate_run_ids = candidate_metadata["run_ids"]
@@ -478,6 +499,7 @@ def _replicate_comparison_data(
         "baseline_replicate_count": len(baseline_run_ids),
         "candidate_replicate_count": len(candidate_run_ids),
         "metric_count": len(baseline_summary),
+        "question_set_status": question_set_status,
     }
     if metric_directions:
         metadata["metric_directions"] = metric_directions
@@ -522,10 +544,14 @@ def export_replicate_comparison(
     candidate_runs: Sequence[RunRecord],
     langfuse: Any,
     metric_directions: Mapping[str, str] | None = None,
+    require_matched_questions: bool = False,
 ) -> tuple[str, int]:
     return _export_replicate_comparison_data(
         _replicate_comparison_data(
-            baseline_runs, candidate_runs, metric_directions
+            baseline_runs,
+            candidate_runs,
+            metric_directions,
+            require_matched_questions,
         ),
         langfuse,
     )
@@ -556,6 +582,7 @@ def _export_replicate_comparison_data(
                 "mad": "median absolute deviation from the median",
                 "range": "maximum minus minimum",
             },
+            "question_set_status": metadata["question_set_status"],
             "metrics": comparison,
         }
         if "metric_directions" in metadata:
@@ -623,6 +650,11 @@ def replicate_comparison_main(argv: list[str] | None = None) -> int:
         metavar="METRIC",
         help="Declare a metric lower-is-better; may be repeated.",
     )
+    parser.add_argument(
+        "--require-matched-questions",
+        action="store_true",
+        help="Reject comparisons unless every run has the same question-set digest.",
+    )
     args = parser.parse_args(argv)
     try:
         baseline_runs = [
@@ -637,7 +669,10 @@ def replicate_comparison_main(argv: list[str] | None = None) -> int:
             args.maximize, args.minimize
         )
         comparison_data = _replicate_comparison_data(
-            baseline_runs, candidate_runs, metric_directions
+            baseline_runs,
+            candidate_runs,
+            metric_directions,
+            args.require_matched_questions,
         )
         _configure_langfuse_environment(allow_remote=args.allow_remote)
         from langfuse import get_client

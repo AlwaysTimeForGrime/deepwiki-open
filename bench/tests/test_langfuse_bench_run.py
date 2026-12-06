@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import os
 import unittest
+from contextlib import nullcontext
+from types import ModuleType
 from unittest.mock import patch
 
 from deepwiki_bench.langfuse_export import (
@@ -9,6 +11,7 @@ from deepwiki_bench.langfuse_export import (
     _comparison_data,
     _configure_langfuse_environment,
     _export_data,
+    _export_replicate_comparison_data,
     _replicate_comparison_data,
     _stability_data,
 )
@@ -495,6 +498,167 @@ class LangfuseBenchmarkExportTests(unittest.TestCase):
                 baseline, candidate, {"retrieve.recall@5": "higher"}
             )
 
+
+    def test_question_set_status_is_privacy_bounded_and_strictly_enforceable(self) -> None:
+        template = self.make_run()
+
+        def with_digest(run: RunRecord, digest: str | None) -> RunRecord:
+            return run.model_copy(
+                update={
+                    "input": run.input.model_copy(
+                        update={"questions_digest": digest}
+                    )
+                }
+            )
+
+        baseline = [
+            self.replicate_run(template, "baseline-1", 0.7, 0.65),
+            self.replicate_run(template, "baseline-2", 0.8, 0.75),
+        ]
+        candidate = [
+            self.replicate_run(
+                template, "candidate-1", 0.8, 0.7, variant="ranker-c"
+            ),
+            self.replicate_run(
+                template, "candidate-2", 0.9, 0.8, variant="ranker-c"
+            ),
+        ]
+        plain = _replicate_comparison_data(baseline, candidate)
+        matched_runs = [
+            with_digest(run, "private-questions-fingerprint")
+            for run in baseline + candidate
+        ]
+        matched = _replicate_comparison_data(
+            matched_runs[:2],
+            matched_runs[2:],
+        )
+        strict_matched = _replicate_comparison_data(
+            matched_runs[:2],
+            matched_runs[2:],
+            require_matched_questions=True,
+        )
+        self.assertEqual(matched[0], plain[0])
+        self.assertEqual(matched[3], plain[3])
+        self.assertEqual(strict_matched[0], matched[0])
+        self.assertEqual(matched[2]["question_set_status"], "matched")
+        self.assertNotIn(
+            "private-questions-fingerprint",
+            repr(matched[2]) + repr(matched[3]) + repr(matched[4]),
+        )
+
+        mismatch_baseline = [
+            with_digest(run, "private-questions-fingerprint")
+            for run in baseline
+        ]
+        mismatch_runs = [
+            with_digest(run, "different-private-fingerprint")
+            for run in candidate
+        ]
+        mismatch = _replicate_comparison_data(mismatch_baseline, mismatch_runs)
+        self.assertEqual(mismatch[2]["question_set_status"], "mismatch")
+        with self.assertRaisesRegex(ValueError, "not fully matched"):
+            _replicate_comparison_data(
+                mismatch_baseline,
+                mismatch_runs,
+                require_matched_questions=True,
+            )
+
+        incomplete_baseline = [
+            with_digest(run, "private-questions-fingerprint")
+            for run in baseline
+        ]
+        incomplete_runs = [
+            with_digest(candidate[0], "private-questions-fingerprint"),
+            with_digest(candidate[1], None),
+        ]
+        incomplete = _replicate_comparison_data(
+            incomplete_baseline, incomplete_runs
+        )
+        self.assertEqual(incomplete[2]["question_set_status"], "unverified")
+        with self.assertRaisesRegex(ValueError, "not fully matched"):
+            _replicate_comparison_data(
+                incomplete_baseline,
+                incomplete_runs,
+                require_matched_questions=True,
+            )
+
+
+    def test_question_set_status_is_attached_without_digest(self) -> None:
+        template = self.make_run()
+
+        def with_digest(run: RunRecord) -> RunRecord:
+            return run.model_copy(
+                update={
+                    "input": run.input.model_copy(
+                        update={"questions_digest": "private-question-digest"}
+                    )
+                }
+            )
+
+        baseline = [
+            with_digest(
+                self.replicate_run(template, "baseline-1", 0.7, 0.65)
+            ),
+            with_digest(
+                self.replicate_run(template, "baseline-2", 0.8, 0.75)
+            ),
+        ]
+        candidate = [
+            with_digest(
+                self.replicate_run(
+                    template, "candidate-1", 0.8, 0.7, variant="ranker-c"
+                )
+            ),
+            with_digest(
+                self.replicate_run(
+                    template, "candidate-2", 0.9, 0.8, variant="ranker-c"
+                )
+            ),
+        ]
+
+        class FakeObservation:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return None
+
+            def update(self, *, output):
+                self.output = output
+
+        class FakeLangfuse:
+            def __init__(self) -> None:
+                self.scores = []
+
+            def start_as_current_observation(self, **kwargs):
+                self.metadata = kwargs["metadata"]
+                self.observation = FakeObservation()
+                return self.observation
+
+            def create_score(self, **kwargs):
+                self.scores.append(kwargs)
+
+            def flush(self) -> None:
+                pass
+
+        langfuse_module = ModuleType("langfuse")
+
+        def propagate_attributes(**_kwargs):
+            return nullcontext()
+
+        langfuse_module.propagate_attributes = propagate_attributes
+        fake_client = FakeLangfuse()
+        with patch.dict("sys.modules", {"langfuse": langfuse_module}):
+            _export_replicate_comparison_data(
+                _replicate_comparison_data(baseline, candidate), fake_client
+            )
+
+        exported = repr(fake_client.metadata) + repr(fake_client.observation.output)
+        self.assertEqual(fake_client.metadata["question_set_status"], "matched")
+        self.assertEqual(
+            fake_client.observation.output["question_set_status"], "matched"
+        )
+        self.assertNotIn("private-question-digest", exported)
 
 
 if __name__ == "__main__":
