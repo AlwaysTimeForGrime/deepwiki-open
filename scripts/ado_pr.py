@@ -164,10 +164,13 @@ def _report_policy_progress(
 class AdoClient:
     def __init__(self) -> None:
         values = dotenv_values(ROOT / ".env")
-        username = values.get("AZURE_USERNAME")
-        password = values.get("AZURE_PASSWORD")
+        username = os.environ.get("AZURE_USERNAME") or values.get("AZURE_USERNAME")
+        password = os.environ.get("AZURE_PASSWORD") or values.get("AZURE_PASSWORD")
         if not username or not password:
-            raise AdoError(".env must define AZURE_USERNAME and AZURE_PASSWORD.")
+            raise AdoError(
+                "AZURE_USERNAME and AZURE_PASSWORD must be set in the process "
+                "environment or .env."
+            )
         local_app_data = os.environ.get("LOCALAPPDATA")
         if not local_app_data:
             raise AdoError("LOCALAPPDATA is not set; this helper requires Windows.")

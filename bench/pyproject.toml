@@ -53,6 +53,8 @@ test = [
     "pytest>=7.0.0",
 ]
 
+observability = ["langfuse>=3.0.0"]
+
 [tool.uv]
 package = true
 preview-features = true

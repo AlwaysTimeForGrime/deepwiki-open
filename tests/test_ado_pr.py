@@ -27,6 +27,28 @@ from ado_pr import (
 )
 
 
+class AdoClientCredentialTests(unittest.TestCase):
+    @patch("ado_pr.Path.is_file", return_value=True)
+    @patch(
+        "ado_pr.dotenv_values",
+        return_value={"AZURE_USERNAME": "file-user", "AZURE_PASSWORD": "file-pass"},
+    )
+    def test_process_environment_credentials_take_precedence(
+        self, _dotenv_values: Mock, _is_file: Mock
+    ) -> None:
+        with patch.dict(
+            "os.environ",
+            {
+                "AZURE_USERNAME": "environment-user",
+                "AZURE_PASSWORD": "environment-pass",
+                "LOCALAPPDATA": r"C:\Users\test\AppData\Local",
+            },
+        ):
+            client = AdoClient()
+
+        self.assertEqual(client._auth, '"environment-user:environment-pass"')
+
+
 class AdoClientPolicyStateCacheTests(unittest.TestCase):
     def test_project_id_is_cached_while_policy_and_evaluations_are_refetched(self) -> None:
         policy = {

@@ -344,10 +344,11 @@ monotonic `performance.now()` around subprocess execution. Only durations,
 task categories, and test summaries were retained; command arguments and
 outputs were not written to the trace.
 
-For each command, a small in-session wrapper sampled `performance.now()` before
-and after `await sh(...)`; it retained only category, tool class, elapsed time,
-and success. This is repeatable for command-level samples but is not a durable
-repository CLI or automatic agent-phase recorder.
+The historical command-level samples above were captured with an in-session
+wrapper; they predate the opt-in durable recorder
+`scripts/langfuse_task_trace.py`. See the [Langfuse task tracing plan](langfuse-agentic-task-tracing-plan.myst.md)
+for its usage, scope, and privacy contract. It does not automatically record
+model reasoning, non-shell tools, or unwrapped external waits.
 
 | Path | Command | Host elapsed | Result |
 |---|---|---:|---|
@@ -370,13 +371,12 @@ Environment: Windows 10 x64; source revision `b4b1fa3256314102d00b8e64d1eeada135
 worktree uncommitted. No CI/ADO wait occurred. These are single samples per
 path, not task-class medians or complete task wall times.
 
-The current Eval host can time subprocesses monotonically, but it does not
-automatically expose phase durations for model reasoning or external tool
-waits. The earlier archive-derived mixed-task trace remains retrospective wall
-time; the command samples are one observation per path. Repeated task-class
-medians and a pre-change end-to-end control are still missing. A deliberate
-phase-marker protocol would be required to measure whole-task active time and
-external waits; do not infer an end-to-end speedup from these command timings.
+`scripts/langfuse_task_trace.py` provides opt-in command-level spans when a
+caller wraps a command and supplies its bounded task phase. It does not
+automatically expose model reasoning, arbitrary external tool waits, or total
+agent active time. The earlier archive-derived phase trace remains retrospective;
+the command samples are single observations, not task-class medians. Repeated
+task-class medians and a pre-change end-to-end control remain missing.
 
 The phase trace was captured after the code optimizations, so it cannot serve
 as the planned pre-change control; the earlier command-level timings are the
