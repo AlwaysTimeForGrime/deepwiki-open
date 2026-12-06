@@ -1691,6 +1691,123 @@ pwsh.exe -File .\scripts\cz.ps1 bump --dry-run --yes
 
 A bump changes the version and changelog and creates a commit and tag. Before the first release, establish and publish a baseline tag matching the configured `cz.yaml` version. A normal bump requires at least one eligible conventional commit after that tag; if `HEAD` is at the baseline, `[NO_COMMITS_FOUND]` means no release was produced. Do not use `--allow-no-commit` unless a version-only release is intended. For a release, run the bump on a release branch, review and PR the generated commit, then push its tag after the PR merges. See the [full release procedure](../README.md#changelog-and-versions).
 
+<!-- source: docs/langfuse-observability.myst.md -->
+---
+title: "Operating Langfuse Observability"
+description: "How to capture repository command traces and export aggregate benchmark run scores to Langfuse Lite."
+keywords:
+  - "langfuse"
+  - "observability"
+  - "benchmark"
+  - "operations"
+---
+(langfuse-observability)=
+# Operating Langfuse Observability
+
+This guide covers the repository's two opt-in Langfuse tools:
+
+- `scripts/langfuse_task_trace.py` records metadata-only timings for a local
+  command.
+- `scripts/langfuse_bench_run.py` exports aggregate metrics from a published
+  benchmark `run.json` as Langfuse scores.
+
+Both use the optional, locked `observability` extra from the `bench/` `uv`
+project. Neither instruments API traffic or replaces file-backed benchmark
+records.
+
+## Capture a repository command trace
+
+Run a command through the task tracer:
+
+```bash
+uv run --project bench --locked --extra observability python scripts/langfuse_task_trace.py --task-id docs-check-2026-12-06 --task-category docs-only --phase verify -- moon run root:docs
+```
+
+Arguments before `--` describe the trace; everything after `--` is the command
+to execute. Child-process output remains in the terminal, not in Langfuse.
+Choose a non-identifying `--task-id` (1–64 letters, digits, hyphens, or
+underscores); use the same ID to group related invocations in a Langfuse
+session. Omit it to get a fresh ID per invocation.
+
+Allowed task categories: `api-change`, `docs-only`, `repository-tool`,
+`benchmark`, and `mixed-remediation`. Allowed phases: `map`, `implement`,
+`verify`, and `openwiki-refresh`.
+
+Each invocation produces a root `measure-repository-command` span and a nested
+`run-local-command` tool observation. The trace contains only bounded category
+and phase labels, start time, monotonic duration, tool class, exit code, and
+outcome. It does not include command text or arguments, stdin, stdout/stderr,
+source, prompts, tokens, or application credentials.
+
+## Export benchmark metrics
+
+Export a published canonical run record. The default results hierarchy stores
+it at:
+
+```text
+docs/bench-results/<repo>/<campaign>/<experiment>/<variant>/runs/<run_id>/run.json
+```
+
+For example:
+
+```bash
+uv run --project bench --locked --extra observability python scripts/langfuse_bench_run.py docs/bench-results/my-repo/retrieval-study/ranker-comparison/ranker-b/runs/2026-12-06T1640Z/run.json
+```
+
+The exporter validates the record as a `RunRecord`, reads no referenced
+artifacts, and sends one `deepwiki-benchmark-run` trace plus one numeric score
+per node metric. Score names are `<node_id>.<metric_name>` (for example,
+`retrieve.recall@5`). Runs sharing a campaign and experiment share a Langfuse
+session; each trace carries its variant label. Trace and score IDs are derived
+from the run/metric identity, so repeated exports address the same identities.
+
+The export allowlist is run ID, campaign/experiment/variant labels, optional
+recipe name, benchmark revision, file/query counts, node metric names, and
+numeric aggregate values. It excludes repository identity/path, query-level
+records, source or generated text, artifacts, digests, usage/cost, arbitrary
+recipe configuration, and free-text notes. The exporter never edits
+`run.json`, its source artifacts, or generated result indexes.
+
+### Endpoint safety
+
+Both tools default to `http://localhost:3000` when no Langfuse endpoint is
+configured. For a loopback endpoint they use Lite's placeholder API keys only
+when keys are absent; explicitly configured keys/endpoints are preserved.
+
+The benchmark exporter refuses a non-loopback endpoint unless the operator
+opts in explicitly:
+
+```bash
+uv run --project bench --locked --extra observability python scripts/langfuse_bench_run.py --allow-remote path/to/run.json
+```
+
+Use this only when sending the allowlisted benchmark metadata and scores to that
+remote Langfuse project is intended. The command tracer follows its configured
+Langfuse endpoint and does not have this additional remote-host guard; review
+`LANGFUSE_BASE_URL`/`LANGFUSE_HOST` before running it.
+
+## Inspecting results and troubleshooting
+
+Open the configured Langfuse project (the local Lite viewer is normally at
+`http://localhost:3000`) and find the trace by its name or returned trace ID.
+For command traces, inspect the root/child hierarchy, session ID, outcome, and
+duration. For benchmark exports, inspect the run metadata and numeric scores;
+use the campaign/experiment session to compare variants.
+
+The local Lite instance used during implementation returned HTTP 501 for
+`GET /api/public/scores`. Therefore its public API cannot be used to read scores
+back for verification; a successful exporter flush is not a substitute for a
+score read-back. Keep `run.json` and the generated catalog as the authoritative
+benchmark result. If the exporter rejects the endpoint, check for a non-loopback
+`LANGFUSE_BASE_URL` or `LANGFUSE_HOST`; either restore loopback or deliberately
+pass `--allow-remote`.
+
+Related plans and execution evidence:
+
+- [Local agent task tracing](plans/langfuse-agentic-task-tracing-plan.myst.md)
+- [Benchmark score export](plans/langfuse-benchmark-score-export-plan.myst.md)
+- [Benchmark result hierarchy](ADR/0001-bench-results-hierarchy.myst.md)
+
 <!-- source: docs/links.myst.md -->
 ---
 title: "Documentation Links"
