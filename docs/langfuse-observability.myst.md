@@ -1,6 +1,6 @@
 ---
 title: "Operating Langfuse Observability"
-description: "How to capture repository command traces, export benchmark metrics, compare runs, and summarize repeatability in Langfuse Lite."
+description: "How to capture repository command traces, export metrics, compare benchmark variants, and summarize repeatability in Langfuse Lite."
 keywords:
   - "langfuse"
   - "observability"
@@ -10,7 +10,7 @@ keywords:
 (langfuse-observability)=
 # Operating Langfuse Observability
 
-This guide covers the repository's four opt-in Langfuse tools:
+This guide covers the repository's five opt-in Langfuse tools:
 
 - `scripts/langfuse_task_trace.py` records metadata-only timings for a local
   command.
@@ -20,8 +20,10 @@ This guide covers the repository's four opt-in Langfuse tools:
   candidate-minus-baseline scores.
 - `scripts/langfuse_bench_stability.py` summarizes repeated runs of one
   benchmark variant with median, median absolute deviation, and range.
+- `scripts/langfuse_bench_replicate_compare.py` compares two variants using
+  replicate medians and within-variant spread.
 
-All four use the optional, locked `observability` extra from the `bench/` `uv`
+All five use the optional, locked `observability` extra from the `bench/` `uv`
 project. None instruments API traffic or replaces file-backed benchmark
 records.
 
@@ -132,14 +134,42 @@ uv run --project bench --locked --extra observability python scripts/langfuse_be
 As with pairwise comparisons, metric direction is experiment-specific. Interpret
 the stability scores as measurement spread, not automatic quality judgments.
 
+(langfuse-replicate-comparison)=
+## Compare replicated benchmark cohorts
+
+Use repeated runs for both baseline and candidate variants when one run per
+variant could overstate noise as a change. Each cohort needs at least two runs;
+all runs must share a repository, campaign, experiment, and metric schema, and
+the cohorts must use distinct variants. Incompatible inputs are rejected before
+Langfuse receives data.
+
+```bash
+uv run --project bench --locked --extra observability python scripts/langfuse_bench_replicate_compare.py --baseline baseline/repeat-1/run.json baseline/repeat-2/run.json --candidate candidate/repeat-1/run.json candidate/repeat-2/run.json
+```
+
+The comparison creates a `deepwiki-benchmark-replicate-comparison` trace in the
+shared experiment session. For every metric, numeric scores report
+`delta.median.<metric>` (candidate median minus baseline median), plus
+`baseline.mad.<metric>`, `candidate.mad.<metric>`,
+`baseline.range.<metric>`, and `candidate.range.<metric>`. MAD is the median
+absolute deviation from the cohort median; range is maximum minus minimum.
+These are descriptive statistics, not significance tests. A positive median
+delta does not imply an improvement; metric direction is experiment-specific.
+Input order within each cohort does not affect trace or score identity.
+
+Only campaign/experiment/variant labels, run IDs, metric names, and numeric
+aggregates are exported. Repository identity/path, per-query records, source or
+generated text, artifacts, digests, usage/cost, recipe configuration, and
+free-text notes remain local. The run files and result catalog are unchanged.
+
 ### Endpoint safety
 
-All four tools default to `http://localhost:3000` when no Langfuse endpoint is
+All five tools default to `http://localhost:3000` when no Langfuse endpoint is
 configured. For a loopback endpoint they use Lite's placeholder API keys only
 when keys are absent; explicitly configured keys/endpoints are preserved.
 
-All three benchmark tools refuse a non-loopback endpoint unless the operator opts in
-explicitly:
+All four benchmark tools refuse a non-loopback endpoint unless the operator
+opts in explicitly:
 
 ```bash
 uv run --project bench --locked --extra observability python scripts/langfuse_bench_run.py --allow-remote path/to/run.json
@@ -150,8 +180,14 @@ For a pairwise comparison, pass `--allow-remote` before both run paths:
 ```bash
 uv run --project bench --locked --extra observability python scripts/langfuse_bench_compare.py --allow-remote baseline/run.json candidate/run.json
 ```
+For a replicated comparison, put `--allow-remote` before the cohort options:
+
+```bash
+uv run --project bench --locked --extra observability python scripts/langfuse_bench_replicate_compare.py --allow-remote --baseline baseline/repeat-1/run.json baseline/repeat-2/run.json --candidate candidate/repeat-1/run.json candidate/repeat-2/run.json
+```
 
 For repeated-run stability, pass the flag before all run paths as shown above.
+Use the same flag-before-options ordering for replicated comparisons.
 
 
 Use `--allow-remote` only when sending the allowlisted benchmark metadata and
@@ -165,8 +201,9 @@ Open the configured Langfuse project (the local Lite viewer is normally at
 `http://localhost:3000`) and find traces by name or returned trace ID. For
 command traces, inspect the root/child hierarchy, session ID, outcome, and
 duration. For benchmark exports, inspect run metadata and numeric scores; use
-the campaign/experiment session to compare variants. For comparison traces,
-inspect baseline/candidate labels and the `candidate - baseline` deltas.
+the campaign/experiment session to compare variants. Inspect baseline/candidate
+labels, median deltas, and within-variant spread on replicated comparison
+traces; pairwise traces show run-level deltas.
 
 The local Lite instance used during implementation returned HTTP 501 for
 `GET /api/public/scores`. Therefore its public API cannot be used to read scores
@@ -182,4 +219,5 @@ Related plans and execution evidence:
 - [Benchmark score export](plans/langfuse-benchmark-score-export-plan.myst.md)
 - [Benchmark run comparison](plans/langfuse-benchmark-delta-plan.myst.md)
 - [Benchmark repeatability](plans/langfuse-benchmark-stability-plan.myst.md)
+- [Replicated benchmark comparisons](plans/langfuse-benchmark-replicate-comparison-plan.myst.md)
 - [Benchmark result hierarchy](ADR/0001-bench-results-hierarchy.myst.md)

@@ -1694,7 +1694,7 @@ A bump changes the version and changelog and creates a commit and tag. Before th
 <!-- source: docs/langfuse-observability.myst.md -->
 ---
 title: "Operating Langfuse Observability"
-description: "How to capture repository command traces, export benchmark metrics, compare runs, and summarize repeatability in Langfuse Lite."
+description: "How to capture repository command traces, export metrics, compare benchmark variants, and summarize repeatability in Langfuse Lite."
 keywords:
   - "langfuse"
   - "observability"
@@ -1704,7 +1704,7 @@ keywords:
 (langfuse-observability)=
 # Operating Langfuse Observability
 
-This guide covers the repository's four opt-in Langfuse tools:
+This guide covers the repository's five opt-in Langfuse tools:
 
 - `scripts/langfuse_task_trace.py` records metadata-only timings for a local
   command.
@@ -1714,8 +1714,10 @@ This guide covers the repository's four opt-in Langfuse tools:
   candidate-minus-baseline scores.
 - `scripts/langfuse_bench_stability.py` summarizes repeated runs of one
   benchmark variant with median, median absolute deviation, and range.
+- `scripts/langfuse_bench_replicate_compare.py` compares two variants using
+  replicate medians and within-variant spread.
 
-All four use the optional, locked `observability` extra from the `bench/` `uv`
+All five use the optional, locked `observability` extra from the `bench/` `uv`
 project. None instruments API traffic or replaces file-backed benchmark
 records.
 
@@ -1826,14 +1828,42 @@ uv run --project bench --locked --extra observability python scripts/langfuse_be
 As with pairwise comparisons, metric direction is experiment-specific. Interpret
 the stability scores as measurement spread, not automatic quality judgments.
 
+(langfuse-replicate-comparison)=
+## Compare replicated benchmark cohorts
+
+Use repeated runs for both baseline and candidate variants when one run per
+variant could overstate noise as a change. Each cohort needs at least two runs;
+all runs must share a repository, campaign, experiment, and metric schema, and
+the cohorts must use distinct variants. Incompatible inputs are rejected before
+Langfuse receives data.
+
+```bash
+uv run --project bench --locked --extra observability python scripts/langfuse_bench_replicate_compare.py --baseline baseline/repeat-1/run.json baseline/repeat-2/run.json --candidate candidate/repeat-1/run.json candidate/repeat-2/run.json
+```
+
+The comparison creates a `deepwiki-benchmark-replicate-comparison` trace in the
+shared experiment session. For every metric, numeric scores report
+`delta.median.<metric>` (candidate median minus baseline median), plus
+`baseline.mad.<metric>`, `candidate.mad.<metric>`,
+`baseline.range.<metric>`, and `candidate.range.<metric>`. MAD is the median
+absolute deviation from the cohort median; range is maximum minus minimum.
+These are descriptive statistics, not significance tests. A positive median
+delta does not imply an improvement; metric direction is experiment-specific.
+Input order within each cohort does not affect trace or score identity.
+
+Only campaign/experiment/variant labels, run IDs, metric names, and numeric
+aggregates are exported. Repository identity/path, per-query records, source or
+generated text, artifacts, digests, usage/cost, recipe configuration, and
+free-text notes remain local. The run files and result catalog are unchanged.
+
 ### Endpoint safety
 
-All four tools default to `http://localhost:3000` when no Langfuse endpoint is
+All five tools default to `http://localhost:3000` when no Langfuse endpoint is
 configured. For a loopback endpoint they use Lite's placeholder API keys only
 when keys are absent; explicitly configured keys/endpoints are preserved.
 
-All three benchmark tools refuse a non-loopback endpoint unless the operator opts in
-explicitly:
+All four benchmark tools refuse a non-loopback endpoint unless the operator
+opts in explicitly:
 
 ```bash
 uv run --project bench --locked --extra observability python scripts/langfuse_bench_run.py --allow-remote path/to/run.json
@@ -1844,8 +1874,14 @@ For a pairwise comparison, pass `--allow-remote` before both run paths:
 ```bash
 uv run --project bench --locked --extra observability python scripts/langfuse_bench_compare.py --allow-remote baseline/run.json candidate/run.json
 ```
+For a replicated comparison, put `--allow-remote` before the cohort options:
+
+```bash
+uv run --project bench --locked --extra observability python scripts/langfuse_bench_replicate_compare.py --allow-remote --baseline baseline/repeat-1/run.json baseline/repeat-2/run.json --candidate candidate/repeat-1/run.json candidate/repeat-2/run.json
+```
 
 For repeated-run stability, pass the flag before all run paths as shown above.
+Use the same flag-before-options ordering for replicated comparisons.
 
 
 Use `--allow-remote` only when sending the allowlisted benchmark metadata and
@@ -1859,8 +1895,9 @@ Open the configured Langfuse project (the local Lite viewer is normally at
 `http://localhost:3000`) and find traces by name or returned trace ID. For
 command traces, inspect the root/child hierarchy, session ID, outcome, and
 duration. For benchmark exports, inspect run metadata and numeric scores; use
-the campaign/experiment session to compare variants. For comparison traces,
-inspect baseline/candidate labels and the `candidate - baseline` deltas.
+the campaign/experiment session to compare variants. Inspect baseline/candidate
+labels, median deltas, and within-variant spread on replicated comparison
+traces; pairwise traces show run-level deltas.
 
 The local Lite instance used during implementation returned HTTP 501 for
 `GET /api/public/scores`. Therefore its public API cannot be used to read scores
@@ -1876,6 +1913,7 @@ Related plans and execution evidence:
 - [Benchmark score export](plans/langfuse-benchmark-score-export-plan.myst.md)
 - [Benchmark run comparison](plans/langfuse-benchmark-delta-plan.myst.md)
 - [Benchmark repeatability](plans/langfuse-benchmark-stability-plan.myst.md)
+- [Replicated benchmark comparisons](plans/langfuse-benchmark-replicate-comparison-plan.myst.md)
 - [Benchmark result hierarchy](ADR/0001-bench-results-hierarchy.myst.md)
 
 <!-- source: docs/links.myst.md -->
@@ -2605,6 +2643,99 @@ uv run --project bench --locked --extra observability \
   baseline deltas and no data beyond the stated allowlist.
 - The comparison appears in the same experiment session as its source runs.
 - Source `run.json` files and the benchmark result catalog remain unchanged.
+
+<!-- source: docs/plans/langfuse-benchmark-replicate-comparison-plan.myst.md -->
+---
+title: "Replicated Benchmark Comparisons in Langfuse"
+description: "Plan for comparing two benchmark variants using repeated runs and run-to-run spread summaries."
+keywords:
+  - "langfuse"
+  - "benchmark"
+  - "replicates"
+  - "comparison"
+---
+(langfuse-benchmark-replicate-comparison-plan)=
+# Replicated Benchmark Comparisons in Langfuse
+
+```{note} Status
+Implementation plan. Cohort comparisons are descriptive derived views; canonical
+benchmark run records and metric semantics remain unchanged.
+```
+
+## Objective
+
+Compare two benchmark variants using repeated runs per variant, rather than
+letting one noisy run define the candidate-minus-baseline result. Show each
+cohort's median, MAD, and range beside the candidate-minus-baseline median
+change. This provides measurement-spread context without making statistical
+significance or metric-direction claims.
+
+## Design and boundaries
+
+- Accept at least two `RunRecord` JSON files for each of `--baseline` and
+  `--candidate`.
+- Within each cohort, require one repository, campaign, experiment, and variant;
+  across cohorts, require the same repository, campaign, experiment, and metric
+  identities, but different variants. All run IDs must be unique across both
+  cohorts. Reject invalid groups before any Langfuse client call.
+- Treat paths within a cohort as unordered replicates. Sort run IDs in the
+  deterministic trace identity and metadata; keep baseline/candidate role order
+  significant.
+- Emit one `deepwiki-benchmark-replicate-comparison` trace in the shared
+  `bench:<campaign>:<experiment>` session. For each metric, emit numeric scores
+  for the median delta (`candidate median - baseline median`), baseline and
+  candidate MAD, and baseline and candidate range.
+- Include both cohort labels, sorted run IDs/counts, and all five aggregate
+  values in the trace. Do not infer metric direction, significance, or whether
+  a cohort is an improvement.
+- Reuse the existing metric validation, stability summaries, optional Langfuse
+  dependency, loopback default, and `--allow-remote` safety guard. Export only
+  run IDs, campaign/experiment/variant labels, metric names, and aggregate
+  numeric summaries. Exclude repository identity/path, individual query
+  records, source/generated text, artifacts, digests, usage/cost, recipe
+  configuration, and free-text notes.
+- Never modify source `run.json` files or benchmark result indexes.
+
+## Implementation
+
+1. Add a cohort comparison builder, Langfuse exporter, and CLI entry point.
+2. Reuse `_stability_data` for each cohort and fail closed on cross-cohort
+   incompatibility, repeated IDs, or non-finite median deltas.
+3. Add focused tests for median deltas and spread values, stable IDs under
+   within-cohort input reordering, privacy allowlisting, and invalid cohort
+   schemas.
+4. Document usage, score names, interpretation limits, and endpoint safety;
+   regenerate LLM documentation indexes.
+5. Smoke compatible synthetic cohorts against local Langfuse Lite and verify
+   trace identity/session through the observations API. Reject incompatible
+   cohorts locally before export; SDK flush is submission evidence, not score
+   read-back.
+
+## Acceptance criteria
+
+- Each cohort requires at least two distinct runs of one variant; cross-cohort
+  repository/campaign/experiment/metric schemas must match and variants must
+  differ.
+- Valid cohorts produce deterministic IDs and exact median-delta/MAD/range
+  values independent of input path order within each cohort.
+- The trace remains in the common experiment session and the export respects the
+  allowlist. No significance or quality direction is inferred.
+- Source run records and benchmark result catalogs remain unchanged.
+
+## Execution record
+
+- Added deterministic replicate-cohort comparison scores for the median delta
+  and each variant's MAD and range. Unit tests cover arithmetic, privacy,
+  order-independent identities, invalid cohorts, and non-finite deltas.
+- `bench/tests/test_langfuse_bench_run.py`: 13 tests passed.
+- A two-run-per-variant synthetic export produced five Langfuse scores. The
+  local observations API returned trace
+  `09990125458e5138b53cd32ec5d58e4d` in session
+  `bench:replicate-compare-smoke:cohort-comparison`. A one-run cohort was
+  rejected before export.
+- `moon run docs:check` passed after the documentation and generated indexes
+  were updated. The SDK score read API remains outside the verification path;
+  canonical run records remain authoritative.
 
 <!-- source: docs/plans/langfuse-benchmark-score-export-plan.myst.md -->
 ---
