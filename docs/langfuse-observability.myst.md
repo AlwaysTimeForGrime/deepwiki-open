@@ -140,8 +140,20 @@ the stability scores as measurement spread, not automatic quality judgments.
 Use repeated runs for both baseline and candidate variants when one run per
 variant could overstate noise as a change. Each cohort needs at least two runs;
 all runs must share a repository, campaign, experiment, and metric schema, and
-the cohorts must use distinct variants. Incompatible inputs are rejected before
-Langfuse receives data.
+the cohorts must use distinct variants. These structural incompatibilities are
+rejected before Langfuse receives data.
+Every comparison also reports a question-set status derived locally from
+`RunRecord.input.questions_digest`: `matched`, `mismatch`, or `unverified`.
+The digest itself is never sent to Langfuse. Default mode reports the status
+without blocking export; `--require-matched-questions` fails locally unless
+every baseline and candidate run has the same non-empty digest:
+
+```bash
+uv run --project bench --locked --extra observability python scripts/langfuse_bench_replicate_compare.py --require-matched-questions --baseline baseline/repeat-1/run.json baseline/repeat-2/run.json --candidate candidate/repeat-1/run.json candidate/repeat-2/run.json
+```
+
+This checks question-file identity, not repository contents, benchmark
+configuration, or statistical significance.
 
 ```bash
 uv run --project bench --locked --extra observability python scripts/langfuse_bench_replicate_compare.py --baseline baseline/repeat-1/run.json baseline/repeat-2/run.json --candidate candidate/repeat-1/run.json candidate/repeat-2/run.json
@@ -172,11 +184,11 @@ delta does not imply an improvement; metric direction is experiment-specific
 unless the operator explicitly declares it. Input order within each cohort does
 not affect trace or score identity.
 
-Only campaign/experiment/variant labels, explicitly declared metric directions,
-run IDs, metric names, and numeric aggregates are exported. Repository
-identity/path, per-query records, source or generated text, artifacts, digests,
-usage/cost, recipe configuration, and free-text notes remain local. The run
-files and result catalog are unchanged.
+Only campaign/experiment/variant labels, the bounded question-set status,
+explicitly declared metric directions, run IDs, metric names, and numeric
+aggregates are exported. Repository identity/path, per-query records, source or
+generated text, artifacts, digests, usage/cost, recipe configuration, and
+free-text notes remain local. The run files and result catalog are unchanged.
 
 ### Endpoint safety
 
@@ -237,4 +249,5 @@ Related plans and execution evidence:
 - [Benchmark repeatability](plans/langfuse-benchmark-stability-plan.myst.md)
 - [Replicated benchmark comparisons](plans/langfuse-benchmark-replicate-comparison-plan.myst.md)
 - [Declared metric directions](plans/langfuse-benchmark-metric-direction-plan.myst.md)
+- [Question-set comparability](plans/langfuse-benchmark-input-comparability-plan.myst.md)
 - [Benchmark result hierarchy](ADR/0001-bench-results-hierarchy.myst.md)
