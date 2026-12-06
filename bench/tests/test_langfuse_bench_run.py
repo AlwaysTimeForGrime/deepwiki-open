@@ -8,6 +8,7 @@ from deepwiki_bench.langfuse_export import (
     _comparison_data,
     _configure_langfuse_environment,
     _export_data,
+    _stability_data,
 )
 from deepwiki_bench.results_models import RunRecord
 
@@ -184,6 +185,108 @@ class LangfuseBenchmarkExportTests(unittest.TestCase):
 
         with self.assertRaisesRegex(ValueError, "Non-finite metric delta"):
             _comparison_data(extreme_baseline, extreme_candidate)
+
+    def replicate_run(
+        self,
+        run: RunRecord,
+        run_id: str,
+        recall: float,
+        mrr: float,
+        *,
+        variant: str | None = None,
+    ) -> RunRecord:
+        return run.model_copy(
+            update={
+                "run_id": run_id,
+                "variant": variant or run.variant,
+                "nodes": (
+                    run.nodes[0].model_copy(update={"metrics": {"recall@5": recall}}),
+                    run.nodes[1].model_copy(update={"metrics": {"mrr": mrr}}),
+                ),
+            }
+        )
+
+    def test_stability_summarizes_replicates_with_order_independent_ids(self) -> None:
+        template = self.make_run()
+        runs = [
+            self.replicate_run(template, "replicate-1", 0.7, 0.65),
+            self.replicate_run(template, "replicate-2", 0.8, 0.75),
+            self.replicate_run(template, "replicate-3", 0.9, 0.8),
+        ]
+
+        result = _stability_data(runs)
+        reversed_result = _stability_data(list(reversed(runs)))
+        trace_id, session_id, metadata, scores, summary = result
+
+        self.assertEqual(trace_id, reversed_result[0])
+        self.assertEqual(scores, reversed_result[3])
+        self.assertEqual(session_id, "bench:retrieval-study:ranker-comparison")
+        self.assertEqual(metadata["run_ids"], ["replicate-1", "replicate-2", "replicate-3"])
+        self.assertEqual(metadata["replicate_count"], 3)
+        self.assertAlmostEqual(summary["retrieve.recall@5"]["median"], 0.8)
+        self.assertAlmostEqual(summary["retrieve.recall@5"]["mad"], 0.1)
+        self.assertAlmostEqual(summary["retrieve.recall@5"]["range"], 0.2)
+        self.assertAlmostEqual(summary["rank.mrr"]["median"], 0.75)
+        self.assertAlmostEqual(summary["rank.mrr"]["mad"], 0.05)
+        self.assertAlmostEqual(summary["rank.mrr"]["range"], 0.15)
+        self.assertEqual(len(scores), 6)
+
+        serialized = repr(metadata) + repr(scores) + repr(summary)
+        for private_value in (
+            "private-repository",
+            "private-commit",
+            "private_config",
+            "private-digest",
+            "private note",
+            "private/path",
+            "cost_usd",
+        ):
+            self.assertNotIn(private_value, serialized)
+
+    def test_stability_rejects_incompatible_replicates(self) -> None:
+        template = self.make_run()
+        first = self.replicate_run(template, "replicate-1", 0.7, 0.65)
+        second = self.replicate_run(template, "replicate-2", 0.8, 0.75)
+
+        with self.assertRaisesRegex(ValueError, "At least two runs"):
+            _stability_data([first])
+        with self.assertRaisesRegex(ValueError, "distinct run IDs"):
+            _stability_data([first, first])
+        with self.assertRaisesRegex(ValueError, "same variant"):
+            _stability_data(
+                [first, self.replicate_run(template, "replicate-2", 0.8, 0.75, variant="ranker-c")]
+            )
+        with self.assertRaisesRegex(ValueError, "same repository"):
+            other_repo = second.model_copy(
+                update={"repo": second.repo.model_copy(update={"name": "other-repo"})}
+            )
+            _stability_data([first, other_repo])
+        with self.assertRaisesRegex(ValueError, "Metric sets differ"):
+            changed_metrics = second.model_copy(
+                update={
+                    "nodes": (
+                        second.nodes[0],
+                        second.nodes[1].model_copy(update={"metrics": {"precision": 0.9}}),
+                    )
+                }
+            )
+            _stability_data([first, changed_metrics])
+        with self.assertRaisesRegex(ValueError, "same campaign and experiment"):
+            _stability_data([first, second.model_copy(update={"campaign": "other-study"})])
+        with self.assertRaisesRegex(ValueError, "same campaign and experiment"):
+            _stability_data([first, second.model_copy(update={"experiment": "other-study"})])
+
+
+    def test_stability_rejects_non_finite_aggregate_statistics(self) -> None:
+        template = self.make_run()
+        runs = [
+            self.replicate_run(template, "replicate-1", -1e308, 0.65),
+            self.replicate_run(template, "replicate-2", 1e308, 0.75),
+            self.replicate_run(template, "replicate-3", 0.0, 0.8),
+        ]
+        with self.assertRaisesRegex(ValueError, "Non-finite stability summary"):
+            _stability_data(runs)
+
 
 
 if __name__ == "__main__":
