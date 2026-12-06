@@ -29,3 +29,4 @@
 - [OpenWiki workflow](openwiki-workflow.myst.md)
 - [Agentic Loop Friction: Investigation and Remediation Plan](plans/agentic-loop-friction-remediation-plan.myst.md): Plan and implementation record. This document records repository-visible workflow friction and code-level
 - [Local Agent Task Tracing with Langfuse Lite](plans/langfuse-agentic-task-tracing-plan.myst.md): Plan and execution record. The command tracer is an optional local observability
+- [Benchmark Run Scores in Langfuse Lite](plans/langfuse-benchmark-score-export-plan.myst.md): Plan and execution record. Benchmark artifacts stay canonical in the file-backed
