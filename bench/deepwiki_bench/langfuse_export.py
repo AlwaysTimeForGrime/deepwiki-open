@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
 import os
+import random
 import statistics
 from pathlib import Path
 from typing import Any, Mapping, Sequence
@@ -442,11 +444,85 @@ def _question_set_status(runs: Sequence[RunRecord]) -> str:
     return "unverified"
 
 
+def _validated_bootstrap_config(
+    samples: int, confidence_level: float
+) -> dict[str, Any] | None:
+    if not isinstance(samples, int) or isinstance(samples, bool):
+        raise ValueError("Bootstrap sample count must be an integer.")
+    if samples < 0 or (samples and not 100 <= samples <= 50_000):
+        raise ValueError("Bootstrap samples must be 0 or between 100 and 50000.")
+    if not math.isfinite(confidence_level) or not 0 < confidence_level < 1:
+        raise ValueError("Confidence level must be strictly between 0 and 1.")
+    if samples == 0:
+        if confidence_level != 0.95:
+            raise ValueError("--confidence-level requires --bootstrap-samples.")
+        return None
+    return {
+        "method": "independent_percentile_bootstrap",
+        "samples": samples,
+        "confidence_level": confidence_level,
+    }
+
+
+def _percentile(sorted_values: Sequence[float], probability: float) -> float:
+    position = (len(sorted_values) - 1) * probability
+    lower_index = math.floor(position)
+    upper_index = math.ceil(position)
+    fraction = position - lower_index
+    lower = sorted_values[lower_index]
+    upper = sorted_values[upper_index]
+    return lower + (upper - lower) * fraction
+
+
+def _bootstrap_median_delta_interval(
+    baseline_values: Sequence[float],
+    candidate_values: Sequence[float],
+    *,
+    samples: int,
+    confidence_level: float,
+    seed_material: str,
+) -> tuple[float, float]:
+    baseline = sorted(baseline_values)
+    candidate = sorted(candidate_values)
+    seed = int.from_bytes(
+        hashlib.sha256(seed_material.encode("utf-8")).digest()[:8], "big"
+    )
+    generator = random.Random(seed)
+    deltas: list[float] = []
+    for _ in range(samples):
+        baseline_sample = [
+            baseline[int(generator.random() * len(baseline))]
+            for _ in range(len(baseline))
+        ]
+        candidate_sample = [
+            candidate[int(generator.random() * len(candidate))]
+            for _ in range(len(candidate))
+        ]
+        delta = float(
+            statistics.median(candidate_sample)
+            - statistics.median(baseline_sample)
+        )
+        if not math.isfinite(delta):
+            raise ValueError("Non-finite bootstrap median delta.")
+        deltas.append(delta)
+    deltas.sort()
+    tail_probability = (1 - confidence_level) / 2
+    interval = (
+        _percentile(deltas, tail_probability),
+        _percentile(deltas, 1 - tail_probability),
+    )
+    if not all(math.isfinite(value) for value in interval):
+        raise ValueError("Non-finite bootstrap confidence interval.")
+    return interval
+
+
 def _replicate_comparison_data(
     baseline_runs: Sequence[RunRecord],
     candidate_runs: Sequence[RunRecord],
     metric_directions: Mapping[str, str] | None = None,
     require_matched_questions: bool = False,
+    bootstrap_samples: int = 0,
+    confidence_level: float = 0.95,
 ) -> tuple[str, str, dict[str, Any], list[dict[str, Any]], dict[str, Any]]:
     baseline_ids = {run.run_id for run in baseline_runs}
     candidate_ids = {run.run_id for run in candidate_runs}
@@ -476,12 +552,17 @@ def _replicate_comparison_data(
         raise ValueError(
             "Question-set fingerprints are not fully matched across cohorts."
         )
+    bootstrap_config = _validated_bootstrap_config(
+        bootstrap_samples, confidence_level
+    )
 
     baseline_run_ids = baseline_metadata["run_ids"]
     candidate_run_ids = candidate_metadata["run_ids"]
     identity_parts: list[Any] = [baseline_run_ids, candidate_run_ids]
     if metric_directions:
         identity_parts.append(metric_directions)
+    if bootstrap_config:
+        identity_parts.append({"bootstrap": bootstrap_config})
     identity = json.dumps(identity_parts, separators=(",", ":"))
     trace_id = uuid5(
         NAMESPACE_URL, f"deepwiki-bench:replicate-comparison:{identity}"
@@ -503,7 +584,19 @@ def _replicate_comparison_data(
     }
     if metric_directions:
         metadata["metric_directions"] = metric_directions
+    if bootstrap_config:
+        metadata["bootstrap"] = bootstrap_config
 
+    baseline_metrics_by_run = (
+        [_metric_values(run) for run in baseline_runs]
+        if bootstrap_config
+        else []
+    )
+    candidate_metrics_by_run = (
+        [_metric_values(run) for run in candidate_runs]
+        if bootstrap_config
+        else []
+    )
     comparison: dict[str, dict[str, float]] = {}
     scores: list[dict[str, Any]] = []
     for metric_name, baseline in baseline_summary.items():
@@ -523,6 +616,38 @@ def _replicate_comparison_data(
             values["effect"] = (
                 median_delta if direction == "maximize" else -median_delta
             )
+        if bootstrap_config:
+            baseline_values = [
+                metrics[metric_name] for metrics in baseline_metrics_by_run
+            ]
+            candidate_values = [
+                metrics[metric_name] for metrics in candidate_metrics_by_run
+            ]
+            interval_seed = json.dumps(
+                [
+                    baseline_run_ids,
+                    candidate_run_ids,
+                    bootstrap_config,
+                    metric_name,
+                ],
+                separators=(",", ":"),
+            )
+            raw_lower, raw_upper = _bootstrap_median_delta_interval(
+                baseline_values,
+                candidate_values,
+                samples=bootstrap_config["samples"],
+                confidence_level=bootstrap_config["confidence_level"],
+                seed_material=interval_seed,
+            )
+            values["delta.median.ci_lower"] = raw_lower
+            values["delta.median.ci_upper"] = raw_upper
+            if direction:
+                if direction == "maximize":
+                    effect_lower, effect_upper = raw_lower, raw_upper
+                else:
+                    effect_lower, effect_upper = -raw_upper, -raw_lower
+                values["effect.ci_lower"] = effect_lower
+                values["effect.ci_upper"] = effect_upper
         comparison[metric_name] = values
         for statistic, value in values.items():
             score: dict[str, Any] = {
@@ -533,11 +658,10 @@ def _replicate_comparison_data(
                 "name": f"{statistic}.{metric_name}",
                 "value": value,
             }
-            if statistic == "effect":
+            if statistic.startswith("effect"):
                 score["direction"] = direction
             scores.append(score)
     return trace_id, session_id, metadata, scores, comparison
-
 
 def export_replicate_comparison(
     baseline_runs: Sequence[RunRecord],
@@ -545,6 +669,8 @@ def export_replicate_comparison(
     langfuse: Any,
     metric_directions: Mapping[str, str] | None = None,
     require_matched_questions: bool = False,
+    bootstrap_samples: int = 0,
+    confidence_level: float = 0.95,
 ) -> tuple[str, int]:
     return _export_replicate_comparison_data(
         _replicate_comparison_data(
@@ -552,9 +678,12 @@ def export_replicate_comparison(
             candidate_runs,
             metric_directions,
             require_matched_questions,
+            bootstrap_samples,
+            confidence_level,
         ),
         langfuse,
     )
+
 
 
 def _export_replicate_comparison_data(
@@ -590,6 +719,19 @@ def _export_replicate_comparison_data(
                 "positive values agree with the operator-declared direction"
             )
             output["metric_directions"] = metadata["metric_directions"]
+        if "bootstrap" in metadata:
+            bootstrap = metadata["bootstrap"]
+            output["uncertainty_definition"] = {
+                "method": bootstrap["method"],
+                "confidence_level": bootstrap["confidence_level"],
+                "samples": bootstrap["samples"],
+                "assumption": (
+                    "independent resampling of baseline and candidate replicates"
+                ),
+                "interpretation": (
+                    "exploratory percentile interval, not a significance test"
+                ),
+            }
         observation.update(output=output)
 
     for score in scores:
@@ -655,6 +797,19 @@ def replicate_comparison_main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Reject comparisons unless every run has the same question-set digest.",
     )
+    parser.add_argument(
+        "--bootstrap-samples",
+        type=int,
+        default=0,
+        metavar="N",
+        help="Enable deterministic bootstrap intervals with 100-50000 draws; 0 disables.",
+    )
+    parser.add_argument(
+        "--confidence-level",
+        type=float,
+        default=0.95,
+        help="Two-sided bootstrap interval level (default: 0.95).",
+    )
     args = parser.parse_args(argv)
     try:
         baseline_runs = [
@@ -673,6 +828,8 @@ def replicate_comparison_main(argv: list[str] | None = None) -> int:
             candidate_runs,
             metric_directions,
             args.require_matched_questions,
+            args.bootstrap_samples,
+            args.confidence_level,
         )
         _configure_langfuse_environment(allow_remote=args.allow_remote)
         from langfuse import get_client

@@ -30,6 +30,7 @@
 - [OpenWiki workflow](openwiki-workflow.myst.md)
 - [Agentic Loop Friction: Investigation and Remediation Plan](plans/agentic-loop-friction-remediation-plan.myst.md): Plan and implementation record. This document records repository-visible workflow friction and code-level
 - [Local Agent Task Tracing with Langfuse Lite](plans/langfuse-agentic-task-tracing-plan.myst.md): Plan and execution record. The command tracer is an optional local observability
+- [Bootstrap Uncertainty for Langfuse Benchmark Comparisons](plans/langfuse-benchmark-bootstrap-uncertainty-plan.myst.md): Implementation plan. This adds descriptive uncertainty intervals to replicated
 - [Benchmark Run Deltas in Langfuse](plans/langfuse-benchmark-delta-plan.myst.md): Implementation plan. Comparison traces are a derived view; the canonical run
 - [Input Comparability in Langfuse Benchmark Comparisons](plans/langfuse-benchmark-input-comparability-plan.myst.md): Implementation plan. Comparability annotations are derived from canonical run
 - [Declared Metric Directions in Langfuse](plans/langfuse-benchmark-metric-direction-plan.myst.md): Implementation plan. Direction-aware scores are opt-in and derived; the raw
