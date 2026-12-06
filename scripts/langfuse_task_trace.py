@@ -86,6 +86,7 @@ def main(argv: list[str] | None = None) -> int:
     exit_code = 127
     duration_ms = 0.0
     outcome = "failed"
+    trace_id = ""
 
     with (
         propagate_attributes(session_id=task_id),
@@ -100,6 +101,7 @@ def main(argv: list[str] | None = None) -> int:
             },
         ) as task_span,
     ):
+        trace_id = langfuse.get_current_trace_id()
         with langfuse.start_as_current_observation(
             as_type="tool",
             name="run-local-command",
@@ -134,7 +136,9 @@ def main(argv: list[str] | None = None) -> int:
         )
 
     langfuse.flush()
+    print(f"Langfuse trace: {trace_id}")
     return exit_code
+
 
 
 if __name__ == "__main__":

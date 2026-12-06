@@ -1,6 +1,6 @@
 ---
 title: "Operating Langfuse Observability"
-description: "How to capture repository command traces, export benchmark metrics, and compare benchmark runs in Langfuse Lite."
+description: "How to capture repository command traces, export benchmark metrics, compare runs, and summarize repeatability in Langfuse Lite."
 keywords:
   - "langfuse"
   - "observability"
@@ -10,7 +10,7 @@ keywords:
 (langfuse-observability)=
 # Operating Langfuse Observability
 
-This guide covers the repository's three opt-in Langfuse tools:
+This guide covers the repository's four opt-in Langfuse tools:
 
 - `scripts/langfuse_task_trace.py` records metadata-only timings for a local
   command.
@@ -18,8 +18,10 @@ This guide covers the repository's three opt-in Langfuse tools:
   benchmark `run.json` as Langfuse scores.
 - `scripts/langfuse_bench_compare.py` emits comparison traces with numeric
   candidate-minus-baseline scores.
+- `scripts/langfuse_bench_stability.py` summarizes repeated runs of one
+  benchmark variant with median, median absolute deviation, and range.
 
-All three use the optional, locked `observability` extra from the `bench/` `uv`
+All four use the optional, locked `observability` extra from the `bench/` `uv`
 project. None instruments API traffic or replaces file-backed benchmark
 records.
 
@@ -45,7 +47,8 @@ Each invocation produces a root `measure-repository-command` span and a nested
 `run-local-command` tool observation. The trace contains only bounded category
 and phase labels, start time, monotonic duration, tool class, exit code, and
 outcome. It does not include command text or arguments, stdin, stdout/stderr,
-source, prompts, tokens, or application credentials.
+source, prompts, tokens, or application credentials. After flushing, the tracer
+prints the trace ID so the exact invocation is easy to locate in the viewer.
 
 ## Export benchmark metrics
 
@@ -94,24 +97,62 @@ improvement because metric direction depends on the experiment. The trace
 output includes both run values and each computed delta. Source run files are
 read-only.
 
+## Summarize repeated benchmark runs
+
+For a descriptive view of run-to-run variability, supply at least two canonical
+`run.json` records from the same repository, campaign, experiment, and variant.
+Their metric names must match exactly; the command rejects incompatible inputs
+before exporting anything.
+
+```bash
+uv run --project bench --locked --extra observability python scripts/langfuse_bench_stability.py docs/bench-results/my-repo/retrieval-study/ranker-comparison/ranker-b/runs/repeat-1/run.json docs/bench-results/my-repo/retrieval-study/ranker-comparison/ranker-b/runs/repeat-2/run.json docs/bench-results/my-repo/retrieval-study/ranker-comparison/ranker-b/runs/repeat-3/run.json
+```
+
+The tool emits a `deepwiki-benchmark-stability` trace in the existing
+`bench:<campaign>:<experiment>` session, with numeric scores named
+`stability.median.<node_id>.<metric_name>`,
+`stability.mad.<node_id>.<metric_name>`, and
+`stability.range.<node_id>.<metric_name>`. MAD is the median absolute deviation
+from the median; range is maximum minus minimum. These are descriptive
+summaries, not confidence intervals or significance tests, and they do not
+determine whether a metric is better or worse. Source run files remain
+read-only.
+
+The exporter sends only run IDs, campaign/experiment/variant labels, metric
+names, and aggregate values. It excludes repository identity/path, individual
+query records, source/generated text, artifacts, digests, usage/cost, recipe
+configuration, and free-text notes.
+
+For a remote Langfuse project, pass `--allow-remote` before the run paths:
+
+```bash
+uv run --project bench --locked --extra observability python scripts/langfuse_bench_stability.py --allow-remote replicate-1/run.json replicate-2/run.json
+```
+
+As with pairwise comparisons, metric direction is experiment-specific. Interpret
+the stability scores as measurement spread, not automatic quality judgments.
+
 ### Endpoint safety
 
-All three tools default to `http://localhost:3000` when no Langfuse endpoint is
+All four tools default to `http://localhost:3000` when no Langfuse endpoint is
 configured. For a loopback endpoint they use Lite's placeholder API keys only
 when keys are absent; explicitly configured keys/endpoints are preserved.
 
-Both benchmark tools refuse a non-loopback endpoint unless the operator opts in
+All three benchmark tools refuse a non-loopback endpoint unless the operator opts in
 explicitly:
 
 ```bash
 uv run --project bench --locked --extra observability python scripts/langfuse_bench_run.py --allow-remote path/to/run.json
 ```
 
-For a comparison, pass `--allow-remote` before both run paths:
+For a pairwise comparison, pass `--allow-remote` before both run paths:
 
 ```bash
 uv run --project bench --locked --extra observability python scripts/langfuse_bench_compare.py --allow-remote baseline/run.json candidate/run.json
 ```
+
+For repeated-run stability, pass the flag before all run paths as shown above.
+
 
 Use `--allow-remote` only when sending the allowlisted benchmark metadata and
 scores to that remote Langfuse project is intended. The command tracer follows
@@ -140,4 +181,5 @@ Related plans and execution evidence:
 - [Local agent task tracing](plans/langfuse-agentic-task-tracing-plan.myst.md)
 - [Benchmark score export](plans/langfuse-benchmark-score-export-plan.myst.md)
 - [Benchmark run comparison](plans/langfuse-benchmark-delta-plan.myst.md)
+- [Benchmark repeatability](plans/langfuse-benchmark-stability-plan.myst.md)
 - [Benchmark result hierarchy](ADR/0001-bench-results-hierarchy.myst.md)

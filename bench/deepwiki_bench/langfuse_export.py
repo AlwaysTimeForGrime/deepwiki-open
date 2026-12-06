@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import argparse
+import json
 import math
 import os
+import statistics
 from pathlib import Path
-from typing import Any
+from typing import Any, Sequence
 from urllib.parse import urlsplit
 from uuid import NAMESPACE_URL, uuid5
 
@@ -230,6 +232,160 @@ def export_comparison(
         )
     langfuse.flush()
     return trace_id, len(scores)
+
+
+def _stability_data(
+    runs: Sequence[RunRecord],
+) -> tuple[str, str, dict[str, Any], list[dict[str, Any]], dict[str, Any]]:
+    if len(runs) < 2:
+        raise ValueError("At least two runs are required for a stability summary.")
+
+    first = runs[0]
+    if len({run.run_id for run in runs}) != len(runs):
+        raise ValueError("Runs must have distinct run IDs.")
+    if any(run.repo.name != first.repo.name for run in runs[1:]):
+        raise ValueError("Runs must belong to the same repository.")
+    if any(
+        run.campaign != first.campaign or run.experiment != first.experiment
+        for run in runs[1:]
+    ):
+        raise ValueError("Runs must belong to the same campaign and experiment.")
+    if any(run.variant != first.variant for run in runs[1:]):
+        raise ValueError("Runs must belong to the same variant.")
+
+    metrics_by_run = [_metric_values(run) for run in runs]
+    metric_names = metrics_by_run[0].keys()
+    if any(metrics.keys() != metric_names for metrics in metrics_by_run[1:]):
+        raise ValueError("Metric sets differ across replicate runs.")
+
+    run_ids = sorted(run.run_id for run in runs)
+    identity = json.dumps(run_ids, separators=(",", ":"))
+    trace_id = uuid5(NAMESPACE_URL, f"deepwiki-bench:stability:{identity}").hex
+    session_id = f"bench:{first.campaign}:{first.experiment}"
+    metadata: dict[str, Any] = {
+        "campaign": first.campaign,
+        "experiment": first.experiment,
+        "variant": first.variant,
+        "run_ids": run_ids,
+        "replicate_count": len(runs),
+        "metric_count": len(metric_names),
+    }
+
+    summary: dict[str, dict[str, float]] = {}
+    scores: list[dict[str, Any]] = []
+    for name in metric_names:
+        values = [metrics[name] for metrics in metrics_by_run]
+        median = float(statistics.median(values))
+        deviations = [abs(value - median) for value in values]
+        mad = float(statistics.median(deviations))
+        spread = float(max(values) - min(values))
+        if not all(math.isfinite(value) for value in (median, mad, spread)):
+            raise ValueError(f"Non-finite stability summary for {name}.")
+        summary[name] = {"median": median, "mad": mad, "range": spread}
+        for statistic, value in summary[name].items():
+            scores.append(
+                {
+                    "score_id": uuid5(
+                        NAMESPACE_URL,
+                        f"deepwiki-bench:stability-score:{identity}:{statistic}:{name}",
+                    ).hex,
+                    "name": f"stability.{statistic}.{name}",
+                    "value": value,
+                    "statistic": statistic,
+                }
+            )
+    return trace_id, session_id, metadata, scores, summary
+
+
+def export_stability(runs: Sequence[RunRecord], langfuse: Any) -> tuple[str, int]:
+    return _export_stability_data(_stability_data(runs), langfuse)
+
+
+def _export_stability_data(
+    stability_data: tuple[
+        str, str, dict[str, Any], list[dict[str, Any]], dict[str, Any]
+    ],
+    langfuse: Any,
+) -> tuple[str, int]:
+    from langfuse import propagate_attributes
+
+    trace_id, session_id, metadata, scores, summary = stability_data
+    run_ids = metadata["run_ids"]
+    with (
+        propagate_attributes(session_id=session_id),
+        langfuse.start_as_current_observation(
+            trace_context={"trace_id": trace_id},
+            as_type="span",
+            name="deepwiki-benchmark-stability",
+            input={"kind": "aggregate-benchmark-repeatability"},
+            metadata=metadata,
+        ) as observation,
+    ):
+        observation.update(
+            output={
+                "definitions": {
+                    "median": "median of replicate values",
+                    "mad": "median absolute deviation from the median",
+                    "range": "maximum minus minimum",
+                },
+                "metrics": summary,
+            }
+        )
+
+    for score in scores:
+        langfuse.create_score(
+            score_id=score["score_id"],
+            trace_id=trace_id,
+            name=score["name"],
+            value=score["value"],
+            data_type="NUMERIC",
+            metadata={
+                "variant": metadata["variant"],
+                "replicate_count": metadata["replicate_count"],
+                "run_ids": run_ids,
+                "summary_statistic": score["statistic"],
+            },
+        )
+    langfuse.flush()
+    return trace_id, len(scores)
+
+
+def stability_main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description="Summarize repeated benchmark-run variability in Langfuse."
+    )
+    parser.add_argument(
+        "run_json",
+        nargs="+",
+        type=Path,
+        help="Two or more canonical replicate run.json files",
+    )
+    parser.add_argument(
+        "--allow-remote",
+        action="store_true",
+        help="Allow sending the allowlisted stability summary off this machine.",
+    )
+    args = parser.parse_args(argv)
+    try:
+        runs = [
+            RunRecord.model_validate_json(path.read_text(encoding="utf-8"))
+            for path in args.run_json
+        ]
+        stability_data = _stability_data(runs)
+        _configure_langfuse_environment(allow_remote=args.allow_remote)
+        from langfuse import get_client
+
+        trace_id, score_count = _export_stability_data(
+            stability_data, get_client()
+        )
+    except (OSError, ValueError) as exc:
+        parser.error(str(exc))
+
+    print(
+        f"Summarized {len(runs)} replicate runs: "
+        f"{score_count} scores; trace {trace_id}"
+    )
+    return 0
 
 
 def compare_main(argv: list[str] | None = None) -> int:
