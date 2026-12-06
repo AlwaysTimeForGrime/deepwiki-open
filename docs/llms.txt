@@ -34,6 +34,7 @@
 - [Benchmark Run Deltas in Langfuse](plans/langfuse-benchmark-delta-plan.myst.md): Implementation plan. Comparison traces are a derived view; the canonical run
 - [Input Comparability in Langfuse Benchmark Comparisons](plans/langfuse-benchmark-input-comparability-plan.myst.md): Implementation plan. Comparability annotations are derived from canonical run
 - [Declared Metric Directions in Langfuse](plans/langfuse-benchmark-metric-direction-plan.myst.md): Implementation plan. Direction-aware scores are opt-in and derived; the raw
+- [Policy-Driven Benchmark Promotion Gate in Langfuse](plans/langfuse-benchmark-promotion-gate-plan.myst.md): Implementation plan. Gate statuses are explicit policy outcomes over descriptive
 - [Replicated Benchmark Comparisons in Langfuse](plans/langfuse-benchmark-replicate-comparison-plan.myst.md): Implementation plan. Cohort comparisons are descriptive derived views; canonical
 - [Benchmark Run Scores in Langfuse Lite](plans/langfuse-benchmark-score-export-plan.myst.md): Plan and execution record. Benchmark artifacts stay canonical in the file-backed
 - [Benchmark Repeatability in Langfuse](plans/langfuse-benchmark-stability-plan.myst.md): Implementation plan. Repeatability summaries are descriptive views; canonical
