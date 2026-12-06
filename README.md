@@ -59,6 +59,9 @@ The bench is also the repository's experimental substrate: research questions ca
 
 See `docs/ADR/0001-bench-results-hierarchy.myst.md` for the result/provenance model.
 
+For running optional local Langfuse command traces and exporting aggregate
+benchmark scores, see the [Langfuse operations guide](docs/langfuse-observability.myst.md).
+
 ## Repository guards
 
 Repository guards exist to catch mechanically observable failures before they become trusted evidence or agent context.

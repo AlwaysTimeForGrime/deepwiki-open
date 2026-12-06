@@ -26,6 +26,7 @@
 - [Documentation Compiler/AST Spike Plan](documentation-compiler-spike-plan.myst.md): The MyST migration is decided for authored documentation under `docs/` except `docs/archive/` and `docs/scratchpad/`; it is not yet complete. This plan evaluates compiler-backed tooling and does not reopen that migration decision.
 - [Git tooling for repository work](git-tooling.myst.md): This guide records which installed Git helpers add value to this repository's agent workflow. They are optional conveniences, not dependencies of the project or correctness contracts.
 - [Human workflow](human-workflow.myst.md): This guide covers the normal path from a local change to a validated pull request. The shorter agent workflow explains the non-interactive and worktree-safety rules for automated contributors. Repository-specific commands and constraints live in the root AGENTS.md.
+- [Operating Langfuse Observability](langfuse-observability.myst.md): This guide covers the repository's two opt-in Langfuse tools:
 - [OpenWiki workflow](openwiki-workflow.myst.md)
 - [Agentic Loop Friction: Investigation and Remediation Plan](plans/agentic-loop-friction-remediation-plan.myst.md): Plan and implementation record. This document records repository-visible workflow friction and code-level
 - [Local Agent Task Tracing with Langfuse Lite](plans/langfuse-agentic-task-tracing-plan.myst.md): Plan and execution record. The command tracer is an optional local observability
