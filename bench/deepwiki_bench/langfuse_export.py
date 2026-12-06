@@ -14,6 +14,11 @@ from typing import Any, Mapping, Sequence
 from urllib.parse import urlsplit
 from uuid import NAMESPACE_URL, uuid5
 
+from .promotion_gate import (
+    PromotionPolicy,
+    evaluate_promotion_gate,
+    load_promotion_policy,
+)
 from .results_models import RunRecord
 
 _LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
@@ -523,6 +528,7 @@ def _replicate_comparison_data(
     require_matched_questions: bool = False,
     bootstrap_samples: int = 0,
     confidence_level: float = 0.95,
+    promotion_policy: PromotionPolicy | None = None,
 ) -> tuple[str, str, dict[str, Any], list[dict[str, Any]], dict[str, Any]]:
     baseline_ids = {run.run_id for run in baseline_runs}
     candidate_ids = {run.run_id for run in candidate_runs}
@@ -556,6 +562,30 @@ def _replicate_comparison_data(
         bootstrap_samples, confidence_level
     )
 
+    if promotion_policy:
+        policy_directions = {
+            name: rule["direction"]
+            for name, rule in promotion_policy["metrics"].items()
+        }
+        if question_set_status != "matched":
+            raise ValueError(
+                "Promotion gates require identical recorded question sets."
+            )
+        if metric_directions != policy_directions:
+            raise ValueError(
+                "Metric directions for a promotion gate must come from its policy."
+            )
+        if (
+            bootstrap_config is None
+            or bootstrap_config["samples"]
+            != promotion_policy["bootstrap"]["samples"]
+            or bootstrap_config["confidence_level"]
+            != promotion_policy["bootstrap"]["confidence_level"]
+        ):
+            raise ValueError(
+                "Promotion gate bootstrap settings must come from its policy."
+            )
+
     baseline_run_ids = baseline_metadata["run_ids"]
     candidate_run_ids = candidate_metadata["run_ids"]
     identity_parts: list[Any] = [baseline_run_ids, candidate_run_ids]
@@ -563,6 +593,11 @@ def _replicate_comparison_data(
         identity_parts.append(metric_directions)
     if bootstrap_config:
         identity_parts.append({"bootstrap": bootstrap_config})
+
+    if promotion_policy:
+        identity_parts.append(
+            {"promotion_gate_policy_sha256": promotion_policy["policy_sha256"]}
+        )
     identity = json.dumps(identity_parts, separators=(",", ":"))
     trace_id = uuid5(
         NAMESPACE_URL, f"deepwiki-bench:replicate-comparison:{identity}"
@@ -661,6 +696,35 @@ def _replicate_comparison_data(
             if statistic.startswith("effect"):
                 score["direction"] = direction
             scores.append(score)
+    if promotion_policy:
+        gate = evaluate_promotion_gate(promotion_policy, comparison)
+        metadata["promotion_gate"] = gate
+        policy_sha256 = gate["policy_sha256"]
+        for metric_name, result in gate["metrics"].items():
+            scores.append(
+                {
+                    "score_id": uuid5(
+                        NAMESPACE_URL,
+                        f"deepwiki-bench:replicate-comparison-score:{identity}:gate.metric.{metric_name}",
+                    ).hex,
+                    "name": f"gate.metric.{metric_name}",
+                    "value": result["status"],
+                    "data_type": "CATEGORICAL",
+                    "policy_sha256": policy_sha256,
+                }
+            )
+        scores.append(
+            {
+                "score_id": uuid5(
+                    NAMESPACE_URL,
+                    f"deepwiki-bench:replicate-comparison-score:{identity}:gate.overall",
+                ).hex,
+                "name": "gate.overall",
+                "value": gate["status"],
+                "data_type": "CATEGORICAL",
+                "policy_sha256": policy_sha256,
+            }
+        )
     return trace_id, session_id, metadata, scores, comparison
 
 def export_replicate_comparison(
@@ -671,6 +735,7 @@ def export_replicate_comparison(
     require_matched_questions: bool = False,
     bootstrap_samples: int = 0,
     confidence_level: float = 0.95,
+    promotion_policy: PromotionPolicy | None = None,
 ) -> tuple[str, int]:
     return _export_replicate_comparison_data(
         _replicate_comparison_data(
@@ -680,6 +745,7 @@ def export_replicate_comparison(
             require_matched_questions,
             bootstrap_samples,
             confidence_level,
+            promotion_policy,
         ),
         langfuse,
     )
@@ -732,6 +798,8 @@ def _export_replicate_comparison_data(
                     "exploratory percentile interval, not a significance test"
                 ),
             }
+        if "promotion_gate" in metadata:
+            output["promotion_gate"] = metadata["promotion_gate"]
         observation.update(output=output)
 
     for score in scores:
@@ -743,12 +811,14 @@ def _export_replicate_comparison_data(
         }
         if "direction" in score:
             score_metadata["metric_direction"] = score["direction"]
+        if "policy_sha256" in score:
+            score_metadata["promotion_gate_policy_sha256"] = score["policy_sha256"]
         langfuse.create_score(
             score_id=score["score_id"],
             trace_id=trace_id,
             name=score["name"],
             value=score["value"],
-            data_type="NUMERIC",
+            data_type=score.get("data_type", "NUMERIC"),
             metadata=score_metadata,
         )
     langfuse.flush()
@@ -798,16 +868,24 @@ def replicate_comparison_main(argv: list[str] | None = None) -> int:
         help="Reject comparisons unless every run has the same question-set digest.",
     )
     parser.add_argument(
+        "--gate-policy",
+        type=Path,
+        help=(
+            "Apply a strict JSON promotion policy; its metric directions and "
+            "bootstrap settings replace the corresponding CLI options."
+        ),
+    )
+    parser.add_argument(
         "--bootstrap-samples",
         type=int,
-        default=0,
+        default=None,
         metavar="N",
         help="Enable deterministic bootstrap intervals with 100-50000 draws; 0 disables.",
     )
     parser.add_argument(
         "--confidence-level",
         type=float,
-        default=0.95,
+        default=None,
         help="Two-sided bootstrap interval level (default: 0.95).",
     )
     args = parser.parse_args(argv)
@@ -820,16 +898,48 @@ def replicate_comparison_main(argv: list[str] | None = None) -> int:
             RunRecord.model_validate_json(path.read_text(encoding="utf-8"))
             for path in args.candidate
         ]
-        metric_directions = _collect_metric_directions(
-            args.maximize, args.minimize
-        )
+        if args.gate_policy is not None:
+            if args.maximize or args.minimize:
+                raise ValueError(
+                    "Metric directions must be declared in --gate-policy."
+                )
+            if (
+                args.bootstrap_samples is not None
+                or args.confidence_level is not None
+            ):
+                raise ValueError(
+                    "Bootstrap settings must be declared in --gate-policy."
+                )
+            promotion_policy = load_promotion_policy(args.gate_policy)
+            metric_directions = {
+                name: rule["direction"]
+                for name, rule in promotion_policy["metrics"].items()
+            }
+            bootstrap_samples = promotion_policy["bootstrap"]["samples"]
+            confidence_level = promotion_policy["bootstrap"]["confidence_level"]
+            require_matched_questions = True
+        else:
+            promotion_policy = None
+            metric_directions = _collect_metric_directions(
+                args.maximize, args.minimize
+            )
+            bootstrap_samples = (
+                args.bootstrap_samples if args.bootstrap_samples is not None else 0
+            )
+            confidence_level = (
+                args.confidence_level
+                if args.confidence_level is not None
+                else 0.95
+            )
+            require_matched_questions = args.require_matched_questions
         comparison_data = _replicate_comparison_data(
             baseline_runs,
             candidate_runs,
             metric_directions,
-            args.require_matched_questions,
-            args.bootstrap_samples,
-            args.confidence_level,
+            require_matched_questions,
+            bootstrap_samples,
+            confidence_level,
+            promotion_policy,
         )
         _configure_langfuse_environment(allow_remote=args.allow_remote)
         from langfuse import get_client
@@ -840,11 +950,21 @@ def replicate_comparison_main(argv: list[str] | None = None) -> int:
     except (OSError, ValueError) as exc:
         parser.error(str(exc))
 
+    gate = comparison_data[2].get("promotion_gate")
+    gate_summary = ""
+    if gate is not None:
+        metrics_summary = ", ".join(
+            f"{name}={result['status']}"
+            for name, result in gate["metrics"].items()
+        )
+        gate_summary = f"; promotion gate {gate['status']} ({metrics_summary})"
     print(
         f"Compared {len(baseline_runs)} baseline and "
         f"{len(candidate_runs)} candidate replicates: "
-        f"{score_count} scores; trace {trace_id}"
+        f"{score_count} scores; trace {trace_id}{gate_summary}"
     )
+    if gate is not None:
+        return {"PASS": 0, "FAIL": 1, "INCONCLUSIVE": 3}[gate["status"]]
     return 0
 
 
