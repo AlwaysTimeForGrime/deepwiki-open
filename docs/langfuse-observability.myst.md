@@ -197,8 +197,74 @@ trace and score IDs.
 
 These percentile intervals are exploratory estimates under an independent,
 identically sampled replicate assumption—not hypothesis tests, significance
-labels, promotion gates, or coverage guarantees. Small cohorts can yield
-unstable or coarse intervals; use more replicates for stronger evidence.
+labels, or coverage guarantees. Small cohorts can yield unstable or coarse
+intervals; use more replicates for stronger evidence. The optional policy gate
+below treats the intervals only as inputs to an explicit operator policy; it
+does not turn them into statistical proof.
+
+(langfuse-replicate-promotion-gate)=
+### Policy-driven promotion gate
+
+For a reproducible CI decision, pass a versioned JSON policy to
+`--gate-policy`. It must declare every metric present in both cohorts, each
+metric's `maximize`/`minimize` direction, the required minimum improvement, the
+maximum tolerated regression, and its bootstrap settings:
+
+```json
+{
+  "schema_version": 1,
+  "bootstrap": {"samples": 10000, "confidence_level": 0.95},
+  "metrics": {
+    "retrieve.recall@5": {
+      "direction": "maximize",
+      "minimum_improvement": 0.01,
+      "maximum_regression": 0.0
+    },
+    "rank.mrr": {
+      "direction": "maximize",
+      "minimum_improvement": 0.0,
+      "maximum_regression": 0.01
+    }
+  }
+}
+```
+
+Thresholds are finite, nonnegative, and in the metric's native units after
+direction alignment. The policy is strict: duplicate/unknown keys, unsupported
+versions, missing or extra metrics, and invalid bootstrap settings are rejected
+before Langfuse client setup. Policy directions and bootstrap values replace
+the matching CLI options; do not combine `--gate-policy` with `--maximize`,
+`--minimize`, `--bootstrap-samples`, or `--confidence-level`.
+
+The gate requires every run to record the same non-empty question-set digest.
+The digest is checked locally and is never exported. A per-metric decision is:
+
+- `PASS` when the direction-aligned interval's lower bound is at least
+  `minimum_improvement`.
+- `FAIL` when its upper bound is strictly below `-maximum_regression`.
+- `INCONCLUSIVE` otherwise, including equality at the regression boundary.
+
+Overall `FAIL` takes precedence; otherwise any `INCONCLUSIVE` makes the result
+inconclusive, and only all-pass metrics yield `PASS`. For example:
+
+```bash
+uv run --project bench --locked --extra observability python scripts/langfuse_bench_replicate_compare.py --gate-policy bench/promotion-policy.json --baseline baseline/repeat-1/run.json baseline/repeat-2/run.json --candidate candidate/repeat-1/run.json candidate/repeat-2/run.json
+```
+
+The command exports one CATEGORICAL score per metric as
+`gate.metric.<metric>` and an overall `gate.overall` score, each valued
+`PASS`, `FAIL`, or `INCONCLUSIVE`. The trace output includes the policy hash,
+thresholds, direction-aligned interval bounds, and decisions. Exit codes are
+`0` for pass, `1` for fail, and `3` for inconclusive; malformed input remains
+an argparse error. The comparison and scores are flushed before a nonzero gate
+status is returned. Without `--gate-policy`, existing comparison behavior and
+identity remain unchanged.
+
+These are policy outcomes based on exploratory bootstrap intervals, not
+hypothesis tests, formal release guarantees, or adjustments for multiple
+comparisons or metric dependence. Choose thresholds and replicate counts for
+the experiment; do not interpret `PASS` as proof that a candidate is better.
+
 The comparison creates a `deepwiki-benchmark-replicate-comparison` trace in the
 shared experiment session. For every metric, numeric scores report
 `delta.median.<metric>` (candidate median minus baseline median), plus
@@ -211,10 +277,11 @@ unless the operator explicitly declares it. Input order within each cohort does
 not affect trace or score identity.
 
 Only campaign/experiment/variant labels, the bounded question-set status,
-explicitly declared metric directions, run IDs, metric names, and numeric
-aggregates are exported. Repository identity/path, per-query records, source or
-generated text, artifacts, digests, usage/cost, recipe configuration, and
-free-text notes remain local. The run files and result catalog are unchanged.
+explicit metric directions, the policy's thresholds and canonical SHA-256,
+run IDs, metric names, status labels, and numeric aggregates are exported. The
+policy file path, question-set digest, repository identity/path, per-query
+records, source or generated text, artifacts, usage/cost, recipe configuration,
+and free-text notes remain local. The run files and result catalog are unchanged.
 
 ### Endpoint safety
 

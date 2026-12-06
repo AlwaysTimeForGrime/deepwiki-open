@@ -1,9 +1,13 @@
 from __future__ import annotations
 
+import json
 import os
+import tempfile
 import unittest
 from contextlib import nullcontext
+from pathlib import Path
 from types import ModuleType
+from typing import cast
 from unittest.mock import patch
 
 from deepwiki_bench.langfuse_export import (
@@ -16,7 +20,9 @@ from deepwiki_bench.langfuse_export import (
     _export_replicate_comparison_data,
     _replicate_comparison_data,
     _stability_data,
+    replicate_comparison_main,
 )
+from deepwiki_bench.promotion_gate import load_promotion_policy
 from deepwiki_bench.results_models import RunRecord
 
 
@@ -800,7 +806,7 @@ class LangfuseBenchmarkExportTests(unittest.TestCase):
         def propagate_attributes(**_kwargs):
             return nullcontext()
 
-        langfuse_module.propagate_attributes = propagate_attributes
+        setattr(langfuse_module, "propagate_attributes", propagate_attributes)
         fake_client = FakeLangfuse()
         with patch.dict("sys.modules", {"langfuse": langfuse_module}):
             _export_replicate_comparison_data(
@@ -822,6 +828,308 @@ class LangfuseBenchmarkExportTests(unittest.TestCase):
         )
         self.assertNotIn("private-question-digest", exported)
 
+
+    def test_promotion_gate_identity_and_categorical_scores(self) -> None:
+        template = self.make_run()
+
+        def with_question_digest(run: RunRecord) -> RunRecord:
+            return run.model_copy(
+                update={
+                    "input": run.input.model_copy(
+                        update={"questions_digest": "private-question-digest"}
+                    )
+                }
+            )
+
+        baseline = [
+            with_question_digest(
+                self.replicate_run(template, "gate-baseline-1", 0.5, 0.4)
+            ),
+            with_question_digest(
+                self.replicate_run(template, "gate-baseline-2", 0.5, 0.4)
+            ),
+        ]
+        candidate = [
+            with_question_digest(
+                self.replicate_run(
+                    template, "gate-candidate-1", 0.8, 0.7, variant="ranker-c"
+                )
+            ),
+            with_question_digest(
+                self.replicate_run(
+                    template, "gate-candidate-2", 0.8, 0.7, variant="ranker-c"
+                )
+            ),
+        ]
+        policy_document = {
+            "schema_version": 1,
+            "bootstrap": {"samples": 1000, "confidence_level": 0.95},
+            "metrics": {
+                "retrieve.recall@5": {
+                    "direction": "maximize",
+                    "minimum_improvement": 0.1,
+                    "maximum_regression": 0.0,
+                },
+                "rank.mrr": {
+                    "direction": "maximize",
+                    "minimum_improvement": 0.1,
+                    "maximum_regression": 0.0,
+                },
+            },
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            policy_path = Path(directory) / "policy.json"
+            _ = policy_path.write_text(
+                json.dumps(policy_document), encoding="utf-8"
+            )
+            policy = load_promotion_policy(policy_path)
+            directions = {
+                name: rule["direction"]
+                for name, rule in policy["metrics"].items()
+            }
+            gate = _replicate_comparison_data(
+                baseline,
+                candidate,
+                directions,
+                require_matched_questions=True,
+                bootstrap_samples=policy["bootstrap"]["samples"],
+                confidence_level=policy["bootstrap"]["confidence_level"],
+                promotion_policy=policy,
+            )
+            reordered = _replicate_comparison_data(
+                list(reversed(baseline)),
+                list(reversed(candidate)),
+                directions,
+                require_matched_questions=True,
+                bootstrap_samples=policy["bootstrap"]["samples"],
+                confidence_level=policy["bootstrap"]["confidence_level"],
+                promotion_policy=policy,
+            )
+            mismatched_candidate = candidate[0].model_copy(
+                update={
+                    "input": candidate[0].input.model_copy(
+                        update={"questions_digest": "different-question-set"}
+                    )
+                }
+            )
+            with self.assertRaisesRegex(
+                ValueError, "identical recorded question sets"
+            ) as raised:
+                _ = _replicate_comparison_data(
+                    baseline,
+                    [mismatched_candidate, candidate[1]],
+                    directions,
+                    bootstrap_samples=policy["bootstrap"]["samples"],
+                    confidence_level=policy["bootstrap"]["confidence_level"],
+                    promotion_policy=policy,
+                )
+            self.assertIsNotNone(raised.exception)
+
+            changed_document = {
+                "schema_version": 1,
+                "bootstrap": {"samples": 1000, "confidence_level": 0.95},
+                "metrics": {
+                    "retrieve.recall@5": {
+                        "direction": "maximize",
+                        "minimum_improvement": 0.11,
+                        "maximum_regression": 0.0,
+                    },
+                    "rank.mrr": {
+                        "direction": "maximize",
+                        "minimum_improvement": 0.1,
+                        "maximum_regression": 0.0,
+                    },
+                },
+            }
+            changed_path = Path(directory) / "changed-policy.json"
+            _ = changed_path.write_text(
+                json.dumps(changed_document), encoding="utf-8"
+            )
+            changed_policy = load_promotion_policy(changed_path)
+            changed_gate = _replicate_comparison_data(
+                baseline,
+                candidate,
+                {
+                    name: rule["direction"]
+                    for name, rule in changed_policy["metrics"].items()
+                },
+                require_matched_questions=True,
+                bootstrap_samples=changed_policy["bootstrap"]["samples"],
+                confidence_level=changed_policy["bootstrap"]["confidence_level"],
+                promotion_policy=changed_policy,
+            )
+
+        self.assertEqual(gate[0], reordered[0])
+        self.assertEqual(gate[3], reordered[3])
+        self.assertNotEqual(gate[0], changed_gate[0])
+        self.assertEqual(gate[2]["promotion_gate"]["status"], "PASS")
+        categorical = [
+            score
+            for score in gate[3]
+            if score.get("data_type", "NUMERIC") == "CATEGORICAL"
+        ]
+        self.assertEqual(
+            {score["name"] for score in categorical},
+            {
+                "gate.metric.retrieve.recall@5",
+                "gate.metric.rank.mrr",
+                "gate.overall",
+            },
+        )
+        self.assertTrue(
+            all(
+                score["policy_sha256"] == policy["policy_sha256"]
+                for score in categorical
+            )
+        )
+        exported = repr(gate[2]) + repr(gate[3])
+        self.assertNotIn("private-question-digest", exported)
+
+    def test_promotion_gate_cli_flushes_and_returns_status_codes(self) -> None:
+        template = self.make_run()
+
+        def with_question_digest(run: RunRecord) -> RunRecord:
+            return run.model_copy(
+                update={
+                    "input": run.input.model_copy(
+                        update={"questions_digest": "same-question-set"}
+                    )
+                }
+            )
+
+        class FakeObservation:
+            def __init__(self) -> None:
+                self.output: dict[str, object] = {}
+
+            def __enter__(self) -> FakeObservation:
+                return self
+
+            def __exit__(self, *_args: object) -> None:
+                return None
+
+            def update(self, *, output: dict[str, object]) -> None:
+                self.output = output
+
+        class FakeLangfuse:
+            def __init__(self) -> None:
+                self.scores: list[dict[str, object]] = []
+                self.flushed: bool = False
+                self.observation: FakeObservation = FakeObservation()
+
+            def start_as_current_observation(
+                self, **_kwargs: object
+            ) -> FakeObservation:
+                return self.observation
+
+            def create_score(self, **kwargs: object) -> None:
+                self.scores.append(kwargs)
+
+            def flush(self) -> None:
+                self.flushed = True
+
+        policy_document = {
+            "schema_version": 1,
+            "bootstrap": {"samples": 100, "confidence_level": 0.95},
+            "metrics": {
+                "retrieve.recall@5": {
+                    "direction": "maximize",
+                    "minimum_improvement": 0.1,
+                    "maximum_regression": 0.0,
+                },
+                "rank.mrr": {
+                    "direction": "maximize",
+                    "minimum_improvement": 0.1,
+                    "maximum_regression": 0.0,
+                },
+            },
+        }
+        cases: list[tuple[str, float, float, int, str]] = [
+            ("pass", 0.8, 0.7, 0, "PASS"),
+            ("fail", 0.3, 0.2, 1, "FAIL"),
+            ("uncertain", 0.55, 0.45, 3, "INCONCLUSIVE"),
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            policy_path = root / "policy.json"
+            _ = policy_path.write_text(
+                json.dumps(policy_document), encoding="utf-8"
+            )
+            for label, recall, mrr, expected_code, expected_status in cases:
+                baseline_paths: list[Path] = []
+                candidate_paths: list[Path] = []
+                for cohort, values, variant, paths in (
+                    (
+                        "baseline",
+                        (0.5, 0.4),
+                        "ranker-b",
+                        baseline_paths,
+                    ),
+                    (
+                        "candidate",
+                        (recall, mrr),
+                        "ranker-c",
+                        candidate_paths,
+                    ),
+                ):
+                    for index in range(2):
+                        run = with_question_digest(
+                            self.replicate_run(
+                                template,
+                                f"{label}-{cohort}-{index}",
+                                values[0],
+                                values[1],
+                                variant=variant,
+                            )
+                        )
+                        run_path = root / f"{label}-{cohort}-{index}.json"
+                        _ = run_path.write_text(
+                            run.model_dump_json(), encoding="utf-8"
+                        )
+                        paths.append(run_path)
+
+                fake_client = FakeLangfuse()
+                langfuse_module = ModuleType("langfuse")
+                def propagate_attributes(**_kwargs: object):
+                    return nullcontext()
+
+                setattr(langfuse_module, "propagate_attributes", propagate_attributes)
+                setattr(
+                    langfuse_module,
+                    "get_client",
+                    lambda client=fake_client: client,
+                )
+                arguments = [
+                    "--baseline",
+                    *(str(path) for path in baseline_paths),
+                    "--candidate",
+                    *(str(path) for path in candidate_paths),
+                    "--gate-policy",
+                    str(policy_path),
+                ]
+                with (
+                    patch.dict("sys.modules", {"langfuse": langfuse_module}),
+                    patch(
+                        "deepwiki_bench.langfuse_export._configure_langfuse_environment"
+                    ),
+                ):
+                    exit_code = replicate_comparison_main(arguments)
+
+                self.assertEqual(exit_code, expected_code)
+                self.assertTrue(fake_client.flushed)
+                gate_output = cast(
+                    dict[str, object],
+                    fake_client.observation.output["promotion_gate"],
+                )
+                self.assertEqual(gate_output["status"], expected_status)
+                categorical = [
+                    score
+                    for score in fake_client.scores
+                    if score["data_type"] == "CATEGORICAL"
+                ]
+                self.assertEqual(len(categorical), 3)
+                self.assertEqual(
+                    {score["value"] for score in categorical}, {expected_status}
+                )
 
 if __name__ == "__main__":
     unittest.main()
