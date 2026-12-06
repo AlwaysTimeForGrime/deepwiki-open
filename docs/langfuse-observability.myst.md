@@ -173,6 +173,32 @@ operator-declared direction; it is not a significance or quality judgment.
 Unknown metrics, duplicate declarations, and unsupported directions are
 rejected before export. Direction declarations affect trace and score IDs.
 
+Optional uncertainty intervals use a deterministic independent percentile
+bootstrap. Enable them with `--bootstrap-samples` (100–50,000 draws); set
+`--confidence-level` between 0 and 1, defaulting to 0.95:
+
+```bash
+uv run --project bench --locked --extra observability python scripts/langfuse_bench_replicate_compare.py --maximize retrieve.recall@5 --minimize rank.mrr --bootstrap-samples 10000 --confidence-level 0.95 --baseline baseline/repeat-1/run.json baseline/repeat-2/run.json --candidate candidate/repeat-1/run.json candidate/repeat-2/run.json
+```
+
+Each draw resamples baseline and candidate independently at their original
+replicate counts, then calculates candidate median minus baseline median. The
+result adds `delta.median.ci_lower.<metric>` and
+`delta.median.ci_upper.<metric>` scores. Declared directions add
+`effect.ci_lower.<metric>` and `effect.ci_upper.<metric>`; minimize reverses and
+swaps the raw interval bounds.
+
+The trace/score identity includes sorted cohort run IDs, declared directions,
+and bootstrap configuration. Each metric's seed derives from cohort IDs, metric
+name, and bootstrap configuration; path order and direction declarations do not
+change the raw interval. The seed and per-run values are not exported.
+Bootstrap is disabled by default; disabled comparisons keep their existing
+trace and score IDs.
+
+These percentile intervals are exploratory estimates under an independent,
+identically sampled replicate assumption—not hypothesis tests, significance
+labels, promotion gates, or coverage guarantees. Small cohorts can yield
+unstable or coarse intervals; use more replicates for stronger evidence.
 The comparison creates a `deepwiki-benchmark-replicate-comparison` trace in the
 shared experiment session. For every metric, numeric scores report
 `delta.median.<metric>` (candidate median minus baseline median), plus
@@ -250,4 +276,5 @@ Related plans and execution evidence:
 - [Replicated benchmark comparisons](plans/langfuse-benchmark-replicate-comparison-plan.myst.md)
 - [Declared metric directions](plans/langfuse-benchmark-metric-direction-plan.myst.md)
 - [Question-set comparability](plans/langfuse-benchmark-input-comparability-plan.myst.md)
+- [Bootstrap uncertainty for replicated comparisons](plans/langfuse-benchmark-bootstrap-uncertainty-plan.myst.md)
 - [Benchmark result hierarchy](ADR/0001-bench-results-hierarchy.myst.md)

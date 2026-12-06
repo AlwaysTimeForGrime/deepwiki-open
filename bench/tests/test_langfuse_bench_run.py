@@ -7,6 +7,8 @@ from types import ModuleType
 from unittest.mock import patch
 
 from deepwiki_bench.langfuse_export import (
+    _bootstrap_median_delta_interval,
+    _percentile,
     _collect_metric_directions,
     _comparison_data,
     _configure_langfuse_environment,
@@ -470,6 +472,158 @@ class LangfuseBenchmarkExportTests(unittest.TestCase):
         self.assertAlmostEqual(score_values["effect.rank.mrr"], -0.05)
         self.assertEqual(len(scores), 12)
 
+    def test_bootstrap_intervals_are_deterministic_and_directional(self) -> None:
+        template = self.make_run()
+        baseline = [
+            self.replicate_run(template, "baseline-1", 0.7, 0.8),
+            self.replicate_run(template, "baseline-2", 0.8, 0.85),
+            self.replicate_run(template, "baseline-3", 0.9, 0.9),
+        ]
+        candidate = [
+            self.replicate_run(
+                template, "candidate-1", 0.8, 0.7, variant="ranker-c"
+            ),
+            self.replicate_run(
+                template, "candidate-2", 0.9, 0.75, variant="ranker-c"
+            ),
+            self.replicate_run(
+                template, "candidate-3", 1.0, 0.8, variant="ranker-c"
+            ),
+        ]
+        directions = {
+            "retrieve.recall@5": "maximize",
+            "rank.mrr": "minimize",
+        }
+        disabled = _replicate_comparison_data(
+            baseline, candidate, directions
+        )
+        bootstrapped = _replicate_comparison_data(
+            baseline,
+            candidate,
+            directions,
+            bootstrap_samples=2_000,
+            confidence_level=0.9,
+        )
+        reordered = _replicate_comparison_data(
+            list(reversed(baseline)),
+            list(reversed(candidate)),
+            directions,
+            bootstrap_samples=2_000,
+            confidence_level=0.9,
+        )
+        different_config = _replicate_comparison_data(
+            baseline,
+            candidate,
+            directions,
+            bootstrap_samples=1_000,
+            confidence_level=0.9,
+        )
+        different_level = _replicate_comparison_data(
+            baseline,
+            candidate,
+            directions,
+            bootstrap_samples=2_000,
+            confidence_level=0.95,
+        )
+        opposite_directions = {
+            "retrieve.recall@5": "minimize",
+            "rank.mrr": "maximize",
+        }
+        opposite = _replicate_comparison_data(
+            baseline,
+            candidate,
+            opposite_directions,
+            bootstrap_samples=2_000,
+            confidence_level=0.9,
+        )
+        _, _, metadata, scores, comparison = bootstrapped
+        recall = comparison["retrieve.recall@5"]
+        mrr = comparison["rank.mrr"]
+
+        self.assertNotEqual(disabled[0], bootstrapped[0])
+        self.assertNotEqual(bootstrapped[0], different_level[0])
+        self.assertNotEqual(bootstrapped[0], different_config[0])
+        self.assertEqual(bootstrapped[0], reordered[0])
+        self.assertEqual(scores, reordered[3])
+        for metric_name in comparison:
+            self.assertEqual(
+                comparison[metric_name]["delta.median.ci_lower"],
+                opposite[4][metric_name]["delta.median.ci_lower"],
+            )
+            self.assertEqual(
+                comparison[metric_name]["delta.median.ci_upper"],
+                opposite[4][metric_name]["delta.median.ci_upper"],
+            )
+        self.assertEqual(len(disabled[3]), 12)
+        self.assertEqual(len(scores), 20)
+        self.assertEqual(metadata["bootstrap"]["samples"], 2_000)
+        self.assertEqual(metadata["bootstrap"]["confidence_level"], 0.9)
+        self.assertLessEqual(
+            recall["delta.median.ci_lower"], recall["delta.median.ci_upper"]
+        )
+        self.assertEqual(
+            recall["effect.ci_lower"], recall["delta.median.ci_lower"]
+        )
+        self.assertEqual(
+            recall["effect.ci_upper"], recall["delta.median.ci_upper"]
+        )
+        self.assertEqual(mrr["effect.ci_lower"], -mrr["delta.median.ci_upper"])
+        self.assertEqual(mrr["effect.ci_upper"], -mrr["delta.median.ci_lower"])
+        self.assertFalse(
+            any("ci_" in score["name"] for score in disabled[3])
+        )
+        self.assertEqual(_percentile([1.0, 2.0, 2.0, 3.0], 0.25), 1.75)
+        self.assertEqual(_percentile([1.0, 2.0, 2.0, 3.0], 0.75), 2.25)
+        self.assertEqual(
+            _bootstrap_median_delta_interval(
+                [1.0, 1.0, 1.0],
+                [3.0, 3.0],
+                samples=500,
+                confidence_level=0.95,
+                seed_material="constant-shift",
+            ),
+            (2.0, 2.0),
+        )
+
+    def test_bootstrap_configuration_rejects_invalid_values(self) -> None:
+        template = self.make_run()
+        baseline = [
+            self.replicate_run(template, "baseline-1", 0.7, 0.65),
+            self.replicate_run(template, "baseline-2", 0.8, 0.75),
+        ]
+        candidate = [
+            self.replicate_run(
+                template, "candidate-1", 0.8, 0.7, variant="ranker-c"
+            ),
+            self.replicate_run(
+                template, "candidate-2", 0.9, 0.8, variant="ranker-c"
+            ),
+        ]
+        for samples in (-1, 99, 50_001):
+            with self.subTest(samples=samples), self.assertRaisesRegex(
+                ValueError, "Bootstrap samples"
+            ):
+                _replicate_comparison_data(
+                    baseline, candidate, bootstrap_samples=samples
+                )
+        for level in (0.0, 1.0, float("nan")):
+            with self.subTest(level=level), self.assertRaisesRegex(
+                ValueError, "Confidence level"
+            ):
+                _replicate_comparison_data(
+                    baseline,
+                    candidate,
+                    bootstrap_samples=100,
+                    confidence_level=level,
+                )
+
+        with self.assertRaisesRegex(
+            ValueError, "--confidence-level requires --bootstrap-samples"
+        ):
+            _replicate_comparison_data(
+                baseline, candidate, confidence_level=0.9
+            )
+
     def test_metric_direction_declarations_reject_invalid_targets(self) -> None:
         with self.assertRaisesRegex(ValueError, "more than once"):
             _collect_metric_directions(
@@ -650,13 +804,21 @@ class LangfuseBenchmarkExportTests(unittest.TestCase):
         fake_client = FakeLangfuse()
         with patch.dict("sys.modules", {"langfuse": langfuse_module}):
             _export_replicate_comparison_data(
-                _replicate_comparison_data(baseline, candidate), fake_client
+                _replicate_comparison_data(
+                    baseline, candidate, bootstrap_samples=100
+                ),
+                fake_client,
             )
 
         exported = repr(fake_client.metadata) + repr(fake_client.observation.output)
         self.assertEqual(fake_client.metadata["question_set_status"], "matched")
         self.assertEqual(
             fake_client.observation.output["question_set_status"], "matched"
+        )
+        self.assertEqual(fake_client.metadata["bootstrap"]["samples"], 100)
+        self.assertEqual(
+            fake_client.observation.output["uncertainty_definition"]["method"],
+            "independent_percentile_bootstrap",
         )
         self.assertNotIn("private-question-digest", exported)
 
