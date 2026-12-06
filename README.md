@@ -59,8 +59,9 @@ The bench is also the repository's experimental substrate: research questions ca
 
 See `docs/ADR/0001-bench-results-hierarchy.myst.md` for the result/provenance model.
 
-For running optional local Langfuse command traces and exporting aggregate
-benchmark scores, see the [Langfuse operations guide](docs/langfuse-observability.myst.md).
+For running optional local Langfuse command traces, exporting aggregate
+benchmark scores, and comparing runs, see the
+[Langfuse operations guide](docs/langfuse-observability.myst.md).
 
 ## Repository guards
 

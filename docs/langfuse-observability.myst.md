@@ -1,6 +1,6 @@
 ---
 title: "Operating Langfuse Observability"
-description: "How to capture repository command traces and export aggregate benchmark run scores to Langfuse Lite."
+description: "How to capture repository command traces, export benchmark metrics, and compare benchmark runs in Langfuse Lite."
 keywords:
   - "langfuse"
   - "observability"
@@ -10,15 +10,17 @@ keywords:
 (langfuse-observability)=
 # Operating Langfuse Observability
 
-This guide covers the repository's two opt-in Langfuse tools:
+This guide covers the repository's three opt-in Langfuse tools:
 
 - `scripts/langfuse_task_trace.py` records metadata-only timings for a local
   command.
 - `scripts/langfuse_bench_run.py` exports aggregate metrics from a published
   benchmark `run.json` as Langfuse scores.
+- `scripts/langfuse_bench_compare.py` emits comparison traces with numeric
+  candidate-minus-baseline scores.
 
-Both use the optional, locked `observability` extra from the `bench/` `uv`
-project. Neither instruments API traffic or replaces file-backed benchmark
+All three use the optional, locked `observability` extra from the `bench/` `uv`
+project. None instruments API traffic or replaces file-backed benchmark
 records.
 
 ## Capture a repository command trace
@@ -74,31 +76,56 @@ records, source or generated text, artifacts, digests, usage/cost, arbitrary
 recipe configuration, and free-text notes. The exporter never edits
 `run.json`, its source artifacts, or generated result indexes.
 
+## Compare benchmark runs
+
+Compare two published runs from the same repository, campaign, and experiment.
+Their metric names must match exactly; incompatible runs are rejected before
+anything is sent to Langfuse.
+
+```bash
+uv run --project bench --locked --extra observability python scripts/langfuse_bench_compare.py docs/bench-results/my-repo/retrieval-study/ranker-comparison/ranker-a/runs/2026-12-06T1640Z/run.json docs/bench-results/my-repo/retrieval-study/ranker-comparison/ranker-b/runs/2026-12-06T1700Z/run.json
+```
+
+The comparison is attached to the same `bench:<campaign>:<experiment>` session
+as the source run traces. It adds a `deepwiki-benchmark-comparison` trace and
+numeric scores named `delta.<node_id>.<metric_name>`. Delta is always
+`candidate - baseline`; a positive delta is not automatically labeled an
+improvement because metric direction depends on the experiment. The trace
+output includes both run values and each computed delta. Source run files are
+read-only.
+
 ### Endpoint safety
 
-Both tools default to `http://localhost:3000` when no Langfuse endpoint is
+All three tools default to `http://localhost:3000` when no Langfuse endpoint is
 configured. For a loopback endpoint they use Lite's placeholder API keys only
 when keys are absent; explicitly configured keys/endpoints are preserved.
 
-The benchmark exporter refuses a non-loopback endpoint unless the operator
-opts in explicitly:
+Both benchmark tools refuse a non-loopback endpoint unless the operator opts in
+explicitly:
 
 ```bash
 uv run --project bench --locked --extra observability python scripts/langfuse_bench_run.py --allow-remote path/to/run.json
 ```
 
-Use this only when sending the allowlisted benchmark metadata and scores to that
-remote Langfuse project is intended. The command tracer follows its configured
-Langfuse endpoint and does not have this additional remote-host guard; review
-`LANGFUSE_BASE_URL`/`LANGFUSE_HOST` before running it.
+For a comparison, pass `--allow-remote` before both run paths:
+
+```bash
+uv run --project bench --locked --extra observability python scripts/langfuse_bench_compare.py --allow-remote baseline/run.json candidate/run.json
+```
+
+Use `--allow-remote` only when sending the allowlisted benchmark metadata and
+scores to that remote Langfuse project is intended. The command tracer follows
+its configured Langfuse endpoint and does not have this additional remote-host
+guard; review `LANGFUSE_BASE_URL`/`LANGFUSE_HOST` before running it.
 
 ## Inspecting results and troubleshooting
 
 Open the configured Langfuse project (the local Lite viewer is normally at
-`http://localhost:3000`) and find the trace by its name or returned trace ID.
-For command traces, inspect the root/child hierarchy, session ID, outcome, and
-duration. For benchmark exports, inspect the run metadata and numeric scores;
-use the campaign/experiment session to compare variants.
+`http://localhost:3000`) and find traces by name or returned trace ID. For
+command traces, inspect the root/child hierarchy, session ID, outcome, and
+duration. For benchmark exports, inspect run metadata and numeric scores; use
+the campaign/experiment session to compare variants. For comparison traces,
+inspect baseline/candidate labels and the `candidate - baseline` deltas.
 
 The local Lite instance used during implementation returned HTTP 501 for
 `GET /api/public/scores`. Therefore its public API cannot be used to read scores
@@ -112,4 +139,5 @@ Related plans and execution evidence:
 
 - [Local agent task tracing](plans/langfuse-agentic-task-tracing-plan.myst.md)
 - [Benchmark score export](plans/langfuse-benchmark-score-export-plan.myst.md)
+- [Benchmark run comparison](plans/langfuse-benchmark-delta-plan.myst.md)
 - [Benchmark result hierarchy](ADR/0001-bench-results-hierarchy.myst.md)
