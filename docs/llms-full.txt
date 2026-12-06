@@ -820,8 +820,8 @@ specific scripts, hooks, or hosting stack.
 * [`scripts/check_agents_md_size.py`](../../scripts/check_agents_md_size.py)
 * [`scripts/check_generated_docs.py`](../../scripts/check_generated_docs.py)
 * [Documentation-hygiene tests](../../bench/tests/test_docs_hygiene.py)
-* [Pre-commit configuration](../../.pre-commit-config.yaml)
-* [Docs hygiene CI workflow](../../.github/workflows/docs-hygiene.yml)
+* Pre-commit configuration: `.pre-commit-config.yaml`
+* Docs hygiene CI workflow: `.github/workflows/docs-hygiene.yml`
 
 <!-- source: docs/ADR/0003-bench-refactoring-sprints.myst.md -->
 ---
@@ -1379,6 +1379,22 @@ The PAT is write-enabled only for Project/Team reads and Test Management writes.
 The validation pipeline maps its existing `System.AccessToken` only to the manifest task, which makes read-only HTTPS requests to the current PR, linked work-item IDs, and run-ID tags through `ADO_HTTPS_COLLECTION_URI`. It rejects HTTP collection URLs and leaves inaccessible metadata unavailable rather than guessing. The token is not available to test code or MCP tools.
 
 The OpenWiki YAML is configured to publish the source commit, updater commit, PR ID, and updater result for its Test Plan case. That case remains unexecuted until the YAML is registered and its provider credentials and cost controls are verified. Neither pipeline merges a PR.
+
+## MyST site deployment
+
+The main-branch validation pipeline builds the static MyST site, publishes the
+`myst-site` artifact, then deploys it over WSMan to
+`http://192.168.1.5:8086/docs/`. Deployment runs only after documentation
+checks and artifact publication succeed.
+
+The deployment uses `DESKTOP-K0QQSE9\ub`. The self-hosted agent runs as
+`LocalSystem`; make sure `AZURE_PASSWORD` is present in the environment
+inherited by the agent service. If it is a machine-level environment variable,
+restart the agent service after changing it. The deploy task reads it without
+logging or committing its value. Any task on that self-hosted agent may also
+access the environment variable, so do not run untrusted PR code there. The
+selected `ub` account is an administrator on the host, giving deployments
+broad host privileges.
 
 ## Verification and CI boundary
 

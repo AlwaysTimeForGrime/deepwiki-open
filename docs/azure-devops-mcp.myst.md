@@ -95,6 +95,22 @@ The validation pipeline maps its existing `System.AccessToken` only to the manif
 
 The OpenWiki YAML is configured to publish the source commit, updater commit, PR ID, and updater result for its Test Plan case. That case remains unexecuted until the YAML is registered and its provider credentials and cost controls are verified. Neither pipeline merges a PR.
 
+## MyST site deployment
+
+The main-branch validation pipeline builds the static MyST site, publishes the
+`myst-site` artifact, then deploys it over WSMan to
+`http://192.168.1.5:8086/docs/`. Deployment runs only after documentation
+checks and artifact publication succeed.
+
+The deployment uses `DESKTOP-K0QQSE9\ub`. The self-hosted agent runs as
+`LocalSystem`; make sure `AZURE_PASSWORD` is present in the environment
+inherited by the agent service. If it is a machine-level environment variable,
+restart the agent service after changing it. The deploy task reads it without
+logging or committing its value. Any task on that self-hosted agent may also
+access the environment variable, so do not run untrusted PR code there. The
+selected `ub` account is an administrator on the host, giving deployments
+broad host privileges.
+
 ## Verification and CI boundary
 
 The HTTPS route, authenticated project listing, Test Plans reads, and MCP handshake were smoke-tested. During the pilot, plan and suite creation through MCP succeeded, but Test Case work-item creation returned HTTP 401. The PAT was not broadened: cases were created through the interactive Windows account and attached through the Test Plan API. No Work Item or Build capability was added to the MCP surface. The package is optional developer tooling; ordinary tests require neither this MCP server nor its PAT. CI uses its pipeline-provided `System.AccessToken` only where YAML maps it; test execution does not depend on the MCP credential.
