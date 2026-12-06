@@ -21,6 +21,7 @@ variables:
   adoTestCaseDocsId: '7'
   adoTestCasePrHelperId: '8'
   adoHttpsCollectionUri: 'https://192.168.1.5:8445/DefaultCollection'
+  docsDeployUsername: 'DESKTOP-K0QQSE9\ub'
 
 pool:
   name: Default
@@ -103,11 +104,53 @@ steps:
     workingDirectory: $(Build.SourcesDirectory)
     script: |
       $ErrorActionPreference = 'Continue'
+      $env:BASE_URL = '/docs'
       & moon run root:docs
       $exitCode = $LASTEXITCODE
       $status = if ($exitCode -eq 0) { 'passed' } else { 'failed' }
       Write-Host "##vso[task.setvariable variable=DocsCheckStatus]$status"
       if ($exitCode -ne 0) { exit $exitCode }
+
+- task: PublishBuildArtifacts@1
+  displayName: Publish rendered MyST site
+  condition: succeeded()
+  inputs:
+    PathtoPublish: '$(Build.SourcesDirectory)\_build\html'
+    ArtifactName: myst-site
+    publishLocation: Container
+
+- task: PowerShell@2
+  displayName: Deploy MyST site to ADO host
+  condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+  inputs:
+    targetType: inline
+    pwsh: true
+    workingDirectory: $(Build.SourcesDirectory)
+    script: |
+      $ErrorActionPreference = 'Stop'
+      $username = $env:DOCS_DEPLOY_USERNAME
+      if ([string]::IsNullOrWhiteSpace($username) -or $username -match '^\$\([^)]+\)$') {
+        throw 'Configure the ADO pipeline variable docsDeployUsername before enabling deployment.'
+      }
+      if ([string]::IsNullOrWhiteSpace($env:AZURE_PASSWORD)) {
+        throw 'AZURE_PASSWORD is unavailable to this task; set it in the environment inherited by the self-hosted agent service.'
+      }
+      try {
+        $securePassword = ConvertTo-SecureString $env:AZURE_PASSWORD -AsPlainText -Force
+        $credential = [System.Management.Automation.PSCredential]::new($username, $securePassword)
+      }
+      finally {
+        Remove-Item Env:\AZURE_PASSWORD -ErrorAction SilentlyContinue
+      }
+      & "$env:BUILD_SOURCESDIRECTORY\scripts\deploy_myst_site.ps1" `
+        -SiteDirectory "$env:BUILD_SOURCESDIRECTORY\_build\html" `
+        -Credential $credential `
+        -DeploymentId $env:BUILD_BUILDID
+  env:
+    BUILD_SOURCESDIRECTORY: $(Build.SourcesDirectory)
+    DOCS_DEPLOY_USERNAME: $(docsDeployUsername)
+    BUILD_BUILDID: $(Build.BuildId)
+
 
 - task: PowerShell@2
   displayName: Write whitelisted ADO run manifest

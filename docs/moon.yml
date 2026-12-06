@@ -81,7 +81,7 @@ tasks:
       - mystmd@1.15.0
       - myst
       - build
-      - --site
+      - --html
       - --strict
       - --check-links
     inputs:

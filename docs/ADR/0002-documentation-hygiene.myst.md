@@ -330,5 +330,5 @@ specific scripts, hooks, or hosting stack.
 * [`scripts/check_agents_md_size.py`](../../scripts/check_agents_md_size.py)
 * [`scripts/check_generated_docs.py`](../../scripts/check_generated_docs.py)
 * [Documentation-hygiene tests](../../bench/tests/test_docs_hygiene.py)
-* [Pre-commit configuration](../../.pre-commit-config.yaml)
-* [Docs hygiene CI workflow](../../.github/workflows/docs-hygiene.yml)
+* Pre-commit configuration: `.pre-commit-config.yaml`
+* Docs hygiene CI workflow: `.github/workflows/docs-hygiene.yml`
