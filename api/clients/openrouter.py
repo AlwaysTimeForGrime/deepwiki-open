@@ -53,7 +53,12 @@ class OpenRouterClient(ModelClient):
             log.warning("OPENROUTER_API_KEY not configured")
 
         # OpenRouter doesn't have a dedicated client library, so we'll use requests directly
-        return {"api_key": api_key, "base_url": os.getenv("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1")}
+        return {
+            "api_key": api_key,
+            "base_url": os.getenv(
+                "OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1"
+            ),
+        }
 
     def init_async_client(self):
         """Initialize the asynchronous OpenRouter client."""
@@ -64,7 +69,12 @@ class OpenRouterClient(ModelClient):
             log.warning("OPENROUTER_API_KEY not configured")
 
         # For async, we'll use aiohttp
-        return {"api_key": api_key, "base_url": os.getenv("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1")}
+        return {
+            "api_key": api_key,
+            "base_url": os.getenv(
+                "OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1"
+            ),
+        }
 
     def convert_inputs_to_api_kwargs(
         self, input: Any, model_kwargs: Dict = None, model_type: ModelType = None

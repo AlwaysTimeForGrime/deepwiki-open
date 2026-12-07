@@ -154,7 +154,7 @@ Install the tools and hooks once per clone. On Windows, install git-cliff with W
 winget install git-cliff
 uv tool install "commitizen==4.20.1"
 uv tool install prek
-prek install -t pre-commit -t commit-msg
+prek install --scope repo -t pre-commit -t commit-msg
 prek run --all-files
 ```
 

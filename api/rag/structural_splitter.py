@@ -194,7 +194,9 @@ class TreeSitterStructuralSplitter(TextSplitter):
 
         meta = doc.meta_data or {}
         file_path = meta.get("file_path", "")
-        language = CODE_EXTENSIONS.get(Path(file_path).suffix.lower()) if file_path else None
+        language = (
+            CODE_EXTENSIONS.get(Path(file_path).suffix.lower()) if file_path else None
+        )
 
         if language == self.language:
             try:
@@ -304,9 +306,7 @@ class TreeSitterStructuralSplitter(TextSplitter):
             _, end_line = _node_lines(last)
             chunk_text = src[first.start_byte : last.end_byte].decode("utf8", "replace")
             symbols = [
-                _first_line(node)
-                for node in ancestors
-                if node.type in definition_types
+                _first_line(node) for node in ancestors if node.type in definition_types
             ]
             if self.chunk_expansion and file_path:
                 header = f"// File: {file_path}"
@@ -331,9 +331,7 @@ class TreeSitterStructuralSplitter(TextSplitter):
     def _fallback_chunks(self, doc: Document) -> list[dict]:
         """Word-split non-code files, keeping any line numbers the fallback knows."""
         results = self.fallback_splitter.call([doc])
-        chunks = [
-            {"text": d.text, "meta": dict(d.meta_data or {})} for d in results
-        ]
+        chunks = [{"text": d.text, "meta": dict(d.meta_data or {})} for d in results]
         if chunks and "start_line" not in chunks[0]["meta"]:
             for chunk, (start, end) in zip(
                 chunks, self._locate_lines([c["text"] for c in chunks], doc.text or "")
@@ -344,7 +342,9 @@ class TreeSitterStructuralSplitter(TextSplitter):
         return chunks
 
     @staticmethod
-    def _locate_lines(texts: list[str], source: str) -> list[tuple[int | None, int | None]]:
+    def _locate_lines(
+        texts: list[str], source: str
+    ) -> list[tuple[int | None, int | None]]:
         lines = [ln.strip() for ln in source.splitlines()]
         spans: list[tuple[int | None, int | None]] = []
         cursor = 0
