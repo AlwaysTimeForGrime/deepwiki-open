@@ -1034,6 +1034,39 @@ Before proposing an architectural design or authoring an ADR:
 - [0002-documentation-hygiene.myst.md](0002-documentation-hygiene.myst.md) — Sets deterministic documentation generation and integrity checks, including AGENTS.md size/chain caps and consistent local/CI enforcement.
 - [0003-bench-refactoring-sprints.myst.md](0003-bench-refactoring-sprints.myst.md) — Proposes file-owned mini-sprints for refactoring `bench/` while preserving benchmark and results contracts.
 
+<!-- source: docs/AGENTS.md -->
+# Documentation router
+
+Read the guidance or plan relevant to your task:
+
+- [MyST documentation migration plan](documentation-compiler-spike-plan.myst.md) — approved scope and validation for active docs; excludes `archive/` and `scratchpad/`.
+- [ADR/AGENTS.md](ADR/AGENTS.md) — architectural and research decision records.
+- [archive/AGENTS.md](archive/AGENTS.md) — historical plans, handoffs, and research; preserve archival material.
+- [bench-results/AGENTS.md](bench-results/AGENTS.md) — benchmark results and their catalog.
+
+<!-- source: docs/AGENTS.myst.md -->
+---
+title: "Documentation router"
+description: "Read the guidance or plan relevant to your task:"
+keywords:
+  - "documentation"
+  - "router"
+---
+
+```{note} Router source
+The adjacent `AGENTS.md` remains the canonical plain-Markdown router; this file is its MyST companion.
+```
+(docs-router)=
+# Documentation router
+
+Read the guidance or plan relevant to your task:
+
+- {ref}`MyST documentation migration plan <documentation-compiler-spike-plan>` — approved scope: docs outside `archive/` and `scratchpad/`; build and link validation are required.
+- [ADR/AGENTS.md](ADR/AGENTS.md) — architectural and research decision records.
+- [archive/AGENTS.md](archive/AGENTS.md) — historical plans, handoffs, and research; preserve archival material.
+- [bench-results/AGENTS.md](bench-results/AGENTS.md) — benchmark results and their catalog.
+- [Git tooling](git-tooling.myst.md) — assessed Git Extras commands, Toolbelt availability, and safe use.
+
 <!-- source: docs/agent-workflow.myst.md -->
 ---
 title: "Agent Workflow"
@@ -1248,39 +1281,6 @@ The run manifest reports the linked Task and PR, source and target SHAs, branch,
 - Reviewer policy #2 is blocking on `main` with one required approval, creator votes counted, and approvals reset on source push. The maintainer confirmed they are the only project-team member. This supports explicit solo self-review, not independent review. PR #19 lists `ub` with no vote; its reviewer evaluation is queued.
 
 This baseline records process and validation outcomes only. It makes no claim about time saved, defect reduction, or quality improvement; those require repeated comparable runs and a defined human-reviewed outcome measure.
-
-<!-- source: docs/AGENTS.md -->
-# Documentation router
-
-Read the guidance or plan relevant to your task:
-
-- [MyST documentation migration plan](documentation-compiler-spike-plan.myst.md) — approved scope and validation for active docs; excludes `archive/` and `scratchpad/`.
-- [ADR/AGENTS.md](ADR/AGENTS.md) — architectural and research decision records.
-- [archive/AGENTS.md](archive/AGENTS.md) — historical plans, handoffs, and research; preserve archival material.
-- [bench-results/AGENTS.md](bench-results/AGENTS.md) — benchmark results and their catalog.
-
-<!-- source: docs/AGENTS.myst.md -->
----
-title: "Documentation router"
-description: "Read the guidance or plan relevant to your task:"
-keywords:
-  - "documentation"
-  - "router"
----
-
-```{note} Router source
-The adjacent `AGENTS.md` remains the canonical plain-Markdown router; this file is its MyST companion.
-```
-(docs-router)=
-# Documentation router
-
-Read the guidance or plan relevant to your task:
-
-- {ref}`MyST documentation migration plan <documentation-compiler-spike-plan>` — approved scope: docs outside `archive/` and `scratchpad/`; build and link validation are required.
-- [ADR/AGENTS.md](ADR/AGENTS.md) — architectural and research decision records.
-- [archive/AGENTS.md](archive/AGENTS.md) — historical plans, handoffs, and research; preserve archival material.
-- [bench-results/AGENTS.md](bench-results/AGENTS.md) — benchmark results and their catalog.
-- [Git tooling](git-tooling.myst.md) — assessed Git Extras commands, Toolbelt availability, and safe use.
 
 <!-- source: docs/azure-devops-mcp.myst.md -->
 ---

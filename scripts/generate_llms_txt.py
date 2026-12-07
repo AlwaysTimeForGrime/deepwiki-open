@@ -74,7 +74,10 @@ def _extract_title_and_desc(content: str, fallback_title: str) -> tuple[str, str
 def iter_docs(docs_dir: Path) -> list[DocPage]:
     """Single enumeration of all eligible documentation files."""
     pages: list[DocPage] = []
-    for p in sorted(docs_dir.rglob("*.md")):
+    for p in sorted(
+        docs_dir.rglob("*.md"),
+        key=lambda path: path.relative_to(docs_dir).as_posix(),
+    ):
         rel = PurePosixPath(p.relative_to(docs_dir)).as_posix()
         # Match the site and active-docs plan: neither archive nor scratchpad
         # content belongs in the published LLM corpus.
