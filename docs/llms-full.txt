@@ -1536,11 +1536,11 @@ keywords:
 (azure-devops-mcp)=
 # Azure DevOps MCP integration
 
-This repository can mount the community `@ahouben/azure-devops-mcp` server into the current OMP session. It targets the LAN Azure DevOps Server collection over HTTPS; it does not make CI depend on that server.
+This repository can mount the community `@ahouben/azure-devops-mcp` server into the current OMP or OpenCode session. It targets the LAN Azure DevOps Server collection over HTTPS; it does not make CI depend on that server.
 
 ## Start the connection
 
-Run `npm ci` once, then open this repository in an OMP session. The project configuration in `.omp/mcp.json` registers the `azure-devops` server; check `/mcp list` for its connection status. OMP starts the stdio process when needed.
+Run `npm ci` once, then open this repository in an OMP or OpenCode session. OMP reads `.omp/mcp.json`; OpenCode reads `.opencode/opencode.json`. Both register the narrow `azure-devops` server; OpenCode also registers an opt-in `azure-devops-full` server that is disabled by default. Check the client's MCP list for connection status; the client starts the stdio process when needed.
 
 The project config launches `pwsh` and runs `scripts/ado_devops_mcp.ps1` directly. It does not use `npm exec` or `npx`. This requires OMP project-MCP loading to be enabled. If it is disabled, mount manually from the OMP shell:
 
@@ -1577,6 +1577,24 @@ pwsh -NoProfile -File .\scripts\ado_devops_mcp.ps1 -DeleteCredential
 
 That removes the local secret, not the Azure DevOps PAT itself. Revoke the PAT separately in Azure DevOps when retiring it. Never paste a PAT into chat, commit it, or put it in `.env`.
 
+### Full opt-in profile
+
+`azure-devops-full` is a separate OpenCode server, disabled by default. It uses:
+
+- Credential Manager target `DeepwikiOpen/AzureDevOps/Full`
+- isolated profile `ado-mcp-full-profile`
+- `-Domains all`, covering core, work, work-items, search, test-plans, repositories, wiki, pipelines, and advanced-security
+
+Create a separate PAT with the scopes needed for those domains: Project and Team read, Work Items read/write, Code read/write, Build read/execute, Wiki read/write, and Test Management read/write. Do not use Full access and do not reuse the narrow PAT. Advanced Security is cloud-only and returns a not-supported response on-premises.
+
+Store the full PAT under its separate target:
+
+```powershell
+pwsh -NoProfile -File .\scripts\ado_devops_mcp.ps1 -StoreCredential -PromptForCredential -CredentialTarget DeepwikiOpen/AzureDevOps/Full
+```
+
+The full server is disabled by default in `.opencode/opencode.json`. Set `"disabled": false` only for a bounded task, then disable it again. Its separate launcher profile keeps its cache and environment isolated from the narrow server.
+
 ## Network and startup behavior
 
 The collection URL is `https://192.168.1.5:8445/DefaultCollection`. The MCP process
@@ -1604,7 +1622,7 @@ The fork currently performs an unnecessary cloud tenant lookup during startup. T
 
 ## Available tools and write boundary
 
-The launcher exposes only the `core` and `test-plans` domains. The core tools are read-only. Test Plans includes read tools and these write-capable operations:
+The default `azure-devops` launcher exposes only the `core` and `test-plans` domains. The core tools are read-only. Test Plans includes read tools and these write-capable operations:
 
 - `testplan_create_test_plan`
 - `testplan_create_test_suite`
@@ -1612,7 +1630,7 @@ The launcher exposes only the `core` and `test-plans` domains. The core tools ar
 - `testplan_create_test_case`
 - `testplan_update_test_case_steps`
 
-The PAT is write-enabled only for Project/Team reads and Test Management writes. A tool being available does not authorize an agent to mutate ADO state: create/update operations still require a specific user request and a bounded target. The MCP connection does not enable PR, work-item, pipeline, merge, or generic REST write tools.
+The default PAT is write-enabled only for Project/Team reads and Test Management writes. A tool being available does not authorize an agent to mutate ADO state: create/update operations still require a specific user request and a bounded target. The default MCP connection does not enable PR, work-item, pipeline, merge, or generic REST write tools; those become available only through the opt-in `azure-devops-full` profile described above.
 
 
 ## Agentic run evidence
@@ -1639,7 +1657,7 @@ broad host privileges.
 
 ## Verification and CI boundary
 
-The HTTPS route, authenticated project listing, Test Plans reads, and MCP handshake were smoke-tested. During the pilot, plan and suite creation through MCP succeeded, but Test Case work-item creation returned HTTP 401. The PAT was not broadened: cases were created through the interactive Windows account and attached through the Test Plan API. No Work Item or Build capability was added to the MCP surface. The package is optional developer tooling; ordinary tests require neither this MCP server nor its PAT. CI uses its pipeline-provided `System.AccessToken` only where YAML maps it; test execution does not depend on the MCP credential.
+The HTTPS route, authenticated project listing, Test Plans reads, and MCP handshake were smoke-tested. During the pilot, plan and suite creation through MCP succeeded, but Test Case work-item creation returned HTTP 401. The narrow PAT was not broadened: cases were created through the interactive Windows account and attached through the Test Plan API. No Work Item or Build capability was added to the default MCP surface; the opt-in full profile uses a separate broad PAT and is disabled by default. The package is optional developer tooling; ordinary tests require neither this MCP server nor its PAT. CI uses its pipeline-provided `System.AccessToken` only where YAML maps it; test execution does not depend on the MCP credential.
 
 (azure-devops-pr-workflow)=
 ## Local PR workflow

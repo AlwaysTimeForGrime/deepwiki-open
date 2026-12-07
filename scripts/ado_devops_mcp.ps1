@@ -2,11 +2,13 @@
 param(
     [switch]$StoreCredential,
     [switch]$PromptForCredential,
-    [switch]$DeleteCredential
+    [switch]$DeleteCredential,
+    [string]$CredentialTarget = 'DeepwikiOpen/AzureDevOps/DefaultCollection',
+    [string]$Domains = 'core,test-plans',
+    [string]$ProfileName = 'ado-mcp-profile'
 )
 
 $ErrorActionPreference = 'Stop'
-$credentialTarget = 'DeepwikiOpen/AzureDevOps/DefaultCollection'
 $collectionUrl = 'https://192.168.1.5:8445/DefaultCollection'
 
 if ($PromptForCredential -and -not $StoreCredential) {
@@ -154,7 +156,7 @@ if (-not (Test-Path -LiteralPath $certificatePath -PathType Leaf)) {
     throw "Pinned TLS certificate is missing: $certificatePath"
 }
 
-$profilePath = Join-Path $env:LOCALAPPDATA 'DeepwikiOpen\ado-mcp-profile'
+$profilePath = Join-Path $env:LOCALAPPDATA "DeepwikiOpen\$ProfileName"
 New-Item -ItemType Directory -Path $profilePath -Force | Out-Null
 $env:USERPROFILE = $profilePath
 $env:HOME = $profilePath
@@ -172,7 +174,11 @@ $env:AZURE_DEVOPS_PAT = $pat
 $pat = $null
 $nodePath = (Get-Command node -ErrorAction Stop).Source
 try {
-    $serverArguments = @($serverEntry, $collectionUrl, '-a', 'env', '-d', 'core', 'test-plans')
+    $domainArgs = @($Domains -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+    if ($domainArgs.Count -eq 0) {
+        $domainArgs = @('core', 'test-plans')
+    }
+    $serverArguments = @($serverEntry, $collectionUrl, '-a', 'env', '-d') + $domainArgs
     & $nodePath @serverArguments
     $serverExitCode = $LASTEXITCODE
 }

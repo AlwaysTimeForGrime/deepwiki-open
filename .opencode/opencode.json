@@ -1,0 +1,40 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "servers": {
+      "azure-devops": {
+        "type": "local",
+        "command": [
+          "pwsh",
+          "-NoLogo",
+          "-NoProfile",
+          "-NonInteractive",
+          "-File",
+          "scripts/ado_devops_mcp.ps1"
+        ],
+        "cwd": ".",
+        "protocol": "legacy"
+      },
+      "azure-devops-full": {
+        "type": "local",
+        "command": [
+          "pwsh",
+          "-NoLogo",
+          "-NoProfile",
+          "-NonInteractive",
+          "-File",
+          "scripts/ado_devops_mcp.ps1",
+          "-CredentialTarget",
+          "DeepwikiOpen/AzureDevOps/Full",
+          "-Domains",
+          "all",
+          "-ProfileName",
+          "ado-mcp-full-profile"
+        ],
+        "cwd": ".",
+        "protocol": "legacy",
+        "disabled": true
+      }
+    }
+  }
+}
