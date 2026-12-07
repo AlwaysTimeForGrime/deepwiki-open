@@ -2,13 +2,10 @@
   "name": "deepwiki-open-tooling",
   "private": true,
   "devDependencies": {
-    "@ahouben/azure-devops-mcp": "2.4.400",
+    "@ahouben/azure-devops-mcp": "npm:@ninelives/azure-devops-mcp@2.4.400-onprem.1",
     "@moonrepo/cli": "2.6.8"
   },
   "dependencies": {
     "mystmd": "^1.15.0"
-  },
-  "allowScripts": {
-    "@ahouben/azure-devops-mcp@2.4.400": true
   }
 }
