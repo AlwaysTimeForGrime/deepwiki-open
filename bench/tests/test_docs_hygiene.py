@@ -86,6 +86,18 @@ def test_archive_and_scratchpad_are_excluded(tmp_path: Path) -> None:
     assert "<!-- source: docs/scratchpad/nested/draft.md -->" not in full
 
 
+def test_iter_docs_uses_platform_independent_path_order(tmp_path: Path) -> None:
+    generator = load_script("generate_llms_txt")
+    docs_dir = tmp_path / "docs"
+    docs_dir.mkdir()
+    (docs_dir / "a.md").write_text("# Lowercase page\n", encoding="utf-8")
+    (docs_dir / "B.md").write_text("# Uppercase page\n", encoding="utf-8")
+
+    pages = generator.iter_docs(docs_dir)
+
+    assert [page.rel_path for page in pages] == ["B.md", "a.md"]
+
+
 def test_llms_full_contains_every_page() -> None:
     """Each full-reference source marker must be followed by that page's body."""
     docs_dir = REPO_ROOT / "docs"
