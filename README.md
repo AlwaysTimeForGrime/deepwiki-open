@@ -98,7 +98,7 @@ Provider-backed tests, network repository tests, and the manual API smoke test a
 opt-in; see `tests/README.md` before running them.
 ## Azure DevOps MCP
 
-The OMP project config `.omp/mcp.json` registers the optional on-premises Azure DevOps MCP server for repository sessions. `npm ci` installs its pinned package. See the [integration guide](docs/azure-devops-mcp.myst.md) for credential setup, TLS trust, tools, and write boundaries. It is not a CI dependency.
+The OMP and OpenCode project configs (`.omp/mcp.json`, `.opencode/opencode.json`) register the full on-premises Azure DevOps MCP server for repository sessions. `npm ci` installs its pinned package. See the [integration guide](docs/azure-devops-mcp.myst.md) for credential setup, TLS trust, tools, and write boundaries. It is not a CI dependency.
 
 ## Documentation layout
 
