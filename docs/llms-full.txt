@@ -1616,6 +1616,56 @@ The active `azure-devops-full` server loads all domains: core, work, work-items,
 
 A tool being available does not authorize an agent to mutate ADO state: create/update operations still require a specific user request and a bounded target. The full profile uses the broad PAT described above. The narrow `azure-devops` launcher remains available for manual read-limited use but is not wired into OMP or OpenCode.
 
+## Using code search
+
+`search_code` queries the server-side code index rather than the local worktree. Use it when the repository is not checked out, when the code lives in another project or branch, or when only the ADO MCP surface is available. For the current local checkout, `rg` remains faster and supports regex, multiline, ignored files, and uncommitted changes.
+
+The on-premises server must have the Code Search extension installed and indexed. The full `azure-devops-full` profile exposes the tool; the narrow fallback does not include the `search` domain.
+
+### Parameters
+
+| Parameter | Required | Description |
+| --- | --- | --- |
+| `searchText` | yes | Keywords or a quoted phrase. This is full-text search, not a regex engine. |
+| `project` | no | Project names to search. |
+| `repository` | no | Repository names to search. |
+| `path` | no | Path filters. |
+| `branch` | no | Branch names to search. |
+| `top` | no | Maximum results; defaults to 5. |
+| `skip` | no | Pagination offset. |
+| `includeFacets` | no | Include facet counts in the response. |
+
+### Examples
+
+Search the project for the launcher name:
+
+```json
+{"searchText": "ado_devops_mcp", "project": ["deepwiki-open"], "top": 10}
+```
+
+Search only the scripts directory:
+
+```json
+{"searchText": "StoreCredential", "repository": ["deepwiki-open"], "path": ["scripts"], "top": 5}
+```
+
+Search a branch that is not checked out locally:
+
+```json
+{"searchText": "prek install", "project": ["deepwiki-open"], "branch": ["main"], "top": 5}
+```
+
+The response includes the matching file, path, project, repository, branch/version metadata, and match offsets. The MCP also fetches the matching repository item so the caller receives content, which makes large `top` values expensive; request only the hits needed.
+
+### Indexing and failure modes
+
+- Indexing is asynchronous. A commit pushed moments ago may not appear yet; use `repo_search_commits` or local Git when freshness matters.
+- The index covers the indexed branch set, not untracked or ignored local files.
+- HTTP 400 usually means an invalid filter. HTTP 500 means the Search service is unhealthy, not that the query is wrong; on this server, check `elasticsearch-service-x64` and the `code_*` index document count before retrying.
+- Zero results can simply mean the term is absent from the indexed branch; verify the spelling and branch filter first.
+
+`search_workitem` and `search_wiki` use the same Search service for work-item fields and wiki content; `search_code` is the code-specific tool.
+
 
 ## Agentic run evidence
 
