@@ -10,7 +10,7 @@ date: 2026-11-27
 label: adr-bench-results-hierarchy
 ---
 
-**Status:** Accepted  
+**Status:** Accepted
 **Decision-makers:** deepwiki-open research bench
 
 # Store benchmark results in a hierarchical file-backed catalog
@@ -831,9 +831,9 @@ date: 2026-11-29
 label: adr-bench-refactoring-sprints
 ---
 
-**Status:** Proposed  
-**Decision owner:** deepwiki-open research bench  
-**Supersedes:** none  
+**Status:** Proposed
+**Decision owner:** deepwiki-open research bench
+**Supersedes:** none
 **Related:** [ADR 0001](0001-bench-results-hierarchy.myst.md) (bench-results hierarchy), [ADR 0002](0002-documentation-hygiene.myst.md) (documentation hygiene), `bench/AGENTS.md`
 
 ## Problem
@@ -1366,10 +1366,14 @@ For this repository's on-premises Azure DevOps Server, use the local
 [PR helper](azure-devops-mcp.myst.md#azure-devops-pr-workflow):
 
 ```powershell
-moon run root:ado-pr -- create
-moon run root:ado-pr -- status
-moon run root:ado-pr -- complete --sync-main
+moon run root:ado-pr '--' create
+moon run root:ado-pr '--' status
+moon run root:ado-pr '--' complete --sync-main
 ```
+
+Quote the separator as `'--'` in PowerShell; otherwise PowerShell consumes it as
+the end-of-parameters token before npm's `moon.ps1` shim sees it. The quoted form
+also works with a native `moon.exe`.
 
 `create` requires a clean topic branch and creates or reuses its PR. `status`
 and `complete` resolve the active PR from the current topic branch and also
@@ -1380,7 +1384,7 @@ not run push, complete, or sync commands unless the task authorizes them.
 
 
 When merge is already authorized and a review pause is unnecessary,
-`moon run root:ado-pr -- ship` combines PR create/reuse, policy-gated completion,
+`moon run root:ado-pr '--' ship` combines PR create/reuse, policy-gated completion,
 and verified main sync. Use the review-first sequence above when inspection is
 needed; invoking `ship` itself authorizes the merge.
 
@@ -1645,10 +1649,15 @@ For this repository's on-premises PR operations, use the local helper through
 the root Moon project:
 
 ```powershell
-moon run root:ado-pr -- create
-moon run root:ado-pr -- status
-moon run root:ado-pr -- complete --sync-main
+moon run root:ado-pr '--' create
+moon run root:ado-pr '--' status
+moon run root:ado-pr '--' complete --sync-main
 ```
+
+> **PowerShell `--`:** Quote the separator as `'--'` when `moon` resolves to
+> npm's `moon.ps1` shim; PowerShell otherwise consumes it as its
+> end-of-parameters token. The quoted form also works with a native `moon.exe`,
+> while `moon.cmd` and `cmd.exe` accept the unquoted form.
 
 `create` requires a clean worktree on a topic branch, pushes that branch to
 `origin`, and creates a PR to `main` (or reports the existing active PR for the
@@ -1680,7 +1689,7 @@ When merge is already authorized and a review pause is unnecessary, use the
 one-shot command:
 
 ```powershell
-moon run root:ado-pr -- ship
+moon run root:ado-pr '--' ship
 ```
 
 `ship` pushes the current clean topic branch, creates or reuses its PR, prints
@@ -1897,9 +1906,9 @@ Stage only the intended files. Direct `git commit -m "type(scope): summary"` is 
 Push and create a PR from a clean topic branch with the local helper:
 
 ```powershell
-moon run root:ado-pr -- create
-moon run root:ado-pr -- status
-moon run root:ado-pr -- complete --sync-main
+moon run root:ado-pr '--' create
+moon run root:ado-pr '--' status
+moon run root:ado-pr '--' complete --sync-main
 ```
 
 `status` and `complete` resolve the active PR for the current topic branch; both
@@ -1911,11 +1920,11 @@ fast-forwardable local `main` before the ADO merge; after pulling, it confirms
 the fetched SHA and clean worktree. Treat the successful helper output as final
 local proof; don't run a duplicate `git status` or `git log` unless subsequent
 local actions occurred. Without that option, use
-`moon run root:ado-pr -- sync-main` separately. See the
+`moon run root:ado-pr '--' sync-main` separately. See the
 [ADO PR workflow and credential boundary](azure-devops-mcp.myst.md#azure-devops-pr-workflow).
 
 When merge is already authorized and a review pause is unnecessary, the
-one-shot `moon run root:ado-pr -- ship` command creates/reuses the PR, waits for
+one-shot `moon run root:ado-pr '--' ship` command creates/reuses the PR, waits for
 current policies, merges, and syncs `main`. Invocation authorizes the merge;
 use the review-first commands above when inspection is needed.
 

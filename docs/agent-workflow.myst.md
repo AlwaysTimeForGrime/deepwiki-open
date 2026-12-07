@@ -58,10 +58,14 @@ For this repository's on-premises Azure DevOps Server, use the local
 [PR helper](azure-devops-mcp.myst.md#azure-devops-pr-workflow):
 
 ```powershell
-moon run root:ado-pr -- create
-moon run root:ado-pr -- status
-moon run root:ado-pr -- complete --sync-main
+moon run root:ado-pr '--' create
+moon run root:ado-pr '--' status
+moon run root:ado-pr '--' complete --sync-main
 ```
+
+Quote the separator as `'--'` in PowerShell; otherwise PowerShell consumes it as
+the end-of-parameters token before npm's `moon.ps1` shim sees it. The quoted form
+also works with a native `moon.exe`.
 
 `create` requires a clean topic branch and creates or reuses its PR. `status`
 and `complete` resolve the active PR from the current topic branch and also
@@ -72,9 +76,8 @@ not run push, complete, or sync commands unless the task authorizes them.
 
 
 When merge is already authorized and a review pause is unnecessary,
-`moon run root:ado-pr -- ship` combines PR create/reuse, policy-gated completion,
+`moon run root:ado-pr '--' ship` combines PR create/reuse, policy-gated completion,
 and verified main sync. Use the review-first sequence above when inspection is
 needed; invoking `ship` itself authorizes the merge.
 
 Report the changed paths, checks actually run and their results, plus any pre-existing failures or user-owned changes left untouched. See [commit and release conventions](../README.md#commit-messages).
-

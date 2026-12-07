@@ -79,6 +79,13 @@ repos:
         always_run: true
         pass_filenames: false
 
+      - id: llms-generate
+        name: generate llms documentation
+        entry: python scripts/generate_llms_txt.py
+        language: system
+        always_run: true
+        pass_filenames: false
+
       - id: generated-docs
         name: generated docs are current
         entry: python scripts/check_generated_docs.py

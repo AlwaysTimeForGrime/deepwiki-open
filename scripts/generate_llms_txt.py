@@ -153,7 +153,9 @@ def emit_full(pages: list[DocPage]) -> str:
     ]
     for p in pages:
         out.append(f"<!-- source: docs/{p.rel_path} -->")
-        out.append(p.content.strip())
+        # This is a plain-text reference, not rendered Markdown, so match the
+        # trailing-whitespace hook instead of preserving Markdown line breaks.
+        out.append("\n".join(line.rstrip() for line in p.content.strip().splitlines()))
         out.append("")
     return "\n".join(out).strip() + "\n"
 
@@ -168,7 +170,7 @@ def write_or_check(path: Path, new_content: str, check: bool) -> bool:
         return True
     path.parent.mkdir(parents=True, exist_ok=True)
     temp_path = path.with_suffix(".tmp")
-    temp_path.write_text(normalized_new, encoding="utf-8")
+    temp_path.write_text(normalized_new, encoding="utf-8", newline="\n")
     temp_path.replace(path)
     return True
 
