@@ -1520,7 +1520,6 @@ The run manifest reports the linked Task and PR, source and target SHAs, branch,
 
 - OpenWiki case #6 remains `Ready` / `Unspecified`. `azure-openwiki.yml` is not registered as a pipeline, and its provider credentials and cost controls have not been verified; no updater run was triggered.
 - The MCP PAT scopes remain Project/Team read and Test Management read/write. No Work Item or Build operation was added to the agent-facing MCP surface; a dedicated least-privilege identity is not ready.
-- Reviewer policy #2 is blocking on `main` with one required approval, creator votes counted, and approvals reset on source push. The maintainer confirmed they are the only project-team member. This supports explicit solo self-review, not independent review. PR #19 lists `ub` with no vote; its reviewer evaluation is queued.
 
 This baseline records process and validation outcomes only. It makes no claim about time saved, defect reduction, or quality improvement; those require repeated comparable runs and a defined human-reviewed outcome measure.
 

@@ -40,10 +40,14 @@ tasks:
 
   check-agents-size:
     command: uv
+    deps:
+      - root:bench-lock
     args:
       - run
       - --project
       - bench
+      - --preview-features
+      - lockfile-format-check
       - --locked
       - --extra
       - test
@@ -57,10 +61,14 @@ tasks:
 
   check-generated:
     command: uv
+    deps:
+      - root:bench-lock
     args:
       - run
       - --project
       - bench
+      - --preview-features
+      - lockfile-format-check
       - --locked
       - --extra
       - test
@@ -92,10 +100,14 @@ tasks:
 
   test-hygiene:
     command: uv
+    deps:
+      - root:bench-lock
     args:
       - run
       - --project
       - bench
+      - --preview-features
+      - lockfile-format-check
       - --locked
       - --extra
       - test
