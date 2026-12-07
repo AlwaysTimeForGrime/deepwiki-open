@@ -148,13 +148,14 @@ For agents and other non-interactive callers, pass the conventional subject dire
 git commit -m "docs(agents): describe commit metadata"
 ```
 
-Install the tools and hook once per clone. On Windows, install git-cliff with WinGet; keep the Commitizen version aligned with CI:
+Install the tools and hooks once per clone. On Windows, install git-cliff with WinGet; keep the Commitizen version aligned with CI:
 
 ```powershell
 winget install git-cliff
 uv tool install "commitizen==4.20.1"
-uv tool install pre-commit
-pre-commit install --hook-type commit-msg
+uv tool install prek
+prek install -t pre-commit -t commit-msg
+prek run --all-files
 ```
 
 ## Changelog and versions
