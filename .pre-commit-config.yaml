@@ -1,11 +1,11 @@
-# Pre-commit hooks for deepwiki-open's Python backend and evaluation tooling
+# Hook runner: prek (pre-commit-compatible configuration)
 #
 # Setup:
-#   pipx install pre-commit        # or: pip install pre-commit
-#   pre-commit install             # install the git hook
-#   pre-commit run --all-files     # run once across the whole repo
+#   uv tool install prek
+#   prek install -t pre-commit -t commit-msg
+#   prek run --all-files
 #
-# Update pinned versions later with:  pre-commit autoupdate
+# Update pinned versions later with:  prek update
 
 default_language_version:
   python: python3.12
