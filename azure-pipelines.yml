@@ -30,6 +30,17 @@ steps:
 - checkout: self
   clean: true
   fetchDepth: 0
+  fetchTags: true
+
+- task: PowerShell@2
+  displayName: Install pinned git-cliff on main
+  condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+  inputs:
+    targetType: filePath
+    filePath: '$(Build.SourcesDirectory)\scripts\install_git_cliff.ps1'
+    pwsh: true
+    workingDirectory: '$(Build.SourcesDirectory)'
+
 
 - task: NodeTool@0
   displayName: Use Node.js 22
@@ -41,6 +52,23 @@ steps:
 
 - script: 'echo ##vso[task.prependpath]$(Build.SourcesDirectory)\node_modules\.bin'
   displayName: Add pinned Moon CLI to PATH
+- task: PowerShell@2
+  displayName: Generate and validate git-cliff changelog artifact
+  condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+  inputs:
+    targetType: filePath
+    filePath: '$(Build.SourcesDirectory)\scripts\validate_git_cliff_changelog.ps1'
+    arguments: '-OutputPath "$(Build.ArtifactStagingDirectory)\git-cliff\CHANGELOG.myst.md"'
+    pwsh: true
+    workingDirectory: '$(Build.SourcesDirectory)'
+
+- task: PublishBuildArtifacts@1
+  displayName: Publish git-cliff changelog artifact
+  condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+  inputs:
+    PathtoPublish: '$(Build.ArtifactStagingDirectory)\git-cliff'
+    ArtifactName: git-cliff-changelog
+    publishLocation: Container
 
 - script: moon run root:ado-mcp-tests
   displayName: Run ADO read-only MCP tests

@@ -1067,6 +1067,244 @@ Read the guidance or plan relevant to your task:
 - [bench-results/AGENTS.md](bench-results/AGENTS.md) — benchmark results and their catalog.
 - [Git tooling](git-tooling.myst.md) — assessed Git Extras commands, Toolbelt availability, and safe use.
 
+<!-- source: docs/CHANGELOG.myst.md -->
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+
+- Add themes toggle to switch dark mode
+- Adding support for Ollama client
+- Fix bug and add Local Ollama toggle to FE
+- Completed support for both local ollama and openAI/Gemini
+- Add Bitbucket support
+- Fix a bug
+- Add local folder support
+- Fix bug
+- Fix Ollama client (#101)
+- Make embedder support openai compatible model like qwen (#169)
+- Now with delete (#177)
+- Enable multi-arch Docker image builds and conditional login (#160)
+- Implement authorization mode for wiki generation (#185)
+- Add language configuration and API validation (#186)
+- Lang config loaded by file name (#187)
+- Add Portuguese Brazilian (pt-BR) language support  (#197)
+- Add friendly tips for auth code validation (#201)
+- Integrate Azure OpenAI support (#221)
+- Add model existence check for Ollama integration (#227)
+- Update github api with Enterprise endpoint support (#239)
+- Save wiki section structure to server cache (#257)
+- Cache repository configurations in frontend (#254)
+- Optimize clone speed with `clone --depth=1 --single-branch` (#307)
+- Using Amazon Bedrock models as embedding provider (#419)
+- Support more models (#420)
+- Add LaTeX math formula rendering support (#499)
+- Allow configuring the OpenRouter base URL and raise its timeout (#620)
+- Add Helm chart (#621)
+- Add offline chunking preview
+- Implement cAST splitting and fix byte-offset slicing
+- Add summary and deterministic sampling modes
+- Add retrieval evaluation harness
+- Make the bench prove it is measuring something
+- Generate de-leaked retrieval questions
+- Add generation spot-check
+- Add Voyage embedders, including contextualized chunks
+- Pin Voyage output dimension to 1024 by default
+- Report token headroom before Voyage runs
+- Add reranker evaluation harness
+- Measure payload purity, and record that structure does not improve it
+- Measure target coverage, completing the budget trade-off
+- Optional Voyage reranker after retrieval
+- Restrict generation checks to impl-heavy modules
+- Add contextual embedding transformer for voyage-context-4
+- Extract module symbols and classify context coverage
+- Rank, rerank and assemble retrieval context
+- Add retrieval-backed generation diagnostic
+- Add local pplx-0.6b server and calibration
+- Add Decider reranking calibration
+- Add preflight cost quotes
+- Add embedding cost quotes
+- Add live evaluation CLI and typed run artifacts
+- Add workflow kernel and decider node
+- Cap corpus files and split oversized context groups
+- Implement ADR 0002 documentation hygiene, size caps, and llms.txt
+- Implement ADR 0001 results publishing and indexing hierarchy
+- Add mypy
+- Add bench prototype
+- Redesign bench module
+- Add Windows workflow diagnostics
+- Enforce PR validation and changelog workflow
+- Integrate Azure DevOps Test Plans
+- Add policy-gated PR workflow
+- Streamline PR completion workflow
+- Add one-shot PR ship command
+- Show ship progress during long waits
+- Stream Git push progress
+- Move scheduled updater to ADO
+- Publish traceable pipeline evidence
+- Add read-only MCP reader
+- Deploy MyST docs after main validation
+- Add privacy-bounded Langfuse task tracing
+- Export run metrics to Langfuse
+- Compare run metrics in Langfuse
+- Summarize benchmark repeatability
+- Compare benchmark variants across replicates
+- Add declared metric direction scores
+- Audit question set comparability
+- Add bootstrap uncertainty intervals
+- Add policy-driven benchmark promotion gates
+- Generate changelog with git-cliff
+
+### Changed
+
+- Remove unused models
+- Replace provider if-else chains in simple_chat with a ChatStreamer (#546)
+- Remove duplicated document processing. (#559)
+- Update git repository cloning mechanism. (#570)
+- Split CLI command groups
+- Split run and report CLI
+- Split inspect CLI commands
+- Split results models and rendering
+- Isolate results rollback helpers
+- Separate workflow responsibilities
+- Simplify workflow and runner paths
+
+### Documentation
+
+- Change valid heading size
+- Fix api install instructions and project structure (#433)
+- Add branch handoff for the chunking experiment
+- Record the Voyage 4 results in the handoff
+- Reranker results and the collapsed chunking gap
+- Split the handoff into an entry point and four focused notes
+- Add working notes for parallel agents
+- Record reranker, impl-heavy prose and pipeline decisions
+- Reflect runtime components and completed hygiene in the handoffs
+- Short design for retrieval-backed page diagnostic
+- Plan retrieval-backed page diagnostic
+- Retrieval-backed page diagnostic result
+- Record diagnostic outcome and close Phase 2 gate
+- Classify diagnostic gaps by computed symbol coverage
+- Scope the graph-retrieval conclusion to module pages
+- Settle local bench interface and operating point
+- Preserve Decider reranking benchmark
+- Add research references and verification note
+- Record locate state and training-range constraints
+- Add benchmark planning and research notes
+- Clear root readme
+- Add bench-results hierarchy and documentation hygiene
+- Mark ADR 0001 and ADR 0002 as accepted
+- Harden ADR 0001 and ADR 0002 with reviewer feedback
+- Require deterministic ADR-002 guards
+- Archive falsified test-target guard research
+- Add project README
+- Add progressive routers throughout docs
+- Summarize ADRs in router
+- Initialize repository wiki
+- Persist wiki indexes and claims
+- Migrate active documentation to MyST
+- Add audience-specific contribution guides
+- Refresh router table of contents
+- Refresh generated indexes
+- Expand agent documentation guidance
+- Align agent PR workflow
+- Explain no-commit bump behavior
+- Explain Git HTTP warning
+- Refresh pages and claims for ADO
+- Add router context guidance
+- Add adjunct pilot plan
+- Add agentic loop grand plan
+- Record pilot baseline evidence
+- Record reviewer-policy deferral
+- Document solo-review policy
+- Refresh repository knowledge
+- Document observability operations
+- Clarify ADO hosting authority
+
+### Fixed
+
+- UI changes
+- Customized API port
+- Add git to docker Image to fix git clone errors
+- Repo_url is empty when ask but failed (#128)
+- Default model is missing in asking (#149)
+- Support token re-input when refreshing wiki for private repositories (#167)
+- Corrected non-default port extraction for self-hosted gitlab (#209)
+- Fix generate error for the same repo name but different owner name (#203)
+- Prevent infinite logging loop caused by file changes triggering log writes (#210)
+- Add API routes for auth/validate and auth/status to fix 404 errors (#199)
+- Compatible for old version wiki cache #215 (#218)
+- Select force utf-8 in japanese enviroment (#242)
+- Move log file to parent directory to avoid infinite logging loop (#250)
+- Add IgnoreLogChangeDetectedFilter for logging to ignore changes (#253)
+- Pass 'include' params to API (#268)
+- Detection of repository type for self hosted instances (#381)
+- URL-encode access tokens to handle special characters (#401)
+- Dashscope 在聊天接口中的流式集成问题 (#404)
+- Use explicit file paths instead of glob for dev watcher (#414)
+- Improve embedding diagnostics and handle invalid db (#423)
+- Docker build font timeout and deprecated Google embedding model (#477)
+- Replace bare except clauses with Exception in rag and websocket (#476)
+- Updating/fixing ollama url, now with zst compression (#481)
+- Update Bitbucket clone auth to use API token scheme (#509)
+- Fix repo relative path. directly use `Repo.save_path`. (#575)
+- Fix how line anchor and file url generated. should be directly based on ctx.type. (#573)
+- Try recovery from truncated xml string (#574)
+- Keep deep research continuations on current topic (#617)
+- Fall back to GBK decoding for non-UTF-8 files and README (#618)
+- Match file filters against paths relative to the repository root (#624)
+- Keep chat history scoped to each request (#625)
+- Export wikis whose repository name is not ASCII (#626)
+- Percent-encode wiki file links (#629)
+- Pass file filters to the wiki structure step by keyword (#628)
+- Fall back to the bundled config file when DEEPWIKI_CONFIG_DIR lacks it (#630)
+- Use the shared WebSocket URL helper in slides and workshop pages (#622)
+- Decode XML entities in wiki structures salvaged by regex (#631)
+- Actually install certificates from CUSTOM_CERT_DIR (#623)
+- Keep doc comments with the item they document
+- Pace embedding batches and honour Retry-After
+- Stop reporting an end line past the end of the file
+- Pass the pacing budget to the cached query embeddings
+- Measure purity only among hit chunks
+- Select cached vectors by budget, not just variant
+- Include sibling module file in diagnostic module unit
+- Always index the diagnostic page modules
+- Report reranker fallback and isolate model caches
+- Isolate Decider evaluation caches
+- Make Decider cache reuse safe
+- Remove redundant dockerfiles and helm charts
+- Align decider schema and contextual query embeddings
+- Cleanup and organizing of docs
+- Add AGENTS.md remove redundant README.md
+- Make bench publishing transactional
+- Publish function workflow results faithfully
+- Resolve bench as uv workspace member
+- Remove redundant ci for docker/helm
+- Cleanup upstream artifacts
+- Add pypi packages for diagnostics
+- Segmentate uv projects
+- Document doc spike
+- Fixups
+- Verify local main synchronization
+- Clarify queued validation progress
+- Preserve push progress output order
+- Route pipeline metadata reads over trusted HTTPS
+- Honor process environment credentials
+- Stabilize generated page ordering
+
+### Performance
+
+- Reuse prepared RAG retriever across requests (#619)
+- Reduce validation-loop overhead
+
+<!-- generated by git-cliff -->
+
 <!-- source: docs/agent-workflow.myst.md -->
 ---
 title: "Agent Workflow"
@@ -1120,7 +1358,7 @@ Use a Conventional Commit subject `type(scope): summary`. The scope names the af
 git commit -m "docs(agents): clarify verification workflow"
 ```
 
-Never bypass the hook with `--no-verify`. Do not commit, push, merge, or release unless requested. `cz bump` changes the version and changelog and creates a commit and tag; a release baseline tag matching `cz.yaml` must exist before the first bump. A normal bump also requires an eligible conventional commit after that tag. `NO_COMMITS_FOUND` means no bump was made; do not use `--allow-no-commit` unless a version-only release was explicitly requested.
+Never bypass the hook with `--no-verify`. Do not commit, push, merge, or release unless requested. `cz.yaml` holds the version; `cz bump` selects it and creates the version commit and tag. It does not generate changelog notes: run `pwsh.exe -File .\scripts\cliff.ps1` to create `docs/CHANGELOG.myst.md` from Conventional Commits and tags using `cliff.toml`. See the [release procedure](../README.md#changelog-and-versions) for the exact sequence. A release baseline tag matching `cz.yaml` must exist before the first bump, and a normal bump requires an eligible conventional commit after that tag. `NO_COMMITS_FOUND` means no bump was made; do not use `--allow-no-commit` unless a version-only release was explicitly requested.
 
 ### Azure DevOps pull request workflow
 
@@ -1683,13 +1921,13 @@ use the review-first commands above when inspection is needed.
 
 ## 6. Make releases deliberately
 
-`cz.yaml` holds the project version and configures generated notes at `docs/CHANGELOG.myst.md`. Preview with:
+`cz.yaml` holds the project version and sets `update_changelog_on_bump: false`. Commitizen bump selects the version and creates the version commit and tag; git-cliff generates release notes in `docs/CHANGELOG.myst.md` from Conventional Commits and available tags. Preview the bump with:
 
 ```powershell
 pwsh.exe -File .\scripts\cz.ps1 bump --dry-run --yes
 ```
 
-A bump changes the version and changelog and creates a commit and tag. Before the first release, establish and publish a baseline tag matching the configured `cz.yaml` version. A normal bump requires at least one eligible conventional commit after that tag; if `HEAD` is at the baseline, `[NO_COMMITS_FOUND]` means no release was produced. Do not use `--allow-no-commit` unless a version-only release is intended. For a release, run the bump on a release branch, review and PR the generated commit, then push its tag after the PR merges. See the [full release procedure](../README.md#changelog-and-versions).
+The release sequence, including baseline-tag setup and post-merge tag publishing, is documented in the [full release procedure](../README.md#changelog-and-versions). In brief, preview the bump, run it on an approved release branch, then generate and review checked-in changelog notes with `pwsh.exe -File .\scripts\cliff.ps1` for the PR. The trusted `main` pipeline validates and publishes an artifact for its `main` checkout and available tags; this is not the release-branch snapshot or a replacement for checked-in notes through the approved PR workflow. Before the first release, establish and publish a baseline tag matching the configured `cz.yaml` version. A normal bump requires at least one eligible conventional commit after that tag; if `HEAD` is at the baseline, `[NO_COMMITS_FOUND]` means no release was produced. Do not use `--allow-no-commit` unless a version-only release is intended.
 
 <!-- source: docs/langfuse-observability.myst.md -->
 ---
