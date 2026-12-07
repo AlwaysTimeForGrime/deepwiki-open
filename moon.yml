@@ -45,6 +45,8 @@ tasks:
       - run
       - --project
       - api
+      - --preview-features
+      - lockfile-format-check
       - --locked
       - --extra
       - dev
@@ -61,12 +63,28 @@ tasks:
     options:
       cache: false
       runFromWorkspaceRoot: true
+  bench-lock:
+    command: uv
+    args:
+      - lock
+      - --refresh
+      - --preview-features
+      - lockfile-format-check
+      - --project
+      - bench
+    options:
+      cache: false
+      runFromWorkspaceRoot: true
   bench-tests:
     command: uv
+    deps:
+      - root:bench-lock
     args:
       - run
       - --project
       - bench
+      - --preview-features
+      - lockfile-format-check
       - --locked
       - --extra
       - test
