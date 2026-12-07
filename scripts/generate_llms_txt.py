@@ -153,9 +153,7 @@ def emit_full(pages: list[DocPage]) -> str:
     ]
     for p in pages:
         out.append(f"<!-- source: docs/{p.rel_path} -->")
-        # This is a plain-text reference, not rendered Markdown, so match the
-        # trailing-whitespace hook instead of preserving Markdown line breaks.
-        out.append("\n".join(line.rstrip() for line in p.content.strip().splitlines()))
+        out.append(p.content.strip())
         out.append("")
     return "\n".join(out).strip() + "\n"
 

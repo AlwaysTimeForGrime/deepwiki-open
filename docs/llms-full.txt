@@ -10,7 +10,7 @@ date: 2026-11-27
 label: adr-bench-results-hierarchy
 ---
 
-**Status:** Accepted
+**Status:** Accepted  
 **Decision-makers:** deepwiki-open research bench
 
 # Store benchmark results in a hierarchical file-backed catalog
@@ -831,9 +831,9 @@ date: 2026-11-29
 label: adr-bench-refactoring-sprints
 ---
 
-**Status:** Proposed
-**Decision owner:** deepwiki-open research bench
-**Supersedes:** none
+**Status:** Proposed  
+**Decision owner:** deepwiki-open research bench  
+**Supersedes:** none  
 **Related:** [ADR 0001](0001-bench-results-hierarchy.myst.md) (bench-results hierarchy), [ADR 0002](0002-documentation-hygiene.myst.md) (documentation hygiene), `bench/AGENTS.md`
 
 ## Problem
