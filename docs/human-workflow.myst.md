@@ -56,9 +56,9 @@ Stage only the intended files. Direct `git commit -m "type(scope): summary"` is 
 Push and create a PR from a clean topic branch with the local helper:
 
 ```powershell
-moon run root:ado-pr -- create
-moon run root:ado-pr -- status
-moon run root:ado-pr -- complete --sync-main
+moon run root:ado-pr '--' create
+moon run root:ado-pr '--' status
+moon run root:ado-pr '--' complete --sync-main
 ```
 
 `status` and `complete` resolve the active PR for the current topic branch; both
@@ -70,11 +70,11 @@ fast-forwardable local `main` before the ADO merge; after pulling, it confirms
 the fetched SHA and clean worktree. Treat the successful helper output as final
 local proof; don't run a duplicate `git status` or `git log` unless subsequent
 local actions occurred. Without that option, use
-`moon run root:ado-pr -- sync-main` separately. See the
+`moon run root:ado-pr '--' sync-main` separately. See the
 [ADO PR workflow and credential boundary](azure-devops-mcp.myst.md#azure-devops-pr-workflow).
 
 When merge is already authorized and a review pause is unnecessary, the
-one-shot `moon run root:ado-pr -- ship` command creates/reuses the PR, waits for
+one-shot `moon run root:ado-pr '--' ship` command creates/reuses the PR, waits for
 current policies, merges, and syncs `main`. Invocation authorizes the merge;
 use the review-first commands above when inspection is needed.
 

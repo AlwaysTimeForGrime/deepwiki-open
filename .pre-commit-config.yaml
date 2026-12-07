@@ -29,6 +29,8 @@ repos:
     hooks:
       - id: trailing-whitespace
         args: [--markdown-linebreak-ext=md]
+        # The full reference preserves source bodies byte-for-byte, including
+        # Markdown hard-break trailing spaces.
         exclude: ^docs/llms-full\.txt$
       - id: end-of-file-fixer
       - id: mixed-line-ending
@@ -76,6 +78,13 @@ repos:
       - id: agents-md-size
         name: AGENTS.md size and chain caps
         entry: python scripts/check_agents_md_size.py
+        language: system
+        always_run: true
+        pass_filenames: false
+
+      - id: llms-generate
+        name: generate llms documentation
+        entry: python scripts/generate_llms_txt.py
         language: system
         always_run: true
         pass_filenames: false

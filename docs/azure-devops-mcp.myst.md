@@ -122,10 +122,15 @@ For this repository's on-premises PR operations, use the local helper through
 the root Moon project:
 
 ```powershell
-moon run root:ado-pr -- create
-moon run root:ado-pr -- status
-moon run root:ado-pr -- complete --sync-main
+moon run root:ado-pr '--' create
+moon run root:ado-pr '--' status
+moon run root:ado-pr '--' complete --sync-main
 ```
+
+> **PowerShell `--`:** Quote the separator as `'--'` when `moon` resolves to
+> npm's `moon.ps1` shim; PowerShell otherwise consumes it as its
+> end-of-parameters token. The quoted form also works with a native `moon.exe`,
+> while `moon.cmd` and `cmd.exe` accept the unquoted form.
 
 `create` requires a clean worktree on a topic branch, pushes that branch to
 `origin`, and creates a PR to `main` (or reports the existing active PR for the
@@ -157,7 +162,7 @@ When merge is already authorized and a review pause is unnecessary, use the
 one-shot command:
 
 ```powershell
-moon run root:ado-pr -- ship
+moon run root:ado-pr '--' ship
 ```
 
 `ship` pushes the current clean topic branch, creates or reuses its PR, prints
