@@ -325,8 +325,7 @@ class RAG(adal.Component):
             if retrieved_documents:
                 output = retrieved_documents[0]
                 documents = [
-                    self.transformed_docs[doc_index]
-                    for doc_index in output.doc_indices
+                    self.transformed_docs[doc_index] for doc_index in output.doc_indices
                 ]
                 if self.reranker and documents:
                     # Reorder the candidate set, then keep only the prefix the

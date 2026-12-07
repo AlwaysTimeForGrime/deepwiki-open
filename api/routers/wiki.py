@@ -43,7 +43,7 @@ def _attachment_header(filename: str) -> str:
     local repository in a Chinese directory) cannot go in ``filename=``. Send
     an ASCII fallback there and the real name in ``filename*`` (RFC 6266).
     """
-    fallback = re.sub(r'[^A-Za-z0-9._-]', "_", filename)
+    fallback = re.sub(r"[^A-Za-z0-9._-]", "_", filename)
     return (
         f'attachment; filename="{fallback}"; '
         f"filename*=UTF-8''{quote(filename, safe='')}"

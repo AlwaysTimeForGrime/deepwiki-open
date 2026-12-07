@@ -30,5 +30,3 @@ from .results_store import (
     sha256_file as sha256_file,
     write_if_changed as write_if_changed,
 )
-
-

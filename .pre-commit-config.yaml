@@ -2,7 +2,7 @@
 #
 # Setup:
 #   uv tool install prek
-#   prek install -t pre-commit -t commit-msg
+#   prek install --scope repo -t pre-commit -t commit-msg
 #   prek run --all-files
 #
 # Update pinned versions later with:  prek update
@@ -65,10 +65,10 @@ repos:
       - id: ruff
         name: ruff (lint + autofix)
         args: [--fix]
-        files: ^(api|test)/.*\.py$  # disable tests folders for now
+        files: ^api/.*\.py$  # tests folders disabled for now
       - id: ruff-format
         name: ruff (format)
-        files: ^(api|test)/.*\.py$
+        files: ^api/.*\.py$
 
   # ---------------------------------------------------------------------------
   # Documentation hygiene & AGENTS.md caps (ADR 0002)

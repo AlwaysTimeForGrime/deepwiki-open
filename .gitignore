@@ -38,6 +38,7 @@ wheels/
 # misc
 .DS_Store
 *.pem
+*.bak
 
 # env files (can opt-in for committing if needed)
 .env*

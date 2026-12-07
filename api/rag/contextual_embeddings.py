@@ -52,7 +52,10 @@ def voyage_context_embed(
     for attempt in range(5):
         response = requests.post(
             CONTEXT_URL,
-            headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
+            headers={
+                "Authorization": f"Bearer {key}",
+                "Content-Type": "application/json",
+            },
             json=body,
             timeout=timeout,
         )
@@ -97,7 +100,9 @@ class ContextualEmbeddings:
     def call(self, documents: list) -> list:
         groups: "OrderedDict[str, list]" = OrderedDict()
         for position, document in enumerate(documents):
-            path = (document.meta_data or {}).get("file_path") or f"__document_{position}"
+            path = (document.meta_data or {}).get(
+                "file_path"
+            ) or f"__document_{position}"
             groups.setdefault(path, []).append(document)
 
         for path, group in groups.items():

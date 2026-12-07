@@ -72,4 +72,3 @@ uv run --project bench --locked --extra observability \
   baseline deltas and no data beyond the stated allowlist.
 - The comparison appears in the same experiment session as its source runs.
 - Source `run.json` files and the benchmark result catalog remain unchanged.
-

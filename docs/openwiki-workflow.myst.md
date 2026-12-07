@@ -61,4 +61,3 @@ The separate `azure-pipelines.yml` remains the deterministic MyST/docs validator
 ## Regeneration and review
 
 The OMP OpenWiki MCP lifecycle above remains the supported interactive procedure for a focused page job or Claims review. The ADO pipeline is the unattended full updater. For either path, generated wiki pages do not enter `docs/llms.txt` or the MyST site. When authored docs change, run `moon run docs:generate-llms` followed by `moon run root:docs`. Review generated pages and Claims in an ADO PR; never auto-merge generated wiki updates.
-
