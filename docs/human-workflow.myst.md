@@ -80,10 +80,10 @@ use the review-first commands above when inspection is needed.
 
 ## 6. Make releases deliberately
 
-`cz.yaml` holds the project version and configures generated notes at `docs/CHANGELOG.myst.md`. Preview with:
+`cz.yaml` holds the project version and sets `update_changelog_on_bump: false`. Commitizen bump selects the version and creates the version commit and tag; git-cliff generates release notes in `docs/CHANGELOG.myst.md` from Conventional Commits and available tags. Preview the bump with:
 
 ```powershell
 pwsh.exe -File .\scripts\cz.ps1 bump --dry-run --yes
 ```
 
-A bump changes the version and changelog and creates a commit and tag. Before the first release, establish and publish a baseline tag matching the configured `cz.yaml` version. A normal bump requires at least one eligible conventional commit after that tag; if `HEAD` is at the baseline, `[NO_COMMITS_FOUND]` means no release was produced. Do not use `--allow-no-commit` unless a version-only release is intended. For a release, run the bump on a release branch, review and PR the generated commit, then push its tag after the PR merges. See the [full release procedure](../README.md#changelog-and-versions).
+The release sequence, including baseline-tag setup and post-merge tag publishing, is documented in the [full release procedure](../README.md#changelog-and-versions). In brief, preview the bump, run it on an approved release branch, then generate and review checked-in changelog notes with `pwsh.exe -File .\scripts\cliff.ps1` for the PR. The trusted `main` pipeline validates and publishes an artifact for its `main` checkout and available tags; this is not the release-branch snapshot or a replacement for checked-in notes through the approved PR workflow. Before the first release, establish and publish a baseline tag matching the configured `cz.yaml` version. A normal bump requires at least one eligible conventional commit after that tag; if `HEAD` is at the baseline, `[NO_COMMITS_FOUND]` means no release was produced. Do not use `--allow-no-commit` unless a version-only release is intended.

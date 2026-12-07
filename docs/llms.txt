@@ -19,6 +19,7 @@
 - [0003 bench refactoring sprints](ADR/0003-bench-refactoring-sprints.myst.md)
 - [Architecture Decision Records](ADR/AGENTS.md): This directory contains architectural and research decision records. Read the relevant ADR before work that may affect its decision. Check each record’s **Status**, **Supersedes**, and **Related** fields; distinguish accepted decisions from proposals and open questions. Preserve decision history and cross-references when updating records.
 - [Documentation router](AGENTS.myst.md): Read the guidance or plan relevant to your task:
+- [Changelog](CHANGELOG.myst.md): All notable changes to this project will be documented in this file.
 - [Agent workflow](agent-workflow.myst.md): This guide supplements the repository-wide agent instructions and the nearest `AGENTS.md` for the area being changed. See the human workflow for interactive workstation and pull-request operations.
 - [Agentic engineering loop](agentic-engineering-loop.myst.md): This repository treats agentic engineering as an iterative evidence process, not as a sequence of successful-looking tool calls. Agents can propose hypotheses and changes; explicit contracts define acceptance; executable evidence tests the proposed change against those contracts; counterexamples refine the implementation or the contract.
 - [Azure DevOps agentic-loop pilot baseline](agentic-loop-baseline.myst.md): This is the first end-to-end ADO pilot observation, not a before/after comparison. One successful run establishes a baseline; it does not show that the loop improved engineering outcomes.

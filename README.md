@@ -132,7 +132,7 @@ docs(agents): describe commit metadata
 ci(azure): validate pull-request commits
 ```
 
-Commit types and scopes make agent changes machine-readable; `cz changelog` can turn release-relevant commits into categorized notes.
+Commit types and scopes make agent changes machine-readable; git-cliff turns release-relevant Conventional Commits into categorized changelog notes.
 
 The local `commit-msg` hook runs `cz check`. Azure Build Validation and GitHub Actions validate all commits in each PR range. Git-generated merge messages beginning with `Merge` are allowed.
 
@@ -148,9 +148,10 @@ For agents and other non-interactive callers, pass the conventional subject dire
 git commit -m "docs(agents): describe commit metadata"
 ```
 
-Install the tools and hook once per clone. Keep the local Commitizen version aligned with CI:
+Install the tools and hook once per clone. On Windows, install git-cliff with WinGet; keep the Commitizen version aligned with CI:
 
 ```powershell
+winget install git-cliff
 uv tool install "commitizen==4.20.1"
 uv tool install pre-commit
 pre-commit install --hook-type commit-msg
@@ -158,6 +159,6 @@ pre-commit install --hook-type commit-msg
 
 ## Changelog and versions
 
-`cz.yaml` is the version source. `cz bump` updates it, generates the MyST-compatible `docs/CHANGELOG.myst.md`, and creates a version commit and tag. Preview with `pwsh.exe -File .\scripts\cz.ps1 bump --dry-run --yes`. Perform a release only when explicitly requested: run `pwsh.exe -File .\scripts\cz.ps1 bump --yes` from a release branch, review the generated version/changelog, and submit the commit through PR validation. Push the generated tag only after the PR merges.
+`cz.yaml` is the version source. `cz bump` remains the release mechanism: it selects the version and creates the version commit and tag; it does not update the changelog because `update_changelog_on_bump` is false. Git-cliff generates the MyST changelog from Conventional Commits and available Git tags. To prepare checked-in notes, preview with `pwsh.exe -File .\scripts\cliff.ps1 -OutputPath $env:TEMP\CHANGELOG.myst.md`; when a release is approved, preview the bump with `pwsh.exe -File .\scripts\cz.ps1 bump --dry-run --yes`, run `pwsh.exe -File .\scripts\cz.ps1 bump --yes` on the release branch, then run `pwsh.exe -File .\scripts\cliff.ps1` to generate `docs/CHANGELOG.myst.md`. Review and submit the bump commit and generated notes through the approved PR workflow; push the tag only after the PR merges. The trusted `main` pipeline publishes a separate `git-cliff-changelog` artifact after strict MyST and link validation. It reflects the `main` checkout and tags available to that build, not a release-branch snapshot, and does not replace release-PR checked-in notes. It writes only to artifact staging and never modifies the checked-in changelog, creates commits/tags, or pushes.
 
 Before the first release, create a tag matching the configured `cz.yaml` version on a baseline commit already merged to shared `main`, then publish that baseline tag so release clones can see it. A normal bump requires at least one eligible conventional commit after the matching tag. If `HEAD` is at the baseline, Commitizen returns `[NO_COMMITS_FOUND]` and makes no release; do not use `--allow-no-commit` unless a version-only release is explicitly intended. For later releases, preview and bump on the same release branch, and follow the post-merge tag-push rule above.
