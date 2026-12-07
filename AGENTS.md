@@ -18,6 +18,14 @@ This AGENTS.md is a router for top-level AGENTS.md files in `bench/` and
 `docs/`; their own routers link to more specific guidance for progressive
 disclosure. The TOC table above lists those top-level routers.
 
+## Repository hosting
+
+Azure DevOps (`origin`) is the authoritative repository host. GitHub (`personal`)
+is a read-only mirror. Create pull requests, merge changes, and perform other
+repository writes through Azure DevOps only; never push branches or open or
+merge pull requests on GitHub.
+
+
 Attn all agents, the following tools are made available to you when working
 in this repository. Make sure you are certain which tools need non-interactive
 flags, if needed/available, by using your web tools. If uncertain, an alternative
