@@ -2,7 +2,7 @@
 #
 # Setup:
 #   uv tool install prek
-#   prek install --scope repo -t pre-commit -t commit-msg
+#   prek install --scope repo
 #   prek run --all-files
 #
 # Update pinned versions later with:  prek update
@@ -10,6 +10,7 @@
 default_language_version:
   python: python3.12
 default_stages: [pre-commit]
+default_install_hook_types: [pre-commit, commit-msg]
 # Never touch generated / vendored / log / backup files.
 exclude: |
   (?x)^(
@@ -101,6 +102,16 @@ repos:
         language: system
         always_run: true
         pass_filenames: false
+
+      # The full API + bench test gate. Kept last so the fast checks fail
+      # before paying the cost of the test suite.
+      - id: local-tests
+        name: local tests (API + bench)
+        entry: python scripts/prek_tests.py
+        language: system
+        always_run: true
+        pass_filenames: false
+        stages: [pre-commit]
 
       - id: commitizen
         name: Commitizen conventional commit message
