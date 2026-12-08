@@ -42,3 +42,4 @@
 - [Replicated Benchmark Comparisons in Langfuse](plans/langfuse-benchmark-replicate-comparison-plan.myst.md): Implementation plan. Cohort comparisons are descriptive derived views; canonical
 - [Benchmark Run Scores in Langfuse Lite](plans/langfuse-benchmark-score-export-plan.myst.md): Plan and execution record. Benchmark artifacts stay canonical in the file-backed
 - [Benchmark Repeatability in Langfuse](plans/langfuse-benchmark-stability-plan.myst.md): Implementation plan. Repeatability summaries are descriptive views; canonical
+- [Security scanning](security-scanning.myst.md): The repository has two security layers: a fast secret scan in the pre-commit

@@ -31,7 +31,7 @@ class AdoClientCredentialTests(unittest.TestCase):
     @patch("ado_pr.Path.is_file", return_value=True)
     @patch(
         "ado_pr.dotenv_values",
-        return_value={"AZURE_USERNAME": "file-user", "AZURE_PASSWORD": "file-pass"},
+        return_value={"AZURE_USERNAME": "file-user", "AZURE_PASSWORD": "file-pass"},  # betterleaks:allow
     )
     def test_process_environment_credentials_take_precedence(
         self, _dotenv_values: Mock, _is_file: Mock
@@ -40,7 +40,7 @@ class AdoClientCredentialTests(unittest.TestCase):
             "os.environ",
             {
                 "AZURE_USERNAME": "environment-user",
-                "AZURE_PASSWORD": "environment-pass",
+                "AZURE_PASSWORD": "environment-pass",  # betterleaks:allow
                 "LOCALAPPDATA": r"C:\Users\test\AppData\Local",
             },
         ):

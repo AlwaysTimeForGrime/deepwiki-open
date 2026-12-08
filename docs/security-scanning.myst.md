@@ -1,0 +1,113 @@
+---
+title: "Security scanning: Betterleaks, Syft, Grype, Trivy, and OSV"
+description: "Local secret, SBOM, dependency, filesystem, and configuration scanning for the repository."
+keywords:
+  - security
+  - betterleaks
+  - syft
+  - grype
+  - trivy
+  - osv
+---
+(security-scanning)=
+# Security scanning
+
+The repository has two security layers: a fast secret scan in the pre-commit
+gate, and an on-demand SBOM/vulnerability scan that runs all five tools.
+
+## Tool roles
+
+| Tool | Role |
+| --- | --- |
+| **Betterleaks** | Staged-change secret scanning in `prek`; full tree scan in the security task. Drop-in Gitleaks successor. |
+| **Syft** | Generates a CycloneDX SBOM from the working tree. |
+| **Grype** | Scans the Syft SBOM for known vulnerabilities. |
+| **Trivy** | Scans the filesystem for vulnerabilities, secrets, and misconfigurations. |
+| **OSV-Scanner** | Scans lockfiles and manifests against the OSV database. |
+
+Grype, Trivy, and OSV overlap by design. The combined counts are a raw
+indicator, not a deduplicated vulnerability count. Triage from the individual
+reports.
+
+## Versions
+
+Tested with:
+
+- Betterleaks `1.10.1`
+- Syft `1.57.2`
+- Grype `0.122.1`
+- Trivy `0.77.0`
+- OSV-Scanner `2.7.1`
+
+Install on Windows with WinGet:
+
+```powershell
+winget install --id Betterleaks.Betterleaks -e
+winget install --id Anchore.Syft -e
+winget install --id Anchore.Grype -e
+winget install --id AquaSecurity.Trivy -e
+winget install --id Google.OSVScanner -e
+```
+
+## Pre-commit secret scanning
+
+`prek` runs Betterleaks on staged changes. It does not scan the full tree or
+history; `prek run --all-files` still only scans the staged diff. For a full
+tree scan, use the security task or run:
+
+```powershell
+betterleaks dir . --report-format json --report-path .security/security/betterleaks.json --redact --no-banner
+```
+
+## Full security scan
+
+```powershell
+# Default: fail on high or critical findings
+moon run root:security
+
+# Report everything without failing the gate
+moon run root:security-baseline
+
+# Direct invocation with options
+python scripts/security_scan.py --fail-on none
+python scripts/security_scan.py --skip trivy --fail-on critical
+python scripts/security_scan.py --offline
+```
+
+Output is written to `.security/security/` and is ignored by Git:
+
+```text
+.security/security/
+  sbom.cdx.json
+  betterleaks.json
+  grype.json
+  trivy.json
+  osv.json
+  summary.json
+  logs/
+```
+
+`summary.json` contains per-tool versions, durations, status, severity counts,
+and sample findings. The individual JSON reports contain the full results.
+
+## Gate semantics
+
+- Default `--fail-on high`: exit `1` when any tool reports a high or critical
+  finding.
+- `--fail-on none` records findings but exits `0`.
+- Exit `2` means a tool was missing, timed out, or produced an invalid report.
+- Unknown severities are reported but do not fail the gate.
+
+The gate is intentionally not part of `prek`: the scanners are slower, need
+vulnerability databases, and would make every commit expensive.
+
+## Offline behavior
+
+- Betterleaks and Syft do not need the network for a local tree scan.
+- Grype uses its locally cached vulnerability database.
+- Trivy uses `--skip-db-update` with `--offline`.
+- OSV-Scanner uses `--offline-vulnerabilities`.
+
+`--offline` assumes the databases are already cached. It does not populate
+them. Run once with network access, or provision the caches on the CI agent,
+before relying on offline mode.
