@@ -12,7 +12,7 @@ keywords:
 # Azure DevOps MCP capability matrix
 
 This matrix covers `azure-devops-full` from
-`@ninelives/azure-devops-mcp@2.11.1-onprem.5` against the LAN collection at
+`@ninelives/azure-devops-mcp@2.11.1-onprem.6` against the LAN collection at
 `https://192.168.1.5:8445/DefaultCollection`. The 2.11.1 server consolidates
 the older flat tool list into **44 tools** that expose multiple named actions.
 The exhaustive tool and action reference lives in the fork's

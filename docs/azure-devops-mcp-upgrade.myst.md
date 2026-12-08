@@ -32,7 +32,7 @@ Microsoft release, not a permanent divergent project.
 
 - Fork branch: `onprem/2.11`
 - Microsoft base: `600e6a0` (`v2.11.1`)
-- Active package: `@ninelives/azure-devops-mcp@2.11.1-onprem.5`
+- Active package: `@ninelives/azure-devops-mcp@2.11.1-onprem.6`
 - Surface: 44 tools exposing 116 actions
 - Fork test suite: 1458/1458
 - Verification: 42/44 tools exercised; the remaining two are Advanced Security,
@@ -203,7 +203,8 @@ Keep the previous line available as the rollback path.
 | `2.11.1-onprem.2` | Duplicate version bump; deprecated |
 | `2.11.1-onprem.3` | Commit-search routing fix |
 | `2.11.1-onprem.4` | Artifact-origin fix tagged but superseded before registry publication |
-| `2.11.1-onprem.5` | Active release; artifact-origin fix and full write-surface verification |
+| `2.11.1-onprem.5` | Previous release; artifact-origin fix and full write-surface verification |
+| `2.11.1-onprem.6` | Active release; ADO-hosted release pipeline, guard hardening, and publish helper |
 
 The historical `2.4.400-onprem.1` package remains published but is no longer
 wired.
