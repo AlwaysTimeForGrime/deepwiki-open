@@ -153,3 +153,6 @@ Refresh this matrix after a server or fork upgrade by re-running the read-only
 paths, the write actions with disposable artifacts, the pipeline-definition
 probe, and the alias smoke. Keep the status tied to the exact
 `@ninelives/azure-devops-mcp` version and the server build under test.
+
+Follow the [on-premises upgrade runbook](azure-devops-mcp-upgrade.myst.md) for
+the branch, cherry-pick, verification, publish, and consumer-switch sequence.
