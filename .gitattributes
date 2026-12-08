@@ -1,1 +1,5 @@
+# Repository policy: text files use LF in both the index and working tree.
+* text=auto eol=lf
+
+# Keep the lockfile explicitly text.
 api/uv.lock text eol=lf
