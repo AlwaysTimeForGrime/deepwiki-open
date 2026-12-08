@@ -1665,10 +1665,9 @@ Status is evidence, not a promise:
 - Pipeline definition creation was verified in the 2.4.400 baseline and
   remains covered by the Build read/write/execute PAT recommendation.
 - The historical 2.4.400 package remains published but is no longer wired.
-  `2.11.1-onprem.3` is the active dependency and the npm `latest` tag.
-- `2.11.1-onprem.2` is a duplicate version bump and is deprecated. The
-  `onprem` dist-tag still points to `.1` because tag changes require a separate
-  npm 2FA approval.
+  `2.11.1-onprem.3` is the active dependency; both npm `latest` and `onprem`
+  point to it.
+- `2.11.1-onprem.2` is a duplicate version bump and is deprecated.
 
 ## Maintenance
 
