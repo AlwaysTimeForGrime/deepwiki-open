@@ -153,6 +153,19 @@ python scripts/deptry_check.py
 ignored so this gate focuses on missing or misclassified dependencies. Remove
 that ignore temporarily when auditing unused dependencies.
 
+## Manual audit tasks
+
+These are intentionally not part of `local-checks`. Run them when reviewing a
+change or before a mirror push:
+
+| Task | Purpose |
+| --- | --- |
+| `moon run root:audit-git-sizer` | History size and blob audit. |
+| `moon run root:audit-vulture` | Dead-code audit; current baseline has known false positives. |
+| `moon run root:audit-zizmor` | Workflow security audit; current baseline has high-severity findings. |
+| `moon run root:audit-rumdl` | Markdown lint on active docs with MyST-hostile rules disabled. |
+| `moon run root:audit-yamllint` | Relaxed YAML style check. |
+
 ## Evaluated but not gated
 
 | Tool | Verdict |

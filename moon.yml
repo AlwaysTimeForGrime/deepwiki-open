@@ -69,6 +69,63 @@ tasks:
     options:
       cache: false
       runFromWorkspaceRoot: true
+  audit-vulture:
+    command: vulture
+    args:
+      - api/chat
+      - api/clients
+      - api/config
+      - api/rag
+      - api/routers
+      - api/schemas
+      - api/services
+      - scripts
+      - --min-confidence
+      - "80"
+    options:
+      cache: false
+      runFromWorkspaceRoot: true
+  audit-zizmor:
+    command: zizmor
+    args:
+      - --format
+      - plain
+      - .github/workflows
+    options:
+      cache: false
+      runFromWorkspaceRoot: true
+  audit-git-sizer:
+    command: git-sizer
+    options:
+      cache: false
+      runFromWorkspaceRoot: true
+  audit-rumdl:
+    command: rumdl
+    args:
+      - check
+      - docs
+      - --exclude
+      - docs/archive/**,openwiki/**
+      - --disable
+      - MD013,MD025,MD036,MD071
+      - --respect-gitignore
+    options:
+      cache: false
+      runFromWorkspaceRoot: true
+  audit-yamllint:
+    command: yamllint
+    args:
+      - -d
+      - relaxed
+      - .github/workflows/docs-hygiene.yml
+      - .github/workflows/openwiki-update.yml
+      - .github/workflows/codeql-commit.yml
+      - azure-pipelines.yml
+      - myst.yml
+      - moon.yml
+    options:
+      cache: false
+      runFromWorkspaceRoot: true
   api-tests:
     command: uv
     args:
