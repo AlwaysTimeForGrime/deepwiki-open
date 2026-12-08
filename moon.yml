@@ -39,6 +39,22 @@ tasks:
     options:
       cache: false
       runFromWorkspaceRoot: true
+  security:
+    command: python
+    args:
+      - scripts/security_scan.py
+    options:
+      cache: false
+      runFromWorkspaceRoot: true
+  security-baseline:
+    command: python
+    args:
+      - scripts/security_scan.py
+      - --fail-on
+      - none
+    options:
+      cache: false
+      runFromWorkspaceRoot: true
   api-tests:
     command: uv
     args:
