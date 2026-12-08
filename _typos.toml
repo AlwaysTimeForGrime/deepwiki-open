@@ -8,4 +8,5 @@ extend-exclude = [
 
 [default.extend-words]
 ba = "ba"
+certifi = "certifi"
 unparseable = "unparseable"
