@@ -90,6 +90,8 @@ The active `azure-devops-full` server loads all domains: core, work, work-items,
 
 A tool being available does not authorize an agent to mutate ADO state: create/update operations still require a specific user request and a bounded target. The full profile uses the broad PAT described above. The narrow `azure-devops` launcher remains available for manual read-limited use but is not wired into OMP or OpenCode.
 
+The [capability matrix](azure-devops-mcp-matrix.myst.md) records the per-tool read/write classification and the current on-premises verification status.
+
 ## Using code search
 
 `search_code` queries the server-side code index rather than the local worktree. Use it when the repository is not checked out, when the code lives in another project or branch, or when only the ADO MCP surface is available. For the current local checkout, `rg` remains faster and supports regex, multiline, ignored files, and uncommitted changes.
