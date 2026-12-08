@@ -1561,7 +1561,7 @@ Create a PAT for the `ub` Azure DevOps account with the scopes needed by all dom
 - **Project and Team: Read**
 - **Work Items: Read & write**
 - **Code: Read & write**
-- **Build: Read & execute**
+- **Build: Read, write, & execute**
 - **Wiki: Read & write**
 - **Test Management: Read & write**
 
@@ -1691,7 +1691,7 @@ broad host privileges.
 
 ## Verification and CI boundary
 
-The HTTPS route, authenticated project listing, and MCP handshake were smoke-tested. The full profile's `tools/list` exposes all 84 tools. Work item create/update, comments, related links, batch updates, and `Fixed in Commit` artifact links were exercised against the on-premises server with the forked dependency; Work Item Search reflected the new revision within a minute. The historical narrow pilot recorded plan and suite creation succeeding and Test Case work-item creation returning HTTP 401; that limitation applied to the narrow PAT and has not been re-tested against the broad full PAT. The package is optional developer tooling; ordinary tests require neither this MCP server nor its PAT. CI uses its pipeline-provided `System.AccessToken` only where YAML maps it; test execution does not depend on the MCP credential.
+The HTTPS route, authenticated project listing, and MCP handshake were smoke-tested. The full profile's `tools/list` exposes all 84 tools. Work item create/update, comments, related links, batch updates, and `Fixed in Commit` artifact links were exercised against the on-premises server with the forked dependency; Work Item Search reflected the new revision within a minute. Pipeline definition creation was also exercised through the MCP, and the disposable probe definition was deleted afterward. Build-stage mutation was not exercised. The historical narrow pilot recorded plan and suite creation succeeding and Test Case work-item creation returning HTTP 401; that limitation applied to the narrow PAT and has not been re-tested against the broad full PAT. The package is optional developer tooling; ordinary tests require neither this MCP server nor its PAT. CI uses its pipeline-provided `System.AccessToken` only where YAML maps it; test execution does not depend on the MCP credential.
 
 (azure-devops-pr-workflow)=
 ## Local PR workflow
