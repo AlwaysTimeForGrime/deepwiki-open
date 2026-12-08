@@ -16,10 +16,7 @@ moon run root:api-tests
 # Entire deepwiki-bench test suite
 moon run root:bench-tests
 
-# ADO read-only MCP tests under Node.js
-moon run root:ado-mcp-tests
-
-# API, benchmark, and ADO MCP test suites
+# API and benchmark test suites
 moon run root:tests
 
 # All test suites plus the documentation contracts
@@ -28,9 +25,8 @@ moon run root:local-checks
 
 `root:api-tests` uses `api/` with the `dev` extra. It excludes the integration
 directory, provider-calling embedder scripts, and tests marked `network`.
-`root:bench-tests` uses `bench/` with its `test` extra. `root:ado-mcp-tests`
-runs the read-only ADO MCP tests with Node.js. `root:tests` aggregates all
-three suites and does not run provider-backed or live-network Python tests.
+`root:bench-tests` uses `bench/` with its `test` extra. `root:tests` aggregates
+both suites and does not run provider-backed or live-network Python tests.
 
 The `pytest.ini` configuration applies repository-wide. The API and benchmark
 tasks pass explicit paths so pytest does not mix the two environments during
@@ -71,7 +67,7 @@ This request may clone a repository and invoke configured model providers.
 
 ## CI scope
 
-Azure Pipeline validation runs `tests/test_ado_pr.py`, `root:ado-mcp-tests`, and
-the documentation contracts. The GitHub documentation workflow runs the
-documentation contracts only. Neither pipeline claims to run the full API and
+Azure Pipeline validation runs `tests/test_ado_pr.py` and the documentation
+contracts. The GitHub documentation workflow runs the documentation contracts
+only. Neither pipeline claims to run the full API and
 benchmark suites; use the explicit local tasks above for those suites.
