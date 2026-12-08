@@ -90,7 +90,7 @@ The active `azure-devops-full` server loads all domains: core, work, work-items,
 
 A tool being available does not authorize an agent to mutate ADO state: create/update operations still require a specific user request and a bounded target. The full profile uses the broad PAT described above. The narrow `azure-devops` launcher remains available for manual read-limited use but is not wired into OMP or OpenCode.
 
-The [capability matrix](azure-devops-mcp-matrix.myst.md) records the per-tool read/write classification and the current on-premises verification status.
+The [capability matrix](azure-devops-mcp-matrix.myst.md) records the per-tool read/write classification and the current on-premises verification status. Upstream upgrades follow the [on-premises upgrade runbook](azure-devops-mcp-upgrade.myst.md): branch from the new Microsoft tag, replay only the port and fix commits, and keep released tags immutable.
 
 ## Using code search
 
