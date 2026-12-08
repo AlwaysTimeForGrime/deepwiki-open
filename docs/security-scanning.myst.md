@@ -125,12 +125,33 @@ before relying on offline mode.
   is advisory until those are resolved. It is intentionally not a blocking
   pre-commit hook yet.
 
+## Dependency hygiene (Deptry)
+
+Deptry is gated for missing, undeclared, and dev-only runtime imports in both
+Python projects. The configuration lives in each `pyproject.toml`:
+
+- `api`: `[tool.deptry]` with `known_first_party = ["api"]`, module maps for
+  `git`, `google`, and `dotenv`, and the `dev` group marked as development.
+- `bench`: first-party modules `bench`, `deepwiki_bench`, and
+  `deepwiki_bench_cli`, the `test` group marked as development, and nested
+  `tests/` excluded from import scanning.
+
+Run it with:
+
+```powershell
+moon run root:deptry
+python scripts/deptry_check.py
+```
+
+`prek` also runs it on every commit. `DEP002` (unused dependency) is currently
+ignored so this gate focuses on missing or misclassified dependencies. Remove
+that ignore temporarily when auditing unused dependencies.
+
 ## Evaluated but not gated
 
 | Tool | Verdict |
 | --- | --- |
 | **Vulture** | Manual dead-code audit. It found one real unreachable line (now fixed); the remaining hits are type-checking string annotations and unused API parameters. Not a gate. |
-| **Deptry** | Useful dependency audit, but needs `known_first_party`/optional-dependency configuration first. Current output is dominated by the `api` self-import and dev/docs extras. Not a gate yet. |
 | **Taplo** | `taplo lint` passes. `taplo fmt --check` wants to reformat three TOML files; TOML syntax is already covered by `check-toml`. Formatting is not gated. |
 | **Biome** | No JavaScript/TypeScript files in this repo. Not wired. |
 | **Hadolint** | No Dockerfiles in this repo. Not wired. |

@@ -55,6 +55,13 @@ tasks:
     options:
       cache: false
       runFromWorkspaceRoot: true
+  deptry:
+    command: python
+    args:
+      - scripts/deptry_check.py
+    options:
+      cache: false
+      runFromWorkspaceRoot: true
   api-tests:
     command: uv
     args:
@@ -125,6 +132,7 @@ tasks:
     deps:
       - root:tests
       - root:docs
+      - root:deptry
     options:
       cache: false
       runFromWorkspaceRoot: true
