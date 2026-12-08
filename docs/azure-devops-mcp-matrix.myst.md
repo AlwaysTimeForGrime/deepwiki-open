@@ -16,7 +16,7 @@ This matrix covers `azure-devops-full` from
 `https://192.168.1.5:8445/DefaultCollection`. The 2.11.1 server consolidates
 the older flat tool list into **44 tools** that expose multiple named actions.
 The exhaustive tool and action reference lives in the fork's
-[TOOLSET.md](https://github.com/AlwaysTimeForGrime/azure-devops-mcp/blob/onprem/2.11/docs/TOOLSET.md).
+[TOOLSET.md](https://github.com/AlwaysTimeForGrime/azure-devops-mcp/blob/v2.11.1-onprem.1/docs/TOOLSET.md).
 
 Status is evidence, not a promise:
 
@@ -33,12 +33,12 @@ Status is evidence, not a promise:
 | Work | 3 | 2 | 0 | Iterations, team settings, and capacity not exercised. |
 | Work items | 9 | 6 | 4 | Get, comments, links, batch update, and commit artifacts verified. |
 | Repositories | 11 | 4 | 1 | PR listing verified; file/PR write paths not exercised. |
-| Pipelines | 6 | 1 | 2 | Definition and build lists verified; runs, logs, artifacts, and stage mutation not exercised. |
+| Pipelines | 6 | 2 | 2 | Definition and build lists verified; runs, logs, artifacts, and stage mutation not exercised. |
 | Test Plans | 5 | 3 | 1 | Plan listing verified; suite/case writes not exercised. |
 | Wiki | 2 | 1 | 1 | Wiki listing verified; page reads and writes not exercised. |
 | Search | 3 | 0 | 3 | Code, wiki, and work-item search verified. |
 | Advanced Security | 2 | 0 | 0 | Cloud-only; expected to return not-supported on-premises. |
-| **Total** | **44** | **17** | **14** | The 2.11.1 surface is consolidated, not reduced. |
+| **Total** | **44** | **18** | **14** | The 2.11.1 surface is consolidated, not reduced. |
 
 ## Verified actions
 
@@ -102,6 +102,9 @@ Status is evidence, not a promise:
   remains covered by the Build read/write/execute PAT recommendation.
 - The historical 2.4.400 package remains published but is no longer wired;
   `2.11.1-onprem.1` is the active dependency.
+- npm `latest` and `onprem` both point to `.1`. The later
+  `2.11.1-onprem.2` build is the same code with only a version bump and is
+  deprecated as a duplicate.
 
 ## Maintenance
 
