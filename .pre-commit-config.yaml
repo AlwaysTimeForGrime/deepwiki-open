@@ -78,6 +78,21 @@ repos:
   # ---------------------------------------------------------------------------
   - repo: local
     hooks:
+      - id: actionlint
+        name: actionlint (GitHub Actions)
+        entry: actionlint
+        language: system
+        files: ^\.github/workflows/.*\.ya?ml$
+
+      # Security audit for workflow supply chain and permissions. Kept manual
+      # until the current high-severity findings are resolved.
+      - id: zizmor
+        name: zizmor (GitHub Actions security)
+        entry: zizmor --format plain
+        language: system
+        files: ^\.github/workflows/.*\.ya?ml$
+        stages: [manual]
+
       - id: agents-md-size
         name: AGENTS.md size and chain caps
         entry: python scripts/check_agents_md_size.py

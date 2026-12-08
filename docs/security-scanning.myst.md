@@ -111,3 +111,29 @@ vulnerability databases, and would make every commit expensive.
 `--offline` assumes the databases are already cached. It does not populate
 them. Run once with network access, or provision the caches on the CI agent,
 before relying on offline mode.
+
+## GitHub Actions workflows
+
+- `actionlint` runs in the pre-commit gate for `.github/workflows/*.yml`.
+- `zizmor` is a manual security audit:
+
+  ```powershell
+  prek run zizmor --stage manual --all-files
+  ```
+
+  Its current baseline includes high-severity unpinned-action findings, so it
+  is advisory until those are resolved. It is intentionally not a blocking
+  pre-commit hook yet.
+
+## Evaluated but not gated
+
+| Tool | Verdict |
+| --- | --- |
+| **Vulture** | Manual dead-code audit. It found one real unreachable line (now fixed); the remaining hits are type-checking string annotations and unused API parameters. Not a gate. |
+| **Deptry** | Useful dependency audit, but needs `known_first_party`/optional-dependency configuration first. Current output is dominated by the `api` self-import and dev/docs extras. Not a gate yet. |
+| **Taplo** | `taplo lint` passes. `taplo fmt --check` wants to reformat three TOML files; TOML syntax is already covered by `check-toml`. Formatting is not gated. |
+| **Biome** | No JavaScript/TypeScript files in this repo. Not wired. |
+| **Hadolint** | No Dockerfiles in this repo. Not wired. |
+
+Biome and Hadolint are worth revisiting if the frontend or container build
+files land here.
