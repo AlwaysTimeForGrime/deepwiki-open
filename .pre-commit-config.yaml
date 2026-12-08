@@ -84,6 +84,13 @@ repos:
         language: system
         files: ^\.github/workflows/.*\.ya?ml$
 
+      - id: deptry
+        name: deptry dependency hygiene
+        entry: python scripts/deptry_check.py
+        language: system
+        always_run: true
+        pass_filenames: false
+
       # Security audit for workflow supply chain and permissions. Kept manual
       # until the current high-severity findings are resolved.
       - id: zizmor
