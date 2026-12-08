@@ -1542,7 +1542,7 @@ keywords:
 # Azure DevOps MCP capability matrix
 
 This matrix covers `azure-devops-full` from
-`@ninelives/azure-devops-mcp@2.11.1-onprem.5` against the LAN collection at
+`@ninelives/azure-devops-mcp@2.11.1-onprem.6` against the LAN collection at
 `https://192.168.1.5:8445/DefaultCollection`. The 2.11.1 server consolidates
 the older flat tool list into **44 tools** that expose multiple named actions.
 The exhaustive tool and action reference lives in the fork's
@@ -1722,7 +1722,7 @@ Microsoft release, not a permanent divergent project.
 
 - Fork branch: `onprem/2.11`
 - Microsoft base: `600e6a0` (`v2.11.1`)
-- Active package: `@ninelives/azure-devops-mcp@2.11.1-onprem.5`
+- Active package: `@ninelives/azure-devops-mcp@2.11.1-onprem.6`
 - Surface: 44 tools exposing 116 actions
 - Fork test suite: 1458/1458
 - Verification: 42/44 tools exercised; the remaining two are Advanced Security,
@@ -1893,7 +1893,8 @@ Keep the previous line available as the rollback path.
 | `2.11.1-onprem.2` | Duplicate version bump; deprecated |
 | `2.11.1-onprem.3` | Commit-search routing fix |
 | `2.11.1-onprem.4` | Artifact-origin fix tagged but superseded before registry publication |
-| `2.11.1-onprem.5` | Active release; artifact-origin fix and full write-surface verification |
+| `2.11.1-onprem.5` | Previous release; artifact-origin fix and full write-surface verification |
+| `2.11.1-onprem.6` | Active release; ADO-hosted release pipeline, guard hardening, and publish helper |
 
 The historical `2.4.400-onprem.1` package remains published but is no longer
 wired.
@@ -1950,7 +1951,7 @@ o2ctl mcp mount azure-devops-full --replace --cwd . -- pwsh -NoLogo -NoProfile -
 
 `o2ctl` is OMP-managed shell tooling, not a system executable or Moon task.
 
-The dependency is the on-premises fork `@ninelives/azure-devops-mcp@2.11.1-onprem.5`, installed through an npm alias so the launcher keeps the `node_modules/@ahouben/azure-devops-mcp` path. The fork ports on-premises URL, TLS, search, and deployment context onto the consolidated 2.11.1 toolset, centralizes PAT rewriting with an exact-origin allowlist, routes raw search calls and artifact downloads through the on-premises collection, and removes the upstream `preinstall` registry mutation.
+The dependency is the on-premises fork `@ninelives/azure-devops-mcp@2.11.1-onprem.6`, installed through an npm alias so the launcher keeps the `node_modules/@ahouben/azure-devops-mcp` path. The fork ports on-premises URL, TLS, search, and deployment context onto the consolidated 2.11.1 toolset, centralizes PAT rewriting with an exact-origin allowlist, routes raw search calls and artifact downloads through the on-premises collection, and removes the upstream `preinstall` registry mutation.
 
 ## Credential setup
 
