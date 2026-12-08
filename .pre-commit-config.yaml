@@ -84,6 +84,15 @@ repos:
         language: system
         files: ^\.github/workflows/.*\.ya?ml$
 
+      # Reject workflow actions that are not pinned to a commit SHA. Offline so
+      # the check is deterministic; refresh pins deliberately with
+      # `pinact run -u` when updating actions.
+      - id: pinact
+        name: pinact (actions pinned to SHAs)
+        entry: pinact run --fix=false --no-api
+        language: system
+        files: ^\.github/workflows/.*\.ya?ml$
+
       - id: typos
         name: typos (source spellcheck)
         entry: typos
