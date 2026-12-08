@@ -417,7 +417,6 @@ def main(argv: list[str] | None = None) -> int:
         if shutil.which(executable) is None:
             tools[name] = {"status": "error", "error": f"{executable} was not found on PATH"}
             continue
-            continue
         if name in skipped:
             tools[name] = {"status": "skipped", "reason": "requested with --skip"}
             continue
