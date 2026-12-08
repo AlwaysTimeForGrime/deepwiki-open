@@ -121,9 +121,9 @@ before relying on offline mode.
   prek run zizmor --stage manual --all-files
   ```
 
-  Its current baseline includes high-severity unpinned-action findings, so it
-  is advisory until those are resolved. It is intentionally not a blocking
-  pre-commit hook yet.
+  All workflow actions are pinned to commit SHAs with `pinact`, so the current
+  baseline has no high-severity findings; four medium findings remain, mainly
+  workflow permissions. It is intentionally not a blocking pre-commit hook yet.
 
 ## Source spellcheck (typos)
 
