@@ -35,6 +35,8 @@ repos:
         exclude: ^docs/llms-full\.txt$
       - id: end-of-file-fixer
       - id: mixed-line-ending
+        # Repository policy is LF everywhere; .gitattributes enforces it in
+        # the index and this hook normalizes staged working-tree files.
         args: [--fix=lf]
       - id: check-merge-conflict
       - id: check-case-conflict
