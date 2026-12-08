@@ -86,7 +86,7 @@ The fork currently performs an unnecessary cloud tenant lookup during startup. T
 
 ## Available tools and write boundary
 
-The active `azure-devops-full` server loads all domains: core, work, work-items, search, test-plans, repositories, wiki, pipelines, and advanced-security. The 2.11.1 surface consolidates the old flat list into 44 tools that expose multiple named actions, of which 17 tools are write-capable across work items, repositories and pull requests, pipelines, wiki pages, and test plans. Advanced Security is cloud-only and returns a not-supported response on-premises.
+The active `azure-devops-full` server loads all domains: core, work, work-items, search, test-plans, repositories, wiki, pipelines, and advanced-security. The 2.11.1 surface consolidates the old flat list into 44 tools that expose multiple named actions, of which 18 tools are write-capable across work items, repositories and pull requests, pipelines, wiki pages, and test plans. Advanced Security is cloud-only and returns a not-supported response on-premises.
 
 A tool being available does not authorize an agent to mutate ADO state: create/update operations still require a specific user request and a bounded target. The full profile uses the broad PAT described above. The narrow `azure-devops` launcher remains available for manual read-limited use but is not wired into OMP or OpenCode.
 
