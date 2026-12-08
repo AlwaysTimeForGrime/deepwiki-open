@@ -115,15 +115,18 @@ before relying on offline mode.
 ## GitHub Actions workflows
 
 - `actionlint` runs in the pre-commit gate for `.github/workflows/*.yml`.
+- `pinact` runs in the pre-commit gate and rejects any workflow action that is
+  not pinned to a full 40-character commit SHA. Refresh pins deliberately with
+  `pinact run -u`, which also moves actions to their latest majors.
 - `zizmor` is a manual security audit:
 
   ```powershell
   prek run zizmor --stage manual --all-files
   ```
 
-  All workflow actions are pinned to commit SHAs with `pinact`, so the current
-  baseline has no high-severity findings; four medium findings remain, mainly
-  workflow permissions. It is intentionally not a blocking pre-commit hook yet.
+  The current baseline has no high-severity findings; four medium findings
+  remain, covering credential persistence and overly broad permissions. It is
+  intentionally not a blocking pre-commit hook yet.
 
 ## Source spellcheck (typos)
 
