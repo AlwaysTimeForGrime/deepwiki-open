@@ -12,11 +12,11 @@ keywords:
 # Azure DevOps MCP capability matrix
 
 This matrix covers `azure-devops-full` from
-`@ninelives/azure-devops-mcp@2.11.1-onprem.3` against the LAN collection at
+`@ninelives/azure-devops-mcp@2.11.1-onprem.5` against the LAN collection at
 `https://192.168.1.5:8445/DefaultCollection`. The 2.11.1 server consolidates
 the older flat tool list into **44 tools** that expose multiple named actions.
 The exhaustive tool and action reference lives in the fork's
-[TOOLSET.md](https://github.com/AlwaysTimeForGrime/azure-devops-mcp/blob/v2.11.1-onprem.3/docs/TOOLSET.md).
+[TOOLSET.md](https://github.com/AlwaysTimeForGrime/azure-devops-mcp/blob/v2.11.1-onprem.5/docs/TOOLSET.md).
 
 Status is evidence, not a promise:
 
@@ -30,121 +30,128 @@ Status is evidence, not a promise:
 | Domain | Tools | Write-capable tools | Verified tools | Notes |
 | --- | ---: | ---: | ---: | --- |
 | Core | 3 | 0 | 3 | Projects, teams, and identity lookup verified. |
-| Work | 3 | 2 | 1 | Iterations, team settings, and capacity paths verified; capacity is empty on this team. |
-| Work items | 9 | 6 | 6 | WIQL, backlogs, get, comments, links, batch update, and commit artifacts verified. |
-| Repositories | 11 | 4 | 7 | Repository, branch, file, PR, thread, org-PR, and commit-search reads verified. |
-| Pipelines | 6 | 2 | 5 | Definition, build, status, changes, logs, runs, and artifact lists verified. |
-| Test Plans | 5 | 3 | 2 | Plans, suites, cases, and build test results verified. |
-| Wiki | 2 | 1 | 1 | Wiki/page listing and page reads verified. |
+| Work | 3 | 2 | 3 | Iteration create/assign, capacity update, and reads verified. |
+| Work items | 9 | 6 | 9 | WIQL, backlogs/reorder, CRUD, comments, links, PR/artifact links, and attachments verified. |
+| Repositories | 11 | 4 | 11 | Branch, file create/update, PR/thread writes, and commit search verified. |
+| Pipelines | 6 | 2 | 6 | Definition/build/run/log/artifact reads, pipeline writes, and artifact download verified. |
+| Test Plans | 5 | 3 | 5 | Plan/suite/case creation, case assignment, step updates, and reads verified. |
+| Wiki | 2 | 1 | 2 | Wiki/page reads and page create/update verified on a disposable project wiki. |
 | Search | 3 | 0 | 3 | Code, wiki, and work-item search verified. |
 | Advanced Security | 2 | 0 | 0 | Cloud-only; expected to return not-supported on-premises. |
-| **Total** | **44** | **18** | **28** | The 2.11.1 surface is consolidated, not reduced. |
+| **Total** | **44** | **18** | **42** | Every non-cloud tool and every write action was exercised. |
 
-## Verified actions
-
-### Core
-
-- `core_list_projects` — project listing.
-- `core_list_project_teams` — team listing (`deepwiki-open Team`).
-- `core_get_identity_ids` — display-name lookup (`Adrian Garcia`).
+## Verified write actions
 
 ### Work
 
-- `work` — `list_iterations`, `list_team_iterations`,
-  `get_team_settings`, `get_team_capacity`, and
-  `get_iteration_capacities`. Capacity calls returned an empty assignment for
-  the current sprint rather than an API failure.
+- `work_iteration_write` — `create`, `assign` (disposable iteration created and
+  assigned to `deepwiki-open Team`).
+- `work_capacity_write` — `update` (1 capacity/day plus a day off, read back
+  through `work get_team_capacity`).
 
 ### Work items
 
-- `wit_query` — `wiql`.
-- `wit_backlog` — `list`, `list_work_items`.
-- `wit_work_item` — `get`, `list_comments`.
-- `wit_work_item_write` — `update_batch`.
-- `wit_work_item_comment_write` — `add` (Markdown transport).
-- `wit_work_item_link_write` — `link`, `add_artifact_link`
-  (`Fixed in Commit`).
+- `wit_work_item_write` — `create`, `update` with a `/rev` test,
+  `update_batch`, `add_child`.
+- `wit_work_item_comment_write` — `add`, `update` (comment version advanced and
+  the new text was read back).
+- `wit_work_item_link_write` — `link`, `unlink`, `link_to_pull_request`,
+  `add_artifact_link`.
+- `wit_backlog` — `reorder` with two disposable tasks; direct backlog read
+  confirmed the new order.
+- `wit_work_item_attachment_upload` — uploaded a base64 text attachment.
+- `wit_work_item_attachment_link` — linked it to a disposable work item and
+  read the `AttachedFile` relation back.
+- `wit_work_item_attachment` — downloaded the attachment content.
 
 ### Repositories
 
-- `repo_repository` — `get`, `list`.
-- `repo_branch` — `list`, `get`.
-- `repo_file` — `list_directory`, `get_content`.
-- `repo_pull_request` — `list`, `get`.
-- `repo_pull_request_thread` — `list`.
-- `repo_pull_request_org` — organization-wide pull-request listing.
-- `repo_search_commits` — endpoint reachable and authenticated. The server
-  returned zero matches for every tested query, including known commit
-  subjects, so the on-premises commit index is empty or unavailable.
+- `repo_create_branch` — created a disposable branch from `main`.
+- `repo_file_write` — `create` and `update` on the disposable branch, with a
+  content read-back.
+- `repo_pull_request_write` — `create`, `update`, `update_reviewers`, `vote`
+  (Approved vote recorded as 10), and abandonment through `update`.
+- `repo_pull_request_thread_write` — `create`, `reply`, `update`,
+  `update_status` (thread ended `fixed`).
 
 ### Pipelines
 
-- `pipelines_definition` — `list`, `list_revisions`.
-- `pipelines_build` — `list`, `get_status`, `get_changes`.
-- `pipelines_build_log` — `list`, `get_content`.
-- `pipelines_run` — `list`, `get`.
-- `pipelines_artifact` — `list`.
+- `pipelines_write` — `create_pipeline`, `rename_pipeline`, `run_pipeline`
+  (preview and a real disposable run), and `update_build_stage` (`Cancel` on
+  the implicit `__default` stage; build 191 ended `canceled`).
+- `pipelines_artifact` — `list` and `download` (2,078-byte
+  `agent-run-evidence` artifact from build 183).
 
 ### Test Plans
 
-- `testplan` — `list_plans`, `list_suites`, `list_cases`.
-- `testplan_show_test_results_from_build_id` — build test results.
+- `testplan_test_plan_write` — `create`.
+- `testplan_test_suite_write` — `create`, `add_test_cases`.
+- `testplan_test_case_write` — `create`, `update_steps`.
 
 ### Wiki
 
-- `wiki` — `list_wikis`, `get_wiki`, `list_pages`, `get_page`,
-  `get_page_content`.
+- `wiki_upsert_page` — created and updated `/mcp-verify-*` on a disposable
+  project wiki, with content read-back.
 
-### Search
+## Verified read paths
 
-- `search_code` — 37 hits for `README`, 67 for `deepwiki`.
-- `search_wiki` — 8 hits for `openwiki`, 13 for `repository`.
-- `search_workitem` — 6 hits for `pilot`, 8 for `deepwiki`.
+- `core_list_projects`, `core_list_project_teams`, `core_get_identity_ids`.
+- `work` iterations, team iterations, team settings, team capacity, and
+  iteration capacities.
+- `wit_query` WIQL, `wit_backlog` list/list_work_items, `wit_work_item` get and
+  list_comments.
+- `repo_repository`, `repo_branch`, `repo_file`, `repo_pull_request`,
+  `repo_pull_request_thread`, `repo_pull_request_org`, `repo_search_commits`.
+- `pipelines_definition`, `pipelines_build`, `pipelines_build_log`,
+  `pipelines_run`, `pipelines_artifact`.
+- `testplan` plans/suites/cases and
+  `testplan_show_test_results_from_build_id`.
+- `wiki` list/get/pages/page content.
+- `search_code`, `search_wiki`, `search_workitem`.
 
-## Not exercised
+## Coverage boundary
 
-- **Work**: `work_iteration_write`, `work_capacity_write`.
-- **Work items**: `wit_work_item_attachment`,
-  `wit_work_item_attachment_upload`, `wit_work_item_attachment_link`, child
-  creation, unlink, and PR linking.
-- **Repositories**: `repo_file_write`, `repo_pull_request_write`,
-  `repo_pull_request_thread_write`, and `repo_create_branch`.
-- **Pipelines**: `pipelines_write` (run/create/rename and stage mutation).
-- **Test Plans**: `testplan_test_plan_write`, `testplan_test_suite_write`, and
-  `testplan_test_case_write`.
-- **Wiki**: `wiki_upsert_page`.
-- **Advanced Security**: both tools are cloud-only.
+- **Advanced Security** is cloud-only and returns the expected not-supported
+  response on-premises.
+- Every write action listed above was exercised. Secondary read actions within
+  otherwise-verified tools (for example `wit_work_item get_batch`,
+  `list_revisions`, `my`, `list_for_iteration`, `list_for_artifact`, and
+  `get_type`) were not individually exercised.
+- `repo_search_commits` returns HTTP 200 but zero matches for every tested
+  query, including known commit subjects. The on-premises commit index is empty
+  or unavailable; this is not an authentication failure.
 
 ## Verification notes
 
 - The 2026-12-08 read-only pass ran **41 steps with 0 unexpected failures**
-  against the published `2.11.1-onprem.3` package through the normal
-  `scripts/ado_devops_mcp.ps1` launcher. It covered work, WIQL, backlogs,
-  identity, repositories/tree/files, PRs/threads, pipelines, test plans, and
-  wiki reads. `tools/list` reported 44 tools.
-- `repo_search_commits` originally targeted the cloud `almsearch` host and
-  returned HTTP 401 on-premises. It now uses the collection URL and returns
-  HTTP 200. The remaining zero-result behavior is a server indexing limitation,
-  not an authentication failure.
-- Team and iteration capacity returned an empty assignment, which the tool
-  reports as `isError` text. The API call itself succeeded.
-- `core_get_identity_ids` needs a specific display name; a substring such as
-  `Adrian` returns no identities, while `Adrian Garcia` resolves.
-- Wiki paths are page paths such as `/INSTRUCTIONS`, not git paths such as
-  `/openwiki/INSTRUCTIONS.md`.
-- Work item #9 is the write smoke artifact: Done, rev 14, with comments,
-  related links, and `Fixed in Commit` artifacts. Work item #16 records this
-  verification pass.
+  against the published package through the normal
+  `scripts/ado_devops_mcp.ps1` launcher.
+- The write pass exercised **all 18 write-capable tools** against disposable
+  artifacts: an iteration, two backlog tasks, an attachment, a branch and
+  file, a pull request and thread, a test plan/suite/case, a project wiki, and
+  a pipeline definition/run.
+- Two port defects were found and fixed. `repo_search_commits` still targeted
+  the cloud `almsearch` host in `.3`; it now uses the collection URL.
+  `pipelines_artifact` rejected the on-premises origin as untrusted in `.3`;
+  `.5` allows the exact configured collection origin while continuing to
+  reject other origins.
+- The fork suite is **1458/1458** and the build passes.
+- Work item #9 is the write smoke artifact; #16 records the read-only pass;
+  #17 records the full write pass.
+- `.5` is the published, pinned build and the npm `latest` tag. `.4` was
+  tagged but superseded before registry publication. The `onprem` dist-tag
+  still points to `.3` because tag changes require a separate npm 2FA
+  approval.
+- Cleanup: disposable work items, iterations, test artifacts, branch, pipeline
+  definition, and wiki were deleted. PR #56 remains abandoned (Azure DevOps
+  does not delete pull requests). The uploaded attachment blob remains
+  orphaned because the WIT attachment API rejects `DELETE` with HTTP 405.
 - Pipeline definition creation was verified in the 2.4.400 baseline and
   remains covered by the Build read/write/execute PAT recommendation.
-- The historical 2.4.400 package remains published but is no longer wired.
-  `2.11.1-onprem.3` is the active dependency; both npm `latest` and `onprem`
-  point to it.
-- `2.11.1-onprem.2` is a duplicate version bump and is deprecated.
 
 ## Maintenance
 
 Refresh this matrix after a server or fork upgrade by re-running the read-only
-paths, the work-item write smoke test, the pipeline-definition probe, and the
-alias smoke. Keep the status tied to the exact
+paths, the write actions with disposable artifacts, the pipeline-definition
+probe, and the alias smoke. Keep the status tied to the exact
 `@ninelives/azure-devops-mcp` version and the server build under test.
