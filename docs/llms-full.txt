@@ -1527,7 +1527,7 @@ This baseline records process and validation outcomes only. It makes no claim ab
 <!-- source: docs/azure-devops-mcp-matrix.myst.md -->
 ---
 title: "Azure DevOps MCP capability matrix"
-description: "Tool inventory, read/write access, and on-premises verification status for the full Azure DevOps MCP server."
+description: "Domain coverage, write surface, and on-premises verification status for the consolidated Azure DevOps MCP 2.11.1 toolset."
 keywords:
   - azure-devops
   - mcp
@@ -1538,184 +1538,104 @@ keywords:
 (azure-devops-mcp-matrix)=
 # Azure DevOps MCP capability matrix
 
-This matrix covers the `azure-devops-full` server from
-`@ninelives/azure-devops-mcp@2.4.400-onprem.1` against the LAN collection at
-`https://192.168.1.5:8445/DefaultCollection`. It records the tool inventory,
-read/write classification, and what was exercised during the 2026-12-07
-verification pass.
+This matrix covers `azure-devops-full` from
+`@ninelives/azure-devops-mcp@2.11.1-onprem.1` against the LAN collection at
+`https://192.168.1.5:8445/DefaultCollection`. The 2.11.1 server consolidates
+the older flat tool list into **44 tools** that expose multiple named actions.
+The exhaustive tool and action reference lives in the fork's
+[TOOLSET.md](https://github.com/AlwaysTimeForGrime/azure-devops-mcp/blob/onprem/2.11/docs/TOOLSET.md).
 
 Status is evidence, not a promise:
 
-- ✅ verified against the on-premises server
-- ➖ present in the catalog, but not exercised in this pass
+- ✅ verified against the on-premises server in the 2026-12-08 pass
+- ➖ present, but not exercised in this pass
 - ☁️ cloud-only; not supported by Azure DevOps Server
-- **Write** tools still require a specific user request and a bounded target.
+- **Write** actions still require a specific user request and a bounded target.
 
 ## Domain summary
 
-| Domain | Tools | Read | Write | Verified | Notes |
-| --- | ---: | ---: | ---: | ---: | --- |
-| Core | 3 | 3 | 0 | 2 | Projects and teams verified; identity lookup not exercised. |
-| Work | 7 | 4 | 3 | 1 | Iterations verified; capacity and assignment writes not exercised. |
-| Work items | 20 | 11 | 9 | 12 | Read/write paths verified, including comments and links. |
-| Search | 3 | 3 | 0 | 3 | Code, wiki, and work-item search verified. |
-| Test Plans | 9 | 4 | 5 | 1 | Plan listing verified; suite/case writes not retested with the broad PAT. |
-| Repositories / PRs | 20 | 12 | 8 | 1 | PR listing verified; create/review paths not exercised. |
-| Wiki | 6 | 5 | 1 | 1 | Wiki listing verified; page reads and writes not exercised. |
-| Pipelines | 14 | 11 | 3 | 3 | Build/definition reads and definition creation verified. |
-| Advanced Security | 2 | 2 | 0 | 0 | Cloud-only; expected to return not-supported on-premises. |
-| **Total** | **84** | **55** | **29** | **24** | 29 write-capable tools. |
+| Domain | Tools | Write-capable tools | Verified tools | Notes |
+| --- | ---: | ---: | ---: | --- |
+| Core | 3 | 0 | 2 | Projects and teams verified; identity lookup not exercised. |
+| Work | 3 | 2 | 0 | Iterations, team settings, and capacity not exercised. |
+| Work items | 9 | 6 | 4 | Get, comments, links, batch update, and commit artifacts verified. |
+| Repositories | 11 | 4 | 1 | PR listing verified; file/PR write paths not exercised. |
+| Pipelines | 6 | 1 | 2 | Definition and build lists verified; runs, logs, artifacts, and stage mutation not exercised. |
+| Test Plans | 5 | 3 | 1 | Plan listing verified; suite/case writes not exercised. |
+| Wiki | 2 | 1 | 1 | Wiki listing verified; page reads and writes not exercised. |
+| Search | 3 | 0 | 3 | Code, wiki, and work-item search verified. |
+| Advanced Security | 2 | 0 | 0 | Cloud-only; expected to return not-supported on-premises. |
+| **Total** | **44** | **17** | **14** | The 2.11.1 surface is consolidated, not reduced. |
 
-## Core
+## Verified actions
 
-| Tool | Access | Status | Notes |
-| --- | --- | --- | --- |
-| `core_get_identity_ids` | Read | ➖ | Not exercised. |
-| `core_list_project_teams` | Read | ✅ | Returned `deepwiki-open Team`. |
-| `core_list_projects` | Read | ✅ | Returned the `deepwiki-open` project. |
+### Core
 
-## Work
+- `core_list_projects` — project listing.
+- `core_list_project_teams` — team listing (`deepwiki-open Team`).
 
-| Tool | Access | Status | Notes |
-| --- | --- | --- | --- |
-| `work_assign_iterations` | Write | ➖ | Not exercised. |
-| `work_create_iterations` | Write | ➖ | Not exercised. |
-| `work_get_iteration_capacities` | Read | ➖ | Not exercised. |
-| `work_get_team_capacity` | Read | ➖ | Not exercised. |
-| `work_list_iterations` | Read | ✅ | Returned the `deepwiki-open` iteration. |
-| `work_list_team_iterations` | Read | ➖ | Not exercised. |
-| `work_update_team_capacity` | Write | ➖ | Not exercised. |
+### Work items
 
-## Work items
+- `wit_work_item` — `get`, `list_comments`.
+- `wit_work_item_write` — `update_batch`.
+- `wit_work_item_comment_write` — `add` (Markdown transport).
+- `wit_work_item_link_write` — `link`, `add_artifact_link`
+  (`Fixed in Commit`).
 
-| Tool | Access | Status | Notes |
-| --- | --- | --- | --- |
-| `wit_add_artifact_link` | Write | ✅ | Added a `Fixed in Commit` link. |
-| `wit_add_child_work_items` | Write | ➖ | Uses the patched PAT-aware auth path; not exercised live. |
-| `wit_add_work_item_comment` | Write | ✅ | Fork fix uses Basic auth and `7.1-preview.4` on-premises. |
-| `wit_create_work_item` | Write | ✅ | Created Task #9 for the write-surface probe. |
-| `wit_get_query` | Read | ➖ | Not exercised; requires a query path or ID. |
-| `wit_get_query_results_by_id` | Read | ➖ | Not exercised. |
-| `wit_get_work_item` | Read | ✅ | Read Tasks #1, #8, and #9 with relations. |
-| `wit_get_work_item_type` | Read | ✅ | Returned Task and Test Case states and fields. |
-| `wit_get_work_items_batch_by_ids` | Read | ✅ | Batch-read Tasks #1 and #8. |
-| `wit_get_work_items_for_iteration` | Read | ➖ | Not exercised. |
-| `wit_link_work_item_to_pull_request` | Write | ➖ | Not exercised. |
-| `wit_list_backlog_work_items` | Read | ➖ | Not exercised. |
-| `wit_list_backlogs` | Read | ➖ | Not exercised. |
-| `wit_list_work_item_comments` | Read | ✅ | Read the fork and direct-REST comments on Task #9. |
-| `wit_list_work_item_revisions` | Read | ✅ | Read Task #9 revisions. |
-| `wit_my_work_items` | Read | ✅ | Returned the current user's work items. |
-| `wit_update_work_item` | Write | ✅ | Moved Task #9 through `To Do`, `Doing`, and `Done`. |
-| `wit_update_work_items_batch` | Write | ✅ | Batch-updated Task #9 tags through the fork. |
-| `wit_work_item_unlink` | Write | ➖ | Not exercised. |
-| `wit_work_items_link` | Write | ✅ | Created a related link from Task #9 to Task #1 through the fork. |
+### Search
 
-## Search
+- `search_code` — 37 hits for `README`, 67 for `deepwiki`.
+- `search_wiki` — 8 hits for `openwiki`, 13 for `repository`.
+- `search_workitem` — 6 hits for `pilot`, 8 for `deepwiki`.
 
-| Tool | Access | Status | Notes |
-| --- | --- | --- | --- |
-| `search_code` | Read | ✅ | 37 hits for `README`, 67 for `deepwiki`. |
-| `search_wiki` | Read | ✅ | 8 hits for `openwiki`, 13 for `repository`. |
-| `search_workitem` | Read | ✅ | 6 hits for `pilot`, 8 for `deepwiki`. |
+### Pipelines
 
-## Test Plans
+- `pipelines_definition` — `list` returned definitions 2 and 3.
+- `pipelines_build` — `list` returned recent builds.
 
-| Tool | Access | Status | Notes |
-| --- | --- | --- | --- |
-| `testplan_add_test_cases_to_suite` | Write | ➖ | Not exercised. |
-| `testplan_create_test_case` | Write | ➖ | Historical narrow-PAT creation returned HTTP 401; not retested with the broad PAT. |
-| `testplan_create_test_plan` | Write | ➖ | Not exercised. |
-| `testplan_create_test_suite` | Write | ➖ | Not exercised. |
-| `testplan_list_test_cases` | Read | ➖ | Not exercised. |
-| `testplan_list_test_plans` | Read | ✅ | Returned plan `Agentic Engineering Pilot` (id 3). |
-| `testplan_list_test_suites` | Read | ➖ | Not exercised. |
-| `testplan_show_test_results_from_build_id` | Read | ➖ | Not exercised. |
-| `testplan_update_test_case_steps` | Write | ➖ | Not exercised. |
+### Repositories
 
-## Repositories and pull requests
+- `repo_pull_request` — `list` for active pull requests.
 
-| Tool | Access | Status | Notes |
-| --- | --- | --- | --- |
-| `repo_create_branch` | Write | ➖ | Not exercised. |
-| `repo_create_pull_request` | Write | ➖ | Not exercised. |
-| `repo_create_pull_request_thread` | Write | ➖ | Not exercised. |
-| `repo_get_branch_by_name` | Read | ➖ | Not exercised. |
-| `repo_get_pull_request_by_id` | Read | ➖ | Not exercised. |
-| `repo_get_repo_by_name_or_id` | Read | ➖ | Not exercised. |
-| `repo_list_branches_by_repo` | Read | ➖ | Not exercised. |
-| `repo_list_directory` | Read | ➖ | Not exercised. |
-| `repo_list_my_branches_by_repo` | Read | ➖ | Not exercised. |
-| `repo_list_pull_request_thread_comments` | Read | ➖ | Not exercised. |
-| `repo_list_pull_request_threads` | Read | ➖ | Not exercised. |
-| `repo_list_pull_requests_by_commits` | Read | ➖ | Not exercised. |
-| `repo_list_pull_requests_by_repo_or_project` | Read | ✅ | Listed active PRs for the project. |
-| `repo_list_repos_by_project` | Read | ➖ | Not exercised. |
-| `repo_reply_to_comment` | Write | ➖ | Not exercised. |
-| `repo_search_commits` | Read | ➖ | Not exercised. |
-| `repo_update_pull_request` | Write | ➖ | Not exercised. |
-| `repo_update_pull_request_reviewers` | Write | ➖ | Not exercised. |
-| `repo_update_pull_request_thread` | Write | ➖ | Not exercised. |
-| `repo_vote_pull_request` | Write | ➖ | Not exercised. |
+### Test Plans
 
-## Wiki
+- `testplan` — `list_plans` returned `Agentic Engineering Pilot` (id 3).
 
-| Tool | Access | Status | Notes |
-| --- | --- | --- | --- |
-| `wiki_create_or_update_page` | Write | ➖ | Not exercised. |
-| `wiki_get_page` | Read | ➖ | Not exercised. |
-| `wiki_get_page_content` | Read | ➖ | Not exercised. |
-| `wiki_get_wiki` | Read | ➖ | Not exercised. |
-| `wiki_list_pages` | Read | ➖ | Not exercised. |
-| `wiki_list_wikis` | Read | ✅ | Returned the `openwiki` wiki. |
+### Wiki
 
-## Pipelines
+- `wiki` — `list_wikis` returned the `openwiki` wiki.
 
-| Tool | Access | Status | Notes |
-| --- | --- | --- | --- |
-| `pipelines_create_pipeline` | Write | ✅ | Created a disposable probe definition; deleted afterward. |
-| `pipelines_download_artifact` | Read | ➖ | Not exercised. |
-| `pipelines_get_build_changes` | Read | ➖ | Not exercised. |
-| `pipelines_get_build_definition_revisions` | Read | ➖ | Not exercised. |
-| `pipelines_get_build_definitions` | Read | ✅ | Returned definitions 2 and 3. |
-| `pipelines_get_build_log` | Read | ➖ | Not exercised. |
-| `pipelines_get_build_log_by_id` | Read | ➖ | Not exercised. |
-| `pipelines_get_build_status` | Read | ➖ | Not exercised. |
-| `pipelines_get_builds` | Read | ✅ | Returned recent builds. |
-| `pipelines_get_run` | Read | ➖ | Not exercised. |
-| `pipelines_list_artifacts` | Read | ➖ | Not exercised. |
-| `pipelines_list_runs` | Read | ➖ | Not exercised. |
-| `pipelines_run_pipeline` | Write | ➖ | Not exercised. |
-| `pipelines_update_build_stage` | Write | ➖ | Uses the patched auth path; build-stage mutation not exercised. |
+## Not exercised
 
-## Advanced Security
-
-| Tool | Access | Status | Notes |
-| --- | --- | --- | --- |
-| `advsec_get_alert_details` | Read | ☁️ | Cloud-only; returns not-supported on-premises. |
-| `advsec_get_alerts` | Read | ☁️ | Cloud-only; returns not-supported on-premises. |
+- **Work**: `work`, `work_iteration_write`, `work_capacity_write`.
+- **Work items**: `wit_query`, `wit_backlog`, attachments, child creation,
+  unlink, and PR linking.
+- **Repositories**: repository/file/branch reads and writes, PR get/create/
+  update/reviewers/votes, PR threads, commit search.
+- **Pipelines**: runs, build status/changes/logs, artifacts, pipeline run/
+  create/rename, build-stage mutation.
+- **Test Plans**: suite/case listing and all write actions.
+- **Wiki**: page listing, page reads, and page upsert.
+- **Advanced Security**: both tools are cloud-only.
 
 ## Verification notes
 
-- The live pass used Task #9, a disposable pipeline definition, and the
-  existing build, wiki, test-plan, and PR records. The pipeline probe was
-  deleted; the work item remains as a smoke-test artifact.
-- The forked dependency fixed the on-premises `Bearer` auth failure in the
-  fetch-based work-item and pipeline tools and selected `7.1-preview.4` for
-  work-item comments.
-- `➖` means the tool was not exercised, not that it failed. The catalog is
-  broader than the paths needed for the verification pass.
-- Test Plan writes still carry the historical narrow-PAT uncertainty; the
-  broad PAT and Enterprise access have not been used for a test-case write.
-- Advanced Security is a cloud-only service; its tools should not be used as
-  an on-premises capability check.
+- The 2.11.1 live pass reported **44 tools and 0 failed steps**, using a
+  temporary launcher pointed at the port build. A second pass through the
+  published npm alias also reported 0 failed steps.
+- Work item #9 is the smoke artifact: Done, rev 14, with comments, related
+  links, and `Fixed in Commit` artifacts.
+- Pipeline definition creation was verified in the 2.4.400 baseline and
+  remains covered by the Build read/write/execute PAT recommendation.
+- The historical 2.4.400 package remains published but is no longer wired;
+  `2.11.1-onprem.1` is the active dependency.
 
 ## Maintenance
 
 Refresh this matrix after a server or fork upgrade by re-running the read-only
-paths, the work-item write smoke test, and the pipeline-definition probe. Keep
-the status tied to the exact `@ninelives/azure-devops-mcp` version and the
-server build under test.
+paths, the work-item write smoke test, the pipeline-definition probe, and the
+alias smoke. Keep the status tied to the exact
+`@ninelives/azure-devops-mcp` version and the server build under test.
 
 <!-- source: docs/azure-devops-mcp.myst.md -->
 ---
@@ -1744,7 +1664,7 @@ o2ctl mcp mount azure-devops-full --replace --cwd . -- pwsh -NoLogo -NoProfile -
 
 `o2ctl` is OMP-managed shell tooling, not a system executable or Moon task.
 
-The dependency is the on-premises auth fork `@ninelives/azure-devops-mcp@2.4.400-onprem.1`, installed through an npm alias so the launcher keeps the `node_modules/@ahouben/azure-devops-mcp` path. The fork uses PAT-aware Basic auth for the fetch-based work-item and pipeline tools, uses the on-premises work-item comment API version, and removes the upstream `preinstall` registry mutation.
+The dependency is the on-premises fork `@ninelives/azure-devops-mcp@2.11.1-onprem.1`, installed through an npm alias so the launcher keeps the `node_modules/@ahouben/azure-devops-mcp` path. The fork ports on-premises URL, TLS, search, and deployment context onto the consolidated 2.11.1 toolset, centralizes PAT rewriting with an exact-origin allowlist, and removes the upstream `preinstall` registry mutation.
 
 ## Credential setup
 
@@ -1806,7 +1726,7 @@ The fork currently performs an unnecessary cloud tenant lookup during startup. T
 
 ## Available tools and write boundary
 
-The active `azure-devops-full` server loads all domains: core, work, work-items, search, test-plans, repositories, wiki, pipelines, and advanced-security. It exposes 84 tools, of which 29 are write-capable across work items, repositories and pull requests, pipelines, wiki pages, and test plans. Advanced Security is cloud-only and returns a not-supported response on-premises.
+The active `azure-devops-full` server loads all domains: core, work, work-items, search, test-plans, repositories, wiki, pipelines, and advanced-security. The 2.11.1 surface consolidates the old flat list into 44 tools that expose multiple named actions, of which 17 tools are write-capable across work items, repositories and pull requests, pipelines, wiki pages, and test plans. Advanced Security is cloud-only and returns a not-supported response on-premises.
 
 A tool being available does not authorize an agent to mutate ADO state: create/update operations still require a specific user request and a bounded target. The full profile uses the broad PAT described above. The narrow `azure-devops` launcher remains available for manual read-limited use but is not wired into OMP or OpenCode.
 
@@ -1887,7 +1807,7 @@ broad host privileges.
 
 ## Verification and CI boundary
 
-The HTTPS route, authenticated project listing, and MCP handshake were smoke-tested. The full profile's `tools/list` exposes all 84 tools. Work item create/update, comments, related links, batch updates, and `Fixed in Commit` artifact links were exercised against the on-premises server with the forked dependency; Work Item Search reflected the new revision within a minute. Pipeline definition creation was also exercised through the MCP, and the disposable probe definition was deleted afterward. Build-stage mutation was not exercised. The historical narrow pilot recorded plan and suite creation succeeding and Test Case work-item creation returning HTTP 401; that limitation applied to the narrow PAT and has not been re-tested against the broad full PAT. The package is optional developer tooling; ordinary tests require neither this MCP server nor its PAT. CI uses its pipeline-provided `System.AccessToken` only where YAML maps it; test execution does not depend on the MCP credential.
+The HTTPS route, authenticated project listing, and MCP handshake were smoke-tested. The full profile's `tools/list` exposes all 44 consolidated tools. Work item get, comments, related links, batch updates, and `Fixed in Commit` artifact links were exercised against the on-premises server with 2.11.1-onprem.1; code, wiki, and work-item search, test-plan listing, pipeline definition/build listing, PR listing, and wiki listing also passed. A second smoke pass through the published npm alias reported 0 failed steps. Pipeline definition creation was verified in the 2.4.400 baseline, and the disposable probe definition was deleted afterward. Build-stage mutation was not exercised. The historical narrow pilot recorded plan and suite creation succeeding and Test Case work-item creation returning HTTP 401; that limitation applied to the narrow PAT and has not been re-tested against the broad full PAT. The package is optional developer tooling; ordinary tests require neither this MCP server nor its PAT. CI uses its pipeline-provided `System.AccessToken` only where YAML maps it; test execution does not depend on the MCP credential.
 
 (azure-devops-pr-workflow)=
 ## Local PR workflow

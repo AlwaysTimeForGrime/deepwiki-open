@@ -24,7 +24,7 @@ o2ctl mcp mount azure-devops-full --replace --cwd . -- pwsh -NoLogo -NoProfile -
 
 `o2ctl` is OMP-managed shell tooling, not a system executable or Moon task.
 
-The dependency is the on-premises auth fork `@ninelives/azure-devops-mcp@2.4.400-onprem.1`, installed through an npm alias so the launcher keeps the `node_modules/@ahouben/azure-devops-mcp` path. The fork uses PAT-aware Basic auth for the fetch-based work-item and pipeline tools, uses the on-premises work-item comment API version, and removes the upstream `preinstall` registry mutation.
+The dependency is the on-premises fork `@ninelives/azure-devops-mcp@2.11.1-onprem.1`, installed through an npm alias so the launcher keeps the `node_modules/@ahouben/azure-devops-mcp` path. The fork ports on-premises URL, TLS, search, and deployment context onto the consolidated 2.11.1 toolset, centralizes PAT rewriting with an exact-origin allowlist, and removes the upstream `preinstall` registry mutation.
 
 ## Credential setup
 
@@ -86,7 +86,7 @@ The fork currently performs an unnecessary cloud tenant lookup during startup. T
 
 ## Available tools and write boundary
 
-The active `azure-devops-full` server loads all domains: core, work, work-items, search, test-plans, repositories, wiki, pipelines, and advanced-security. It exposes 84 tools, of which 29 are write-capable across work items, repositories and pull requests, pipelines, wiki pages, and test plans. Advanced Security is cloud-only and returns a not-supported response on-premises.
+The active `azure-devops-full` server loads all domains: core, work, work-items, search, test-plans, repositories, wiki, pipelines, and advanced-security. The 2.11.1 surface consolidates the old flat list into 44 tools that expose multiple named actions, of which 17 tools are write-capable across work items, repositories and pull requests, pipelines, wiki pages, and test plans. Advanced Security is cloud-only and returns a not-supported response on-premises.
 
 A tool being available does not authorize an agent to mutate ADO state: create/update operations still require a specific user request and a bounded target. The full profile uses the broad PAT described above. The narrow `azure-devops` launcher remains available for manual read-limited use but is not wired into OMP or OpenCode.
 
@@ -167,7 +167,7 @@ broad host privileges.
 
 ## Verification and CI boundary
 
-The HTTPS route, authenticated project listing, and MCP handshake were smoke-tested. The full profile's `tools/list` exposes all 84 tools. Work item create/update, comments, related links, batch updates, and `Fixed in Commit` artifact links were exercised against the on-premises server with the forked dependency; Work Item Search reflected the new revision within a minute. Pipeline definition creation was also exercised through the MCP, and the disposable probe definition was deleted afterward. Build-stage mutation was not exercised. The historical narrow pilot recorded plan and suite creation succeeding and Test Case work-item creation returning HTTP 401; that limitation applied to the narrow PAT and has not been re-tested against the broad full PAT. The package is optional developer tooling; ordinary tests require neither this MCP server nor its PAT. CI uses its pipeline-provided `System.AccessToken` only where YAML maps it; test execution does not depend on the MCP credential.
+The HTTPS route, authenticated project listing, and MCP handshake were smoke-tested. The full profile's `tools/list` exposes all 44 consolidated tools. Work item get, comments, related links, batch updates, and `Fixed in Commit` artifact links were exercised against the on-premises server with 2.11.1-onprem.1; code, wiki, and work-item search, test-plan listing, pipeline definition/build listing, PR listing, and wiki listing also passed. A second smoke pass through the published npm alias reported 0 failed steps. Pipeline definition creation was verified in the 2.4.400 baseline, and the disposable probe definition was deleted afterward. Build-stage mutation was not exercised. The historical narrow pilot recorded plan and suite creation succeeding and Test Case work-item creation returning HTTP 401; that limitation applied to the narrow PAT and has not been re-tested against the broad full PAT. The package is optional developer tooling; ordinary tests require neither this MCP server nor its PAT. CI uses its pipeline-provided `System.AccessToken` only where YAML maps it; test execution does not depend on the MCP credential.
 
 (azure-devops-pr-workflow)=
 ## Local PR workflow
