@@ -4378,6 +4378,12 @@ before relying on offline mode.
   is advisory until those are resolved. It is intentionally not a blocking
   pre-commit hook yet.
 
+## Source spellcheck (typos)
+
+`typos` runs in `prek` and `moon run root:typos`. The `_typos.toml` config
+excludes generated files (`docs/CHANGELOG.myst.md`, `docs/llms-full.txt`, and
+`openwiki/**`) and accepts the code tokens `ba` and `unparseable`.
+
 ## Dependency hygiene (Deptry)
 
 Deptry is gated for missing, undeclared, and dev-only runtime imports in both
@@ -4408,6 +4414,12 @@ that ignore temporarily when auditing unused dependencies.
 | **Taplo** | `taplo lint` passes. `taplo fmt --check` wants to reformat three TOML files; TOML syntax is already covered by `check-toml`. Formatting is not gated. |
 | **Biome** | No JavaScript/TypeScript files in this repo. Not wired. |
 | **Hadolint** | No Dockerfiles in this repo. Not wired. |
+| **Rumdl** | 1,434 default Markdown findings, mostly line length/frontmatter rules that conflict with MyST. Not gated without a dedicated rule set. |
+| **Lychee** | Not installed in this environment; the MyST build already runs `--check-links` for documentation links. |
+| **Yamllint** | 39 style findings (line length, document-start, truthy). Actionlint and `check-yaml` already cover workflow correctness. Not gated. |
+| **Shellcheck** | No `.sh` files. Actionlint runs shellcheck on workflow `run:` blocks when it is installed. |
+| **shfmt** | No shell scripts, and the binary is not installed. Not applicable. |
+| **git-sizer** | One-time history audit: max blob 2.1 MB, 64 MB unique blob data, history depth 504. Healthy; not a gate. |
 
 Biome and Hadolint are worth revisiting if the frontend or container build
 files land here.
