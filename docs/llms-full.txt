@@ -1665,10 +1665,8 @@ Status is evidence, not a promise:
 - The fork suite is **1458/1458** and the build passes.
 - Work item #9 is the write smoke artifact; #16 records the read-only pass;
   #17 records the full write pass.
-- `.5` is the published, pinned build and the npm `latest` tag. `.4` was
-  tagged but superseded before registry publication. The `onprem` dist-tag
-  still points to `.3` because tag changes require a separate npm 2FA
-  approval.
+- `.5` is the published, pinned build; both npm `latest` and `onprem` point
+  to it. `.4` was tagged but superseded before registry publication.
 - Cleanup: disposable work items, iterations, test artifacts, branch, pipeline
   definition, and wiki were deleted. PR #56 remains abandoned (Azure DevOps
   does not delete pull requests). The uploaded attachment blob remains
