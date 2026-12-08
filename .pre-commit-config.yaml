@@ -84,6 +84,14 @@ repos:
         language: system
         files: ^\.github/workflows/.*\.ya?ml$
 
+      - id: typos
+        name: typos (source spellcheck)
+        entry: typos
+        args: [.]
+        language: system
+        always_run: true
+        pass_filenames: false
+
       - id: deptry
         name: deptry dependency hygiene
         entry: python scripts/deptry_check.py

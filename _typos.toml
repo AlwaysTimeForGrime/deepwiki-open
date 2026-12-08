@@ -1,0 +1,11 @@
+[files]
+extend-exclude = [
+  ".security/**",
+  "docs/CHANGELOG.myst.md",
+  "docs/llms-full.txt",
+  "openwiki/**",
+]
+
+[default.extend-words]
+ba = "ba"
+unparseable = "unparseable"

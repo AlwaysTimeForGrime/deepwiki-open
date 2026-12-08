@@ -62,6 +62,13 @@ tasks:
     options:
       cache: false
       runFromWorkspaceRoot: true
+  typos:
+    command: typos
+    args:
+      - .
+    options:
+      cache: false
+      runFromWorkspaceRoot: true
   api-tests:
     command: uv
     args:
@@ -133,6 +140,7 @@ tasks:
       - root:tests
       - root:docs
       - root:deptry
+      - root:typos
     options:
       cache: false
       runFromWorkspaceRoot: true
