@@ -235,6 +235,54 @@ def test_run_accepts_generate_stage(tmp_path: Path, monkeypatch) -> None:
     assert "generate" in result.output
 
 
+def test_run_rerank_requires_voyage_key(tmp_path: Path, monkeypatch) -> None:
+    repo, questions = _fixture(tmp_path)
+    monkeypatch.setenv("OPENAI_API_KEY", "test-key")
+    monkeypatch.delenv("VOYAGE_API_KEY", raising=False)
+
+    result = CliRunner().invoke(
+        cli,
+        [
+            "run",
+            "--repo",
+            str(repo),
+            "--questions",
+            str(questions),
+            "--provider",
+            "openai",
+            "--stages",
+            "retrieve,rerank",
+            "--yes",
+        ],
+    )
+
+    assert result.exit_code == 3, result.output
+    assert "VOYAGE_API_KEY" in result.output
+
+
+def test_run_generate_requires_openai_key(tmp_path: Path, monkeypatch) -> None:
+    repo, questions = _fixture(tmp_path)
+    monkeypatch.setenv("VOYAGE_API_KEY", "test-key")
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+
+    result = CliRunner().invoke(
+        cli,
+        [
+            "run",
+            "--repo",
+            str(repo),
+            "--questions",
+            str(questions),
+            "--stages",
+            "retrieve,generate",
+            "--yes",
+        ],
+    )
+
+    assert result.exit_code == 3, result.output
+    assert "OPENAI_API_KEY" in result.output
+
+
 def test_run_output_with_dry_run_is_usage_error(tmp_path: Path) -> None:
     repo, questions = _fixture(tmp_path)
     target = tmp_path / "report.myst.md"

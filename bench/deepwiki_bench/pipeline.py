@@ -116,6 +116,12 @@ def _retrieval_stage(result: RunResult, duration_ms: float) -> StageReport:
     )
 
 
+def _baseline_details(value: float | None) -> dict[str, Any]:
+    if value is None:
+        return {}
+    return {"baseline": {"recall@5": value}}
+
+
 def _rerank_stage(
     result: RerankResult, retrieval: RunResult, duration_ms: float
 ) -> StageReport:
@@ -128,7 +134,7 @@ def _rerank_stage(
         },
         usage=dict(result.usage.model_dump()),
         duration_ms=duration_ms,
-        details={"baseline": {"recall@5": retrieval.metrics.get("recall@5")}},
+        details=_baseline_details(retrieval.metrics.get("recall@5")),
     )
 
 

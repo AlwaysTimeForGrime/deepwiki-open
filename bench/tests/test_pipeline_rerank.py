@@ -84,3 +84,41 @@ def test_run_config_rejects_zero_rerank_top_n(tmp_path: Path) -> None:
             stages=("retrieve", "rerank"),
             rerank_top_n=0,
         )
+
+
+def test_rerank_then_purity_uses_reranked_run(tmp_path: Path) -> None:
+    repo, questions = _fixture(tmp_path)
+    config = RunConfig(
+        repository=repo,
+        questions=questions,
+        stages=("retrieve", "rerank", "purity"),
+    )
+
+    result = run_pipeline(
+        config,
+        workspace=tmp_path / "workspace",
+        provider=FakeProvider(),
+        reranker=FakeReranker(),
+    )
+
+    assert [stage.name for stage in result.stages] == ["retrieve", "rerank", "purity"]
+    assert "hit_line_purity@5" in result.stages[2].metrics
+
+
+def test_rerank_without_recall5_omits_baseline(tmp_path: Path) -> None:
+    repo, questions = _fixture(tmp_path)
+    config = RunConfig(
+        repository=repo,
+        questions=questions,
+        stages=("retrieve", "rerank"),
+        k_values=(1,),
+    )
+
+    result = run_pipeline(
+        config,
+        workspace=tmp_path / "workspace",
+        provider=FakeProvider(),
+        reranker=FakeReranker(),
+    )
+
+    assert "baseline" not in result.stages[1].details
