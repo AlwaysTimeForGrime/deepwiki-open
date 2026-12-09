@@ -12,12 +12,13 @@ from . import runio
 from .provenance import capture_code_provenance, capture_input_provenance
 from .report import BenchmarkReport, ReportProvenance, StageReport
 from .run_config import RunConfig
+from .runners.rerank import RerankResult, RerankRunner
 from .runners.retrieval import RetrievalRunner, RunResult
 
 __all__ = ["PipelineResult", "run_pipeline"]
 
 _CONFIDENCE_LEVEL = 0.95  # Mirrors stats.bootstrap_ci's default.
-_IMPLEMENTED_STAGES = ("retrieve",)
+_IMPLEMENTED_STAGES = ("retrieve", "rerank")
 
 
 @dataclass(frozen=True)
@@ -59,6 +60,17 @@ def run_pipeline(
     duration_ms = (perf_counter_ns() - started) / 1_000_000
 
     stages = [_retrieval_stage(result, duration_ms)]
+    if "rerank" in config.stages:
+        started = perf_counter_ns()
+        reranked = RerankRunner().run(
+            result.run_dir,
+            out_dir=workspace,
+            model=config.rerank_model,
+            top_k=config.rerank_top_n,
+            reranker=reranker,
+        )
+        duration_ms = (perf_counter_ns() - started) / 1_000_000
+        stages.append(_rerank_stage(reranked, result, duration_ms))
     report = _build_report(config, workspace, stages)
     return PipelineResult(report=report, stages=tuple(stages))
 
@@ -78,6 +90,22 @@ def _retrieval_stage(result: RunResult, duration_ms: float) -> StageReport:
             "files": int(manifest.get("repo", {}).get("files", 0)),
             "chunks": int(manifest.get("chunking", {}).get("chunks", 0)),
         },
+    )
+
+
+def _rerank_stage(
+    result: RerankResult, retrieval: RunResult, duration_ms: float
+) -> StageReport:
+    return StageReport(
+        name="rerank",
+        metrics=dict(result.metrics),
+        intervals=dict(result.intervals),
+        per_query={
+            query_id: dict(values) for query_id, values in result.per_query.items()
+        },
+        usage=dict(result.usage.model_dump()),
+        duration_ms=duration_ms,
+        details={"baseline": {"recall@5": retrieval.metrics.get("recall@5")}},
     )
 
 

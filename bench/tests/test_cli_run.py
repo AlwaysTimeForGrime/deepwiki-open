@@ -90,7 +90,15 @@ def test_run_help_lists_output_contract_options() -> None:
     result = CliRunner().invoke(cli, ["run", "--help"])
 
     assert result.exit_code == 0, result.output
-    for option in ("--output", "--quiet", "--json", "--stages", "--dry-run"):
+    for option in (
+        "--output",
+        "--quiet",
+        "--json",
+        "--stages",
+        "--dry-run",
+        "--rerank-model",
+        "--rerank-top-n",
+    ):
         assert option in result.output
 
 
@@ -128,12 +136,41 @@ def test_run_rejects_unsupported_stage(tmp_path: Path) -> None:
             "--questions",
             str(questions),
             "--stages",
-            "retrieve,rerank",
+            "retrieve,purity",
             "--dry-run",
         ],
     )
 
     assert result.exit_code == 2
+    assert "purity" in result.output
+
+
+def test_run_accepts_rerank_stage(tmp_path: Path, monkeypatch) -> None:
+    repo, questions = _fixture(tmp_path)
+    stages = (
+        StageReport(name="retrieve", metrics={"recall@5": 1.0}),
+        StageReport(name="rerank", metrics={"recall@5": 1.0}),
+    )
+    _patch_pipeline(monkeypatch, repo, stages)
+    monkeypatch.setenv("VOYAGE_API_KEY", "test-key")
+
+    runner = CliRunner()
+    with runner.isolated_filesystem(temp_dir=tmp_path):
+        result = runner.invoke(
+            cli,
+            [
+                "run",
+                "--repo",
+                str(repo),
+                "--questions",
+                str(questions),
+                "--stages",
+                "retrieve,rerank",
+                "--yes",
+            ],
+        )
+
+    assert result.exit_code == 0, result.output
     assert "rerank" in result.output
 
 

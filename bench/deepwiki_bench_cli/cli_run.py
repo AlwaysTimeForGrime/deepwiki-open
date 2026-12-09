@@ -12,6 +12,7 @@ import click
 from deepwiki_bench import cost
 from deepwiki_bench.pipeline import run_pipeline
 from deepwiki_bench.providers.live_transports import (
+    LiveReranker,
     ProviderAuthError,
     build_embedding_provider,
 )
@@ -21,7 +22,7 @@ from deepwiki_bench.runners.retrieval import RetrievalRunner
 
 from deepwiki_bench_cli.summary import format_summary, summary_payload
 
-_SUPPORTED_STAGES: tuple[str, ...] = ("retrieve",)
+_SUPPORTED_STAGES: tuple[str, ...] = ("retrieve", "rerank")
 _PREFLIGHT_DIR = Path(tempfile.gettempdir()) / "deepwiki-bench-preflight"
 
 
@@ -126,6 +127,8 @@ def register_run_command(
     @click.option("--stride", type=int, default=None, help="Deterministic file stride.")
     @click.option("--max-files", type=int, default=None, help="Cap discovered source files.")
     @click.option("--max-cost", type=float, default=None, help="Upper-bound USD ceiling.")
+    @click.option("--rerank-model", default=None, help="Reranker model.")
+    @click.option("--rerank-top-n", type=int, default=None, help="Candidates to rerank.")
     @click.option("--dry-run", is_flag=True, help="Prepare retrieval and quote cost; no network.")
     @click.option("--output", type=click.Path(path_type=str), default=None, help="Write the MyST report to PATH.")
     @click.option("--quiet", "quiet_flag", is_flag=True, help="Suppress stdout; exit code only.")
@@ -152,6 +155,8 @@ def register_run_command(
         stride: int | None,
         max_files: int | None,
         max_cost: float | None,
+        rerank_model: str | None,
+        rerank_top_n: int | None,
         dry_run: bool,
         output: str | None,
         quiet_flag: bool,
@@ -258,6 +263,15 @@ def register_run_command(
             if max_cost is not None
             else float(cfg(settings.config, "cost.max_usd", 5.0))
         )
+        selected_rerank_model = rerank_model or str(
+            cfg(settings.config, "rerank.model", "rerank-3")
+        )
+        raw_rerank_top_n = (
+            rerank_top_n
+            if rerank_top_n is not None
+            else cfg(settings.config, "rerank.top_n", 20)
+        )
+        selected_rerank_top_n = int(raw_rerank_top_n)
 
         try:
             stages = _parse_stages(stages_value)
@@ -281,6 +295,8 @@ def register_run_command(
                 ),
                 exclude=_strings(cfg(settings.config, "corpus.exclude", []), ()),
                 max_cost=selected_max_cost,
+                rerank_model=selected_rerank_model,
+                rerank_top_n=selected_rerank_top_n,
             )
         except ValueError as exc:
             raise cli_error(str(exc), code="usage_error", exit_code=2) from exc
@@ -306,7 +322,14 @@ def register_run_command(
             return
 
         require_key(selected_provider)
+        if "rerank" in config.stages:
+            require_key("voyage")
         confirm_live(settings, "live run")
+        reranker = (
+            LiveReranker(model=config.rerank_model)
+            if "rerank" in config.stages
+            else None
+        )
 
         try:
             provider_client = build_embedding_provider(
@@ -314,7 +337,10 @@ def register_run_command(
             )
             with tempfile.TemporaryDirectory(prefix="deepwiki-bench-") as workspace:
                 result = run_pipeline(
-                    config, workspace=Path(workspace), provider=provider_client
+                    config,
+                    workspace=Path(workspace),
+                    provider=provider_client,
+                    reranker=reranker,
                 )
         except ProviderAuthError as exc:
             raise cli_error(str(exc), code="missing_api_key", exit_code=3) from exc

@@ -52,6 +52,8 @@ class RunConfig:
             raise ValueError("chunk budgets must be positive")
         if self.top_k < 1:
             raise ValueError("top_k must be positive")
+        if self.rerank_top_n < 1:
+            raise ValueError("rerank_top_n must be positive")
         if not self.k_values or any(k < 1 for k in self.k_values):
             raise ValueError("k values must be positive")
 
