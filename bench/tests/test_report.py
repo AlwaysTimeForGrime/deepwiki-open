@@ -3,6 +3,7 @@ from pathlib import Path
 
 from deepwiki_bench.report import (
     BenchmarkReport,
+    QueryInfo,
     ReportProvenance,
     StageReport,
     render_myst,
@@ -30,6 +31,7 @@ def _report() -> BenchmarkReport:
                 metrics={"recall@5": 0.94, "mrr": 0.882},
                 intervals={"recall@5": (0.904, 0.968), "mrr": (0.84, 0.92)},
                 per_query={"q1": {"recall@5": 1.0, "mrr": 1.0}},
+                query_evidence={"q1": {"rank": 1, "hit": "hit"}},
                 usage={"cost_usd": 0.195, "input_tokens": 120000},
                 duration_ms=12400,
             ),
@@ -38,11 +40,21 @@ def _report() -> BenchmarkReport:
                 metrics={"recall@5": 0.96, "mrr": 0.898},
                 intervals={"recall@5": (0.93, 0.98)},
                 per_query={"q1": {"recall@5": 1.0}},
+                query_evidence={"q1": {"rank": 1, "hit": "hit"}},
                 usage={"cost_usd": 0.02},
                 duration_ms=3100,
             ),
         ),
         limitations=("n=100 synthetic queries", "95% bootstrap intervals"),
+        queries={
+            "q1": QueryInfo(
+                query_id="q1",
+                text="where is alpha",
+                file="lib.rs",
+                start_line=2,
+                end_line=2,
+            )
+        },
     )
 
 
@@ -52,11 +64,15 @@ def test_render_myst_includes_identity_and_stage_metrics() -> None:
     assert text.startswith("---\n")
     assert 'run_id: "20261208T2210Z"' in text
     assert "## Summary" in text
+    assert "## Metric definitions" in text
+    assert "recall@k" in text
     assert "## Configuration" in text
     assert "## Provenance" in text
     assert "## Stage results" in text
     assert "## Per-query appendix" in text
     assert "## Limitations" in text
+    assert "where is alpha" in text
+    assert "lib.rs:2-2" in text
     assert "recall@5" in text
     assert "0.940" in text
     assert "n=100 synthetic queries" in text

@@ -12,6 +12,17 @@ from deepwiki_bench_cli import cli_run
 from deepwiki_bench_cli.cli import cli
 
 
+class _FakeProvider:
+    requests = 1
+    input_tokens = 1
+
+    def embed_documents(self, texts):
+        return [[1.0, 0.0] for _ in texts]
+
+    def embed_queries(self, texts):
+        return [[1.0, 0.0] for _ in texts]
+
+
 def _fixture(tmp_path: Path) -> tuple[Path, Path]:
     repo = tmp_path / "repo"
     repo.mkdir()
@@ -100,6 +111,7 @@ def test_run_help_lists_output_contract_options() -> None:
         "--rerank-top-n",
         "--generate-model",
         "--generate-modules",
+        "--fail-under",
     ):
         assert option in result.output
 
@@ -521,7 +533,8 @@ def test_json_with_output_path_writes_file_and_summary(
     assert result.exit_code == 0, result.output
     assert target.is_file()
     payload = json.loads(result.output)
-    assert payload[0]["stage"] == "retrieve"
+    assert payload["stages"][0]["stage"] == "retrieve"
+    assert payload["report"] == str(target)
 
 
 def test_usage_errors_precede_cost_preflight(tmp_path: Path) -> None:
@@ -611,9 +624,9 @@ def test_run_json_encodes_the_summary_without_details(tmp_path: Path, monkeypatc
 
     assert result.exit_code == 0, result.output
     payload = json.loads(result.output)
-    assert payload[0]["stage"] == "retrieve"
-    assert payload[0]["metrics"]["recall@5"] == 1.0
-    assert "per_query" not in payload[0]
+    assert payload["stages"][0]["stage"] == "retrieve"
+    assert payload["stages"][0]["metrics"]["recall@5"] == 1.0
+    assert "per_query" not in payload["stages"][0]
 
 
 def test_run_quiet_suppresses_stdout(tmp_path: Path, monkeypatch) -> None:
@@ -631,3 +644,140 @@ def test_run_quiet_suppresses_stdout(tmp_path: Path, monkeypatch) -> None:
 
     assert result.exit_code == 0, result.output
     assert result.output == ""
+
+
+def test_run_fail_under_gate_exits_one(tmp_path: Path, monkeypatch) -> None:
+    repo, questions = _fixture(tmp_path)
+    stages = (StageReport(name="retrieve", metrics={"recall@5": 0.4}),)
+    _patch_pipeline(monkeypatch, repo, stages)
+    monkeypatch.setenv("VOYAGE_API_KEY", "test-key")
+    target = tmp_path / "report.myst.md"
+
+    runner = CliRunner()
+    with runner.isolated_filesystem(temp_dir=tmp_path):
+        result = runner.invoke(
+            cli,
+            [
+                "run",
+                "--repo",
+                str(repo),
+                "--questions",
+                str(questions),
+                "--yes",
+                "--fail-under",
+                "recall@5=0.5",
+                "--output",
+                str(target),
+            ],
+        )
+
+    assert result.exit_code == 1, result.output
+    assert "gate failed" in result.output
+    assert not target.exists()
+
+
+def test_run_fail_under_passes(tmp_path: Path, monkeypatch) -> None:
+    repo, questions = _fixture(tmp_path)
+    stages = (StageReport(name="retrieve", metrics={"recall@5": 0.6}),)
+    _patch_pipeline(monkeypatch, repo, stages)
+    monkeypatch.setenv("VOYAGE_API_KEY", "test-key")
+
+    runner = CliRunner()
+    with runner.isolated_filesystem(temp_dir=tmp_path):
+        result = runner.invoke(
+            cli,
+            [
+                "run",
+                "--repo",
+                str(repo),
+                "--questions",
+                str(questions),
+                "--yes",
+                "--fail-under",
+                "recall@5=0.5",
+            ],
+        )
+
+    assert result.exit_code == 0, result.output
+    assert "retrieve |" in result.output
+
+
+def test_run_fail_under_rejects_unknown_metric(tmp_path: Path, monkeypatch) -> None:
+    repo, questions = _fixture(tmp_path)
+    stages = (StageReport(name="retrieve", metrics={"recall@5": 0.6}),)
+    _patch_pipeline(monkeypatch, repo, stages)
+    monkeypatch.setenv("VOYAGE_API_KEY", "test-key")
+
+    result = CliRunner().invoke(
+        cli,
+        [
+            "run",
+            "--repo",
+            str(repo),
+            "--questions",
+            str(questions),
+            "--yes",
+            "--fail-under",
+            "missing=1",
+        ],
+    )
+
+    assert result.exit_code == 2, result.output
+    assert "unknown metric" in result.output
+
+
+def test_default_real_pipeline_writes_no_files(
+    tmp_path: Path, monkeypatch
+) -> None:
+    repo, questions = _fixture(tmp_path)
+    monkeypatch.setattr(
+        cli_run,
+        "build_embedding_provider",
+        lambda *args, **kwargs: _FakeProvider(),
+    )
+    monkeypatch.setenv("VOYAGE_API_KEY", "test-key")
+
+    runner = CliRunner()
+    with runner.isolated_filesystem(temp_dir=tmp_path) as cwd:
+        result = runner.invoke(
+            cli,
+            ["run", "--repo", str(repo), "--questions", str(questions), "--yes"],
+        )
+
+        assert result.exit_code == 0, result.output
+        assert list(Path(cwd).iterdir()) == []
+
+
+def test_output_real_pipeline_writes_one_file(
+    tmp_path: Path, monkeypatch
+) -> None:
+    repo, questions = _fixture(tmp_path)
+    monkeypatch.setattr(
+        cli_run,
+        "build_embedding_provider",
+        lambda *args, **kwargs: _FakeProvider(),
+    )
+    monkeypatch.setenv("VOYAGE_API_KEY", "test-key")
+    target = tmp_path / "out" / "report.myst.md"
+
+    runner = CliRunner()
+    with runner.isolated_filesystem(temp_dir=tmp_path):
+        result = runner.invoke(
+            cli,
+            [
+                "run",
+                "--repo",
+                str(repo),
+                "--questions",
+                str(questions),
+                "--yes",
+                "--output",
+                str(target),
+            ],
+        )
+
+        assert result.exit_code == 0, result.output
+        assert target.is_file()
+        assert sorted(path.name for path in target.parent.iterdir()) == [
+            "report.myst.md"
+        ]

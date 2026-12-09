@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 
+import pytest
 from deepwiki_bench.pipeline import run_pipeline
 from deepwiki_bench.run_config import RunConfig
 from deepwiki_bench.runners.retrieval import RetrievalRunner
@@ -47,6 +48,28 @@ def test_run_config_rejects_unknown_stage(tmp_path: Path) -> None:
         assert "bogus" in str(exc)
     else:
         raise AssertionError("unknown stage must be rejected")
+
+
+def test_run_config_rejects_duplicate_stages(tmp_path: Path) -> None:
+    repo, questions = _fixture(tmp_path)
+
+    with pytest.raises(ValueError, match="duplicates"):
+        RunConfig(
+            repository=repo,
+            questions=questions,
+            stages=("retrieve", "retrieve"),
+        )
+
+
+def test_run_config_rejects_out_of_order_stages(tmp_path: Path) -> None:
+    repo, questions = _fixture(tmp_path)
+
+    with pytest.raises(ValueError, match="canonical order"):
+        RunConfig(
+            repository=repo,
+            questions=questions,
+            stages=("retrieve", "generate", "rerank"),
+        )
 
 
 def test_pipeline_retrieval_builds_report(tmp_path: Path) -> None:

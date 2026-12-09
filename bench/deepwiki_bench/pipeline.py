@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -9,8 +10,11 @@ from time import perf_counter_ns
 from typing import Any
 
 from . import runio
+from .metrics import strict_hit
+from .models import Query, RankedResult
 from .provenance import capture_code_provenance, capture_input_provenance
-from .report import BenchmarkReport, ReportProvenance, StageReport
+from .queries import QueryDataset
+from .report import BenchmarkReport, QueryInfo, ReportProvenance, StageReport
 from .run_config import RunConfig
 from .runners.generate import GenerateResult, GenerateRunner
 from .runners.purity import PurityResult, PurityRunner
@@ -61,7 +65,32 @@ def run_pipeline(
     result = RetrievalRunner().run(config.to_spec(workspace), provider)
     duration_ms = (perf_counter_ns() - started) / 1_000_000
 
-    stages = [_retrieval_stage(result, duration_ms)]
+    dataset = (
+        QueryDataset.load(config.questions) if config.questions is not None else None
+    )
+    query_objects = {query.id: query for query in dataset.queries} if dataset else {}
+    query_info = (
+        {
+            query.id: QueryInfo(
+                query_id=query.id,
+                text=query.text,
+                file=query.target.file,
+                start_line=query.target.start_line,
+                end_line=query.target.end_line,
+            )
+            for query in dataset.queries
+        }
+        if dataset
+        else {}
+    )
+
+    stages = [
+        _retrieval_stage(
+            result,
+            duration_ms,
+            _query_evidence(query_objects, result.ranked),
+        )
+    ]
     ranked_dir = result.run_dir
     if "rerank" in config.stages:
         started = perf_counter_ns()
@@ -73,7 +102,14 @@ def run_pipeline(
             reranker=reranker,
         )
         duration_ms = (perf_counter_ns() - started) / 1_000_000
-        stages.append(_rerank_stage(reranked, result, duration_ms))
+        stages.append(
+            _rerank_stage(
+                reranked,
+                result,
+                duration_ms,
+                _query_evidence(query_objects, reranked.ranked),
+            )
+        )
         ranked_dir = reranked.child_dir
     if "purity" in config.stages:
         started = perf_counter_ns()
@@ -94,11 +130,39 @@ def run_pipeline(
         )
         duration_ms = (perf_counter_ns() - started) / 1_000_000
         stages.append(_generate_stage(generated, duration_ms))
-    report = _build_report(config, workspace, stages)
+    report = _build_report(config, workspace, stages, query_info)
     return PipelineResult(report=report, stages=tuple(stages))
 
 
-def _retrieval_stage(result: RunResult, duration_ms: float) -> StageReport:
+def _query_evidence(
+    queries: Mapping[str, Query],
+    ranked: Sequence[RankedResult],
+) -> dict[str, dict[str, Any]]:
+    by_query: dict[str, list[RankedResult]] = {}
+    for item in ranked:
+        by_query.setdefault(item.query_id, []).append(item)
+    evidence: dict[str, dict[str, Any]] = {}
+    for query_id, query in queries.items():
+        hit = next(
+            (
+                item
+                for item in sorted(by_query.get(query_id, ()), key=lambda item: item.rank)
+                if strict_hit(item.chunk, query)
+            ),
+            None,
+        )
+        evidence[query_id] = {
+            "rank": hit.rank if hit is not None else None,
+            "hit": "hit" if hit is not None else "miss",
+        }
+    return evidence
+
+
+def _retrieval_stage(
+    result: RunResult,
+    duration_ms: float,
+    query_evidence: Mapping[str, Mapping[str, Any]],
+) -> StageReport:
     manifest = result.manifest
     return StageReport(
         name="retrieve",
@@ -107,6 +171,7 @@ def _retrieval_stage(result: RunResult, duration_ms: float) -> StageReport:
         per_query={
             query_id: dict(values) for query_id, values in result.per_query.items()
         },
+        query_evidence=query_evidence,
         usage=dict(result.usage.model_dump()),
         duration_ms=duration_ms,
         details={
@@ -123,7 +188,10 @@ def _baseline_details(value: float | None) -> dict[str, Any]:
 
 
 def _rerank_stage(
-    result: RerankResult, retrieval: RunResult, duration_ms: float
+    result: RerankResult,
+    retrieval: RunResult,
+    duration_ms: float,
+    query_evidence: Mapping[str, Mapping[str, Any]],
 ) -> StageReport:
     return StageReport(
         name="rerank",
@@ -132,6 +200,7 @@ def _rerank_stage(
         per_query={
             query_id: dict(values) for query_id, values in result.per_query.items()
         },
+        query_evidence=query_evidence,
         usage=dict(result.usage.model_dump()),
         duration_ms=duration_ms,
         details=_baseline_details(retrieval.metrics.get("recall@5")),
@@ -164,7 +233,10 @@ def _generate_stage(result: GenerateResult, duration_ms: float) -> StageReport:
 
 
 def _build_report(
-    config: RunConfig, workspace: Path, stages: list[StageReport]
+    config: RunConfig,
+    workspace: Path,
+    stages: list[StageReport],
+    queries: Mapping[str, QueryInfo],
 ) -> BenchmarkReport:
     code = capture_code_provenance()
     inputs = capture_input_provenance(
@@ -189,6 +261,7 @@ def _build_report(
         config=_config_payload(config),
         stages=tuple(stages),
         limitations=_limitations(stages),
+        queries=queries,
     )
 
 

@@ -13,6 +13,7 @@ from typing import Any
 
 __all__ = [
     "BenchmarkReport",
+    "QueryInfo",
     "ReportProvenance",
     "StageReport",
     "render_myst",
@@ -23,6 +24,37 @@ _DESCRIPTION = (
     "Benchmark metrics, configuration, provenance, and limitations for one run."
 )
 
+_METRIC_DEFINITIONS: dict[str, str] = {
+    "recall@k": "Share of queries whose target span overlaps a top-k retrieved chunk.",
+    "first_line_recall@k": (
+        "Share of queries whose target start line is inside a top-k retrieved chunk."
+    ),
+    "mrr": "Mean reciprocal rank of the first strict hit.",
+    "line_purity@k": "Share of retrieved lines that belong to the target span.",
+    "token_purity@k": "Share of retrieved tokens that belong to the target span.",
+    "coverage@k": (
+        "Share of target-span lines present anywhere in the top-k retrieved set."
+    ),
+    "hit_line_purity@k": (
+        "Line purity conditional on the retrieved set containing the target."
+    ),
+    "hit_token_purity@k": (
+        "Token purity conditional on the retrieved set containing the target."
+    ),
+    "citation_presence": (
+        "Share of expected citations present in the generated answer."
+    ),
+    "citation_validity": (
+        "Share of emitted citations that resolve to the expected context."
+    ),
+    "unsupported_citations": (
+        "Number of emitted citations outside the cached context."
+    ),
+    "cited_symbol_coverage": (
+        "Share of expected symbols cited in the generated answer."
+    ),
+}
+
 
 @dataclass(frozen=True)
 class StageReport:
@@ -32,6 +64,7 @@ class StageReport:
     metrics: Mapping[str, float]
     intervals: Mapping[str, tuple[float, float]] = field(default_factory=dict)
     per_query: Mapping[str, Mapping[str, float]] = field(default_factory=dict)
+    query_evidence: Mapping[str, Mapping[str, Any]] = field(default_factory=dict)
     usage: Mapping[str, float] = field(default_factory=dict)
     duration_ms: float = 0.0
     details: Mapping[str, Any] = field(default_factory=dict)
@@ -51,6 +84,17 @@ class ReportProvenance:
 
 
 @dataclass(frozen=True)
+class QueryInfo:
+    """Identity and target for one query in the per-query appendix."""
+
+    query_id: str
+    text: str
+    file: str
+    start_line: int
+    end_line: int
+
+
+@dataclass(frozen=True)
 class BenchmarkReport:
     """Self-contained description of one benchmark run."""
 
@@ -60,6 +104,7 @@ class BenchmarkReport:
     config: Mapping[str, Any]
     stages: Sequence[StageReport]
     limitations: Sequence[str]
+    queries: Mapping[str, QueryInfo] = field(default_factory=dict)
     schema_version: int = 1
 
 
@@ -246,24 +291,36 @@ def _per_query_section(report: BenchmarkReport) -> str:
     for stage in report.stages:
         if not stage.per_query:
             continue
-        columns = sorted(
+        metric_columns = sorted(
             {metric for metrics in stage.per_query.values() for metric in metrics}
         )
-        rows = [
-            [
-                _cell(query),
-                *[
-                    _metric(stage.per_query[query].get(metric))
-                    if metric in stage.per_query[query]
-                    else "n/a"
-                    for metric in columns
-                ],
-            ]
-            for query in sorted(stage.per_query, key=str)
-        ]
+        columns = ["Query", "Text", "Target", "Rank", "Result", *metric_columns]
+        rows = []
+        for query in sorted(stage.per_query, key=str):
+            info = report.queries.get(query)
+            evidence = stage.query_evidence.get(query, {})
+            rows.append(
+                [
+                    _cell(query),
+                    _cell(info.text if info is not None else ""),
+                    _cell(
+                        f"{info.file}:{info.start_line}-{info.end_line}"
+                        if info is not None
+                        else ""
+                    ),
+                    _cell(evidence.get("rank", "")),
+                    _cell(evidence.get("hit", "")),
+                    *[
+                        _metric(stage.per_query[query].get(metric))
+                        if metric in stage.per_query[query]
+                        else "n/a"
+                        for metric in metric_columns
+                    ],
+                ]
+            )
         subsections.append(
             f"### {stage.name}\n\n"
-            + _table(["Query", *(_cell(column) for column in columns)], rows)
+            + _table([_cell(column) for column in columns], rows)
         )
     body = (
         "\n\n".join(subsections)
@@ -271,6 +328,14 @@ def _per_query_section(report: BenchmarkReport) -> str:
         else "No per-query metrics were recorded."
     )
     return "## Per-query appendix\n\n" + body
+
+
+def _metric_definitions_section() -> str:
+    rows = [
+        [_cell(name), _cell(definition)]
+        for name, definition in sorted(_METRIC_DEFINITIONS.items())
+    ]
+    return "## Metric definitions\n\n" + _table(["Metric", "Definition"], rows)
 
 
 def _limitations_section(report: BenchmarkReport) -> str:
@@ -317,6 +382,7 @@ def render_myst(report: BenchmarkReport) -> str:
         _front_matter(report),
         f"# {report.title}",
         _summary_section(report),
+        _metric_definitions_section(),
         _configuration_section(report),
         _provenance_section(report),
         _stage_results_section(report),

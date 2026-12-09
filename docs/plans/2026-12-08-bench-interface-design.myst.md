@@ -67,55 +67,48 @@ deepwiki-bench
   chunks                Build and inspect chunks
   questions validate    Validate and audit a query set
   run                   Execute a linear stage pipeline
-  compare               Compare two MyST reports (read-only)
   inspect               Inspect a query, chunk, or source span
   completion            Print shell completion
 ```
 
 Removed from the active surface: `retrieve`, `rerank`, `purity`, `generate`,
 `runs`, `report`, and `results`. Their capabilities become `run` stages or
-report sections.
+report sections. `compare` is deferred.
 
 ## `run` command contract
 
 ```text
-deepwiki-bench run --repo PATH --questions PATH --recipe NAME [options]
+deepwiki-bench run --repo PATH --questions PATH --stages LIST [options]
 ```
 
 | Option | Meaning |
 | --- | --- |
 | `--repo PATH` | Repository root. Also available as a global option. |
 | `--questions PATH` | Query set. Required for retrieval stages. |
-| `--recipe NAME` | Named stage list from `bench.toml`. |
-| `--stages LIST` | Explicit comma-separated stage list; overrides the recipe. |
+| `--stages LIST` | Comma-separated stage list, in canonical order. |
 | `--provider`, `--model`, `--dimensions` | Embedding provider and model. |
 | `--chunker`, `--budget`, `--word-budget`, `--word-overlap` | Chunking. |
 | `--top-k`, `--k` | Candidate depth and recall cutoffs. |
-| `--stride`, `--max-files`, `--extensions`, `--exclude` | Corpus scope. |
-| `--rerank-method`, `--rerank-top-n` | Reranking stage settings. |
+| `--stride`, `--max-files` | Corpus scope. Extensions and excludes come from `bench.toml`. |
+| `--rerank-model`, `--rerank-top-n` | Reranking stage settings. |
+| `--generate-model`, `--generate-modules` | Generation stage settings. |
 | `--max-cost USD` | Preflight ceiling; abort before network work. |
 | `--dry-run` | Validate and quote cost; no network, no output. |
 | `--output PATH` | Write the MyST report exactly here. `-` writes the full report to stdout and suppresses the summary. |
 | `--quiet` | Suppress stdout; exit code only. |
-| `--json` | Print the per-stage summary as compact JSON. |
+| `--json` | Print `{stages, report?}` as compact JSON. |
 | `--fail-under METRIC=VALUE` | Exit 1 when a headline metric is below the value. |
-| `--no-cache` | Disable reuse of cached embeddings and stage results. |
 | `--yes` | Confirm live network work non-interactively. |
+
+Deferred options: `--recipe`, `--no-cache`, `--rerank-method`, and CLI
+`--extensions`/`--exclude` flags. Recipe selection is replaced by `--stages`.
 
 ### Stages
 
-A recipe is a linear list:
-
-```toml
-[recipes.retrieval]
-stages = ["retrieve"]
-
-[recipes.compare-rerank]
-stages = ["retrieve", "rerank"]
-
-[recipes.full]
-stages = ["retrieve", "rerank", "purity", "generate"]
-```
+A run is a linear stage list supplied with `--stages` (default `retrieve`).
+Stages must follow the canonical order `retrieve`, `rerank`, `purity`,
+`generate`; subsets are allowed when they keep that order. Recipe files are
+deferred.
 
 Stage meanings:
 
@@ -125,11 +118,12 @@ Stage meanings:
 | `rerank` | Reordered candidates, reranked recall/MRR, delta vs. retrieval | Yes, reranker |
 | `purity` | Payload purity and target coverage on ranked hits | No |
 | `generate` | Generated sections and citation validity | Yes, model |
-| `decider` | Pointwise candidate judging and reordering | Yes, model |
+| `decider` (deferred) | Pointwise candidate judging and reordering | Yes, model |
 
 `purity` is cheap and offline; it may be included by default in retrieval
 recipes, but remains an explicit stage so the report can state exactly what ran.
-`decider` is a reranking method and may be folded into `rerank` later.
+`decider` is a reranking method and may be folded into `rerank` later; it is not
+a v1 CLI stage.
 
 ### Default summary
 
@@ -149,8 +143,8 @@ rerank   | ... | report C:\reports\codex-rs-retrieval.myst.md
 ```
 
 Stage-specific metrics are prefixed (`rerank.r@5`) only when two stages expose
-the same metric name. `--json` changes the encoding of the same summary; it
-never includes per-query or report detail. `--quiet` suppresses the summary.
+the same metric name. `--json` emits `{stages: [...], report?: PATH}`; it never
+includes per-query or report detail. `--quiet` suppresses the summary.
 `--output -` writes the full report to stdout and suppresses the summary.
 
 ### Exit codes
@@ -365,13 +359,12 @@ pipeline and its meaning preserved.
   same inputs.
 - The core can be tested without a temporary run directory.
 
-## Open questions
+## Resolved decisions
 
-- Should `--output` refuse to overwrite an existing file by default?
-- Should `--json` emit one object per stage or a single array?
-- Which stages belong in the default recipe: `retrieve`, or
-  `retrieve,rerank,purity`?
-- Does `compare` belong in v1, or should report comparison wait until a second
-  report exists?
-- Where should the default cache directory live: user cache, repository-local
-  ignored directory, or explicit `--cache-dir` only?
+- `--output` overwrites an existing file atomically; `--no-overwrite` is not
+  part of v1.
+- `--json` emits `{stages: [...], report?: PATH}`.
+- The default stage list is `retrieve`; other subsets are explicit.
+- `compare` is deferred.
+- Caches and the temporary workspace are internal execution state; there is no
+  default durable cache path.

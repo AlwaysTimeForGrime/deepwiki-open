@@ -59,9 +59,12 @@ def _emit_summary(
     if quiet:
         return
     if as_json:
+        payload: dict[str, Any] = {"stages": summary_payload(stages)}
+        if report_path:
+            payload["report"] = report_path
         click.echo(
             json.dumps(
-                summary_payload(stages),
+                payload,
                 ensure_ascii=False,
                 sort_keys=True,
                 separators=(",", ":"),
@@ -132,6 +135,13 @@ def register_run_command(
     @click.option("--rerank-top-n", type=int, default=None, help="Candidates to rerank.")
     @click.option("--generate-model", default=None, help="Generation model.")
     @click.option("--generate-modules", type=int, default=None, help="Modules to generate.")
+    @click.option(
+        "--fail-under",
+        "fail_under",
+        multiple=True,
+        metavar="METRIC=VALUE",
+        help="Exit 1 when a metric is below the value.",
+    )
     @click.option("--dry-run", is_flag=True, help="Prepare retrieval and quote cost; no network.")
     @click.option("--output", type=click.Path(path_type=str), default=None, help="Write the MyST report to PATH.")
     @click.option("--quiet", "quiet_flag", is_flag=True, help="Suppress stdout; exit code only.")
@@ -162,6 +172,7 @@ def register_run_command(
         rerank_top_n: int | None,
         generate_model: str | None,
         generate_modules: int | None,
+        fail_under: tuple[str, ...],
         dry_run: bool,
         output: str | None,
         quiet_flag: bool,
@@ -372,6 +383,40 @@ def register_run_command(
             raise cli_error(str(exc), code="validation_error", exit_code=2) from exc
         except Exception as exc:
             raise cli_error(str(exc), code="provider_error", exit_code=4) from exc
+
+        metrics: dict[str, float] = {}
+        for stage in result.stages:
+            for name, value in stage.metrics.items():
+                metrics.setdefault(f"{stage.name}.{name}", value)
+                metrics.setdefault(name, value)
+        for gate in fail_under:
+            if "=" not in gate:
+                raise cli_error(
+                    f"invalid --fail-under value: {gate}",
+                    code="usage_error",
+                    exit_code=2,
+                )
+            name, raw = gate.split("=", 1)
+            try:
+                threshold = float(raw)
+            except ValueError as exc:
+                raise cli_error(
+                    f"invalid --fail-under threshold: {gate}",
+                    code="usage_error",
+                    exit_code=2,
+                ) from exc
+            if name not in metrics:
+                raise cli_error(
+                    f"unknown metric in --fail-under: {name}",
+                    code="usage_error",
+                    exit_code=2,
+                )
+            if metrics[name] < threshold:
+                raise cli_error(
+                    f"gate failed: {name}={metrics[name]:.4f} < {threshold:.4f}",
+                    code="gate_failed",
+                    exit_code=1,
+                )
 
         if output is not None:
             report_text = render_myst(result.report)

@@ -46,6 +46,13 @@ class RunConfig:
             )
         if not self.stages or self.stages[0] != "retrieve":
             raise ValueError("stages must start with 'retrieve'")
+        if len(set(self.stages)) != len(self.stages):
+            raise ValueError("stages must not contain duplicates")
+        ordered = tuple(stage for stage in KNOWN_STAGES if stage in self.stages)
+        if ordered != self.stages:
+            raise ValueError(
+                "stages must follow the canonical order: retrieve, rerank, purity, generate"
+            )
         if "retrieve" in self.stages and self.questions is None:
             raise ValueError("retrieve requires a questions file")
         if self.budget < 1 or self.word_budget < 1:

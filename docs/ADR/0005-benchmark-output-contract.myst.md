@@ -169,12 +169,17 @@ ephemeral.
 ### Resolved decisions
 
 - The default summary is one line per stage.
+- `--json` emits `{stages: [...], report?: PATH}`.
+- `--fail-under` exits 1 when a metric is below its threshold.
+- Stages execute in canonical order: `retrieve`, `rerank`, `purity`, `generate`.
 - `--output -` writes the full report to stdout and suppresses the summary;
   combining it with `--quiet` or `--json` exits 2.
 - The report schema is version 1, recorded in front matter and in the
   machine-readable block.
 - The machine-readable block is a fenced `json` section under
   `## Machine-readable summary`.
+- The report includes a metric-definitions section and per-query text, target,
+  rank, and hit evidence.
 - `compare` is deferred; reports can be read or diffed directly until a
   follow-up adds it.
 - Caches and intermediate files are internal execution state; no durable run
