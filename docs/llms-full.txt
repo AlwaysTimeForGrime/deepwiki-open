@@ -2,491 +2,6 @@
 
 # deepwiki-open Documentation (Full Reference)
 
-<!-- source: docs/ADR/0001-bench-results-hierarchy.myst.md -->
----
-title: Store benchmark results in a hierarchical file-backed catalog
-description: Decision on a file-backed hierarchy for benchmark records, generated catalogs, and artifact retention.
-date: 2026-11-27
-label: adr-bench-results-hierarchy
----
-
-**Status:** Accepted  
-**Decision-makers:** deepwiki-open research bench
-
-# Store benchmark results in a hierarchical file-backed catalog
-
-## Context and Problem Statement
-
-Benchmark runs produce canonical metadata, derived metrics, and potentially
-large or source-bearing artifacts. Flat run directories become difficult to
-browse as results accumulate, metadata gets duplicated across files, and raw
-evidence can end up in Git or temporary locations with no retention guarantee.
-Researchers need to find one result, compare repeated runs, and recover
-provenance without loading a global catalog or committing large artifacts.
-
-The initial `codex-rs` sample used 310 source files and 40 queries and produced
-large `chunks.jsonl` and `ranked.jsonl` files (about 6 MB and 1.3 MB). At 100
-runs, a flat layout would create hundreds of sibling directories. The first
-sample was in a temporary directory and was not durable; it is a single sample,
-not a statistical benchmark. How should results be stored so they are
-progressively navigable, traceable, and small in Git without introducing an
-unneeded database or service? Non-goals are building a web UI or query engine,
-replacing MLflow/SQL Server or another external tracker, automatically planning
-experiments, claiming statistical significance, changing the workflow graph, or
-defining repository-wide docs hygiene (covered by ADR 0002).
-
-## Decision Drivers
-
-* Preserve run identity, provenance, configuration, and metric meaning.
-* Support repeated runs of one configuration without changing the hierarchy.
-* Let humans and agents browse from a short router to detailed records.
-* Derive all indexes from one authoritative enumeration so they are
-  reproducible and cannot drift.
-* Keep large or source-bearing artifacts out of Git while stating retention
-  guarantees accurately.
-* Avoid a database, service, or object framework unless measured scale or query
-  needs justify one.
-* Preserve the public Python and CLI interfaces while implementation modules
-  evolve.
-
-## Considered Options
-
-* A file-backed semantic hierarchy with canonical per-run records and generated
-  catalogs (chosen).
-* Flat run records with one global catalog.
-* A database or external experiment-tracking service.
-* A repository/date/run layout, or an experiment/variant/run layout without a
-  repository level.
-* Putting result tables in `AGENTS.md` or committing all raw artifacts.
-* Cross-cutting pattern candidates: Composite for the directory hierarchy,
-  Iterator for record discovery, Facade for the public results API, and Builder
-  for run-record construction. These are candidates, not storage alternatives
-  or prescriptions.
-
-## Decision Outcome
-
-Chosen option: **Use a file-backed semantic hierarchy with canonical per-run
-records and generated catalogs**, because it supports progressive navigation,
-repeated runs, and reproducible indexes without adding a service dependency.
-The hierarchy is a storage and navigation convention; it does not require
-modeling directories as a polymorphic object tree.
-
-### Design Invariants
-
-The accepted design is governed by these invariants:
-
-1. **Use a five-part hierarchy:**
-   `repo/campaign/experiment/variant/runs/<run_id>/`. The first four levels
-   express research semantics; `runs/<run_id>/` permits replicates and reruns
-   without changing a variant's path.
-2. **One per-run record is authoritative.** `run.json` holds the run's metadata,
-   provenance, configuration, metrics, usage, artifact references, and notes.
-   Generated files are views of canonical records, not additional sources of
-   truth.
-3. **Generate navigation and catalogs.** `AGENTS.md`, `INDEX.md`, and the root
-   `index.json` are generated from one deterministic run discovery operation.
-   They are not hand-maintained membership lists.
-4. **Keep router and data roles separate.** `AGENTS.md` is concise prose
-   navigation. Structured catalogs, metrics, counts, and artifact links belong
-   in `INDEX.md`; canonical run data belongs in `run.json`.
-5. **Validate identity and paths.** Run IDs and semantic path segments are
-   validated; record metadata must agree with its directory; filesystem paths
-   must not permit traversal. The uniqueness scope for run IDs must be explicit
-   and discovery must not silently collapse distinct records. Ordering and
-   rendering are deterministic, and publishing/indexing must be repeatable and
-   recover safely from failures.
-6. **Make artifact retention explicit.** Git-tracked records must not imply
-   that raw artifacts are durable when the selected retention mode does not
-   guarantee that. The record states the retention mode and artifact location.
-7. **Preserve the caller-facing seam.** Keep `deepwiki_bench.results` as the
-   stable public import surface while storage, publishing, rendering, and
-   indexing internals evolve.
-8. **Defer infrastructure until justified.** A database or managed tracking
-   service requires concrete scale, concurrency, or query needs that outweigh
-   its operational and migration costs.
-
-### Consequences
-
-#### Positive
-
-* Runs are navigable by repository, research question, experiment, and variant.
-* A single canonical record provides clear provenance while generated views
-  remain reproducible.
-* Multiple runs per variant do not require renaming the variant or flattening
-  the hierarchy.
-* Large raw artifacts can be kept outside Git while small records remain
-  reviewable.
-* The stable results facade allows internal modules to change without forcing
-  callers to follow each refactor.
-
-#### Negative
-
-* Publishing and indexing are explicit operations; an unpublished run is not
-  discoverable in the hierarchy.
-* Filesystem traversal, schema validation, generated views, and path safety need
-  ongoing tests.
-* Local or optional artifact archiving is not equivalent to a durable managed
-  artifact store.
-* Human and machine-readable catalogs create generation and stale-check work.
-* Large catalogs may eventually make full in-memory enumeration expensive; a
-  streaming or service-backed design would then require evidence and a separate
-  decision.
-
-### Confirmation
-
-The decision is confirmed by tests and deterministic CLI checks:
-
-* Publishing tests verify record creation, provenance/metrics, questions and
-  small-decision handling, hierarchy/path validation, repeated runs, and safe
-  identifiers.
-* Index tests verify deterministic generation, idempotence, stale detection,
-  run coverage, generated links, and prose-only routers.
-* Artifact tests verify the chosen retention mode, path handling, and rollback
-  behavior. Git-ignore and blob-size guards must ensure raw artifacts are not
-  committed.
-* `results index --check` reports stale generated surfaces without writing.
-* CLI and compatibility tests protect the results command and the
-  `deepwiki_bench.results` public import surface.
-
-A repository implementation review for this template conversion found that
-some accepted contracts are not fully demonstrated by current code or tests.
-These conformance notes do not change the accepted decision:
-
-* The current `RunRecord` schema differs from the detailed schema sketch in the
-  original ADR; artifact fields are represented differently and `headline` can
-  be absent. Discovery does not currently enforce all semantic-slug and
-  unknown-field rules described below. The accepted ADR does not clearly state
-  whether run IDs are globally unique or unique within a hierarchy path; current
-  discovery uses the full path as identity and permits the same ID under
-  different variants.
-* The current publisher archives by default, but `--artifact-root` accepts
-  filesystem paths rather than the documented `s3://` or `gs://` URIs. Its CLI
-  opt-out (`--no-archive-artifacts`) also differs from the original proposed
-  `--archive-artifacts` option. An external artifact root can be represented as
-  an absolute host URI, contrary
-  to the accepted repository-relative-or-uniform-URI path contract.
-* Archiving copies workflow and child-run files; the implementation does not
-  itself enforce the `.artifacts/` Git-ignore/blob-size policy or the specified
-  exclusion of report/raw files from Git. Archiving is not proof of durable
-  retention.
-* Current index rendering does not implement every per-level table shape
-  listed below. Headline selection can fall back to `recall@1`, beyond the
-  original `first_line_recall@1` selector.
-* Tests cover publishing, retention options, rollback, router checks, and index
-  idempotence/stale detection, but do not establish every schema, object-store,
-  Git-ignore, report-exclusion, and full index-schema requirement.
-
-### Proposed Solution Outline
-
-#### 1. Taxonomy and on-disk layout
-
-The hierarchy is:
-
-```text
-repo / campaign / experiment / variant / runs / <run_id>
-```
-
-* **repo** is the target codebase, such as `codex-rs`.
-* **campaign** names the research question, such as `decider-quality`.
-* **experiment** names a controlled comparison within a campaign.
-* **variant** names one configuration or arm.
-* **run** is one execution of a variant, identified by a timestamp and
-  optional replicate suffix.
-
-Dataset size, revision, model versions, thresholds, and costs belong in the
-run record, not in directory names. A variant always has a `runs/` directory,
-even when it contains only one run.
-
-A representative layout is:
-
-```text
-docs/bench-results/
-├── AGENTS.md                         # generated prose router
-├── INDEX.md                          # generated repository catalog
-├── index.json                        # generated machine catalog
-├── meta.json                         # root policy prose
-├── .artifacts/                       # ignored raw-artifact store
-│   └── <repo>/<campaign>/<experiment>/<variant>/<run_id>/
-└── <repo>/
-    ├── AGENTS.md
-    ├── INDEX.md
-    ├── meta.json
-    └── <campaign>/<experiment>/<variant>/
-        ├── AGENTS.md
-        ├── INDEX.md
-        ├── meta.json
-        └── runs/<run_id>/
-            ├── AGENTS.md
-            ├── INDEX.md
-            ├── run.json
-            ├── questions.json
-            ├── metrics/
-            └── decisions.jsonl
-```
-
-#### 2. Generated navigation and metadata
-
-At every semantic level and run:
-
-* `AGENTS.md` is generated prose navigation. It may provide concise context,
-  links to children, and a link to `INDEX.md`; at run level it may include
-  `run.json.notes` and links to the run record. It must not contain tables,
-  metrics, hashes, volatile counts, or artifact schemas.
-* `INDEX.md` is the generated structured catalog. It contains the counts,
-  latest-run information, headline metrics, costs, provenance, and artifact
-  links appropriate to that level.
-* `meta.json` is the hand-authored prose source for semantic-level routers.
-  Publishing may create a minimal file when a level is first created but must
-  not overwrite existing prose.
-* `run.json` is the canonical per-run record.
-* `docs/bench-results/index.json` is the generated machine catalog at the
-  results root; per-level machine catalogs are not required.
-
-The proposed `INDEX.md` views are:
-
-* root: repository, campaign count, run count, latest run;
-* repository: campaign, question, experiment count, run count, latest run;
-* campaign: experiment, variant count, run count, best headline, updated time;
-* experiment: variant, configuration, run count, headline, cost;
-* variant: run, date, headline, cost, status;
-* run: node, kind, headline, cost, provenance, and artifact links.
-
-Catalogs use deterministic ordering: lexical order for names and newest-first
-for runs. Volatile generation timestamps are omitted so check mode is
-reproducible.
-
-`meta.json` contains human-authored prose such as level kind, title, question,
-success criteria, hypothesis, and notes. Run notes belong in `run.json`, not a
-separate run-level `meta.json`.
-
-#### 3. Canonical run record and validation
-
-A run record captures, at minimum:
-
-* schema version, run ID, and creation time;
-* repository identity, revision, dirty state, and source-tree provenance;
-* campaign, experiment, and variant;
-* workflow/recipe identity and input dataset statistics;
-* benchmark-code provenance and runtime/package versions;
-* per-node metrics and usage, selected headline, and aggregate usage;
-* artifact retention mode, location, hashes, inline-artifact state, and notes.
-
-The original schema sketch also specifies these validation rules:
-
-* `run_id` matches the directory and the format
-  `^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{4}Z(?:-r[0-9]+)?$`.
-* Repository, campaign, experiment, and variant metadata match their path
-  segments; slugs reject empty values, traversal, separators, and absolute
-  paths.
-* Metrics are copied from workflow outputs; they are not invented.
-* The headline selector defaults to decider `first_line_recall@1`, falling
-  back to retrieval, and the selected metric is recorded.
-* Stored filesystem references are repository-relative POSIX paths or uniform
-  URIs such as `file://`, `s3://`, or `gs://`; host-local absolute paths are
-  never committed.
-* Writes reject unknown fields; readers tolerate newer non-breaking fields
-  for forward compatibility.
-
-The complete example schema and function-level design in the original ADR were
-illustrative. The concrete serialization contract must be kept aligned with
-the `RunRecord` model, serialization tests, and actual consumers; deviations
-from the requirements above must be resolved explicitly rather than inferred
-from an old example.
-
-#### 4. Artifact and retention policy
-
-The Git-tracked per-run record may include:
-
-* `run.json`;
-* `questions.json` when the source query file is available;
-* `metrics/*.csv`;
-* `decisions.jsonl` when it is at most 1 MiB;
-* generated `AGENTS.md` and `INDEX.md`.
-
-The following are not committed to Git: source-bearing `chunks.jsonl` and
-`ranked.jsonl`, query payloads where `questions.json` is the dataset record,
-`report.html`, embeddings, and raw provider payloads. The default is to archive raw artifacts outside Git under:
-
-```text
-docs/bench-results/.artifacts/<repo>/<campaign>/<experiment>/<variant>/<run_id>/
-```
-
-The local store is intended to be Git-ignored and must be protected by
-blob-size/ignore verification. An external artifact root may be used when the
-deployment supports it. If archival is explicitly skipped, `retention_mode` is
-`metadata_only`, the artifact URI is null, and hashes may still be recorded. A
-local ignored archive is not called durable unless backup and retention
-guarantees support that claim. The record must state what raw evidence remains
-available.
-
-#### 5. Discovery, publishing, and indexing
-
-There is one deterministic discovery/enumeration operation for the hierarchy.
-It validates records against paths, rejects invalid identities and duplicates
-under the defined storage identity, and returns a stable ordering. Catalog
-rendering and checks consume this result rather than implementing separate
-membership scans.
-
-Publishing accepts a successful workflow run and:
-
-1. validates semantic slugs and run identity;
-2. derives a run ID from the workflow timestamp, adding a replicate suffix when
-   the target already exists and replacement was not requested;
-3. builds the canonical record from manifest provenance, node runs, metrics,
-   headline, and usage;
-4. creates the hierarchy and any missing semantic-level `meta.json` files
-   without overwriting existing prose;
-5. copies available questions, metrics, and small decision records;
-6. archives raw child-run artifacts according to the selected retention mode;
-7. writes `run.json`, regenerates generated views, and returns the run path.
-
-Publishing and indexing must be repeatable, validate paths, detect stale output,
-and roll back safely on failure. `results index --check` compares generated
-surfaces without writing. `index_results` uses the same discovered records for
-`AGENTS.md`, `INDEX.md`, and root `index.json`, and verifies generated links.
-
-The CLI surface is:
-
-```text
-deepwiki-bench results publish <workflow-run-dir>
-    --repo TEXT --campaign TEXT --experiment TEXT --variant TEXT
-    [--run-id TEXT] [--notes TEXT] [--questions PATH]
-    [--artifact-root PATH] [--archive-artifacts] [--force]
-
-deepwiki-bench results index [--root PATH] [--check]
-```
-
-Validation, I/O, and stale-check failures use distinct nonzero exit codes and
-report actionable diagnostics. The public `deepwiki_bench.results` module
-remains the caller-facing facade while implementation is split across focused
-modules.
-
-#### 6. Pattern candidates
-
-* **Facade — retain at the caller boundary.** `deepwiki_bench.results` offers a
-  stable interface over result operations. This is a useful subsystem boundary
-  and is already part of the public compatibility contract.
-* **Composite — do not impose on the storage hierarchy.** Nested directories
-  and grouped records do not by themselves require primitive and composite
-  objects with a common recursive interface. Ordinary records and grouping
-  data are sufficient unless uniform recursive operations become necessary.
-* **Iterator — defer streaming.** Deterministic discovery may return a sorted
-  collection today. A streaming iterator is justified by demonstrated memory
-  or scale pressure, not by the fact that the storage is hierarchical.
-* **Builder — do not introduce on current evidence.** Constructing a run record
-  from a workflow manifest does not establish a need for a configurable,
-  multi-step builder API.
-
-#### 7. Test and rollout criteria
-
-Tests should cover:
-
-1. Publishing writes a canonical record, metrics, and small decisions, while
-   keeping heavy source-bearing files out of the published Git-tracked run.
-2. Questions are copied from an explicit source or retrieval manifest when
-   available.
-3. Metadata/path mismatches, unsafe slugs, and duplicate target run IDs are
-   rejected unless the documented replacement behavior is requested.
-4. Index generation is idempotent; check mode detects stale files without
-   writing.
-5. Every discovered run appears exactly once in the root catalog and generated
-   links resolve.
-6. Routers contain no tables, metrics, or hashes.
-7. Multiple runs under one variant render newest-first.
-8. Retention modes, artifact path handling, and publish rollback behave as
-   documented.
-
-The original rollout sequence is:
-
-1. Add the result models, publisher, indexer, CLI group, and tests.
-2. Add the documentation-hygiene guard from ADR 0002.
-3. Generate the root bench-results router, catalog, machine index, and metadata.
-4. Publish the initial `codex-rs` sample into the six-level hierarchy, keeping
-   its notes clear that it is one sample and not a statistical benchmark.
-5. Link the hierarchy from `docs/AGENTS.md` and apply the Git-ignore policy.
-6. Run the index check and bench test suite.
-
-## Pros and Cons of the Options
-
-### File-backed semantic hierarchy with canonical per-run records and generated catalogs
-
-* Good, because it supports progressive navigation and multiple runs without
-  requiring an external service.
-* Good, because one record enumeration can drive deterministic human- and
-  machine-readable indexes.
-* Good, because it matches the repository's results facade and current storage
-  boundaries.
-* Bad, because filesystem traversal, generated views, and schema evolution
-  require ongoing validation and tests.
-
-### Flat run records with one global catalog
-
-* Good, because it reduces directory taxonomy and can simplify storage.
-* Bad, because it makes one global catalog the primary navigation surface and
-  weakens campaign/experiment/variant browsing.
-* Bad, because it would require migration and diverge from the accepted
-  hierarchy without a demonstrated need.
-
-### Database or external experiment-tracking service
-
-* Good, because it can support richer queries, concurrency, and centralized
-  artifact policy at larger scale.
-* Bad, because it adds operations, credentials, service failure modes, and
-  backup/migration requirements.
-* Bad, because current evidence does not establish requirements that justify
-  those costs.
-
-### Repository/date/run or experiment/variant/run without repository
-
-* Good, because chronology is simple in the first layout, and the second omits
-  a level when campaigns span only one repository.
-* Bad, because chronology scatters comparable variants across dates, while
-  omitting the repository level weakens target-specific navigation.
-* Bad, because neither alternative matches the research units and
-  repository-first browsing needs captured by the accepted hierarchy.
-
-### Put result tables in `AGENTS.md`
-
-* Good, because an agent can see structured results while loading the router.
-* Bad, because tables, metrics, and hashes make context routers verbose and
-  volatile; those belong in generated `INDEX.md` and canonical records.
-
-### Commit all artifacts
-
-* Good, because raw evidence is colocated with each record in Git.
-* Bad, because chunks and ranked lists contain source text, reports are large,
-  and committing them scales poorly while increasing exposure and review cost.
-
-### Pattern candidates as implementation structure
-
-The pattern intents below are taken from the design-pattern reference. They are
-candidates for the corresponding problem, not mandatory abstractions.
-
-* **Composite:** Good, if recursive operations need a uniform interface over
-  leaf records and grouped levels. Bad, because a directory hierarchy alone
-  does not require an object tree.
-* **Iterator:** Good, if callers need sequential access without knowing storage
-  representation or if records must be streamed. Bad, because current needs are
-  met by deterministic collection discovery and no scale limit is established.
-* **Facade:** Good, because a stable results API hides internal module
-  boundaries. This candidate is retained as the public caller-facing seam.
-* **Builder:** Good, if record construction becomes configurable and
-  multi-stage. Bad, because the current manifest-to-record flow does not show
-  that need.
-
-## More Information
-
-* [Documentation router](../AGENTS.md)
-* [ADR 0002: Documentation hygiene](0002-documentation-hygiene.myst.md)
-* [Design-pattern reference cheat sheet](https://iretha.github.io/design-patterns/cheat-sheet)
-* [Results facade](../../bench/deepwiki_bench/results.py)
-* [Results storage and discovery](../../bench/deepwiki_bench/results_store.py)
-* [Results catalog generation](../../bench/deepwiki_bench/results_catalog.py)
-* [Results publication](../../bench/deepwiki_bench/results_publish.py)
-* [Results CLI](../../bench/deepwiki_bench/cli.py)
-* [Results tests](../../bench/tests/test_results.py)
-* [Full ADR template](adr-template-full.myst.md)
-
 <!-- source: docs/ADR/0002-documentation-hygiene.myst.md -->
 ---
 title: "Documentation hygiene: generate docs and enforce integrity checks"
@@ -1012,6 +527,183 @@ Each item has one owner. No credential/network use, dependency changes, or lockf
 
 **Acceptance:** complete bench suite passes on the supported bench interpreter; generated-doc freshness and results-index checks pass. Report any remaining failure with exact test, environment, and owner.
 
+<!-- source: docs/ADR/0005-benchmark-output-contract.myst.md -->
+---
+title: "Benchmark output is an optional MyST report at a caller-supplied path"
+description: "A benchmark run emits at most one optional MyST report; no results hierarchy, catalog, or required tracker."
+date: 2026-12-08
+keywords:
+  - benchmark
+  - output-contract
+  - myst
+  - context-economy
+label: adr-0005-benchmark-output-contract
+---
+
+# Benchmark output is an optional MyST report at a caller-supplied path
+
+- **Status:** Proposed
+- **Decision owner:** deepwiki-open research bench
+- **Supersedes:** [ADR 0001](0001-bench-results-hierarchy.myst.md) (benchmark results hierarchy)
+- **Related:** [ADR 0002](0002-documentation-hygiene.myst.md) (documentation hygiene), `bench/AGENTS.md`
+
+## Context and Problem Statement
+
+Benchmark runs produce measurements, provenance, and potentially large
+per-query evidence. A researcher or agent may need a durable record of one run,
+but most repeated runs exist only to confirm a result and should not add files
+or consume an agent's context. The repository should also not accumulate
+benchmark evidence or generated catalogs by default.
+
+How can a run preserve useful evidence when asked, without imposing a storage
+hierarchy, a service dependency, or a mandatory output on every invocation?
+
+## Decision Drivers
+
+- Keep repeated runs cheap in agent context; do not print or persist evidence
+  the caller did not request.
+- Let the caller decide whether and where a durable record exists.
+- Keep one run's output self-describing and reproducible.
+- Avoid a default results directory, generated catalogs, and automatic Git
+  writes.
+- Avoid a required database, tracking service, or background process.
+- Keep run execution independent of output rendering.
+- Make the output contract small enough to test and stable enough to compare
+  over time.
+
+## Considered Options
+
+- An optional single MyST report written to a caller-supplied path.
+- A mandatory report in a fixed results hierarchy with generated catalogs
+  (ADR 0001).
+- A database or external experiment tracker as the system of record.
+- No durable output; stdout only.
+
+## Decision Outcome
+
+Chosen option: **an optional single MyST report written to a caller-supplied
+path**, because it preserves evidence on demand without imposing storage,
+service, or context costs on runs that do not need it.
+
+A run produces at most one durable output: a MyST Markdown report at the path
+the caller supplies. Output is opt-in. Without an output path, the run writes no
+report. The default stdout surface is a compact summary; a quiet mode suppresses
+it. The report is the only durable artifact; caches and intermediate files are
+ephemeral.
+
+## Design Invariants
+
+1. **At most one durable output.** A run writes one report when `--output PATH`
+   is supplied, and no report otherwise. It does not create a results
+   directory, per-run record, catalog, or index.
+2. **Caller-controlled location.** The report is written exactly where the
+   caller asks. There is no default results path and no automatic Git write.
+3. **Opt-in output.** The default invocation writes no files. `--output` is the
+   only way to produce a durable report.
+4. **Compact default surface.** Without `--quiet`, the run prints a short
+   summary: run identity, headline metrics, and the report path when one was
+   written. `--quiet` prints nothing; the exit code still reports success or
+   failure.
+5. **Self-describing report.** The report carries the provenance needed to
+   interpret and reproduce the run: source revision, environment,
+   configuration, corpus and query-set identity, metric definitions, aggregate
+   results, per-query evidence, and stated limitations.
+6. **Ephemeral intermediates.** Chunks, embeddings, rankings, and caches are
+   execution state, not outputs. They may be retained for reuse but are not part
+   of the output contract.
+7. **No required tracker.** A database or external tracking service is not
+   required to run or interpret a benchmark. If one is added later, it must be
+   opt-in and must not become a required output.
+8. **Stable report schema.** The report format is a compatibility contract.
+   Changes that affect machine-readable fields are versioned.
+
+### Consequences
+
+- Good, because repeated runs do not add files or fill an agent's context.
+- Good, because the caller controls whether evidence is retained and where it
+  lives.
+- Good, because the benchmark has no required service, database, or generated
+  catalog.
+- Good, because one self-describing report is easy to review, archive, or
+  discard.
+- Bad, because cross-run comparison requires collecting reports or using
+  optional external tooling.
+- Bad, because retention and organization are the caller's responsibility.
+- Bad, because the report schema must carry provenance that a database would
+  otherwise enforce.
+- Neutral, because per-query appendices can make a requested report large; that
+  cost is paid only when requested.
+
+### Confirmation
+
+- A default run writes no files.
+- A run with `--output PATH` writes exactly one `.myst.md` file at that path.
+- The report contains source revision, environment, configuration,
+  corpus/query identity, metrics, per-query evidence, and limitations.
+- The default stdout is compact; `--quiet` produces no stdout; exit codes are
+  unchanged.
+- No results hierarchy, generated catalog, or tracker is required for any of
+  the above.
+- Tests cover path handling, refusal to write outside the requested path,
+  report schema, and quiet/default behavior.
+
+### Proposed Solution Outline
+
+- Add `--output PATH` and `--quiet` to the benchmark run command.
+- Render the report from the run's in-memory result and provenance, not from a
+  persisted run record.
+- Keep the default summary to a few lines; print the report path only when a
+  report was written.
+- Remove the results hierarchy, catalog, and publishing commands from the
+  active surface.
+- Keep caches internal and out of the output contract.
+
+## Pros and Cons of the Options
+
+### Optional single MyST report at a caller-supplied path
+
+- Good, because it matches the evidence need without imposing a storage model.
+- Good, because it is context-efficient for repeated runs.
+- Good, because it keeps the benchmark independent of services and Git.
+- Bad, because it does not provide built-in cross-run query or cataloging.
+
+### Mandatory report in a fixed results hierarchy with generated catalogs
+
+- Good, because runs are discoverable and comparable in one place.
+- Bad, because every run writes files and generates catalog maintenance work.
+- Bad, because it requires a storage taxonomy and consistency checks.
+- Bad, because repeated runs accumulate context and repository noise.
+
+### Database or external experiment tracker as the system of record
+
+- Good, because it supports cross-run queries and a shared UI.
+- Bad, because it adds a service, credentials, and operational failure modes.
+- Bad, because the report is no longer the portable artifact.
+- Bad, because it is unnecessary for a single run's evidence.
+
+### No durable output; stdout only
+
+- Good, because it is the smallest possible surface.
+- Bad, because evidence cannot be retained or reviewed after the run.
+- Bad, because comparison requires re-running or copying terminal output.
+
+## More Information
+
+- Supersedes [ADR 0001](0001-bench-results-hierarchy.myst.md), which is now
+  marked superseded by this record. ADR 0005 remains proposed until approved.
+- [ADR 0002](0002-documentation-hygiene.myst.md) still governs documentation
+  written under `docs/`; a report written elsewhere is outside that policy.
+- `bench/AGENTS.md` governs benchmark changes and comparability.
+
+### Open questions
+
+- What exact fields belong in the default summary?
+- Should `--output -` mean stdout, or should stdout remain summary-only?
+- What is the report schema version and compatibility policy?
+- Should the report include a machine-readable block in front matter or a
+  fenced section?
+- How should a caller compare two reports without a tracker?
+
 <!-- source: docs/ADR/AGENTS.md -->
 # Architecture Decision Records
 
@@ -1030,9 +722,10 @@ Before proposing an architectural design or authoring an ADR:
 
 ## ADRs
 
-- [0001-bench-results-hierarchy.myst.md](0001-bench-results-hierarchy.myst.md) — Defines the repository/campaign/experiment/variant/run hierarchy and the roles of routers, catalogs, and canonical run records.
+- [0001-bench-results-hierarchy.myst.md](0001-bench-results-hierarchy.myst.md) — Superseded by [ADR 0005](0005-benchmark-output-contract.myst.md); historical file-backed results hierarchy.
 - [0002-documentation-hygiene.myst.md](0002-documentation-hygiene.myst.md) — Sets deterministic documentation generation and integrity checks, including AGENTS.md size/chain caps and consistent local/CI enforcement.
 - [0003-bench-refactoring-sprints.myst.md](0003-bench-refactoring-sprints.myst.md) — Proposes file-owned mini-sprints for refactoring `bench/` while preserving benchmark and results contracts.
+- [0005-benchmark-output-contract.myst.md](0005-benchmark-output-contract.myst.md) — Proposed supersession of ADR 0001: benchmark output is an optional single MyST report at a caller-supplied path.
 
 <!-- source: docs/AGENTS.md -->
 # Documentation router
@@ -2963,6 +2656,1310 @@ The separate `azure-pipelines.yml` remains the deterministic MyST/docs validator
 ## Regeneration and review
 
 The OMP OpenWiki MCP lifecycle above remains the supported interactive procedure for a focused page job or Claims review. The ADO pipeline is the unattended full updater. For either path, generated wiki pages do not enter `docs/llms.txt` or the MyST site. When authored docs change, run `moon run docs:generate-llms` followed by `moon run root:docs`. Review generated pages and Claims in an ADO PR; never auto-merge generated wiki updates.
+
+<!-- source: docs/plans/2026-12-08-bench-interface-design.myst.md -->
+---
+title: "Bench interface design: one optional MyST report"
+description: "Command surface, run lifecycle, report schema, and module disposition for the ADR-0005 output contract."
+date: 2026-12-08
+keywords:
+  - benchmark
+  - interface
+  - myst
+  - context-economy
+  - design
+---
+
+# Bench interface design: one optional MyST report
+
+```{note} Status
+Design draft for review. It implements the proposed
+[ADR 0005](../ADR/0005-benchmark-output-contract.myst.md) and does not authorize
+code changes until approved.
+```
+
+## Goal
+
+Reduce the bench to one execution path and one optional durable output:
+
+```text
+inputs → linear stage pipeline → compact summary
+                              └→ optional MyST report at --output PATH
+```
+
+The interface should make the common repeated run cheap in agent context, make
+evidence available on demand, and stop the bench from acting as a results
+database, catalog generator, or tracking service.
+
+## Non-goals
+
+- A results hierarchy, generated catalogs, run directories, or `run.json`.
+- A required database, tracker, server, or background process.
+- A general workflow graph or parallel stage scheduler.
+- Automatic Git writes. The caller decides whether a report is committed.
+- Replacing the report with a tracker UI. Tracking is a separate, opt-in
+  decision.
+
+## Design principles
+
+1. **One execution command.** Retrieval, reranking, purity, and generation are
+   stages of one `run`, not separate commands with persisted intermediate runs.
+2. **One durable output.** A run writes at most one MyST report, only when the
+   caller supplies a path.
+3. **Context economy.** The default stdout is one compact line. Full evidence is
+   opt-in.
+4. **Execution is independent of rendering.** The core returns a result object;
+   only the CLI writes files.
+5. **Linear composition.** Stages run in order over shared in-memory state. The
+   workflow graph is out of scope.
+6. **Benchmark meaning is preserved.** Metrics, controls, and comparability are
+   not weakened by the interface change.
+
+## Interface at a glance
+
+```text
+deepwiki-bench
+  init                  Create bench.toml
+  doctor                Check environment, configuration, and credentials
+  config                Show and validate resolved configuration
+  scan                  List discovered source files
+  chunks                Build and inspect chunks
+  questions validate    Validate and audit a query set
+  run                   Execute a linear stage pipeline
+  compare               Compare two MyST reports (read-only)
+  inspect               Inspect a query, chunk, or source span
+  completion            Print shell completion
+```
+
+Removed from the active surface: `retrieve`, `rerank`, `purity`, `generate`,
+`runs`, `report`, and `results`. Their capabilities become `run` stages or
+report sections.
+
+## `run` command contract
+
+```text
+deepwiki-bench run --repo PATH --questions PATH --recipe NAME [options]
+```
+
+| Option | Meaning |
+| --- | --- |
+| `--repo PATH` | Repository root. Also available as a global option. |
+| `--questions PATH` | Query set. Required for retrieval stages. |
+| `--recipe NAME` | Named stage list from `bench.toml`. |
+| `--stages LIST` | Explicit comma-separated stage list; overrides the recipe. |
+| `--provider`, `--model`, `--dimensions` | Embedding provider and model. |
+| `--chunker`, `--budget`, `--word-budget`, `--word-overlap` | Chunking. |
+| `--top-k`, `--k` | Candidate depth and recall cutoffs. |
+| `--stride`, `--max-files`, `--extensions`, `--exclude` | Corpus scope. |
+| `--rerank-method`, `--rerank-top-n` | Reranking stage settings. |
+| `--max-cost USD` | Preflight ceiling; abort before network work. |
+| `--dry-run` | Validate and quote cost; no network, no output. |
+| `--output PATH` | Write the MyST report exactly here. `-` writes the full report to stdout and suppresses the summary. |
+| `--quiet` | Suppress stdout; exit code only. |
+| `--json` | Print the per-stage summary as compact JSON. |
+| `--fail-under METRIC=VALUE` | Exit 1 when a headline metric is below the value. |
+| `--no-cache` | Disable reuse of cached embeddings and stage results. |
+| `--yes` | Confirm live network work non-interactively. |
+
+### Stages
+
+A recipe is a linear list:
+
+```toml
+[recipes.retrieval]
+stages = ["retrieve"]
+
+[recipes.compare-rerank]
+stages = ["retrieve", "rerank"]
+
+[recipes.full]
+stages = ["retrieve", "rerank", "purity", "generate"]
+```
+
+Stage meanings:
+
+| Stage | Produces | Network |
+| --- | --- | --- |
+| `retrieve` | Chunks, ranked candidates, recall/MRR, per-query hits | Yes, embeddings |
+| `rerank` | Reordered candidates, reranked recall/MRR, delta vs. retrieval | Yes, reranker |
+| `purity` | Payload purity and target coverage on ranked hits | No |
+| `generate` | Generated sections and citation validity | Yes, model |
+| `decider` | Pointwise candidate judging and reordering | Yes, model |
+
+`purity` is cheap and offline; it may be included by default in retrieval
+recipes, but remains an explicit stage so the report can state exactly what ran.
+`decider` is a reranking method and may be folded into `rerank` later.
+
+### Default summary
+
+The default stdout surface is one summary line per stage, and nothing else. No
+headers, tables, panels, artifact lists, or progress output. Progress and
+diagnostics go to stderr.
+
+```text
+retrieve | r@5 0.940 [0.904,0.968] | mrr 0.882 | $0.195 | 12.4s
+rerank   | r@5 0.960 [0.930,0.980] | mrr 0.898 | +0.020 r@5 | 3.1s
+```
+
+When `--output PATH` writes a report, the path is appended to the final line:
+
+```text
+rerank   | ... | report C:\reports\codex-rs-retrieval.myst.md
+```
+
+Stage-specific metrics are prefixed (`rerank.r@5`) only when two stages expose
+the same metric name. `--json` changes the encoding of the same summary; it
+never includes per-query or report detail. `--quiet` suppresses the summary.
+`--output -` writes the full report to stdout and suppresses the summary.
+
+### Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| `0` | Run succeeded and any `--fail-under` gates passed |
+| `1` | A gate failed |
+| `2` | Usage or configuration error |
+| `3` | Cost ceiling, consent, or credentials |
+| `4` | Provider or runtime failure |
+
+A failed run writes no report unless the caller explicitly asked for one and
+the failure occurred after enough evidence existed; v1 keeps this simple:
+failure means no report, diagnostics on stderr.
+
+## Output contract
+
+### Default: no file
+
+A run with no `--output` writes no files. Caches are execution state, not
+outputs. Logs go to stderr, not to a run directory.
+
+### Stdout
+
+- Default: one summary line per stage.
+- `--quiet`: no stdout.
+- `--json`: the same summary as compact JSON.
+- `--output PATH`: the file is written; stdout remains the per-stage summary.
+- `--output -`: the full report is written to stdout; the summary is suppressed.
+- `--quiet` with `--output -`, and `--json` with `--output -`, are usage errors:
+  one asks for no stdout, the other for a summary encoding; the full report is a
+  third surface.
+- No headers, tables, panels, artifact lists, or per-query rows appear on stdout
+  unless the full report was explicitly requested with `--output`.
+
+### `--output PATH`
+
+The CLI writes exactly one MyST Markdown file at `PATH`. The path is resolved
+relative to the caller's working directory; the bench does not add a default
+directory or filename. Parent directories are created. The file is written
+atomically (temporary file, then replace). Existing files are overwritten only
+when the caller asked for that path; `--no-overwrite` may be added later if the
+default proves unsafe.
+
+### Report schema
+
+Front matter carries identity:
+
+```yaml
+---
+title: "Benchmark report: codex-rs / retrieve,rerank"
+description: "Recall, MRR, purity, and provenance for one benchmark run."
+date: "2026-12-08T22:10:00Z"
+run_id: "20261208T2210Z"
+repo: "codex-rs"
+revision: "f67868d050"
+dirty: false
+stages: ["retrieve", "rerank"]
+provider: "voyage-context"
+model: "voyage-context-4"
+chunker: "cast"
+budget: 1400
+queries: 100
+schema_version: 1
+---
+```
+
+Body sections:
+
+1. **Summary** — headline metrics and intervals in one table.
+2. **Configuration** — resolved inputs: corpus scope, chunker, budgets, provider,
+   model, cutoffs, stage list.
+3. **Provenance** — repository path and revision, dirty state, tool versions,
+   timestamps, usage and cost.
+4. **Stage results** — one subsection per stage: retrieval metrics, rerank delta,
+   purity/coverage, generation citations.
+5. **Per-query appendix** — query id, text, target span, rank, hit/miss, and
+   per-query metrics.
+6. **Limitations** — sample size, confidence intervals, synthetic-query bias,
+   corpus scope, and anything the run did not measure.
+7. **Machine-readable summary** — one fenced JSON block with schema version,
+   metrics, intervals, usage, and stage names. It excludes source text and
+   credentials.
+
+The report is self-contained: a reader should not need a database or a run
+directory to interpret it. It should also be honest: the limitations section is
+generated from the run's actual scope, not omitted.
+
+## Internal seams
+
+```text
+RunConfig ──prepare()──▶ PreparedRun ──stages──▶ BenchmarkResult ──render──▶ MyST
+```
+
+- `RunConfig`: resolved, validated inputs. Replaces `RunSpec`; drops `out_dir`,
+  `report`, and `name`.
+- `PreparedRun`: files, chunks, queries, query digest.
+- `BenchmarkResult`: config, provenance, stage results, ranked results, usage.
+  It has no `run_dir`.
+- `Stage`: `name` plus `run(state) -> StageResult`, run in list order.
+- `render_myst(result) -> str`: pure rendering; no file I/O.
+- The CLI owns the only write: `write_report(path, text)`.
+
+This keeps the core testable without temporary directories and prevents
+rendering from becoming a hidden persistence layer.
+
+## Cache and workspace
+
+- Embeddings, rerank responses, and other expensive results may be cached under
+  a user cache directory (default outside the repository), keyed by content and
+  configuration.
+- A stage that needs scratch files uses a temporary directory that is removed
+  after the run.
+- Caches are never part of the output contract and never required for a report
+  to be valid.
+- `--no-cache` forces a fresh run; cache hits are noted in provenance when they
+  affect cost or timing.
+
+## Module disposition
+
+Approximate line counts are from the current checkout and are used only to show
+relative weight.
+
+### Keep
+
+| Module | Lines | Role |
+| --- | ---: | --- |
+| `source.py`, `corpus.py`, `chunking.py`, `ast.py` | 489 | Source discovery and chunking |
+| `queries.py`, `models.py` | 157 | Query sets and typed domain models |
+| `config.py` | 88 | Resolve and validate run configuration |
+| `cost.py` | 193 | Preflight cost ceiling |
+| `provenance.py` | 175 | Revision, environment, and input identity |
+| `stats.py`, `metrics.py`, `ir_metrics.py`, `ranking.py` | 160 | Metrics and intervals |
+| `providers/` | 616 | Embedding and rerank transports |
+| `evaluators/` | 479 | Retrieval, purity, generation, relationships |
+| `runners/` | 2,004 | Retrieval, rerank, generate, decider |
+| `test_retrieval.py` | 105 | Lexical baseline arm |
+| `reporting.py` | 73 | Canonical JSON for the machine-readable block |
+| `logging_setup.py`, `retry.py`, `cache.py` | 165 | Diagnostics, retries, cache |
+| `inspection.py` | 381 | Simplify to query/chunk/source inspection |
+
+### Simplify or replace
+
+| Module | Lines | Change |
+| --- | ---: | --- |
+| `runio.py` | 262 | Replace run-directory I/O with report writing and temp workspace |
+| `recipes.py` | 477 | Replace workflow compilation with a linear stage list |
+| `workflow*.py` | 1,279 | Remove the graph kernel; a small pipeline runner replaces it |
+| `cli.py` | 638 | Reduce wiring; one command tree, fewer shared helpers |
+| `cli_retrieve.py` | 262 | Become `cli_run.py` with the `run` contract |
+| `cli_render.py` | 219 | Keep only the compact summary renderer |
+| `promotion_gate.py` | 216 | Keep as a library; no CLI surface in v1 |
+
+### Remove
+
+| Module | Lines | Reason |
+| --- | ---: | --- |
+| `results.py`, `results_*` | 855 | File hierarchy is superseded by ADR 0005 |
+| `langfuse_export.py` | 941 | Observability transport is out of scope |
+| `cache_compat.py`, `legacy.py` | 281 | Old artifact shapes are no longer a contract |
+| `cli_results.py`, `cli_runs.py`, `cli_report.py` | 414 | No results catalog, run browser, or HTML report |
+| `cli_evaluation.py`, `cli_postprocess.py`, `cli_recipe.py` | 773 | Commands collapse into `run` stages |
+
+### Tests
+
+Keep and update the core tests: config, corpus, chunking, queries, metrics,
+retrieval, rerank, generate, purity, cost, inspection, docs hygiene. Remove the
+tests tied to the retired surfaces: `test_results.py`,
+`test_langfuse_bench_run.py`, `test_langfuse_promotion_gate.py`,
+`test_workflow.py`, `test_recipes.py`, `test_legacy_wrappers.py`, and
+`test_cache_compat.py`. Add tests for:
+
+- default run writes no files;
+- `--output` writes exactly one MyST file at the requested path;
+- `--output -` behavior;
+- `--quiet` and `--json` summaries;
+- report schema and machine-readable block;
+- linear stage order and failure propagation;
+- cache reuse and `--no-cache`;
+- no writes outside the requested path.
+
+The target is roughly half the current code and tests, with the retrieval
+pipeline and its meaning preserved.
+
+## Migration plan
+
+1. **Add the seam.** Introduce `RunConfig`, `BenchmarkResult`, `render_myst`, and
+   `--output` while keeping the current runner. Verify the report against an
+   existing run.
+2. **Collapse execution.** Make `run` execute a linear stage list. Port
+   retrieval, rerank, purity, and generation in that order. Keep the old
+   commands as thin aliases for one release if needed.
+3. **Remove persistence.** Delete run directories, manifests, catalogs, and the
+   results command group. Point caches at the user cache directory.
+4. **Remove the retired surfaces.** Delete the observability exporter, workflow
+   graph, legacy readers, and their tests. Regenerate documentation.
+5. **Optional tracking.** A local tracker may be added later as an opt-in sink.
+   It must not change the output contract and needs separate approval.
+
+## Acceptance criteria
+
+- A default run writes no files and prints one summary line per stage.
+- `--output PATH` writes one valid MyST report at exactly that path.
+- `--output -` writes the full report to stdout and suppresses the summary.
+- No other stdout detail is available without `--output`.
+- The report contains provenance, configuration, stage metrics, per-query
+  evidence, limitations, and a machine-readable block.
+- A failed run does not write a report.
+- No command creates a results hierarchy, catalog, or run directory.
+- The retrieval metrics and controls match the current implementation on the
+  same inputs.
+- The core can be tested without a temporary run directory.
+
+## Open questions
+
+- Should `--output` refuse to overwrite an existing file by default?
+- Should `--json` emit one object per stage or a single array?
+- Which stages belong in the default recipe: `retrieve`, or
+  `retrieve,rerank,purity`?
+- Does `compare` belong in v1, or should report comparison wait until a second
+  report exists?
+- Where should the default cache directory live: user cache, repository-local
+  ignored directory, or explicit `--cache-dir` only?
+
+<!-- source: docs/plans/2026-12-08-bench-output-contract-implementation.myst.md -->
+---
+title: "Bench output contract implementation plan"
+description: "Task-by-task plan for ADR-0005: optional MyST reports, per-stage summaries, and removal of the results hierarchy."
+date: 2026-12-08
+keywords:
+  - benchmark
+  - implementation-plan
+  - adr-0005
+  - myst
+---
+
+# Bench Output Contract Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** Implement ADR-0005: a benchmark run writes at most one optional MyST report at a caller-supplied path, prints one summary line per stage by default, and keeps no results hierarchy or tracker.
+
+**Architecture:** Add a pure report model/renderer and a linear pipeline that runs the existing retrieval, rerank, purity, and generate runners inside a temporary workspace. The CLI owns the only durable write. After the new `run` command satisfies the output contract, delete the results hierarchy, the old postprocess commands, the observability exporter, and the workflow graph.
+
+**Tech Stack:** Python 3.13+, Click, Pydantic, pytest, MyST Markdown. Static analysis with `ruff`, `ty`, `basedpyright`, `mypy`, and `ast-grep` (`sg`).
+
+**Spec:** `docs/ADR/0005-benchmark-output-contract.myst.md` and `docs/plans/2026-12-08-bench-interface-design.myst.md`
+
+## Global Constraints
+
+- A run writes at most one durable file: the `--output` MyST report. Default runs write no files.
+- Default stdout is one summary line per stage. No headers, tables, panels, artifact lists, or per-query rows.
+- `--quiet` suppresses stdout. `--json` encodes the same summary. `--output -` writes the full report to stdout and suppresses the summary.
+- `--quiet` with `--output -`, and `--json` with `--output -`, are usage errors (exit 2).
+- No results hierarchy, `run.json`, generated catalogs, or required tracker.
+- Preserve benchmark metrics, controls, and comparability. Do not change metric definitions.
+- Keep the temporary workspace internal; it must be removed after the run and must not appear in the report.
+- Use `uv run --project bench --locked --extra test ...` for bench tests.
+- All repository text files use LF. Commit with conventional subjects (`feat(bench): ...`, `refactor(bench): ...`, `docs(bench): ...`).
+- Do not modify `api/` behavior.
+
+## Review Focus
+
+- A default run leaves no files behind, including temp directories.
+- `--output PATH` writes exactly one file at that path, not a run directory or catalog.
+- `--output -` prints the report and nothing else; it never mixes with the summary.
+- A failed run does not write a partial report.
+- Retrieval metrics from the new pipeline equal the existing `RetrievalRunner` metrics on the same fixture.
+- No stale imports or help entries remain after the old modules are removed.
+- The report carries provenance and limitations; it is not a metrics-only dump.
+
+---
+
+### Task 1: Report model and MyST renderer
+
+**Files:**
+- Create: `bench/deepwiki_bench/report.py`
+- Test: `bench/tests/test_report.py`
+
+**Interfaces:**
+- Produces:
+  - `StageReport(name: str, metrics: Mapping[str, float], intervals: Mapping[str, tuple[float, float]] = {}, per_query: Mapping[str, Mapping[str, float]] = {}, usage: Mapping[str, float] = {}, duration_ms: float = 0.0, details: Mapping[str, Any] = {})`
+  - `ReportProvenance(repo_path: str, repo_revision: str | None, repo_dirty: bool | None, questions_digest: str | None, bench_version: str, python_version: str, generated_at: str)`
+  - `BenchmarkReport(title: str, run_id: str, provenance: ReportProvenance, config: Mapping[str, Any], stages: Sequence[StageReport], limitations: Sequence[str], schema_version: int = 1)`
+  - `render_myst(report: BenchmarkReport) -> str`
+  - `write_report(path: Path, text: str) -> None`
+
+- [ ] **Step 1: Write the failing tests**
+
+Create `bench/tests/test_report.py` with:
+
+```python
+import json
+from pathlib import Path
+
+from deepwiki_bench.report import (
+    BenchmarkReport,
+    ReportProvenance,
+    StageReport,
+    render_myst,
+    write_report,
+)
+
+
+def _report() -> BenchmarkReport:
+    return BenchmarkReport(
+        title="Benchmark report: codex-rs / retrieve,rerank",
+        run_id="20261208T2210Z",
+        provenance=ReportProvenance(
+            repo_path="C:/repo/codex-rs",
+            repo_revision="f67868d050",
+            repo_dirty=False,
+            questions_digest="abc123",
+            bench_version="0.1.0",
+            python_version="3.14.9",
+            generated_at="2026-12-08T22:10:00Z",
+        ),
+        config={"chunker": "cast", "budget": 1400, "provider": "openai"},
+        stages=(
+            StageReport(
+                name="retrieve",
+                metrics={"recall@5": 0.94, "mrr": 0.882},
+                intervals={"recall@5": (0.904, 0.968), "mrr": (0.84, 0.92)},
+                per_query={"q1": {"recall@5": 1.0, "mrr": 1.0}},
+                usage={"cost_usd": 0.195, "input_tokens": 120000},
+                duration_ms=12400,
+            ),
+            StageReport(
+                name="rerank",
+                metrics={"recall@5": 0.96, "mrr": 0.898},
+                intervals={"recall@5": (0.93, 0.98)},
+                per_query={"q1": {"recall@5": 1.0}},
+                usage={"cost_usd": 0.02},
+                duration_ms=3100,
+            ),
+        ),
+        limitations=("n=100 synthetic queries", "95% bootstrap intervals"),
+    )
+
+
+def test_render_myst_includes_identity_and_stage_metrics() -> None:
+    text = render_myst(_report())
+
+    assert text.startswith("---\n")
+    assert 'run_id: "20261208T2210Z"' in text
+    assert "## Summary" in text
+    assert "## Configuration" in text
+    assert "## Provenance" in text
+    assert "## Stage results" in text
+    assert "## Per-query appendix" in text
+    assert "## Limitations" in text
+    assert "recall@5" in text
+    assert "0.940" in text
+    assert "n=100 synthetic queries" in text
+
+
+def test_machine_readable_block_is_valid_json() -> None:
+    text = render_myst(_report())
+    marker = "`" * 3 + "{code-block} json\n"
+    payload = json.loads(text.split(marker, 1)[1].split("\n" + "`" * 3, 1)[0])
+
+    assert payload["schema_version"] == 1
+    assert payload["run_id"] == "20261208T2210Z"
+    assert payload["stages"][0]["name"] == "retrieve"
+    assert payload["stages"][0]["metrics"]["recall@5"] == 0.94
+    assert "per_query" not in payload["stages"][0]
+
+
+def test_write_report_creates_one_file(tmp_path: Path) -> None:
+    target = tmp_path / "nested" / "report.myst.md"
+    write_report(target, "# Report\n")
+
+    assert target.read_text(encoding="utf-8") == "# Report\n"
+    assert sorted(p.name for p in target.parent.iterdir()) == ["report.myst.md"]
+```
+
+- [ ] **Step 2: Run the tests to verify they fail**
+
+Run: `uv run --project bench --locked --extra test python -m pytest bench/tests/test_report.py -q`
+Expected: FAIL with `ModuleNotFoundError: No module named 'deepwiki_bench.report'`.
+
+- [ ] **Step 3: Implement `bench/deepwiki_bench/report.py`**
+
+Use stdlib only. `render_myst` must be pure: no file I/O. `write_report` writes atomically (temporary sibling then `replace`), creates parent directories, and uses `encoding="utf-8", newline="\n"`.
+
+The rendered document must contain:
+
+- YAML front matter with `title`, `description`, `date`, `run_id`, `repo`, `revision`, `dirty`, `stages`, `schema_version`.
+- `## Summary`: one row per stage metric with value and interval.
+- `## Configuration`: a key/value table from `report.config`.
+- `## Provenance`: repo path, revision, dirty state, questions digest, bench version, Python version, generated timestamp.
+- `## Stage results`: one `### <stage>` subsection per stage with a metric table, usage, and duration.
+- `## Per-query appendix`: one table per stage with query rows and metric columns.
+- `## Limitations`: bullet list.
+- `## Machine-readable summary`: a `{code-block} json` fenced block with `schema_version`, `run_id`, and aggregate stage data (no per-query, no source text, no credentials).
+
+Escape `|` in table cells as `\|`. Format metric values with three decimals and intervals as `[low, high]`.
+
+- [ ] **Step 4: Run the tests to verify they pass**
+
+Run: `uv run --project bench --locked --extra test python -m pytest bench/tests/test_report.py -q`
+Expected: PASS.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add bench/deepwiki_bench/report.py bench/tests/test_report.py
+git commit -m "feat(bench): add MyST report model"
+```
+
+---
+
+### Task 2: Per-stage summary formatter
+
+**Files:**
+- Create: `bench/deepwiki_bench_cli/summary.py`
+- Test: `bench/tests/test_cli_summary.py`
+
+**Interfaces:**
+- Consumes: `StageReport` from Task 1.
+- Produces:
+  - `format_stage_summary(stage: StageReport) -> str`
+  - `format_summary(stages: Sequence[StageReport]) -> str`
+  - `summary_payload(stages: Sequence[StageReport]) -> list[dict[str, Any]]`
+
+- [ ] **Step 1: Write the failing tests**
+
+Create `bench/tests/test_cli_summary.py` with:
+
+```python
+from deepwiki_bench.report import StageReport
+from deepwiki_bench_cli.summary import format_summary, summary_payload
+
+
+def _stages() -> tuple[StageReport, ...]:
+    return (
+        StageReport(
+            name="retrieve",
+            metrics={"recall@5": 0.94, "mrr": 0.882},
+            intervals={"recall@5": (0.904, 0.968)},
+            per_query={"q1": {"recall@5": 1.0}},
+            usage={"cost_usd": 0.195},
+            duration_ms=12400,
+        ),
+        StageReport(
+            name="rerank",
+            metrics={"recall@5": 0.96, "mrr": 0.898},
+            intervals={"recall@5": (0.93, 0.98)},
+            per_query={"q1": {"recall@5": 1.0}},
+            usage={"cost_usd": 0.02},
+            duration_ms=3100,
+            details={"baseline": {"recall@5": 0.94}},
+        ),
+    )
+
+
+def test_summary_is_one_line_per_stage() -> None:
+    lines = format_summary(_stages()).splitlines()
+
+    assert len(lines) == 2
+    assert lines[0].startswith("retrieve |")
+    assert lines[1].startswith("rerank")
+
+
+def test_summary_uses_headline_metrics_and_no_per_query() -> None:
+    text = format_summary(_stages())
+
+    assert "recall@5" in text
+    assert "mrr" in text
+    assert "0.195" in text
+    assert "q1" not in text
+    assert "per_query" not in text
+
+
+def test_rerank_summary_reports_delta() -> None:
+    text = format_summary(_stages())
+
+    assert "+0.020 recall@5" in text
+
+
+def test_summary_payload_is_compact() -> None:
+    payload = summary_payload(_stages())
+
+    assert [item["stage"] for item in payload] == ["retrieve", "rerank"]
+    assert set(payload[0]) == {"stage", "metrics", "intervals", "usage", "duration_ms"}
+    assert "per_query" not in payload[0]
+```
+
+- [ ] **Step 2: Run the tests to verify they fail**
+
+Run: `uv run --project bench --locked --extra test python -m pytest bench/tests/test_cli_summary.py -q`
+Expected: FAIL with `ModuleNotFoundError: No module named 'deepwiki_bench_cli.summary'`.
+
+- [ ] **Step 3: Implement `bench/deepwiki_bench_cli/summary.py`**
+
+Headline metrics by stage:
+
+```python
+_HEADLINE = {
+    "retrieve": ("recall@5", "mrr"),
+    "rerank": ("recall@5", "mrr"),
+    "purity": ("hit_line_purity@5", "coverage@5"),
+    "generate": ("citation_validity", "citation_presence"),
+    "decider": ("recall@5", "mrr"),
+}
+```
+
+`format_stage_summary` returns a single line: stage name, headline metrics with intervals, cost from `usage["cost_usd"]`, and duration in seconds. If the stage is `rerank` and `details["baseline"]` contains a headline metric, append `+/-delta metric`; skip the delta when the baseline value is `None`. `format_summary` joins lines with `\n`. `summary_payload` returns one dict per stage with only `stage`, `metrics`, `intervals`, `usage`, and `duration_ms`.
+
+- [ ] **Step 4: Run the tests to verify they pass**
+
+Run: `uv run --project bench --locked --extra test python -m pytest bench/tests/test_cli_summary.py -q`
+Expected: PASS.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add bench/deepwiki_bench_cli/summary.py bench/tests/test_cli_summary.py
+git commit -m "feat(bench): add per-stage summary formatter"
+```
+
+---
+
+### Task 3: Run configuration and linear pipeline
+
+**Files:**
+- Create: `bench/deepwiki_bench/run_config.py`
+- Create: `bench/deepwiki_bench/pipeline.py`
+- Test: `bench/tests/test_pipeline.py`
+
+**Interfaces:**
+- Consumes: `StageReport`, `BenchmarkReport`, `ReportProvenance` from Task 1; `RunSpec`, `RetrievalRunner`.
+- Produces:
+  - `RunConfig` frozen dataclass with the fields listed below and `to_spec(out_dir: Path) -> RunSpec`.
+  - `PipelineResult(report: BenchmarkReport, stages: tuple[StageReport, ...])`
+  - `run_pipeline(config: RunConfig, *, workspace: Path, provider: Any, reranker: Any = None, generator: Any = None) -> PipelineResult`
+
+`RunConfig` fields:
+
+```python
+repository: Path
+questions: Path | None = None
+stages: tuple[str, ...] = ("retrieve",)
+provider: str = "openai"
+model: str = "text-embedding-3-small"
+dimensions: int | None = None
+chunker: str = "cast"
+budget: int = 1400
+word_budget: int = 350
+word_overlap: int = 100
+top_k: int = 10
+k_values: tuple[int, ...] = (1, 5, 10)
+stride: int = 1
+max_files: int | None = None
+extensions: tuple[str, ...] = (".rs",)
+exclude: tuple[str, ...] = ()
+max_cost: float = 5.0
+rerank_model: str = "rerank-3"
+rerank_top_n: int = 20
+generate_model: str = "gpt-5.4-mini"
+generate_modules: int = 10
+```
+
+- [ ] **Step 1: Write the failing tests**
+
+Create `bench/tests/test_pipeline.py` with:
+
+```python
+import json
+from pathlib import Path
+
+from deepwiki_bench.pipeline import run_pipeline
+from deepwiki_bench.run_config import RunConfig
+from deepwiki_bench.runners.retrieval import RetrievalRunner
+
+
+class FakeProvider:
+    requests = 1
+    input_tokens = 42
+
+    def embed_documents(self, texts):
+        return [[float(len(text) % 17 + 1), 1.0, 0.5] for text in texts]
+
+    def embed_queries(self, texts):
+        return [[float(len(text) % 17 + 1), 0.5, 1.0] for text in texts]
+
+
+def _fixture(tmp_path: Path) -> tuple[Path, Path]:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / "lib.rs").write_text("/// Alpha.\nfn alpha() {}\n", encoding="utf-8")
+    questions = tmp_path / "questions.json"
+    questions.write_text(
+        json.dumps(
+            [
+                {
+                    "query": "where is alpha",
+                    "file": "lib.rs",
+                    "doc_start": 1,
+                    "start": 2,
+                    "end": 2,
+                }
+            ]
+        ),
+        encoding="utf-8",
+    )
+    return repo, questions
+
+
+def test_run_config_rejects_unknown_stage(tmp_path: Path) -> None:
+    repo, questions = _fixture(tmp_path)
+    try:
+        RunConfig(repository=repo, questions=questions, stages=("retrieve", "bogus"))
+    except ValueError as exc:
+        assert "bogus" in str(exc)
+    else:
+        raise AssertionError("unknown stage must be rejected")
+
+
+def test_pipeline_retrieval_builds_report(tmp_path: Path) -> None:
+    repo, questions = _fixture(tmp_path)
+    config = RunConfig(repository=repo, questions=questions)
+
+    result = run_pipeline(
+        config,
+        workspace=tmp_path / "workspace",
+        provider=FakeProvider(),
+    )
+
+    assert result.report.stages[0].name == "retrieve"
+    assert result.report.stages[0].metrics["recall@1"] == 1.0
+    assert result.report.provenance.repo_path == str(repo.resolve())
+
+
+def test_pipeline_matches_retrieval_runner_metrics(tmp_path: Path) -> None:
+    repo, questions = _fixture(tmp_path)
+    config = RunConfig(repository=repo, questions=questions)
+    expected = RetrievalRunner().run(
+        config.to_spec(tmp_path / "direct"),
+        FakeProvider(),
+    )
+
+    result = run_pipeline(
+        config,
+        workspace=tmp_path / "workspace",
+        provider=FakeProvider(),
+    )
+
+    assert result.report.stages[0].metrics == expected.metrics
+```
+
+- [ ] **Step 2: Run the tests to verify they fail**
+
+Run: `uv run --project bench --locked --extra test python -m pytest bench/tests/test_pipeline.py -q`
+Expected: FAIL with `ModuleNotFoundError: No module named 'deepwiki_bench.pipeline'`.
+
+- [ ] **Step 3: Implement `run_config.py` and `pipeline.py`**
+
+`RunConfig.__post_init__` validates: known stages only; first stage is `retrieve`; `retrieve` requires `questions`; positive budgets and cutoffs. `to_spec` returns a `RunSpec` with `out_dir=out_dir`, `report=False`, and the same provider/model/chunker/corpus/query fields.
+
+`run_pipeline`:
+
+1. Call `RetrievalRunner().run(config.to_spec(workspace), provider)` and time it with `perf_counter_ns`.
+2. Build a `StageReport` from `RunResult.metrics`, `intervals`, `per_query`, `usage.model_dump()`, duration, and `details={"files": ..., "chunks": ...}`.
+3. Build `BenchmarkReport` with `capture_code_provenance()`, `capture_input_provenance()` (wrap the config in a small object exposing `repo`, `questions`, `out_dir`), `run_id=runio.utc_stamp()`, config fields, and generated limitations.
+4. Limitations must include the query count, the confidence level, the corpus file/chunk counts, and "one repository; synthetic queries".
+5. Return `PipelineResult(report=report, stages=tuple(stages))`.
+
+Do not create the temporary directory in this function; the caller owns it.
+
+- [ ] **Step 4: Run the tests to verify they pass**
+
+Run: `uv run --project bench --locked --extra test python -m pytest bench/tests/test_pipeline.py -q`
+Expected: PASS.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add bench/deepwiki_bench/run_config.py bench/deepwiki_bench/pipeline.py bench/tests/test_pipeline.py
+git commit -m "feat(bench): add linear run pipeline"
+```
+
+---
+
+### Task 4: `run` command with retrieval and summary
+
+**Files:**
+- Create: `bench/deepwiki_bench_cli/cli_run.py`
+- Modify: `bench/deepwiki_bench_cli/cli.py` to register `cli_run` and stop registering the old recipe `run` command.
+- Test: `bench/tests/test_cli_run.py`
+
+**Interfaces:**
+- Consumes: `RunConfig`, `run_pipeline`, `format_summary`, `summary_payload`.
+- Produces: `deepwiki-bench run --repo PATH --questions PATH --stages retrieve [--dry-run] [--yes]`.
+
+- [ ] **Step 1: Write the failing tests**
+
+Create `bench/tests/test_cli_run.py` with a `CliRunner` test that monkeypatches `deepwiki_bench_cli.cli_run.run_pipeline` to return a `PipelineResult` containing one `StageReport` (metrics `recall@5=1.0`). Assert:
+
+```python
+result = runner.invoke(cli, ["run", "--repo", str(repo), "--questions", str(questions), "--yes"])
+assert result.exit_code == 0
+assert "retrieve |" in result.output
+assert len(result.output.strip().splitlines()) == 1
+assert list(Path.cwd().iterdir()) == []  # use an isolated cwd/tmp_path
+```
+
+Also assert `run --help` lists `--output`, `--quiet`, `--json`, `--stages`, and `--dry-run`.
+
+- [ ] **Step 2: Run the test to verify it fails**
+
+Run: `uv run --project bench --locked --extra test python -m pytest bench/tests/test_cli_run.py -q`
+Expected: FAIL because `run` is still the old recipe command and does not accept these options.
+
+- [ ] **Step 3: Implement `cli_run.py` and wire it**
+
+Follow the registration pattern in `cli_retrieve.py`: receive the shared Click helpers, build `RunConfig`, create a provider with `build_embedding_provider`, require credentials and confirmation for live work, and call `run_pipeline` inside `tempfile.TemporaryDirectory(prefix="deepwiki-bench-")`.
+
+For this task, support only the `retrieve` stage. Reject any other stage with exit code 2 and a message naming the unsupported stage. `--dry-run` prepares retrieval and prints one `dry-run` summary line; it must not call the provider or write files.
+
+In `cli.py`, import `register_run_command` and register it; remove the `register_recipe_command` call so the command name `run` is not duplicated. Leave `cli_recipe.py` in place until Task 9.
+
+- [ ] **Step 4: Run the test to verify it passes**
+
+Run: `uv run --project bench --locked --extra test python -m pytest bench/tests/test_cli_run.py -q`
+Expected: PASS.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add bench/deepwiki_bench_cli/cli_run.py bench/deepwiki_bench_cli/cli.py bench/tests/test_cli_run.py
+git commit -m "feat(bench): add run command"
+```
+
+---
+
+### Task 5: Optional MyST output contract
+
+**Files:**
+- Modify: `bench/deepwiki_bench_cli/cli_run.py`
+- Test: `bench/tests/test_cli_run.py`
+
+**Interfaces:**
+- Consumes: `render_myst`, `write_report`, `format_summary`, `summary_payload`.
+- Produces: `--output PATH`, `--output -`, `--quiet`, `--json` behavior.
+
+- [ ] **Step 1: Write the failing tests**
+
+Add tests to `bench/tests/test_cli_run.py`:
+
+```python
+def test_default_writes_no_files(runner, tmp_path, monkeypatch): ...
+def test_output_writes_exactly_one_myst_file(runner, tmp_path, monkeypatch): ...
+def test_output_dash_prints_report_only(runner, tmp_path, monkeypatch): ...
+def test_quiet_suppresses_stdout(runner, tmp_path, monkeypatch): ...
+def test_json_is_summary_only(runner, tmp_path, monkeypatch): ...
+def test_quiet_with_output_dash_is_usage_error(runner, tmp_path, monkeypatch): ...
+def test_json_with_output_dash_is_usage_error(runner, tmp_path, monkeypatch): ...
+def test_failure_writes_no_report(runner, tmp_path, monkeypatch): ...
+```
+
+Use a fake `PipelineResult` with a minimal `BenchmarkReport`. For `--output`, assert the file exists, contains `## Machine-readable summary`, and the output directory contains only that file. For `--output -`, assert the report text is printed and no summary line appears. For failure, monkeypatch `run_pipeline` to raise `RuntimeError` and assert the output path does not exist.
+
+- [ ] **Step 2: Run the tests to verify they fail**
+
+Run: `uv run --project bench --locked --extra test python -m pytest bench/tests/test_cli_run.py -q`
+Expected: FAIL because the options are not implemented.
+
+- [ ] **Step 3: Implement the output contract**
+
+In `cli_run.py`:
+
+1. After `run_pipeline`, render `text = render_myst(result.report)` only when `--output` is present.
+2. If `--output -`: reject `--quiet` and `--json` with exit 2; print `text` and nothing else.
+3. If `--output PATH`: write with `write_report`; print the summary with `report PATH` appended to the final line.
+4. If no output: print `format_summary(result.stages)`; `--quiet` prints nothing; `--json` prints `json.dumps(summary_payload(result.stages))`.
+5. On any exception from `run_pipeline`, raise a Click error; do not write a report.
+
+- [ ] **Step 4: Run the tests to verify they pass**
+
+Run: `uv run --project bench --locked --extra test python -m pytest bench/tests/test_cli_run.py -q`
+Expected: PASS.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add bench/deepwiki_bench_cli/cli_run.py bench/tests/test_cli_run.py
+git commit -m "feat(bench): add optional MyST report output"
+```
+
+---
+
+### Task 6: Rerank stage
+
+**Files:**
+- Modify: `bench/deepwiki_bench/pipeline.py`, `bench/deepwiki_bench/run_config.py`, `bench/deepwiki_bench_cli/cli_run.py`
+- Test: `bench/tests/test_pipeline_rerank.py`
+
+**Interfaces:**
+- Consumes: `RerankRunner`, `RerankResult`.
+- Produces: `RunConfig` rerank fields, `run_pipeline(..., reranker=...)`, stage name `rerank`.
+
+- [ ] **Step 1: Write the failing test**
+
+Create `bench/tests/test_pipeline_rerank.py`. Reuse the fixture from `test_retrieval_runner.py` to create a parent run with `queries.jsonl` and `ranked.jsonl`, or run the pipeline with a fake retrieval runner that writes those files. Use a fake reranker:
+
+```python
+class FakeReranker:
+    requests = 1
+    input_tokens = 10
+
+    def rank(self, query, candidates, *, top_k):
+        return list(reversed(range(min(top_k, len(candidates)))))
+```
+
+Assert the pipeline result has stages `("retrieve", "rerank")`, the rerank stage metrics contain `recall@5`, and `details["baseline"]["recall@5"]` is the retrieval value.
+
+- [ ] **Step 2: Run the test to verify it fails**
+
+Run: `uv run --project bench --locked --extra test python -m pytest bench/tests/test_pipeline_rerank.py -q`
+Expected: FAIL because the pipeline rejects or ignores the `rerank` stage.
+
+- [ ] **Step 3: Implement the rerank stage**
+
+In `run_pipeline`, after retrieval, if `"rerank"` is in `config.stages`, call `RerankRunner().run(retrieval.run_dir, out_dir=workspace, model=config.rerank_model, top_k=config.rerank_top_n, reranker=reranker)`. Time it, build a `StageReport` from `RerankResult.metrics`, `intervals`, `per_query`, `usage`, and `details={"baseline": {"recall@5": retrieval.metrics.get("recall@5")}}`. Update the current ranked directory to the rerank child directory for later stages.
+
+In `cli_run.py`, build `LiveReranker(model=config.rerank_model)` when the stage is present, and require `VOYAGE_API_KEY`.
+
+- [ ] **Step 4: Run the test to verify it passes**
+
+Run: `uv run --project bench --locked --extra test python -m pytest bench/tests/test_pipeline_rerank.py -q`
+Expected: PASS.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add bench/deepwiki_bench/pipeline.py bench/deepwiki_bench/run_config.py bench/deepwiki_bench_cli/cli_run.py bench/tests/test_pipeline_rerank.py
+git commit -m "feat(bench): add rerank stage"
+```
+
+---
+
+### Task 7: Purity stage
+
+**Files:**
+- Modify: `bench/deepwiki_bench/pipeline.py`, `bench/deepwiki_bench/run_config.py`, `bench/deepwiki_bench_cli/cli_run.py`
+- Test: `bench/tests/test_pipeline_purity.py`
+
+**Interfaces:**
+- Consumes: `PurityRunner`, `PurityResult`.
+- Produces: stage name `purity`.
+
+- [ ] **Step 1: Write the failing test**
+
+Create a parent retrieval run fixture, run the pipeline with `stages=("retrieve", "purity")`, and assert the purity stage metrics include `hit_line_purity@5` and `coverage@5`. Assert no provider calls occur for purity.
+
+- [ ] **Step 2: Run the test to verify it fails**
+
+Run: `uv run --project bench --locked --extra test python -m pytest bench/tests/test_pipeline_purity.py -q`
+Expected: FAIL because `purity` is not a supported stage.
+
+- [ ] **Step 3: Implement the purity stage**
+
+If `"purity"` is in `config.stages`, call `PurityRunner().run(ranked_dir, out_dir=workspace, k_values=config.k_values)`. Build a `StageReport` from `PurityResult`. Purity is offline and needs no provider or key.
+
+- [ ] **Step 4: Run the test to verify it passes**
+
+Run: `uv run --project bench --locked --extra test python -m pytest bench/tests/test_pipeline_purity.py -q`
+Expected: PASS.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add bench/deepwiki_bench/pipeline.py bench/deepwiki_bench/run_config.py bench/deepwiki_bench_cli/cli_run.py bench/tests/test_pipeline_purity.py
+git commit -m "feat(bench): add purity stage"
+```
+
+---
+
+### Task 8: Generate stage
+
+**Files:**
+- Modify: `bench/deepwiki_bench/pipeline.py`, `bench/deepwiki_bench/run_config.py`, `bench/deepwiki_bench_cli/cli_run.py`
+- Test: `bench/tests/test_pipeline_generate.py`
+
+**Interfaces:**
+- Consumes: `GenerateRunner`, `GenerateResult`.
+- Produces: stage name `generate`.
+
+- [ ] **Step 1: Write the failing test**
+
+Create a small repo with a `.rs` file, a retrieval parent run, and a fake generator that returns `lib.rs:1`. Run the pipeline with `stages=("retrieve", "generate")` and assert the generate stage metrics include `citation_validity` and `citation_presence`.
+
+- [ ] **Step 2: Run the test to verify it fails**
+
+Run: `uv run --project bench --locked --extra test python -m pytest bench/tests/test_pipeline_generate.py -q`
+Expected: FAIL because `generate` is not a supported stage.
+
+- [ ] **Step 3: Implement the generate stage**
+
+If `"generate"` is in `config.stages`, call `GenerateRunner().run(ranked_dir, out_dir=workspace, generator=generator, modules=config.generate_modules)`. Build a `StageReport` from `GenerateResult`. In `cli_run.py`, build `LiveGenerator(model=config.generate_model)` and require `OPENAI_API_KEY`.
+
+- [ ] **Step 4: Run the test to verify it passes**
+
+Run: `uv run --project bench --locked --extra test python -m pytest bench/tests/test_pipeline_generate.py -q`
+Expected: PASS.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add bench/deepwiki_bench/pipeline.py bench/deepwiki_bench/run_config.py bench/deepwiki_bench_cli/cli_run.py bench/tests/test_pipeline_generate.py
+git commit -m "feat(bench): add generate stage"
+```
+
+---
+
+### Task 9: Retire the results hierarchy and old CLI commands
+
+**Files:**
+- Delete: `bench/deepwiki_bench/results.py`, `results_catalog.py`, `results_models.py`, `results_publish.py`, `results_render.py`, `results_store.py`, `results_transactions.py`
+- Delete: `bench/deepwiki_bench_cli/cli_results.py`, `cli_runs.py`, `cli_report.py`, `cli_evaluation.py`, `cli_postprocess.py`, `cli_recipe.py`, `cli_retrieve.py`
+- Delete: `bench/tests/test_results.py`
+- Modify: `bench/deepwiki_bench_cli/cli.py` (remove imports/registrations), `bench/tests/test_cli.py`, `bench/tests/test_cli_entrypoint.py`
+- Test: updated CLI help assertions.
+
+**Interfaces:**
+- Produces: `deepwiki-bench --help` lists `run`, `scan`, `chunks`, `questions`, `doctor`, `config`, `inspect`, `init`, `completion`; it does not list `retrieve`, `rerank`, `purity`, `generate`, `runs`, `report`, `results`, or `compare` (deferred).
+
+- [ ] **Step 1: Write the failing tests**
+
+Update `bench/tests/test_cli.py` to assert the removed commands are absent from `--help` and the retained commands are present. Update `test_cli_entrypoint.py` if it references removed commands.
+
+- [ ] **Step 2: Run the tests to verify they fail**
+
+Run: `uv run --project bench --locked --extra test python -m pytest bench/tests/test_cli.py bench/tests/test_cli_entrypoint.py -q`
+Expected: FAIL because the old commands are still registered.
+
+- [ ] **Step 3: Delete the files and update `cli.py`**
+
+Remove the imports and `register_*` calls for the deleted modules. Keep `cli_inspect`, `cli_corpus`, `cli_questions`, `cli_environment`, `cli_bootstrap`, and `cli_run`. `compare` is deferred: remove it from the active surface and from the help assertion.
+
+- [ ] **Step 4: Run the tests to verify they pass**
+
+Run: `uv run --project bench --locked --extra test python -m pytest bench/tests/test_cli.py bench/tests/test_cli_entrypoint.py -q`
+Expected: PASS.
+
+- [ ] **Step 5: Static check for stale imports**
+
+Run: `sg -p 'from deepwiki_bench.results import $$$' -l python bench` and `sg -p 'from deepwiki_bench_cli.cli_results import $$$' -l python bench`.
+Expected: no matches. Run `ruff check bench/deepwiki_bench bench/deepwiki_bench_cli`; fix new errors only.
+
+- [ ] **Step 6: Commit**
+
+```bash
+git add -A bench/deepwiki_bench bench/deepwiki_bench_cli bench/tests
+git commit -m "refactor(bench): retire results hierarchy and legacy commands"
+```
+
+---
+
+### Task 10: Retire the observability exporter and extra
+
+**Files:**
+- Delete: `bench/deepwiki_bench/langfuse_export.py`
+- Delete: `bench/tests/test_langfuse_bench_run.py`, `bench/tests/test_langfuse_promotion_gate.py`
+- Delete: `scripts/langfuse_bench_compare.py`, `scripts/langfuse_bench_replicate_compare.py`, `scripts/langfuse_bench_run.py`, `scripts/langfuse_bench_stability.py`, `scripts/langfuse_task_trace.py`
+- Modify: `bench/pyproject.toml` (remove the `observability` extra), `bench/uv.lock` (run `uv lock --project bench`)
+- Modify/archive: `docs/langfuse-observability.myst.md`, `docs/plans/langfuse-*.myst.md`, references in `README.md`, `docs/CHANGELOG.myst.md`, `docs/plans/agentic-loop-friction-remediation-plan.myst.md`
+- Create: `bench/tests/test_packaging.py`
+
+**Interfaces:**
+- Produces: no active Python import of the removed exporter; `bench` installs without the observability extra.
+
+- [ ] **Step 1: Write the failing check**
+
+Add or update a test that asserts `bench/pyproject.toml` has no `observability` extra and that `bench/deepwiki_bench` has no module named `langfuse_export`. A simple import check is enough:
+
+```python
+def test_observability_extra_is_removed():
+    import tomllib
+    from pathlib import Path
+    data = tomllib.loads((Path(__file__).parents[1] / "pyproject.toml").read_text(encoding="utf-8"))
+    assert "observability" not in data["project"].get("optional-dependencies", {})
+```
+
+- [ ] **Step 2: Run the check to verify it fails**
+
+Run: `uv run --project bench --locked --extra test python -m pytest bench/tests/test_packaging.py -q`
+Expected: FAIL because the extra still exists.
+
+- [ ] **Step 3: Delete the files, remove the extra, and relock**
+
+Run `uv lock --project bench`. Move the active observability guide and the Langfuse plan files to `docs/archive/plans/` (preserve history), and remove references from the active docs. Do not rewrite changelog history.
+
+- [ ] **Step 4: Run the check and the full bench tests**
+
+Run: `uv run --project bench --locked --extra test python -m pytest bench/tests -q`
+Expected: PASS. Run `rg -i "langfuse" bench scripts` and expect no matches outside tests that assert removal.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add -A bench scripts docs
+git commit -m "refactor(bench): drop observability exporter"
+```
+
+---
+
+### Task 11: Retire the workflow graph and legacy modules
+
+**Files:**
+- Delete: `bench/deepwiki_bench/workflow.py`, `workflow_execution.py`, `workflow_graph.py`, `workflow_node_support.py`, `workflow_nodes.py`, `workflow_preparation.py`, `workflow_types.py`, `recipes.py`, `cache_compat.py`, `legacy.py`
+- Delete: `bench/tests/test_workflow.py`, `test_recipes.py`, `test_legacy_wrappers.py`, `test_cache_compat.py`
+- Modify: any remaining imports in `bench/deepwiki_bench` and `bench/deepwiki_bench_cli`
+
+**Interfaces:**
+- Produces: the bench has one linear pipeline and no workflow graph or legacy cache readers.
+
+- [ ] **Step 1: Write the failing import check**
+
+Add `bench/tests/test_no_legacy_modules.py`:
+
+```python
+from pathlib import Path
+
+
+def test_legacy_modules_are_gone():
+    package = Path(__file__).parents[1] / "deepwiki_bench"
+    for name in ("workflow.py", "recipes.py", "legacy.py"):
+        assert not (package / name).exists()
+```
+
+- [ ] **Step 2: Run the check to verify it fails**
+
+Run: `uv run --project bench --locked --extra test python -m pytest bench/tests/test_no_legacy_modules.py -q`
+Expected: FAIL because the modules still exist.
+
+- [ ] **Step 3: Delete the files and update imports**
+
+Remove the modules and their tests. Update `cli.py` and any remaining modules that import them. Do not delete `runio.py`; the runners still use it as internal scratch in this plan.
+
+- [ ] **Step 4: Run the tests and static checks**
+
+Run: `uv run --project bench --locked --extra test python -m pytest bench/tests -q`
+Run: `sg -p 'from deepwiki_bench.workflow import $$$' -l python bench` and `sg -p 'from deepwiki_bench.recipes import $$$' -l python bench`.
+Expected: PASS and no matches.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add -A bench
+git commit -m "refactor(bench): retire workflow graph and legacy modules"
+```
+
+---
+
+### Task 12: Accept ADR-0005 and update documentation
+
+**Files:**
+- Modify: `docs/ADR/0005-benchmark-output-contract.myst.md` (status `Accepted`; sync the open questions with the interface design)
+- Modify: `docs/ADR/AGENTS.md` (ADR-0005 accepted)
+- Modify: `docs/plans/2026-12-08-bench-interface-design.myst.md` (mark implemented)
+- Regenerate: `docs/llms.txt`, `docs/llms-full.txt`
+
+- [ ] **Step 1: Update the ADR and design status**
+
+Set ADR-0005 to `Accepted`. Update its open questions to the decisions already made: per-stage summary, `--output -`, usage errors for `--quiet`/`--json` with `--output -`, and the machine-readable block. Mark the interface design as implemented and note any deferred items (internal runner persistence, optional tracker).
+
+- [ ] **Step 2: Regenerate and verify docs**
+
+Run:
+
+```bash
+python scripts/generate_llms_txt.py
+moon run docs:test-hygiene
+moon run docs:check-generated
+moon run docs:build
+```
+
+Expected: all pass.
+
+- [ ] **Step 3: Commit**
+
+```bash
+git add docs
+git commit -m "docs(bench): accept ADR 0005"
+```
+
+---
+
+### Task 13: Final verification
+
+- [ ] **Step 1: Run the bench suite**
+
+Run: `uv run --project bench --locked --extra test python -m pytest bench/tests -q`
+Expected: PASS.
+
+- [ ] **Step 2: Run the repository gate**
+
+Run: `prek run --all-files`
+Expected: PASS.
+
+- [ ] **Step 3: Run the local checks**
+
+Run: `moon run root:local-checks`
+Expected: PASS.
+
+- [ ] **Step 4: Run static analysis on the new modules**
+
+Run:
+
+```bash
+ruff check bench/deepwiki_bench/report.py bench/deepwiki_bench/pipeline.py bench/deepwiki_bench/run_config.py bench/deepwiki_bench_cli/cli_run.py bench/deepwiki_bench_cli/summary.py
+ty check bench/deepwiki_bench/report.py bench/deepwiki_bench/pipeline.py bench/deepwiki_bench/run_config.py bench/deepwiki_bench_cli/cli_run.py bench/deepwiki_bench_cli/summary.py
+basedpyright bench/deepwiki_bench/report.py bench/deepwiki_bench/pipeline.py bench/deepwiki_bench/run_config.py bench/deepwiki_bench_cli/cli_run.py bench/deepwiki_bench_cli/summary.py
+mypy --ignore-missing-imports bench/deepwiki_bench/report.py bench/deepwiki_bench/pipeline.py bench/deepwiki_bench/run_config.py
+```
+
+Expected: no errors attributable to the new files. Fix new errors; record any pre-existing errors in imported modules and do not expand scope.
+
+- [ ] **Step 5: Verify no stale references**
+
+Run:
+
+```bash
+sg -p 'from deepwiki_bench.results import $$$' -l python bench
+sg -p 'from deepwiki_bench.workflow import $$$' -l python bench
+sg -p 'from deepwiki_bench.langfuse_export import $$$' -l python bench
+rg -i "langfuse" bench scripts
+```
+
+Expected: no matches outside the archived docs and the removal test.
+
+- [ ] **Step 6: Commit any final fixes**
+
+```bash
+git add -A
+git commit -m "test(bench): verify output contract"
+```
+
+---
+
+## Self-Review
+
+- **Spec coverage:** Task 1 covers the report schema; Task 2 covers per-stage summaries; Tasks 3–5 cover the pipeline and output contract; Tasks 6–8 cover the stages; Tasks 9–11 remove the superseded surfaces; Task 12 accepts the ADR; Task 13 verifies. ADR-0005 invariants 1–8 map to Tasks 4–5 and 9–11.
+- **Type consistency:** `StageReport`, `BenchmarkReport`, `ReportProvenance`, `RunConfig`, and `PipelineResult` are defined in Tasks 1 and 3 and reused with the same names throughout.
+- **Review Focus:** The tests in Tasks 4, 5, 9, 10, and 13 pin the no-files, exact-output, no-mixed-stdout, no-partial-report, metric-equality, and no-stale-reference cases.
+- **Proportion:** The plan specifies interfaces and tests; implementation bodies are left to the executor except where the spec fixes the contract.
+- **Deferred:** The runners still use `runio` internally for temporary scratch. Removing that persistence is a separate refactor; it does not change the output contract. An optional local tracker is also deferred and requires separate approval.
 
 <!-- source: docs/plans/agentic-loop-friction-remediation-plan.myst.md -->
 ---

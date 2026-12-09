@@ -22,18 +22,50 @@ def load_script(name: str) -> ModuleType:
     return module
 
 
+def _is_superseded_doc(path: Path) -> bool:
+    """Match the generator's superseded/deprecated and llms opt-out rules."""
+    text = path.read_text(encoding="utf-8-sig")
+    front = re.match(r"\A---\s*\n(.*?)\n---\s*(?:\n|\Z)", text, re.DOTALL)
+    if front:
+        for line in front.group(1).splitlines():
+            if ":" not in line or line.lstrip().startswith("#"):
+                continue
+            key, value = line.split(":", 1)
+            key = key.strip().lower()
+            value = value.strip().strip("'\"")
+            if key == "llms" and value.lower() in {"false", "no", "off", "exclude"}:
+                return True
+            if key == "superseded_by" and value:
+                return True
+            if key == "status" and value.lower().startswith(("superseded", "deprecated")):
+                return True
+    for pattern in (
+        r"^\s*(?:>\s*)?(?:[-*]\s*)?\*\*Status:\*\*\s*(.+?)\s*$",
+        r"^\s*(?:>\s*)?(?:[-*]\s*)?Status:\s*(.+?)\s*$",
+    ):
+        match = re.search(pattern, text, re.IGNORECASE | re.MULTILINE)
+        if match and match.group(1).strip().lower().startswith(
+            ("superseded", "deprecated")
+        ):
+            return True
+    return False
+
+
 def expected_docs_pages(docs_dir: Path) -> list[str]:
     """Walk the public documentation tree independently of the generator."""
-    return sorted(
-        rel.as_posix()
-        for path in docs_dir.rglob("*.md")
-        if path.is_file()
-        and (
-            (rel := path.relative_to(docs_dir)).parts[0]
-            not in {"archive", "bench-results", "scratchpad"}
-        )
-        and rel.as_posix() != "ADR/adr-template-full.myst.md"
-    )
+    pages: list[str] = []
+    for path in sorted(docs_dir.rglob("*.md")):
+        if not path.is_file():
+            continue
+        rel = path.relative_to(docs_dir)
+        if rel.parts[0] in {"archive", "bench-results", "scratchpad"}:
+            continue
+        if rel.as_posix() == "ADR/adr-template-full.myst.md":
+            continue
+        if _is_superseded_doc(path):
+            continue
+        pages.append(rel.as_posix())
+    return sorted(pages)
 
 
 def test_every_docs_page_is_indexed() -> None:
@@ -84,6 +116,41 @@ def test_archive_and_scratchpad_are_excluded(tmp_path: Path) -> None:
     assert "<!-- source: docs/archive/nested/old.md -->" not in full
     assert "](scratchpad/nested/draft.md)" not in index
     assert "<!-- source: docs/scratchpad/nested/draft.md -->" not in full
+
+
+def test_superseded_pages_are_excluded(tmp_path: Path) -> None:
+    """Superseded, deprecated, and llms-opted-out pages stay out of both files."""
+    generator = load_script("generate_llms_txt")
+    docs_dir = tmp_path / "docs"
+    adr_dir = docs_dir / "ADR"
+    adr_dir.mkdir(parents=True)
+    (docs_dir / "current.md").write_text("# Current page\n", encoding="utf-8")
+    (adr_dir / "frontmatter.myst.md").write_text(
+        "---\nstatus: superseded by ADR-0002\n---\n\n# Old page\n", encoding="utf-8"
+    )
+    (adr_dir / "body.myst.md").write_text(
+        "# Old body\n\n**Status:** Superseded by ADR-0002\n", encoding="utf-8"
+    )
+    (adr_dir / "flag.myst.md").write_text(
+        "---\nllms: false\n---\n\n# Hidden page\n", encoding="utf-8"
+    )
+    (adr_dir / "deprecated.myst.md").write_text(
+        "# Deprecated\n\n- **Status:** Deprecated\n", encoding="utf-8"
+    )
+
+    assert generator.main(["--repo", str(tmp_path)]) == 0
+    index = (docs_dir / "llms.txt").read_text(encoding="utf-8")
+    full = (docs_dir / "llms-full.txt").read_text(encoding="utf-8")
+
+    assert "](current.md)" in index
+    for rel in (
+        "ADR/frontmatter.myst.md",
+        "ADR/body.myst.md",
+        "ADR/flag.myst.md",
+        "ADR/deprecated.myst.md",
+    ):
+        assert f"]({rel})" not in index
+        assert f"<!-- source: docs/{rel} -->" not in full
 
 
 def test_iter_docs_uses_platform_independent_path_order(tmp_path: Path) -> None:

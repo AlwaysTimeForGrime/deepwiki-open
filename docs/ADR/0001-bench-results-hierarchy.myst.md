@@ -5,7 +5,8 @@ date: 2026-11-27
 label: adr-bench-results-hierarchy
 ---
 
-**Status:** Accepted  
+**Status:** Superseded by [ADR 0005](0005-benchmark-output-contract.myst.md)  
+**Superseded by:** [ADR 0005: Benchmark output is an optional MyST report at a caller-supplied path](0005-benchmark-output-contract.myst.md)  
 **Decision-makers:** deepwiki-open research bench
 
 # Store benchmark results in a hierarchical file-backed catalog

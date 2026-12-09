@@ -6,8 +6,8 @@
 
 ## Architecture & ADRs
 
-- [ADR 0001: Hierarchical bench-results records](ADR/0001-bench-results-hierarchy.myst.md): Taxonomy, layout, and artifact policy for evaluation runs.
 - [ADR 0002: Documentation hygiene](ADR/0002-documentation-hygiene.myst.md): Generated documentation, AGENTS.md caps, and llms.txt.
+- [ADR 0005: Benchmark output contract](ADR/0005-benchmark-output-contract.myst.md): Optional single MyST report at a caller-supplied path.
 
 ## Routing & Navigation
 
@@ -32,6 +32,8 @@
 - [Human workflow](human-workflow.myst.md): This guide covers the normal path from a local change to a validated pull request. The shorter agent workflow explains the non-interactive and worktree-safety rules for automated contributors. Repository-specific commands and constraints live in the root AGENTS.md.
 - [Operating Langfuse Observability](langfuse-observability.myst.md): This guide covers the repository's five opt-in Langfuse tools:
 - [OpenWiki workflow](openwiki-workflow.myst.md)
+- [Bench interface design: one optional MyST report](plans/2026-12-08-bench-interface-design.myst.md): Design draft for review. It implements the proposed
+- [Bench Output Contract Implementation Plan](plans/2026-12-08-bench-output-contract-implementation.myst.md): **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 - [Agentic Loop Friction: Investigation and Remediation Plan](plans/agentic-loop-friction-remediation-plan.myst.md): Plan and implementation record. This document records repository-visible workflow friction and code-level
 - [Local Agent Task Tracing with Langfuse Lite](plans/langfuse-agentic-task-tracing-plan.myst.md): Plan and execution record. The command tracer is an optional local observability
 - [Bootstrap Uncertainty for Langfuse Benchmark Comparisons](plans/langfuse-benchmark-bootstrap-uncertainty-plan.myst.md): Implementation plan. This adds descriptive uncertainty intervals to replicated
