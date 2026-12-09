@@ -375,8 +375,7 @@ def test_json_with_output_path_writes_file_and_summary(
     assert result.exit_code == 0, result.output
     assert target.is_file()
     payload = json.loads(result.output)
-    assert payload["stages"][0]["stage"] == "retrieve"
-    assert payload["report"] == str(target)
+    assert payload[0]["stage"] == "retrieve"
 
 
 def test_usage_errors_precede_cost_preflight(tmp_path: Path) -> None:

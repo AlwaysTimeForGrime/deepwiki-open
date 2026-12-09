@@ -57,12 +57,9 @@ def _emit_summary(
     if quiet:
         return
     if as_json:
-        payload: Any = summary_payload(stages)
-        if report_path:
-            payload = {"stages": payload, "report": report_path}
         click.echo(
             json.dumps(
-                payload,
+                summary_payload(stages),
                 ensure_ascii=False,
                 sort_keys=True,
                 separators=(",", ":"),
