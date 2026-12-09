@@ -17,7 +17,6 @@ from rich.text import Text
 
 from deepwiki_bench.logging_setup import setup_logging
 from deepwiki_bench.models import Query, RankedResult
-from deepwiki_bench.recipes import CompiledRecipe, RecipeError, compile_recipe
 from deepwiki_bench_cli import cli_render
 from deepwiki_bench_cli.cli_bootstrap import register_bootstrap_commands
 from deepwiki_bench_cli.cli_corpus import register_corpus_commands
@@ -26,10 +25,10 @@ from deepwiki_bench_cli.cli_evaluation import register_evaluation_commands
 from deepwiki_bench_cli.cli_inspect import register_inspect_commands
 from deepwiki_bench_cli.cli_postprocess import register_postprocess_commands
 from deepwiki_bench_cli.cli_questions import register_questions_commands
-from deepwiki_bench_cli.cli_recipe import register_recipe_command
 from deepwiki_bench_cli.cli_report import register_report_command
 from deepwiki_bench_cli.cli_results import register_results_commands
 from deepwiki_bench_cli.cli_retrieve import register_retrieve_command
+from deepwiki_bench_cli.cli_run import register_run_command
 from deepwiki_bench_cli.cli_runs import register_run_commands
 
 FORMATS = ("table", "json", "jsonl", "csv")
@@ -488,6 +487,21 @@ register_retrieve_command(
 )
 
 
+register_run_command(
+    cli,
+    common_options=common_options,
+    merged=_merged,
+    path=_path,
+    repo=_repo,
+    cfg=_cfg,
+    provider_defaults=_provider_defaults,
+    questions_path=_questions,
+    require_key=_require_key,
+    confirm_live=_confirm_live,
+    cli_error=CliError,
+)
+
+
 def _load_queries(run_dir: Path) -> list[Query]:
     path = run_dir / "queries.jsonl"
     if not path.exists():
@@ -518,43 +532,6 @@ def _load_ranked(run_dir: Path) -> dict[str, list[RankedResult]]:
         result = RankedResult.model_validate(json.loads(line))
         grouped.setdefault(result.query_id, []).append(result)
     return grouped
-
-
-# ---------------------------------------------------------------------------
-# recipes and the workflow kernel
-
-
-def _compile_recipe(
-    settings: Settings,
-    recipe_name: str,
-    overrides: tuple[str, ...] = (),
-) -> CompiledRecipe:
-    try:
-        return compile_recipe(settings.config, settings.config_path, recipe_name, overrides)
-    except RecipeError as exc:
-        message = str(exc).replace("invalid recipe override path:", "invalid --set path:")
-        message = message.replace("invalid recipe override:", "invalid --set override:")
-        hint = exc.hint
-        if message.startswith("unknown recipe:"):
-            hint = "Run `deepwiki-bench run --list` to see configured recipes."
-        raise CliError(message, hint=hint, code=exc.code, exit_code=exc.exit_code) from exc
-
-
-register_recipe_command(
-    cli,
-    common_options=common_options,
-    merged=_merged,
-    fmt=_fmt,
-    cfg=_cfg,
-    path=_path,
-    repo=_repo,
-    questions=_questions,
-    confirm_live=_confirm_live,
-    compile_recipe=_compile_recipe,
-    cli_error=CliError,
-    emit_json=_emit_json,
-    envelope=_envelope,
-)
 
 
 register_postprocess_commands(
