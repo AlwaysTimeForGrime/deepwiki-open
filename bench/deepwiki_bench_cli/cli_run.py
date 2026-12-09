@@ -15,7 +15,7 @@ from deepwiki_bench.providers.live_transports import (
     ProviderAuthError,
     build_embedding_provider,
 )
-from deepwiki_bench.report import StageReport
+from deepwiki_bench.report import StageReport, render_myst, write_report
 from deepwiki_bench.run_config import RunConfig
 from deepwiki_bench.runners.retrieval import RetrievalRunner
 
@@ -48,7 +48,11 @@ def _parse_stages(raw: str) -> tuple[str, ...]:
 
 
 def _emit_summary(
-    stages: tuple[StageReport, ...], *, as_json: bool, quiet: bool
+    stages: tuple[StageReport, ...],
+    *,
+    as_json: bool,
+    quiet: bool,
+    report_path: str | None = None,
 ) -> None:
     if quiet:
         return
@@ -63,7 +67,13 @@ def _emit_summary(
             )
         )
         return
-    click.echo(format_summary(stages))
+    text = format_summary(stages)
+    if report_path:
+        lines = text.splitlines()
+        if lines:
+            lines[-1] = f"{lines[-1]} | report {report_path}"
+            text = "\n".join(lines)
+    click.echo(text)
 
 
 def _preflight(config: RunConfig) -> cost.Quote:
@@ -153,10 +163,10 @@ def register_run_command(
             yes_flag=yes_flag,
             no_input_flag=no_input_flag,
         )
-        if output is not None:
+        if dry_run and output is not None:
             raise cli_error(
-                "--output is not implemented in this task.",
-                hint="The default run prints a summary and writes no files.",
+                "--output cannot be used with --dry-run.",
+                hint="Run without --dry-run to produce a report.",
                 code="usage_error",
                 exit_code=2,
             )
@@ -271,13 +281,23 @@ def register_run_command(
                 exit_code=3,
             )
 
-        as_json = (
-            json_flag
-            or settings.json_flag
-            or format_value == "json"
-            or settings.format == "json"
-        )
+        selected_format = format_value or settings.format
+        if selected_format in {"jsonl", "csv"}:
+            raise cli_error(
+                f"format {selected_format!r} is not supported by run.",
+                hint="Use --json for a summary or --output for the MyST report.",
+                code="usage_error",
+                exit_code=2,
+            )
+        as_json = json_flag or settings.json_flag or selected_format == "json"
         quiet = quiet_flag or settings.quiet
+        if output == "-" and (quiet or as_json):
+            raise cli_error(
+                "--output - cannot be combined with --quiet or --json.",
+                hint="The report is the only stdout surface when --output - is used.",
+                code="usage_error",
+                exit_code=2,
+            )
         if dry_run:
             _emit_summary(
                 (StageReport(name="dry-run", metrics={}),), as_json=as_json, quiet=quiet
@@ -301,5 +321,27 @@ def register_run_command(
             raise cli_error(str(exc), code="validation_error", exit_code=2) from exc
         except Exception as exc:
             raise cli_error(str(exc), code="provider_error", exit_code=4) from exc
+
+        if output is not None:
+            report_text = render_myst(result.report)
+            if output == "-":
+                click.echo(report_text)
+                return
+            target = Path(output).expanduser()
+            try:
+                write_report(target, report_text)
+            except OSError as exc:
+                raise cli_error(
+                    f"cannot write report: {exc}",
+                    code="output_error",
+                    exit_code=2,
+                ) from exc
+            _emit_summary(
+                result.stages,
+                as_json=as_json,
+                quiet=quiet,
+                report_path=str(target),
+            )
+            return
 
         _emit_summary(result.stages, as_json=as_json, quiet=quiet)
