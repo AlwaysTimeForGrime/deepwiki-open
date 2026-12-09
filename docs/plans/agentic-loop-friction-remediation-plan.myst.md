@@ -345,10 +345,10 @@ task categories, and test summaries were retained; command arguments and
 outputs were not written to the trace.
 
 The historical command-level samples above were captured with an in-session
-wrapper; they predate the opt-in durable recorder
-`scripts/langfuse_task_trace.py`. See the [Langfuse task tracing plan](langfuse-agentic-task-tracing-plan.myst.md)
-for its usage, scope, and privacy contract. It does not automatically record
-model reasoning, non-shell tools, or unwrapped external waits.
+wrapper. The optional command tracer and its observability integration were
+later retired; these samples remain a historical measurement record. The
+tracer did not automatically record model reasoning, non-shell tools, or
+unwrapped external waits.
 
 | Path | Command | Host elapsed | Result |
 |---|---|---:|---|
@@ -371,8 +371,8 @@ Environment: Windows 10 x64; source revision `b4b1fa3256314102d00b8e64d1eeada135
 worktree uncommitted. No CI/ADO wait occurred. These are single samples per
 path, not task-class medians or complete task wall times.
 
-`scripts/langfuse_task_trace.py` provides opt-in command-level spans when a
-caller wraps a command and supplies its bounded task phase. It does not
+The retired optional command tracer provided opt-in command-level spans when a
+caller wrapped a command and supplied its bounded task phase. It did not
 automatically expose model reasoning, arbitrary external tool waits, or total
 agent active time. The earlier archive-derived phase trace remains retrospective;
 the command samples are single observations, not task-class medians. Repeated
