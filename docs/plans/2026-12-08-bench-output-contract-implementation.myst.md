@@ -11,7 +11,7 @@ keywords:
 
 # Bench Output Contract Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** Hybrid execution: implement Tasks 1–13 natively, with phase-gated reviews after Tasks 5, 8, and 11 and a final whole-branch review. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Implement ADR-0005: a benchmark run writes at most one optional MyST report at a caller-supplied path, prints one summary line per stage by default, and keeps no results hierarchy or tracker.
 
@@ -565,6 +565,31 @@ git commit -m "feat(bench): add optional MyST report output"
 
 ---
 
+### Task 5A: Contract review gate
+
+**Scope:** Tasks 1–5. This is a review-only gate, not a feature task.
+
+**Files:**
+- Create: `.superpowers/sdd/2026-12-08-bench-output-contract-implementation.myst/phase-1-review.md` (workspace artifact; not committed)
+
+- [ ] **Step 1: Dispatch a fresh reviewer**
+
+Review the phase diff from `566b5b6` to `HEAD` against the Task 1–5 briefs. The reviewer must return spec-compliance and quality verdicts.
+
+- [ ] **Step 2: Check the contract surface**
+
+Verify: the report renderer is pure and the machine-readable block is valid; `summary_payload` is JSON-safe; `RunConfig` and `run_pipeline` match their interfaces; the default `run` writes no files; `--output PATH` writes exactly one file; `--output -` prints the report only; `--quiet`/`--json` behave as specified; the two `--output -` conflicts exit 2.
+
+- [ ] **Step 3: Fix Critical/Important findings**
+
+Fix findings natively, add focused tests, and commit with a conventional subject. Record Minor findings in the ledger for the final review.
+
+- [ ] **Step 4: Re-run and ledger**
+
+Run the focused tests plus the bench suite. Record the gate result in the ledger.
+
+---
+
 ### Task 6: Rerank stage
 
 **Files:**
@@ -686,6 +711,31 @@ Expected: PASS.
 git add bench/deepwiki_bench/pipeline.py bench/deepwiki_bench/run_config.py bench/deepwiki_bench_cli/cli_run.py bench/tests/test_pipeline_generate.py
 git commit -m "feat(bench): add generate stage"
 ```
+
+---
+
+### Task 8A: Stage review gate
+
+**Scope:** Tasks 6–8. This is a review-only gate, not a feature task.
+
+**Files:**
+- Create: `.superpowers/sdd/2026-12-08-bench-output-contract-implementation.myst/phase-2-review.md` (workspace artifact; not committed)
+
+- [ ] **Step 1: Dispatch a fresh reviewer**
+
+Review the phase diff from `10032e0` to `HEAD` against the Task 6–8 briefs.
+
+- [ ] **Step 2: Check the stage surface**
+
+Verify: rerank/purity/generate use the correct parent run; stage metrics match the evaluators; the report has one section per stage; offline purity makes no provider call; generation uses the injected generator; stage order is deterministic.
+
+- [ ] **Step 3: Fix Critical/Important findings**
+
+Fix findings natively, add focused tests, and commit. Record Minor findings in the ledger.
+
+- [ ] **Step 4: Re-run and ledger**
+
+Run the focused stage tests plus the bench suite. Record the gate result.
 
 ---
 
@@ -829,6 +879,31 @@ git commit -m "refactor(bench): retire workflow graph and legacy modules"
 
 ---
 
+### Task 11A: Removal review gate
+
+**Scope:** Tasks 9–11. This is a review-only gate, not a feature task.
+
+**Files:**
+- Create: `.superpowers/sdd/2026-12-08-bench-output-contract-implementation.myst/phase-3-review.md` (workspace artifact; not committed)
+
+- [ ] **Step 1: Dispatch a fresh reviewer**
+
+Review the phase diff from the Task 8 gate head to `HEAD` against the Task 9–11 briefs.
+
+- [ ] **Step 2: Check the removal surface**
+
+Verify: the CLI help lists only the retained commands; no imports of `results*`, `workflow*`, `recipes`, `legacy`, or the observability exporter remain; `codemap --deps` and `ast-grep` show no stale edges; packaging no longer has the observability extra; active docs no longer reference the removed exporter.
+
+- [ ] **Step 3: Fix Critical/Important findings**
+
+Fix findings natively, add focused tests, and commit. Record Minor findings in the ledger.
+
+- [ ] **Step 4: Re-run and ledger**
+
+Run the full bench suite and the docs checks. Record the gate result.
+
+---
+
 ### Task 12: Accept ADR-0005 and update documentation
 
 **Files:**
@@ -915,9 +990,29 @@ git commit -m "test(bench): verify output contract"
 
 ---
 
+### Task 14: Final whole-branch review
+
+- [ ] **Step 1: Dispatch a fresh reviewer**
+
+Review the full branch diff from `566b5b6` to `HEAD` against ADR-0005 and this plan. The reviewer must return spec-compliance and quality verdicts.
+
+- [ ] **Step 2: Check the merge gate**
+
+Verify: one optional MyST report at the caller path; one summary line per stage by default; no results hierarchy or tracker; no stale imports or help entries; all tests and docs checks pass; static analysis on the new modules is clean.
+
+- [ ] **Step 3: Fix Critical/Important findings**
+
+Fix findings natively, add focused tests, and commit. Record Minor findings in the ledger and decide whether they block merge.
+
+- [ ] **Step 4: Ledger the final gate**
+
+Record the final review verdict and the commit range.
+
+---
+
 ## Self-Review
 
-- **Spec coverage:** Task 1 covers the report schema; Task 2 covers per-stage summaries; Tasks 3–5 cover the pipeline and output contract; Tasks 6–8 cover the stages; Tasks 9–11 remove the superseded surfaces; Task 12 accepts the ADR; Task 13 verifies. ADR-0005 invariants 1–8 map to Tasks 4–5 and 9–11.
+- **Spec coverage:** Task 1 covers the report schema; Task 2 covers per-stage summaries; Tasks 3–5 cover the pipeline and output contract; Tasks 6–8 cover the stages; Tasks 9–11 remove the superseded surfaces; Task 12 accepts the ADR; Task 13 verifies; Tasks 5A, 8A, 11A, and 14 gate the phases. ADR-0005 invariants 1–8 map to Tasks 4–5 and 9–11.
 - **Type consistency:** `StageReport`, `BenchmarkReport`, `ReportProvenance`, `RunConfig`, and `PipelineResult` are defined in Tasks 1 and 3 and reused with the same names throughout.
 - **Review Focus:** The tests in Tasks 4, 5, 9, 10, and 13 pin the no-files, exact-output, no-mixed-stdout, no-partial-report, metric-equality, and no-stale-reference cases.
 - **Proportion:** The plan specifies interfaces and tests; implementation bodies are left to the executor except where the spec fixes the contract.
