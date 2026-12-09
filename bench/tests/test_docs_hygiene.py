@@ -262,72 +262,7 @@ def test_generated_docs_check_detects_stale_output(tmp_path: Path) -> None:
     assert checker.write_or_check(output, "current", check=True) is True
 
 
-def test_strict_check_fails_without_bench_interpreter(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    checker = load_script("check_generated_docs")
-    monkeypatch.setattr(checker, "find_bench_python", lambda _repo: None)
-    monkeypatch.delenv("CI", raising=False)
-
-    assert checker.main(["--repo", str(REPO_ROOT), "--strict"]) == 1
-
-
 def test_generated_docs_check_is_clean() -> None:
     """check_generated_docs.py must exit 0 on clean tree."""
-    res = subprocess.run([sys.executable, str(REPO_ROOT / "scripts" / "check_generated_docs.py"), "--repo", str(REPO_ROOT)], capture_output=True, text=True)
+    res = subprocess.run([sys.executable, str(REPO_ROOT / "scripts" / "check_generated_docs.py"), "--repo", str(REPO_ROOT)], check=False, capture_output=True, text=True)
     assert res.returncode == 0, f"check_generated_docs failed:\n{res.stdout}\n{res.stderr}"
-
-
-def test_find_bench_python_prefers_workspace_venv(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    checker = load_script("check_generated_docs")
-    workspace = tmp_path / ".venv" / "Scripts" / "python.exe"
-    legacy = tmp_path / "api" / ".venv" / "Scripts" / "python.exe"
-    for interpreter in (workspace, legacy):
-        interpreter.parent.mkdir(parents=True)
-        interpreter.touch()
-    monkeypatch.setattr(checker, "python_can_import_bench", lambda _python, _repo: True)
-
-    assert checker.find_bench_python(tmp_path) == workspace
-
-@pytest.mark.parametrize(
-    "relative",
-    [
-        Path("bench.venv/Scripts/python.exe"),
-        Path("bench.venv/bin/python"),
-        Path("bench/.venv/Scripts/python.exe"),
-        Path("bench/.venv/bin/python"),
-    ],
-)
-def test_find_bench_python_finds_bench_environment(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, relative: Path,
-) -> None:
-    checker = load_script("check_generated_docs")
-    interpreter = tmp_path / relative
-    interpreter.parent.mkdir(parents=True)
-    interpreter.touch()
-    monkeypatch.setattr(checker, "python_can_import_bench", lambda _python, _repo: True)
-
-    assert checker.find_bench_python(tmp_path) == interpreter
-
-def test_find_bench_python_skips_unusable_venv(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """An existing API venv without bench imports must not mask a usable interpreter."""
-    checker = load_script("check_generated_docs")
-    unusable = tmp_path / "api" / ".venv" / "Scripts" / "python.exe"
-    unusable.parent.mkdir(parents=True)
-    unusable.touch()
-    usable = tmp_path / "python.exe"
-    usable.touch()
-    monkeypatch.setattr(checker.sys, "executable", str(usable))
-    attempted: list[str] = []
-
-    def fake_run(command, **kwargs):
-        attempted.append(command[0])
-        return subprocess.CompletedProcess(command, returncode=1 if command[0] == str(unusable) else 0)
-
-    monkeypatch.setattr(checker.subprocess, "run", fake_run)
-    assert checker.find_bench_python(tmp_path) == usable
-    assert attempted == [str(unusable), str(usable)]

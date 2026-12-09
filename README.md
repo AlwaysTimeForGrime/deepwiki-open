@@ -53,7 +53,7 @@ See [Agentic engineering loop](docs/agentic-engineering-loop.myst.md) for how th
 
 ## Bench
 
-`bench/` contains the reusable `deepwiki-bench` package for evaluating codebase-intelligence approaches. It includes corpus and source handling, chunking, ranking, retrieval and generation evaluation, metrics, providers, caching, reporting, workflow execution, and result management.
+`bench/` contains the reusable `deepwiki-bench` package for evaluating codebase-intelligence approaches. It includes corpus and source handling, chunking, ranking, retrieval and generation evaluation, metrics, providers, caching, reporting, provenance, and a linear run pipeline.
 
 The bench is also the repository's experimental substrate: research questions can be expressed as campaigns and controlled comparisons rather than being reduced to a single product score.
 
@@ -101,7 +101,6 @@ The OMP and OpenCode project configs (`.omp/mcp.json`, `.opencode/opencode.json`
 - `AGENTS.md` — repository-level agent router and scope.
 - `docs/AGENTS.md` — router for documentation areas.
 - `docs/ADR/` — accepted architectural and research decisions.
-- `docs/bench-results/` — durable, progressively navigable benchmark results.
 - `docs/archive/` — historical research, plans, and handoffs.
 - `docs/llms.txt` — generated short documentation index.
 - `docs/llms-full.txt` — generated full documentation corpus for external ingestion.

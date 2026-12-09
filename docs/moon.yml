@@ -74,7 +74,6 @@ tasks:
       - test
       - python
       - scripts/check_generated_docs.py
-      - --strict
     inputs:
       - '@group(docs-contract)'
     options:

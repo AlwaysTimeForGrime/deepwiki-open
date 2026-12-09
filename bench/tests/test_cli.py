@@ -1,7 +1,8 @@
 import json
 from pathlib import Path
 
-from deepwiki_bench_cli.cli import main
+import click
+from deepwiki_bench_cli.cli import cli, main
 
 
 def _fixture(tmp_path: Path) -> tuple[Path, Path]:
@@ -33,6 +34,21 @@ def test_main_help_lists_commands(capsys):
     assert "run" in captured.out
     assert "doctor" in captured.out
     assert "retrieve" not in captured.out
+
+
+def test_cli_exposes_only_retained_commands() -> None:
+    ctx = click.Context(cli)
+    assert set(cli.list_commands(ctx)) == {
+        "run",
+        "scan",
+        "chunks",
+        "questions",
+        "doctor",
+        "config",
+        "inspect",
+        "init",
+        "completion",
+    }
 
 
 def test_config_path_prints_selected_config(capsys, tmp_path: Path):

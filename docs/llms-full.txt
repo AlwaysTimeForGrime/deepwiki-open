@@ -19,6 +19,13 @@ label: adr-0002
 - **Decision owner:** deepwiki-open
 - **Supersedes:** none
 
+```{note} Retirement
+ADR 0005 retired the bench-results hierarchy and its generated catalog.
+References in this record to `deepwiki-bench results index --check` and
+`docs/bench-results/` are historical; the active documentation contract now
+covers the llms corpus and the MyST site only.
+```
+
 
 ## Context and Problem Statement
 
@@ -739,7 +746,6 @@ Read the guidance or plan relevant to your task:
 - [Security scanning](security-scanning.myst.md) — Betterleaks, Syft, Grype, Trivy, and OSV-Scanner locally and on demand.
 - [ADR/AGENTS.md](ADR/AGENTS.md) — architectural and research decision records.
 - [archive/AGENTS.md](archive/AGENTS.md) — historical plans, handoffs, and research; preserve archival material.
-- [bench-results/AGENTS.md](bench-results/AGENTS.md) — benchmark results and their catalog.
 
 <!-- source: docs/AGENTS.myst.md -->
 ---
@@ -761,7 +767,6 @@ Read the guidance or plan relevant to your task:
 - {ref}`MyST documentation migration plan <documentation-compiler-spike-plan>` — approved scope: docs outside `archive/` and `scratchpad/`; build and link validation are required.
 - [ADR/AGENTS.md](ADR/AGENTS.md) — architectural and research decision records.
 - [archive/AGENTS.md](archive/AGENTS.md) — historical plans, handoffs, and research; preserve archival material.
-- [bench-results/AGENTS.md](bench-results/AGENTS.md) — benchmark results and their catalog.
 - [Git tooling](git-tooling.myst.md) — assessed Git Extras commands, Toolbelt availability, and safe use.
 
 <!-- source: docs/CHANGELOG.myst.md -->
