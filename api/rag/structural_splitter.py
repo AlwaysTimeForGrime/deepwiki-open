@@ -98,6 +98,18 @@ def _get_parser(language: str) -> "Parser":
         except ImportError:
             pass
 
+    if language == "python":
+        try:
+            import tree_sitter_python
+            from tree_sitter import Language
+
+            parser = Parser(Language(tree_sitter_python.language()))
+
+            _PARSERS[language] = parser
+            return parser
+        except ImportError:
+            pass
+
     try:
         from tree_sitter_language_pack import get_parser
     except ImportError as exc:  # pragma: no cover
