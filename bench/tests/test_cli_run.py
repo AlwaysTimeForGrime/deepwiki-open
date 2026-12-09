@@ -98,6 +98,8 @@ def test_run_help_lists_output_contract_options() -> None:
         "--dry-run",
         "--rerank-model",
         "--rerank-top-n",
+        "--generate-model",
+        "--generate-modules",
     ):
         assert option in result.output
 
@@ -136,13 +138,13 @@ def test_run_rejects_unsupported_stage(tmp_path: Path) -> None:
             "--questions",
             str(questions),
             "--stages",
-            "retrieve,generate",
+            "retrieve,decider",
             "--dry-run",
         ],
     )
 
     assert result.exit_code == 2
-    assert "generate" in result.output
+    assert "decider" in result.output
 
 
 def test_run_accepts_rerank_stage(tmp_path: Path, monkeypatch) -> None:
@@ -201,6 +203,36 @@ def test_run_accepts_purity_stage(tmp_path: Path, monkeypatch) -> None:
 
     assert result.exit_code == 0, result.output
     assert "purity" in result.output
+
+
+def test_run_accepts_generate_stage(tmp_path: Path, monkeypatch) -> None:
+    repo, questions = _fixture(tmp_path)
+    stages = (
+        StageReport(name="retrieve", metrics={"recall@5": 1.0}),
+        StageReport(name="generate", metrics={"citation_validity": 1.0}),
+    )
+    _patch_pipeline(monkeypatch, repo, stages)
+    monkeypatch.setenv("VOYAGE_API_KEY", "test-key")
+    monkeypatch.setenv("OPENAI_API_KEY", "test-key")
+
+    runner = CliRunner()
+    with runner.isolated_filesystem(temp_dir=tmp_path):
+        result = runner.invoke(
+            cli,
+            [
+                "run",
+                "--repo",
+                str(repo),
+                "--questions",
+                str(questions),
+                "--stages",
+                "retrieve,generate",
+                "--yes",
+            ],
+        )
+
+    assert result.exit_code == 0, result.output
+    assert "generate" in result.output
 
 
 def test_run_output_with_dry_run_is_usage_error(tmp_path: Path) -> None:

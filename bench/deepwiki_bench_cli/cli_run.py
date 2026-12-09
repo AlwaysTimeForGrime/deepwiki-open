@@ -12,6 +12,7 @@ import click
 from deepwiki_bench import cost
 from deepwiki_bench.pipeline import run_pipeline
 from deepwiki_bench.providers.live_transports import (
+    LiveGenerator,
     LiveReranker,
     ProviderAuthError,
     build_embedding_provider,
@@ -22,7 +23,7 @@ from deepwiki_bench.runners.retrieval import RetrievalRunner
 
 from deepwiki_bench_cli.summary import format_summary, summary_payload
 
-_SUPPORTED_STAGES: tuple[str, ...] = ("retrieve", "rerank", "purity")
+_SUPPORTED_STAGES: tuple[str, ...] = ("retrieve", "rerank", "purity", "generate")
 _PREFLIGHT_DIR = Path(tempfile.gettempdir()) / "deepwiki-bench-preflight"
 
 
@@ -129,6 +130,8 @@ def register_run_command(
     @click.option("--max-cost", type=float, default=None, help="Upper-bound USD ceiling.")
     @click.option("--rerank-model", default=None, help="Reranker model.")
     @click.option("--rerank-top-n", type=int, default=None, help="Candidates to rerank.")
+    @click.option("--generate-model", default=None, help="Generation model.")
+    @click.option("--generate-modules", type=int, default=None, help="Modules to generate.")
     @click.option("--dry-run", is_flag=True, help="Prepare retrieval and quote cost; no network.")
     @click.option("--output", type=click.Path(path_type=str), default=None, help="Write the MyST report to PATH.")
     @click.option("--quiet", "quiet_flag", is_flag=True, help="Suppress stdout; exit code only.")
@@ -157,6 +160,8 @@ def register_run_command(
         max_cost: float | None,
         rerank_model: str | None,
         rerank_top_n: int | None,
+        generate_model: str | None,
+        generate_modules: int | None,
         dry_run: bool,
         output: str | None,
         quiet_flag: bool,
@@ -272,6 +277,15 @@ def register_run_command(
             else cfg(settings.config, "rerank.top_n", 20)
         )
         selected_rerank_top_n = int(raw_rerank_top_n)
+        selected_generate_model = generate_model or str(
+            cfg(settings.config, "generation.model", "gpt-5.4-mini")
+        )
+        raw_generate_modules = (
+            generate_modules
+            if generate_modules is not None
+            else cfg(settings.config, "generation.modules", 10)
+        )
+        selected_generate_modules = int(raw_generate_modules)
 
         try:
             stages = _parse_stages(stages_value)
@@ -297,6 +311,8 @@ def register_run_command(
                 max_cost=selected_max_cost,
                 rerank_model=selected_rerank_model,
                 rerank_top_n=selected_rerank_top_n,
+                generate_model=selected_generate_model,
+                generate_modules=selected_generate_modules,
             )
         except ValueError as exc:
             raise cli_error(str(exc), code="usage_error", exit_code=2) from exc
@@ -324,10 +340,17 @@ def register_run_command(
         require_key(selected_provider)
         if "rerank" in config.stages:
             require_key("voyage")
+        if "generate" in config.stages:
+            require_key("openai")
         confirm_live(settings, "live run")
         reranker = (
             LiveReranker(model=config.rerank_model)
             if "rerank" in config.stages
+            else None
+        )
+        generator = (
+            LiveGenerator(model=config.generate_model)
+            if "generate" in config.stages
             else None
         )
 
@@ -341,6 +364,7 @@ def register_run_command(
                     workspace=Path(workspace),
                     provider=provider_client,
                     reranker=reranker,
+                    generator=generator,
                 )
         except ProviderAuthError as exc:
             raise cli_error(str(exc), code="missing_api_key", exit_code=3) from exc

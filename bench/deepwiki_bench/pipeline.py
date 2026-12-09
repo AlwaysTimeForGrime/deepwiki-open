@@ -12,6 +12,7 @@ from . import runio
 from .provenance import capture_code_provenance, capture_input_provenance
 from .report import BenchmarkReport, ReportProvenance, StageReport
 from .run_config import RunConfig
+from .runners.generate import GenerateResult, GenerateRunner
 from .runners.purity import PurityResult, PurityRunner
 from .runners.rerank import RerankResult, RerankRunner
 from .runners.retrieval import RetrievalRunner, RunResult
@@ -19,7 +20,7 @@ from .runners.retrieval import RetrievalRunner, RunResult
 __all__ = ["PipelineResult", "run_pipeline"]
 
 _CONFIDENCE_LEVEL = 0.95  # Mirrors stats.bootstrap_ci's default.
-_IMPLEMENTED_STAGES = ("retrieve", "rerank", "purity")
+_IMPLEMENTED_STAGES = ("retrieve", "rerank", "purity", "generate")
 
 
 @dataclass(frozen=True)
@@ -83,6 +84,16 @@ def run_pipeline(
         )
         duration_ms = (perf_counter_ns() - started) / 1_000_000
         stages.append(_purity_stage(purity, duration_ms))
+    if "generate" in config.stages:
+        started = perf_counter_ns()
+        generated = GenerateRunner().run(
+            ranked_dir,
+            out_dir=workspace,
+            generator=generator,
+            modules=config.generate_modules,
+        )
+        duration_ms = (perf_counter_ns() - started) / 1_000_000
+        stages.append(_generate_stage(generated, duration_ms))
     report = _build_report(config, workspace, stages)
     return PipelineResult(report=report, stages=tuple(stages))
 
@@ -126,6 +137,18 @@ def _purity_stage(result: PurityResult, duration_ms: float) -> StageReport:
         name="purity",
         metrics=dict(result.metrics),
         intervals=dict(result.intervals),
+        per_query={
+            query_id: dict(values) for query_id, values in result.per_query.items()
+        },
+        usage=dict(result.usage.model_dump()),
+        duration_ms=duration_ms,
+    )
+
+
+def _generate_stage(result: GenerateResult, duration_ms: float) -> StageReport:
+    return StageReport(
+        name="generate",
+        metrics=dict(result.metrics),
         per_query={
             query_id: dict(values) for query_id, values in result.per_query.items()
         },

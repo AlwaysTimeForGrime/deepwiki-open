@@ -54,6 +54,8 @@ class RunConfig:
             raise ValueError("top_k must be positive")
         if self.rerank_top_n < 1:
             raise ValueError("rerank_top_n must be positive")
+        if self.generate_modules < 1:
+            raise ValueError("generate_modules must be positive")
         if not self.k_values or any(k < 1 for k in self.k_values):
             raise ValueError("k values must be positive")
 
