@@ -1,0 +1,16 @@
+{
+  "mcpServers": {
+    "codemap": {
+      "args": [
+        "--project-root",
+        "C:\\Projects\\deepwiki-open.codemap",
+        "mcp",
+        "--configured-version",
+        "4.9.0",
+        "--integration",
+        "claude-setup"
+      ],
+      "command": "C:\\Users\\ubuntu\\scoop\\apps\\codemap\\current\\codemap.exe"
+    }
+  }
+}

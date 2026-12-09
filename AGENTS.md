@@ -44,6 +44,7 @@ The following CLI tools are installed in this environment (note: repo-level conf
   - `api.venv` — core `deepwiki-open` API/retrieval environment (300+ packages)
   - `bench.venv` — `deepwiki-bench` evaluation environment (200+ packages)
 
+- **Codemap MCP:** Use its repository-intelligence tools when they help with a task; they are optional navigation aids, not required startup steps. See [the agent workflow](docs/agent-workflow.myst.md#1-orient-before-editing) for when to use them and how to verify their results.
 ### Agent Execution Rules
 
 - **Verify config files first:** Check for `Taskfile.yml`, `hk.pkl`, `tach.toml`, or `.cz.toml` before invoking workflow targets; fall back to direct commands if unconfigured.
