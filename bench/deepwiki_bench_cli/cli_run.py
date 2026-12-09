@@ -22,7 +22,7 @@ from deepwiki_bench.runners.retrieval import RetrievalRunner
 
 from deepwiki_bench_cli.summary import format_summary, summary_payload
 
-_SUPPORTED_STAGES: tuple[str, ...] = ("retrieve", "rerank")
+_SUPPORTED_STAGES: tuple[str, ...] = ("retrieve", "rerank", "purity")
 _PREFLIGHT_DIR = Path(tempfile.gettempdir()) / "deepwiki-bench-preflight"
 
 

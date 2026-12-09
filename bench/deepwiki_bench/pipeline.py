@@ -12,13 +12,14 @@ from . import runio
 from .provenance import capture_code_provenance, capture_input_provenance
 from .report import BenchmarkReport, ReportProvenance, StageReport
 from .run_config import RunConfig
+from .runners.purity import PurityResult, PurityRunner
 from .runners.rerank import RerankResult, RerankRunner
 from .runners.retrieval import RetrievalRunner, RunResult
 
 __all__ = ["PipelineResult", "run_pipeline"]
 
 _CONFIDENCE_LEVEL = 0.95  # Mirrors stats.bootstrap_ci's default.
-_IMPLEMENTED_STAGES = ("retrieve", "rerank")
+_IMPLEMENTED_STAGES = ("retrieve", "rerank", "purity")
 
 
 @dataclass(frozen=True)
@@ -60,6 +61,7 @@ def run_pipeline(
     duration_ms = (perf_counter_ns() - started) / 1_000_000
 
     stages = [_retrieval_stage(result, duration_ms)]
+    ranked_dir = result.run_dir
     if "rerank" in config.stages:
         started = perf_counter_ns()
         reranked = RerankRunner().run(
@@ -71,6 +73,16 @@ def run_pipeline(
         )
         duration_ms = (perf_counter_ns() - started) / 1_000_000
         stages.append(_rerank_stage(reranked, result, duration_ms))
+        ranked_dir = reranked.child_dir
+    if "purity" in config.stages:
+        started = perf_counter_ns()
+        purity = PurityRunner().run(
+            ranked_dir,
+            out_dir=workspace,
+            k_values=config.k_values,
+        )
+        duration_ms = (perf_counter_ns() - started) / 1_000_000
+        stages.append(_purity_stage(purity, duration_ms))
     report = _build_report(config, workspace, stages)
     return PipelineResult(report=report, stages=tuple(stages))
 
@@ -106,6 +118,19 @@ def _rerank_stage(
         usage=dict(result.usage.model_dump()),
         duration_ms=duration_ms,
         details={"baseline": {"recall@5": retrieval.metrics.get("recall@5")}},
+    )
+
+
+def _purity_stage(result: PurityResult, duration_ms: float) -> StageReport:
+    return StageReport(
+        name="purity",
+        metrics=dict(result.metrics),
+        intervals=dict(result.intervals),
+        per_query={
+            query_id: dict(values) for query_id, values in result.per_query.items()
+        },
+        usage=dict(result.usage.model_dump()),
+        duration_ms=duration_ms,
     )
 
 
