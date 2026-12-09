@@ -375,7 +375,49 @@ def test_json_with_output_path_writes_file_and_summary(
     assert result.exit_code == 0, result.output
     assert target.is_file()
     payload = json.loads(result.output)
-    assert payload[0]["stage"] == "retrieve"
+    assert payload["stages"][0]["stage"] == "retrieve"
+    assert payload["report"] == str(target)
+
+
+def test_usage_errors_precede_cost_preflight(tmp_path: Path) -> None:
+    repo, questions = _fixture(tmp_path)
+    runner = CliRunner()
+
+    format_result = runner.invoke(
+        cli,
+        [
+            "run",
+            "--repo",
+            str(repo),
+            "--questions",
+            str(questions),
+            "--format",
+            "jsonl",
+            "--model",
+            "definitely-not-a-model",
+            "--dry-run",
+        ],
+    )
+    assert format_result.exit_code == 2, format_result.output
+    assert "not supported by run" in format_result.output
+
+    conflict_result = runner.invoke(
+        cli,
+        [
+            "run",
+            "--repo",
+            str(repo),
+            "--questions",
+            str(questions),
+            "--output",
+            "-",
+            "--quiet",
+            "--model",
+            "definitely-not-a-model",
+        ],
+    )
+    assert conflict_result.exit_code == 2, conflict_result.output
+    assert "cannot be combined" in conflict_result.output
 
 
 def test_run_workspace_is_temporary(tmp_path: Path, monkeypatch) -> None:

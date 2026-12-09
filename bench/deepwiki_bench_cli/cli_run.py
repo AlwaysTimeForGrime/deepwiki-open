@@ -57,9 +57,12 @@ def _emit_summary(
     if quiet:
         return
     if as_json:
+        payload: Any = summary_payload(stages)
+        if report_path:
+            payload = {"stages": payload, "report": report_path}
         click.echo(
             json.dumps(
-                summary_payload(stages),
+                payload,
                 ensure_ascii=False,
                 sort_keys=True,
                 separators=(",", ":"),
@@ -167,6 +170,24 @@ def register_run_command(
             raise cli_error(
                 "--output cannot be used with --dry-run.",
                 hint="Run without --dry-run to produce a report.",
+                code="usage_error",
+                exit_code=2,
+            )
+
+        selected_format = format_value or settings.format
+        if selected_format in {"jsonl", "csv"}:
+            raise cli_error(
+                f"format {selected_format!r} is not supported by run.",
+                hint="Use --json for a summary or --output for the MyST report.",
+                code="usage_error",
+                exit_code=2,
+            )
+        as_json = json_flag or settings.json_flag or selected_format == "json"
+        quiet = quiet_flag or settings.quiet
+        if output == "-" and (quiet or as_json):
+            raise cli_error(
+                "--output - cannot be combined with --quiet or --json.",
+                hint="The report is the only stdout surface when --output - is used.",
                 code="usage_error",
                 exit_code=2,
             )
@@ -281,23 +302,6 @@ def register_run_command(
                 exit_code=3,
             )
 
-        selected_format = format_value or settings.format
-        if selected_format in {"jsonl", "csv"}:
-            raise cli_error(
-                f"format {selected_format!r} is not supported by run.",
-                hint="Use --json for a summary or --output for the MyST report.",
-                code="usage_error",
-                exit_code=2,
-            )
-        as_json = json_flag or settings.json_flag or selected_format == "json"
-        quiet = quiet_flag or settings.quiet
-        if output == "-" and (quiet or as_json):
-            raise cli_error(
-                "--output - cannot be combined with --quiet or --json.",
-                hint="The report is the only stdout surface when --output - is used.",
-                code="usage_error",
-                exit_code=2,
-            )
         if dry_run:
             _emit_summary(
                 (StageReport(name="dry-run", metrics={}),), as_json=as_json, quiet=quiet

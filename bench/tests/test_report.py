@@ -80,3 +80,21 @@ def test_write_report_creates_one_file(tmp_path: Path) -> None:
 
     assert target.read_text(encoding="utf-8") == "# Report\n"
     assert sorted(p.name for p in target.parent.iterdir()) == ["report.myst.md"]
+
+
+def test_front_matter_contains_required_keys() -> None:
+    text = render_myst(_report())
+    front = text.split("---\n", 2)[1]
+    keys = {line.split(":", 1)[0] for line in front.splitlines() if ":" in line}
+
+    assert {
+        "title",
+        "description",
+        "date",
+        "run_id",
+        "repo",
+        "revision",
+        "dirty",
+        "stages",
+        "schema_version",
+    } <= keys
