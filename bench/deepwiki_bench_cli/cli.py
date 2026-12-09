@@ -9,27 +9,20 @@ import tomllib
 from contextlib import suppress
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
 import click
+from deepwiki_bench.logging_setup import setup_logging
 from rich.panel import Panel
 from rich.text import Text
 
-from deepwiki_bench.logging_setup import setup_logging
-from deepwiki_bench.models import Query, RankedResult
 from deepwiki_bench_cli import cli_render
 from deepwiki_bench_cli.cli_bootstrap import register_bootstrap_commands
 from deepwiki_bench_cli.cli_corpus import register_corpus_commands
 from deepwiki_bench_cli.cli_environment import register_environment_commands
-from deepwiki_bench_cli.cli_evaluation import register_evaluation_commands
 from deepwiki_bench_cli.cli_inspect import register_inspect_commands
-from deepwiki_bench_cli.cli_postprocess import register_postprocess_commands
 from deepwiki_bench_cli.cli_questions import register_questions_commands
-from deepwiki_bench_cli.cli_report import register_report_command
-from deepwiki_bench_cli.cli_results import register_results_commands
-from deepwiki_bench_cli.cli_retrieve import register_retrieve_command
 from deepwiki_bench_cli.cli_run import register_run_command
-from deepwiki_bench_cli.cli_runs import register_run_commands
 
 FORMATS = ("table", "json", "jsonl", "csv")
 
@@ -219,18 +212,6 @@ def _questions(settings: Settings, override: str | None) -> Path | None:
     return _path(value, base)
 
 
-def _baseline_path(settings: Settings, value: str | None) -> Path | None:
-    if not value:
-        return None
-    path = Path(value)
-    if path.exists():
-        return path
-    candidate = settings.runs_dir / value
-    if candidate.exists():
-        return candidate
-    raise CliError(f"baseline not found: {value}", code="validation_error", exit_code=2)
-
-
 def _suffixes(settings: Settings) -> tuple[str, ...]:
     raw = _cfg(settings.config, "corpus.extensions", [".rs"])
     values = (raw,) if isinstance(raw, str) else tuple(raw) if isinstance(raw, (list, tuple)) else ()
@@ -336,11 +317,11 @@ def _run_dir(settings: Settings, run: str) -> Path:
 class BenchGroup(click.Group):
     """Group commands by what the user is trying to do."""
 
-    sections = {
+    sections: ClassVar[dict[str, tuple[str, ...]]] = {
         "Start here": ("init", "doctor", "config"),
         "Prepare": ("scan", "chunks", "questions"),
-        "Evaluate": ("run", "retrieve", "rerank", "purity", "generate"),
-        "Explore": ("compare", "inspect", "runs", "report"),
+        "Evaluate": ("run",),
+        "Explore": ("inspect",),
         "Utility": ("completion",),
     }
 
@@ -449,44 +430,6 @@ def cli(
         click.echo(ctx.get_help())
 
 
-def _check_fail_under(gates: tuple[str, ...], metrics: dict[str, float]) -> None:
-    for gate in gates:
-        if "=" not in gate:
-            raise CliError(f"invalid --fail-under value: {gate}", code="usage_error", exit_code=2)
-        name, raw = gate.split("=", 1)
-        try:
-            threshold = float(raw)
-        except ValueError as exc:
-            raise CliError(f"invalid --fail-under threshold: {gate}", code="usage_error", exit_code=2) from exc
-        if name not in metrics:
-            raise CliError(f"unknown metric in --fail-under: {name}", code="usage_error", exit_code=2)
-        if metrics[name] < threshold:
-            raise CliError(
-                f"gate failed: {name}={metrics[name]:.4f} < {threshold:.4f}",
-                code="gate_failed",
-                exit_code=1,
-            )
-
-
-register_retrieve_command(
-    cli,
-    common_options=common_options,
-    merged=_merged,
-    fmt=_fmt,
-    path=_path,
-    repo=_repo,
-    cfg=_cfg,
-    provider_defaults=_provider_defaults,
-    questions_path=_questions,
-    baseline_path=_baseline_path,
-    require_key=_require_key,
-    emit_json=_emit_json,
-    envelope=_envelope,
-    check_fail_under=_check_fail_under,
-    cli_error=CliError,
-)
-
-
 register_run_command(
     cli,
     common_options=common_options,
@@ -498,57 +441,6 @@ register_run_command(
     questions_path=_questions,
     require_key=_require_key,
     confirm_live=_confirm_live,
-    cli_error=CliError,
-)
-
-
-def _load_queries(run_dir: Path) -> list[Query]:
-    path = run_dir / "queries.jsonl"
-    if not path.exists():
-        raise CliError(
-            f"run has no queries.jsonl: {run_dir}",
-            code="validation_error",
-            exit_code=2,
-        )
-    return [
-        Query.model_validate(json.loads(line))
-        for line in path.read_text(encoding="utf-8").splitlines()
-        if line.strip()
-    ]
-
-
-def _load_ranked(run_dir: Path) -> dict[str, list[RankedResult]]:
-    path = run_dir / "ranked.jsonl"
-    if not path.exists():
-        raise CliError(
-            f"run has no ranked.jsonl: {run_dir}",
-            code="validation_error",
-            exit_code=2,
-        )
-    grouped: dict[str, list[RankedResult]] = {}
-    for line in path.read_text(encoding="utf-8").splitlines():
-        if not line.strip():
-            continue
-        result = RankedResult.model_validate(json.loads(line))
-        grouped.setdefault(result.query_id, []).append(result)
-    return grouped
-
-
-register_postprocess_commands(
-    cli,
-    common_options=common_options,
-    merged=_merged,
-    resolve_run_dir=_run_dir,
-    load_queries=_load_queries,
-    load_ranked=_load_ranked,
-    cfg=_cfg,
-    fmt=_fmt,
-    path=_path,
-    baseline_path=_baseline_path,
-    require_key=_require_key,
-    confirm_live=_confirm_live,
-    emit_json=_emit_json,
-    envelope=_envelope,
     cli_error=CliError,
 )
 
@@ -599,33 +491,6 @@ register_questions_commands(
 
 
 # ---------------------------------------------------------------------------
-# runs and report
-# ---------------------------------------------------------------------------
-
-register_run_commands(
-    cli,
-    common_options=common_options,
-    merged=_merged,
-    resolve_run_dir=_run_dir,
-    fmt=_fmt,
-    emit_json=_emit_json,
-    envelope=_envelope,
-    cli_error=CliError,
-)
-
-
-register_report_command(
-    cli,
-    common_options=common_options,
-    merged=_merged,
-    resolve_run_dir=_run_dir,
-    fmt=_fmt,
-    emit_json=_emit_json,
-    envelope=_envelope,
-    cli_error=CliError,
-)
-
-# ---------------------------------------------------------------------------
 # inspect
 # ---------------------------------------------------------------------------
 
@@ -640,30 +505,9 @@ register_inspect_commands(
     cli_error=CliError,
 )
 
-register_evaluation_commands(
-    cli,
-    common_options=common_options,
-    merged=_merged,
-    resolve_run_dir=_run_dir,
-    path=_path,
-    baseline_path=_baseline_path,
-    check_fail_under=_check_fail_under,
-    fmt=_fmt,
-    emit_json=_emit_json,
-    envelope=_envelope,
-    cli_error=CliError,
-)
-
 # bootstrap commands
 
 register_bootstrap_commands(cli, cli_error=CliError, questions_path=_questions)
-
-
-# ---------------------------------------------------------------------------
-# results command group (ADR 0001)
-# ---------------------------------------------------------------------------
-
-register_results_commands(cli, CliError)
 
 # ---------------------------------------------------------------------------
 # entry point
@@ -702,7 +546,7 @@ def main(argv: list[str] | None = None) -> int:
         return 130
     except KeyboardInterrupt:
         return 130
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 - top-level CLI boundary
         if json_requested:
             _emit_cli_error_json("internal_error", str(exc), None)
         else:

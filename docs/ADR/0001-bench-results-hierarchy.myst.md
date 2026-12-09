@@ -474,11 +474,7 @@ candidates for the corresponding problem, not mandatory abstractions.
 
 * [Documentation router](../AGENTS.md)
 * [ADR 0002: Documentation hygiene](0002-documentation-hygiene.myst.md)
+* [ADR 0005: Benchmark output contract](0005-benchmark-output-contract.myst.md)
 * [Design-pattern reference cheat sheet](https://iretha.github.io/design-patterns/cheat-sheet)
-* [Results facade](../../bench/deepwiki_bench/results.py)
-* [Results storage and discovery](../../bench/deepwiki_bench/results_store.py)
-* [Results catalog generation](../../bench/deepwiki_bench/results_catalog.py)
-* [Results publication](../../bench/deepwiki_bench/results_publish.py)
-* [Results CLI](../../bench/deepwiki_bench/cli.py)
-* [Results tests](../../bench/tests/test_results.py)
+* The results facade, storage, catalog, publication, CLI, and tests were removed when ADR 0005 superseded this decision.
 * [Full ADR template](adr-template-full.myst.md)
