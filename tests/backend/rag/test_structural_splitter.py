@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import pytest
 from adalflow.components.data_process.text_splitter import TextSplitter
 from adalflow.core.types import Document
 
@@ -116,3 +117,39 @@ def test_other_languages_fall_back() -> None:
     assert chunks
     assert all("start_line" in c.meta_data for c in chunks)
     assert any("def hello" in c.text for c in chunks)
+
+
+def test_python_uses_the_native_grammar() -> None:
+    pytest.importorskip("tree_sitter_python")
+
+    from api.rag.structural_splitter import _get_parser
+
+    parser = _get_parser("python")
+    tree = parser.parse(b"def hello():\n    return 1\n")
+
+    assert tree.root_node.type == "module"
+
+
+def test_python_chunks_preserve_content() -> None:
+    pytest.importorskip("tree_sitter_python")
+    source = (
+        "def outer(x):\n"
+        "    def inner(y):\n"
+        "        return y\n"
+        "    return inner(x)\n"
+        "\n"
+        "class Thing:\n"
+        "    def go(self):\n"
+        "        return 1\n"
+    )
+    splitter = TreeSitterStructuralSplitter(
+        language="python",
+        max_chunk_size=2000,
+        fallback_splitter=TextSplitter(split_by="word", chunk_size=5, chunk_overlap=0),
+    )
+
+    chunks = splitter.call([Document(text=source, meta_data={"file_path": "demo.py"})])
+    joined = "".join(chunk.text for chunk in chunks)
+
+    assert "".join(source.split()) == "".join(joined.split())
+    assert any("class Thing" in chunk.text for chunk in chunks)
