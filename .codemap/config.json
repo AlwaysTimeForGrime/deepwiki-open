@@ -1,0 +1,20 @@
+{
+  "only": [
+    "py",
+    "ps1",
+    "yml",
+    "toml",
+    "yaml",
+    "rs"
+  ],
+  "exclude": [
+    "fixtures"
+  ],
+  "mode": "auto",
+  "budgets": {},
+  "routing": {
+    "retrieval": {}
+  },
+  "drift": {},
+  "guidance": {}
+}

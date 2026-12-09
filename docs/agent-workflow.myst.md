@@ -24,6 +24,16 @@ Treat pre-existing staged, modified, and untracked files as user-owned. Do not r
 - For Azure DevOps PR/merge tasks, read the [local ADO workflow and credential guide](azure-devops-mcp.myst.md#azure-devops-pr-workflow) first and use `moon run root:ado-pr` for PR operations. The standard PR path uses `.env` plus the pinned local TLS certificate; the MCP does not expose PR writes.
 - Optional repository orientation: see [Git tooling](git-tooling.myst.md) for the assessed read-only Git Extras commands and their limits. Do not switch branches or create worktrees unless the requested task requires it.
 
+### Optional Codemap MCP orientation
+
+Use Codemap when it answers a concrete repository-navigation question; it is not a required startup step or a replacement for inspecting source and tests.
+
+- To locate an unfamiliar symbol or concept, use `mcp__codemap_find` with the project root and query. Its ranking is lexical; for free-text symptoms, also use source search, then inspect the candidate files.
+- Before a consequential edit, use `mcp__codemap_get_file_context` on the target to see imports, importers, and hub status. Verify relevant callers and tests with normal language-aware tools. For cross-module relationships, `mcp__codemap_get_topology` provides manifest-derived module context; it does not replace file-level dependency context.
+- If recent editing activity matters and a watch is already active, `mcp__codemap_get_working_set` can provide context. For an actual agent handoff, `mcp__codemap_get_handoff` provides a layered snapshot; do not persist it unless requested. Do not start a watcher just for routine orientation.
+- Treat results as navigation aids, not authoritative or exhaustive evidence. The current `.codemap/config.json` restricts indexed extensions and excludes `fixtures`; verify material findings against current source and tests. If Codemap is unavailable or coverage is insufficient, fall back to the repository’s normal source-search and inspection workflow; do not install or reconfigure it just to continue.
+- These tools belong to the external Codemap MCP executable configured in `.mcp.json`; they are distinct from this application’s `/codemap/*` API. The MCP configuration contains machine-specific paths and is not a portable setup guarantee.
+
 ## 2. Make a scoped change
 
 - Change the root cause and directly affected callers. Keep unrelated cleanup out of the task.
