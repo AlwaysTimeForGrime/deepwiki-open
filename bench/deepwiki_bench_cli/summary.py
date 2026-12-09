@@ -24,6 +24,24 @@ def _number(value: float) -> str:
     return f"{number:.3f}" if math.isfinite(number) else "n/a"
 
 
+def _duration(duration_ms: float) -> str:
+    number = float(duration_ms)
+    return f"{number / 1000.0:.1f}s" if math.isfinite(number) else "n/a"
+
+
+def _jsonable(value: Any) -> Any:
+    """Return ``value`` with non-finite floats replaced by ``None``."""
+    if isinstance(value, Mapping):
+        return {str(key): _jsonable(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_jsonable(item) for item in value]
+    if value is None or isinstance(value, (bool, int, str)):
+        return value
+    if isinstance(value, float):
+        return value if math.isfinite(value) else None
+    return str(value)
+
+
 def _interval(interval: tuple[float, float] | None) -> str | None:
     if interval is None:
         return None
@@ -91,7 +109,7 @@ def format_stage_summary(stage: StageReport) -> str:
     cost = _cost_segment(stage)
     if cost is not None:
         segments.append(cost)
-    segments.append(f"{stage.duration_ms / 1000.0:.1f}s")
+    segments.append(_duration(stage.duration_ms))
     return " | ".join(segments)
 
 
@@ -105,13 +123,10 @@ def summary_payload(stages: Sequence[StageReport]) -> list[dict[str, Any]]:
     return [
         {
             "stage": stage.name,
-            "metrics": dict(stage.metrics),
-            "intervals": {
-                key: [float(low), float(high)]
-                for key, (low, high) in stage.intervals.items()
-            },
-            "usage": dict(stage.usage),
-            "duration_ms": float(stage.duration_ms),
+            "metrics": _jsonable(stage.metrics),
+            "intervals": _jsonable(stage.intervals),
+            "usage": _jsonable(stage.usage),
+            "duration_ms": _jsonable(float(stage.duration_ms)),
         }
         for stage in stages
     ]

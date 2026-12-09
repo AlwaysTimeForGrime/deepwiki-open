@@ -1,3 +1,5 @@
+import json
+
 from deepwiki_bench.report import StageReport
 from deepwiki_bench_cli.summary import format_summary, summary_payload
 
@@ -92,3 +94,27 @@ def test_summary_payload_encodes_intervals_as_lists() -> None:
 
 def test_empty_summary_has_no_lines() -> None:
     assert format_summary(()) == ""
+
+
+def test_non_finite_numbers_never_escape_summary() -> None:
+    stage = StageReport(
+        name="retrieve",
+        metrics={"recall@5": float("nan"), "mrr": float("inf")},
+        intervals={"recall@5": (float("-inf"), 0.5)},
+        usage={"cost_usd": float("inf")},
+        duration_ms=float("nan"),
+    )
+
+    text = format_summary((stage,))
+    payload = summary_payload((stage,))
+
+    assert text == "retrieve | recall@5 n/a [n/a,0.500] | mrr n/a | n/a"
+    assert "nan" not in text.lower()
+    assert "inf" not in text.lower()
+    assert payload[0]["metrics"] == {"recall@5": None, "mrr": None}
+    assert payload[0]["intervals"] == {"recall@5": [None, 0.5]}
+    assert payload[0]["usage"] == {"cost_usd": None}
+    assert payload[0]["duration_ms"] is None
+    encoded = json.dumps(payload, allow_nan=False)
+    assert "NaN" not in encoded
+    assert "Infinity" not in encoded
