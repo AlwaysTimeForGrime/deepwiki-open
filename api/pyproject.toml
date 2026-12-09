@@ -63,6 +63,8 @@ dependencies = [
     "diagnostic>=3.0.0",
     "markitdown>=0.1.9",
     "markdown-it-py>=4.3.0",
+    "perplexityai>=0.51.0",
+    "pyodbc>=5.5.0",
 ]
 
 [project.optional-dependencies]
