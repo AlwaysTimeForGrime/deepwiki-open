@@ -56,8 +56,8 @@ below; they are historical findings, not current behavior:
 - Before remediation, each ADO policy poll rediscovered the project ID. The
   current client caches that stable ID while refreshing policy configuration
   and evaluations on every poll.
-- `check_generated_docs.py` probes candidate Python interpreters before
-  invoking the bench results generator; this conditional behavior remains.
+- `check_generated_docs.py` previously probed candidate Python interpreters
+  before invoking the bench results generator; both were retired with ADR 0005.
 
 ### Performance hypotheses and current disposition
 
@@ -172,17 +172,15 @@ probes candidate Python interpreters, but its real cost is unknown.
 3. If task timings show a useful fast path, document the smallest relevant task for
    iteration while retaining `root:docs` as the final full contract. Keep generation
    separate from freshness checking.
-4. Measure how many interpreter candidates `find_bench_python` actually probes and
-   the duration of the import test in the documented local and CI environments. Only
-   simplify the probe if the common invocation can use its active interpreter
-   without changing strict-mode behavior or the skip/fail contract.
+4. The interpreter probe and bench-results generator described here were retired
+   with ADR 0005; no further measurement is needed for that path.
 5. Consider caching only after verifying complete task inputs and deterministic
    outputs. Do not set cache options merely to hide a slow or under-scoped check.
 
 **Acceptance evidence.** A single MyST version is reported by local and CI builds;
 all existing docs contracts still run in the final gate; an iterative path is faster
-in measured practice and does not suppress relevant failures. Interpreter-probe or
-cache changes require an observed reduction and unchanged pass/fail behavior.
+in measured practice and does not suppress relevant failures. Cache changes
+require an observed reduction and unchanged pass/fail behavior.
 
 ## Workstream 4: Reduce repeated ADO polling work safely
 
@@ -345,10 +343,10 @@ task categories, and test summaries were retained; command arguments and
 outputs were not written to the trace.
 
 The historical command-level samples above were captured with an in-session
-wrapper; they predate the opt-in durable recorder
-`scripts/langfuse_task_trace.py`. See the [Langfuse task tracing plan](langfuse-agentic-task-tracing-plan.myst.md)
-for its usage, scope, and privacy contract. It does not automatically record
-model reasoning, non-shell tools, or unwrapped external waits.
+wrapper. The optional command tracer and its observability integration were
+later retired; these samples remain a historical measurement record. The
+tracer did not automatically record model reasoning, non-shell tools, or
+unwrapped external waits.
 
 | Path | Command | Host elapsed | Result |
 |---|---|---:|---|
@@ -371,8 +369,8 @@ Environment: Windows 10 x64; source revision `b4b1fa3256314102d00b8e64d1eeada135
 worktree uncommitted. No CI/ADO wait occurred. These are single samples per
 path, not task-class medians or complete task wall times.
 
-`scripts/langfuse_task_trace.py` provides opt-in command-level spans when a
-caller wraps a command and supplies its bounded task phase. It does not
+The retired optional command tracer provided opt-in command-level spans when a
+caller wrapped a command and supplied its bounded task phase. It did not
 automatically expose model reasoning, arbitrary external tool waits, or total
 agent active time. The earlier archive-derived phase trace remains retrospective;
 the command samples are single observations, not task-class medians. Repeated

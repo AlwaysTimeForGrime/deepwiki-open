@@ -6,8 +6,8 @@
 
 ## Architecture & ADRs
 
-- [ADR 0001: Hierarchical bench-results records](ADR/0001-bench-results-hierarchy.myst.md): Taxonomy, layout, and artifact policy for evaluation runs.
 - [ADR 0002: Documentation hygiene](ADR/0002-documentation-hygiene.myst.md): Generated documentation, AGENTS.md caps, and llms.txt.
+- [ADR 0005: Benchmark output contract](ADR/0005-benchmark-output-contract.myst.md): Optional single MyST report at a caller-supplied path.
 
 ## Routing & Navigation
 
@@ -30,16 +30,8 @@
 - [Documentation Compiler/AST Spike Plan](documentation-compiler-spike-plan.myst.md): The MyST migration is decided for authored documentation under `docs/` except `docs/archive/` and `docs/scratchpad/`; it is not yet complete. This plan evaluates compiler-backed tooling and does not reopen that migration decision.
 - [Git tooling for repository work](git-tooling.myst.md): This guide records which installed Git helpers add value to this repository's agent workflow. They are optional conveniences, not dependencies of the project or correctness contracts.
 - [Human workflow](human-workflow.myst.md): This guide covers the normal path from a local change to a validated pull request. The shorter agent workflow explains the non-interactive and worktree-safety rules for automated contributors. Repository-specific commands and constraints live in the root AGENTS.md.
-- [Operating Langfuse Observability](langfuse-observability.myst.md): This guide covers the repository's five opt-in Langfuse tools:
 - [OpenWiki workflow](openwiki-workflow.myst.md)
+- [Bench interface design: one optional MyST report](plans/2026-12-08-bench-interface-design.myst.md): Implemented. ADR 0005 is
+- [Bench Output Contract Implementation Plan](plans/2026-12-08-bench-output-contract-implementation.myst.md): **For agentic workers:** Hybrid execution: implement Tasks 1–13 natively, with phase-gated reviews after Tasks 5, 8, and 11 and a final whole-branch review. Steps use checkbox (`- [ ]`) syntax for tracking.
 - [Agentic Loop Friction: Investigation and Remediation Plan](plans/agentic-loop-friction-remediation-plan.myst.md): Plan and implementation record. This document records repository-visible workflow friction and code-level
-- [Local Agent Task Tracing with Langfuse Lite](plans/langfuse-agentic-task-tracing-plan.myst.md): Plan and execution record. The command tracer is an optional local observability
-- [Bootstrap Uncertainty for Langfuse Benchmark Comparisons](plans/langfuse-benchmark-bootstrap-uncertainty-plan.myst.md): Implementation plan. This adds descriptive uncertainty intervals to replicated
-- [Benchmark Run Deltas in Langfuse](plans/langfuse-benchmark-delta-plan.myst.md): Implementation plan. Comparison traces are a derived view; the canonical run
-- [Input Comparability in Langfuse Benchmark Comparisons](plans/langfuse-benchmark-input-comparability-plan.myst.md): Implementation plan. Comparability annotations are derived from canonical run
-- [Declared Metric Directions in Langfuse](plans/langfuse-benchmark-metric-direction-plan.myst.md): Implementation plan. Direction-aware scores are opt-in and derived; the raw
-- [Policy-Driven Benchmark Promotion Gate in Langfuse](plans/langfuse-benchmark-promotion-gate-plan.myst.md): Implementation plan. Gate statuses are explicit policy outcomes over descriptive
-- [Replicated Benchmark Comparisons in Langfuse](plans/langfuse-benchmark-replicate-comparison-plan.myst.md): Implementation plan. Cohort comparisons are descriptive derived views; canonical
-- [Benchmark Run Scores in Langfuse Lite](plans/langfuse-benchmark-score-export-plan.myst.md): Plan and execution record. Benchmark artifacts stay canonical in the file-backed
-- [Benchmark Repeatability in Langfuse](plans/langfuse-benchmark-stability-plan.myst.md): Implementation plan. Repeatability summaries are descriptive views; canonical
 - [Security scanning](security-scanning.myst.md): The repository has two security layers: a fast secret scan in the pre-commit

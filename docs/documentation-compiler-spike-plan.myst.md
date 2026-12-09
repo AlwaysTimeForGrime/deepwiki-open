@@ -60,7 +60,7 @@ Do not require parser-specific node names or stable identities for every AST nod
 - Clean fixtures pass. Each seeded defect fails for the expected reason and points to its source location.
 - Page identities are unique; every required local link/anchor resolves; no source page is missing, duplicated, or orphaned from generated indexes.
 - Repeated compilation and projection produce byte-identical normalized output; generated artifacts match the checked-in result.
-- `scripts/check_agents_md_size.py` and `scripts/check_generated_docs.py --strict` pass through the same local and CI path. The strict generated-doc check must have an importable `deepwiki_bench` environment; a skipped bench-results check is not a full pass.
+- `scripts/check_agents_md_size.py` and `scripts/check_generated_docs.py` pass through the same local and CI path. The generated-doc check validates the llms corpus and no longer depends on a bench interpreter.
 - Record tool versions from `uv.lock`; exercise the CI Python version and a second platform if executable/path behavior differs.
 
 (documentation-compiler-spike-plan-decision-gate-and-deliverables)=

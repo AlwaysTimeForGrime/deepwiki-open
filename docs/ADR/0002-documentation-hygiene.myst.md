@@ -14,6 +14,13 @@ label: adr-0002
 - **Decision owner:** deepwiki-open
 - **Supersedes:** none
 
+```{note} Retirement
+ADR 0005 retired the bench-results hierarchy and its generated catalog.
+References in this record to `deepwiki-bench results index --check` and
+`docs/bench-results/` are historical; the active documentation contract now
+covers the llms corpus and the MyST site only.
+```
+
 
 ## Context and Problem Statement
 

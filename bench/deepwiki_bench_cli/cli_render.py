@@ -91,62 +91,6 @@ def cost_panel(
     error_console(plain=plain).print(Panel(body, title="cost preflight", box=_box(plain), border_style="yellow", expand=False))
 
 
-def results(
-    *,
-    metrics: Mapping[str, float],
-    intervals: Mapping[str, Sequence[float]],
-    baseline: Mapping[str, float],
-    explain: bool,
-    plain: bool,
-) -> None:
-    order = _metric_order(metrics)
-    table = Table(box=_box(plain), border_style="cyan", header_style="bold cyan")
-    table.add_column("metric")
-    table.add_column("value", justify="right")
-    table.add_column("95% CI", justify="right")
-    if baseline:
-        table.add_column("vs baseline", justify="right")
-
-    for name in order:
-        value = metrics[name]
-        low, high = intervals.get(name, (0.0, 0.0))
-        row = [name, f"{value:.3f}", f"[{low:.3f}, {high:.3f}]"]
-        if baseline:
-            if name in baseline:
-                delta = value - baseline[name]
-                style = "green" if delta > 0 else "red" if delta < 0 else "dim"
-                row.append(Text(f"{delta:+.3f}", style=style))
-            else:
-                row.append("-")
-        table.add_row(*row)
-
-    console(plain=plain).print(table)
-    if explain:
-        console(plain=plain).print(
-            Panel(
-                "recall@k - target span overlaps a top-k chunk\n"
-                "first_line_recall@k - target start line is inside a top-k chunk\n"
-                "mrr - mean reciprocal rank of the first strict hit",
-                title="definitions",
-                box=_box(plain),
-                border_style="dim",
-            )
-        )
-
-
-def artifacts(run_dir: Path, names: Sequence[str], *, plain: bool) -> None:
-    body = Text()
-    for name in names:
-        body.append(f"  {name}\n", style="dim")
-    console(plain=plain).print(Panel(body, title=f"run | {run_dir}", box=_box(plain), border_style="green", expand=False))
-    console(plain=plain).print(
-        Text("Next  deepwiki-bench runs show ", style="dim")
-        + Text(str(run_dir), style="cyan")
-        + Text("   |   deepwiki-bench report ", style="dim")
-        + Text(str(run_dir), style="cyan")
-    )
-
-
 def doctor(checks: Sequence[Mapping[str, Any]], *, plain: bool) -> None:
     table = Table(box=_box(plain), border_style="cyan", header_style="bold cyan")
     table.add_column("check")
@@ -161,23 +105,6 @@ def doctor(checks: Sequence[Mapping[str, Any]], *, plain: bool) -> None:
             Text(status, style=style),
             str(check.get("detail", "")),
             str(check.get("fix", "")),
-        )
-    console(plain=plain).print(table)
-
-
-def runs_table(rows: Sequence[Mapping[str, Any]], *, plain: bool) -> None:
-    table = Table(box=_box(plain), border_style="cyan", header_style="bold cyan")
-    for column in ("run", "recipe", "created", "repo", "model", "headline", "status"):
-        table.add_column(column, overflow="fold")
-    for row in rows:
-        table.add_row(
-            str(row.get("run_id", "")),
-            str(row.get("recipe", "")),
-            str(row.get("created_at", ""))[:19],
-            str(row.get("repo", "")),
-            str(row.get("model", "")),
-            str(row.get("headline", "")),
-            str(row.get("status", "")),
         )
     console(plain=plain).print(table)
 
@@ -236,19 +163,3 @@ def questions_summary(
     console(plain=plain).print(table)
     for error in errors[:20]:
         console(plain=plain).print(Text(f"  x {error}", style="red"))
-
-
-def metric_order(metrics: Mapping[str, float]) -> list[str]:
-    return _metric_order(metrics)
-
-
-def _metric_order(metrics: Mapping[str, float]) -> list[str]:
-    preferred = []
-    for k in (1, 5, 10):
-        for prefix in ("recall", "first_line_recall", "unit_recall"):
-            name = f"{prefix}@{k}"
-            if name in metrics:
-                preferred.append(name)
-    if "mrr" in metrics:
-        preferred.append("mrr")
-    return preferred + sorted(name for name in metrics if name not in preferred)

@@ -9,7 +9,7 @@ matching should fail and semantics have to do the work.
 
     uv run --project api python scripts/gen_questions.py <repo> --count 100
 
-Writes JSON suitable for `eval_retrieval.py --questions`.
+Writes JSON suitable for retrieval evaluation.
 """
 
 from __future__ import annotations
