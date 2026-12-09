@@ -1,4 +1,4 @@
-"""Tests for the markdown-aware claim splitter (Helix grammar)."""
+"""Tests for the markdown-aware claim splitter."""
 
 from __future__ import annotations
 
@@ -11,8 +11,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 
 import markdown_claims
 
-GRAMMAR = markdown_claims.GRAMMARS / "markdown.dll"
-pytestmark = pytest.mark.skipif(not GRAMMAR.exists(), reason="markdown grammar not installed")
+try:
+    markdown_claims.load_parser()
+    HAS_GRAMMAR = True
+except Exception:  # pragma: no cover - environment-specific
+    HAS_GRAMMAR = False
+
+pytestmark = pytest.mark.skipif(not HAS_GRAMMAR, reason="markdown grammar unavailable")
 
 SAMPLE = """# Where the pipeline lives
 

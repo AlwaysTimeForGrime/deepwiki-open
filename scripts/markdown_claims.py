@@ -1,4 +1,4 @@
-"""Markdown-aware claim extraction using the Helix markdown grammar.
+"""Markdown-aware claim extraction using tree-sitter markdown.
 
 Rules:
   - headings set the section context and are not claims;
@@ -12,28 +12,24 @@ Rules:
 
 from __future__ import annotations
 
-import ctypes
 import json
-import os
 import re
 import sys
 import warnings
 from pathlib import Path
 
-from tree_sitter import Language, Parser
+from tree_sitter import Parser
 
 warnings.filterwarnings("ignore")
 
-GRAMMARS = Path(os.environ.get("HELIX_GRAMMARS", r"C:\Projects\helix\runtime\grammars"))
 SENTENCE = re.compile(r"(?<=[.!?])\s+(?=[A-Z0-9`\"'(])")
 SKIP = {"fenced_code_block", "pipe_table", "html_block", "thematic_break"}
 
 
 def load_parser() -> Parser:
-    lib = ctypes.CDLL(str(GRAMMARS / "markdown.dll"))
-    fn = getattr(lib, "tree_sitter_markdown")
-    fn.restype = ctypes.c_void_p
-    return Parser(Language(fn()))
+    from tree_sitter_language_pack import get_language
+
+    return Parser(get_language("markdown"))
 
 
 def node_text(node, source: bytes) -> str:
