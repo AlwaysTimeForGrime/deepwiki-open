@@ -24,7 +24,7 @@ o2ctl mcp mount azure-devops-full --replace --cwd . -- pwsh -NoLogo -NoProfile -
 
 `o2ctl` is OMP-managed shell tooling, not a system executable or Moon task.
 
-The dependency is the on-premises fork `@ninelives/azure-devops-mcp@2.11.1-onprem.6`, installed through an npm alias so the launcher keeps the `node_modules/@ahouben/azure-devops-mcp` path. The fork ports on-premises URL, TLS, search, and deployment context onto the consolidated 2.11.1 toolset, centralizes PAT rewriting with an exact-origin allowlist, routes raw search calls and artifact downloads through the on-premises collection, and removes the upstream `preinstall` registry mutation.
+The dependency is the on-premises fork `@ninelives/azure-devops-mcp@2.11.1-onprem.7`, installed through an npm alias so the launcher keeps the `node_modules/@ahouben/azure-devops-mcp` path. The fork ports on-premises URL, TLS, search, and deployment context onto the consolidated 2.11.1 toolset, centralizes PAT rewriting with an exact-origin allowlist, routes raw search calls and artifact downloads through the on-premises collection, and removes the upstream `preinstall` registry mutation.
 
 ## Credential setup
 
