@@ -1,0 +1,1524 @@
+{
+  "version": 1,
+  "coordinate_system": "one-based Unicode code points, exclusive end",
+  "gold_provenance": "independently authored from fixture source, not tool output",
+  "reference_policy": "Complete sets enumerate source identifier occurrences denoting the queried definition within the fixture, excluding its definition. Include import names, explicit alias-binding names on either side of an import-as clause, local assignment targets receiving the imported callable, and later uses, including type-only occurrences. Do not count unrelated names that merely receive a value or string literals/star-import tokens. Member references use the receiver's declared type, not all possible runtime overrides.",
+  "edge_policy": "Complete edge sets enumerate explicit source call expressions to the queried definition, classified as unconditional direct or declared typed-receiver targets. Callable-instance, partial and literal-getattr dispatch are recorded separately as inferred edges; decorators and property access are separate implicit relations. Completeness does not assert exhaustive runtime dispatch.",
+  "cases": [
+    {
+      "id": "alias_reexport",
+      "root": "alias_reexport",
+      "queries": [
+        {
+          "id": "arx_transform",
+          "symbol": "arx_transform",
+          "definition": {
+            "path": "arx_pkg/impls.py",
+            "line": 1,
+            "column": 5,
+            "end_line": 1,
+            "end_column": 18,
+            "text": "arx_transform"
+          },
+          "gold": {
+            "references": [
+              {
+                "path": "arx_pkg/__init__.py",
+                "line": 1,
+                "column": 20,
+                "end_line": 1,
+                "end_column": 33,
+                "text": "arx_transform"
+              },
+              {
+                "path": "arx_client.py",
+                "line": 1,
+                "column": 21,
+                "end_line": 1,
+                "end_column": 34,
+                "text": "arx_transform"
+              },
+              {
+                "path": "arx_client.py",
+                "line": 1,
+                "column": 38,
+                "end_line": 1,
+                "end_column": 54,
+                "text": "chosen_transform"
+              },
+              {
+                "path": "arx_client.py",
+                "line": 4,
+                "column": 5,
+                "end_line": 4,
+                "end_column": 10,
+                "text": "saved"
+              },
+              {
+                "path": "arx_client.py",
+                "line": 4,
+                "column": 13,
+                "end_line": 4,
+                "end_column": 29,
+                "text": "chosen_transform"
+              },
+              {
+                "path": "arx_client.py",
+                "line": 5,
+                "column": 12,
+                "end_line": 5,
+                "end_column": 28,
+                "text": "chosen_transform"
+              }
+            ],
+            "edges": [
+              {
+                "caller": {
+                  "path": "arx_client.py",
+                  "line": 3,
+                  "column": 5,
+                  "end_line": 3,
+                  "end_column": 14,
+                  "text": "arx_entry"
+                },
+                "callee": {
+                  "path": "arx_pkg/impls.py",
+                  "line": 1,
+                  "column": 5,
+                  "end_line": 1,
+                  "end_column": 18,
+                  "text": "arx_transform"
+                },
+                "site": {
+                  "path": "arx_client.py",
+                  "line": 5,
+                  "column": 12,
+                  "end_line": 5,
+                  "end_column": 35,
+                  "text": "chosen_transform(value)"
+                },
+                "classification": "unconditional_direct"
+              }
+            ],
+            "references_complete": true,
+            "edges_complete": true,
+            "negative_controls": [
+              {
+                "kind": "non_call_reference",
+                "anchor": {
+                  "path": "arx_client.py",
+                  "line": 4,
+                  "column": 13,
+                  "end_line": 4,
+                  "end_column": 29,
+                  "text": "chosen_transform"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "star_relative_namespace",
+      "root": "star_relative_namespace",
+      "relations": [
+        {
+          "kind": "relative_import",
+          "anchor": {
+            "path": "srx_pkg/__init__.py",
+            "line": 1,
+            "column": 1,
+            "end_line": 1,
+            "end_column": 28,
+            "text": "from .runner import srx_run"
+          }
+        },
+        {
+          "kind": "relative_import",
+          "anchor": {
+            "path": "srx_pkg/runner.py",
+            "line": 1,
+            "column": 1,
+            "end_line": 1,
+            "end_column": 31,
+            "text": "from .worker import srx_target"
+          }
+        },
+        {
+          "kind": "star_import_all_controlled",
+          "anchor": {
+            "path": "srx_client.py",
+            "line": 1,
+            "column": 1,
+            "end_line": 1,
+            "end_column": 22,
+            "text": "from srx_pkg import *"
+          }
+        },
+        {
+          "kind": "namespace_import",
+          "anchor": {
+            "path": "srx_client.py",
+            "line": 2,
+            "column": 1,
+            "end_line": 2,
+            "end_column": 33,
+            "text": "from srx_ns.part import srx_leaf"
+          }
+        },
+        {
+          "kind": "excluded_from_all",
+          "anchor": {
+            "path": "srx_pkg/worker.py",
+            "line": 4,
+            "column": 5,
+            "end_line": 4,
+            "end_column": 15,
+            "text": "srx_hidden"
+          }
+        }
+      ],
+      "queries": [
+        {
+          "id": "srx_run",
+          "symbol": "srx_run",
+          "definition": {
+            "path": "srx_pkg/runner.py",
+            "line": 3,
+            "column": 5,
+            "end_line": 3,
+            "end_column": 12,
+            "text": "srx_run"
+          },
+          "gold": {
+            "references": [
+              {
+                "path": "srx_pkg/__init__.py",
+                "line": 1,
+                "column": 21,
+                "end_line": 1,
+                "end_column": 28,
+                "text": "srx_run"
+              },
+              {
+                "path": "srx_client.py",
+                "line": 5,
+                "column": 12,
+                "end_line": 5,
+                "end_column": 19,
+                "text": "srx_run"
+              }
+            ],
+            "edges": [
+              {
+                "caller": {
+                  "path": "srx_client.py",
+                  "line": 4,
+                  "column": 5,
+                  "end_line": 4,
+                  "end_column": 14,
+                  "text": "srx_entry"
+                },
+                "callee": {
+                  "path": "srx_pkg/runner.py",
+                  "line": 3,
+                  "column": 5,
+                  "end_line": 3,
+                  "end_column": 12,
+                  "text": "srx_run"
+                },
+                "site": {
+                  "path": "srx_client.py",
+                  "line": 5,
+                  "column": 12,
+                  "end_line": 5,
+                  "end_column": 26,
+                  "text": "srx_run(value)"
+                },
+                "classification": "unconditional_direct"
+              }
+            ],
+            "references_complete": true,
+            "edges_complete": true,
+            "runtime_note": "The star import binds srx_run through __all__; neither the star token nor the string in __all__ is an identifier occurrence."
+          }
+        },
+        {
+          "id": "srx_target",
+          "symbol": "srx_target",
+          "definition": {
+            "path": "srx_pkg/worker.py",
+            "line": 1,
+            "column": 5,
+            "end_line": 1,
+            "end_column": 15,
+            "text": "srx_target"
+          },
+          "gold": {
+            "references": [
+              {
+                "path": "srx_pkg/runner.py",
+                "line": 1,
+                "column": 21,
+                "end_line": 1,
+                "end_column": 31,
+                "text": "srx_target"
+              },
+              {
+                "path": "srx_pkg/runner.py",
+                "line": 4,
+                "column": 12,
+                "end_line": 4,
+                "end_column": 22,
+                "text": "srx_target"
+              }
+            ],
+            "edges": [
+              {
+                "caller": {
+                  "path": "srx_pkg/runner.py",
+                  "line": 3,
+                  "column": 5,
+                  "end_line": 3,
+                  "end_column": 12,
+                  "text": "srx_run"
+                },
+                "callee": {
+                  "path": "srx_pkg/worker.py",
+                  "line": 1,
+                  "column": 5,
+                  "end_line": 1,
+                  "end_column": 15,
+                  "text": "srx_target"
+                },
+                "site": {
+                  "path": "srx_pkg/runner.py",
+                  "line": 4,
+                  "column": 12,
+                  "end_line": 4,
+                  "end_column": 29,
+                  "text": "srx_target(value)"
+                },
+                "classification": "unconditional_direct"
+              }
+            ],
+            "references_complete": true,
+            "edges_complete": true
+          }
+        },
+        {
+          "id": "srx_leaf",
+          "symbol": "srx_leaf",
+          "definition": {
+            "path": "srx_ns/part.py",
+            "line": 1,
+            "column": 5,
+            "end_line": 1,
+            "end_column": 13,
+            "text": "srx_leaf"
+          },
+          "gold": {
+            "references": [
+              {
+                "path": "srx_client.py",
+                "line": 2,
+                "column": 25,
+                "end_line": 2,
+                "end_column": 33,
+                "text": "srx_leaf"
+              },
+              {
+                "path": "srx_client.py",
+                "line": 5,
+                "column": 29,
+                "end_line": 5,
+                "end_column": 37,
+                "text": "srx_leaf"
+              }
+            ],
+            "edges": [
+              {
+                "caller": {
+                  "path": "srx_client.py",
+                  "line": 4,
+                  "column": 5,
+                  "end_line": 4,
+                  "end_column": 14,
+                  "text": "srx_entry"
+                },
+                "callee": {
+                  "path": "srx_ns/part.py",
+                  "line": 1,
+                  "column": 5,
+                  "end_line": 1,
+                  "end_column": 13,
+                  "text": "srx_leaf"
+                },
+                "site": {
+                  "path": "srx_client.py",
+                  "line": 5,
+                  "column": 29,
+                  "end_line": 5,
+                  "end_column": 44,
+                  "text": "srx_leaf(value)"
+                },
+                "classification": "unconditional_direct"
+              }
+            ],
+            "references_complete": true,
+            "edges_complete": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "inherit_override",
+      "root": "inherit_override",
+      "queries": [
+        {
+          "id": "irx_base",
+          "symbol": "IrxBase.irx_run",
+          "definition": {
+            "path": "irx_models.py",
+            "line": 2,
+            "column": 9,
+            "end_line": 2,
+            "end_column": 16,
+            "text": "irx_run"
+          },
+          "gold": {
+            "references": [
+              {
+                "path": "irx_client.py",
+                "line": 4,
+                "column": 17,
+                "end_line": 4,
+                "end_column": 24,
+                "text": "irx_run"
+              }
+            ],
+            "edges": [
+              {
+                "caller": {
+                  "path": "irx_client.py",
+                  "line": 3,
+                  "column": 5,
+                  "end_line": 3,
+                  "end_column": 14,
+                  "text": "irx_entry"
+                },
+                "callee": {
+                  "path": "irx_models.py",
+                  "line": 2,
+                  "column": 9,
+                  "end_line": 2,
+                  "end_column": 16,
+                  "text": "irx_run"
+                },
+                "site": {
+                  "path": "irx_client.py",
+                  "line": 4,
+                  "column": 12,
+                  "end_line": 4,
+                  "end_column": 26,
+                  "text": "base.irx_run()"
+                },
+                "classification": "typed_receiver_declared_target"
+              }
+            ],
+            "references_complete": true,
+            "edges_complete": true,
+            "negative_controls": [
+              {
+                "kind": "wrong_callee",
+                "edge": {
+                  "caller": {
+                    "path": "irx_client.py",
+                    "line": 3,
+                    "column": 5,
+                    "end_line": 3,
+                    "end_column": 14,
+                    "text": "irx_entry"
+                  },
+                  "callee": {
+                    "path": "irx_models.py",
+                    "line": 6,
+                    "column": 9,
+                    "end_line": 6,
+                    "end_column": 16,
+                    "text": "irx_run"
+                  },
+                  "site": {
+                    "path": "irx_client.py",
+                    "line": 4,
+                    "column": 12,
+                    "end_line": 4,
+                    "end_column": 26,
+                    "text": "base.irx_run()"
+                  },
+                  "classification": "typed_receiver_declared_target"
+                }
+              }
+            ],
+            "runtime_note": "Base-typed receiver may hold a subclass; declared target is not unconditional runtime dispatch."
+          }
+        },
+        {
+          "id": "irx_child",
+          "symbol": "IrxChild.irx_run",
+          "definition": {
+            "path": "irx_models.py",
+            "line": 6,
+            "column": 9,
+            "end_line": 6,
+            "end_column": 16,
+            "text": "irx_run"
+          },
+          "gold": {
+            "references": [
+              {
+                "path": "irx_client.py",
+                "line": 4,
+                "column": 34,
+                "end_line": 4,
+                "end_column": 41,
+                "text": "irx_run"
+              }
+            ],
+            "edges": [
+              {
+                "caller": {
+                  "path": "irx_client.py",
+                  "line": 3,
+                  "column": 5,
+                  "end_line": 3,
+                  "end_column": 14,
+                  "text": "irx_entry"
+                },
+                "callee": {
+                  "path": "irx_models.py",
+                  "line": 6,
+                  "column": 9,
+                  "end_line": 6,
+                  "end_column": 16,
+                  "text": "irx_run"
+                },
+                "site": {
+                  "path": "irx_client.py",
+                  "line": 4,
+                  "column": 28,
+                  "end_line": 4,
+                  "end_column": 43,
+                  "text": "child.irx_run()"
+                },
+                "classification": "typed_receiver_declared_target"
+              }
+            ],
+            "references_complete": true,
+            "edges_complete": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "callable_partial",
+      "root": "callable_partial",
+      "queries": [
+        {
+          "id": "crx_constructor",
+          "symbol": "CrxCallable",
+          "definition": {
+            "path": "crx_ops.py",
+            "line": 4,
+            "column": 7,
+            "end_line": 4,
+            "end_column": 18,
+            "text": "CrxCallable"
+          },
+          "gold": {
+            "references": [
+              {
+                "path": "crx_client.py",
+                "line": 2,
+                "column": 21,
+                "end_line": 2,
+                "end_column": 32,
+                "text": "CrxCallable"
+              },
+              {
+                "path": "crx_client.py",
+                "line": 5,
+                "column": 20,
+                "end_line": 5,
+                "end_column": 31,
+                "text": "CrxCallable"
+              }
+            ],
+            "edges": [
+              {
+                "caller": {
+                  "path": "crx_client.py",
+                  "line": 4,
+                  "column": 5,
+                  "end_line": 4,
+                  "end_column": 14,
+                  "text": "crx_entry"
+                },
+                "callee": {
+                  "path": "crx_ops.py",
+                  "line": 4,
+                  "column": 7,
+                  "end_line": 4,
+                  "end_column": 18,
+                  "text": "CrxCallable"
+                },
+                "site": {
+                  "path": "crx_client.py",
+                  "line": 5,
+                  "column": 20,
+                  "end_line": 5,
+                  "end_column": 33,
+                  "text": "CrxCallable()"
+                },
+                "classification": "unconditional_direct"
+              }
+            ],
+            "references_complete": true,
+            "edges_complete": true
+          }
+        },
+        {
+          "id": "crx_callable",
+          "symbol": "CrxCallable.__call__",
+          "definition": {
+            "path": "crx_ops.py",
+            "line": 5,
+            "column": 9,
+            "end_line": 5,
+            "end_column": 17,
+            "text": "__call__"
+          },
+          "gold": {
+            "references": [],
+            "edges": [],
+            "references_complete": true,
+            "edges_complete": true,
+            "runtime_note": "The callable_obj invocation dispatches implicitly to __call__; it is not an identifier reference or an explicit call to __call__.",
+            "inferred_edges": [
+              {
+                "caller": {
+                  "path": "crx_client.py",
+                  "line": 4,
+                  "column": 5,
+                  "end_line": 4,
+                  "end_column": 14,
+                  "text": "crx_entry"
+                },
+                "callee": {
+                  "path": "crx_ops.py",
+                  "line": 5,
+                  "column": 9,
+                  "end_line": 5,
+                  "end_column": 17,
+                  "text": "__call__"
+                },
+                "site": {
+                  "path": "crx_client.py",
+                  "line": 7,
+                  "column": 12,
+                  "end_line": 7,
+                  "end_column": 31,
+                  "text": "callable_obj(value)"
+                },
+                "classification": "callable_instance_dispatch"
+              }
+            ],
+            "source_visible_invocations": [
+              {
+                "path": "crx_client.py",
+                "line": 7,
+                "column": 12,
+                "end_line": 7,
+                "end_column": 31,
+                "text": "callable_obj(value)"
+              }
+            ]
+          }
+        },
+        {
+          "id": "crx_partial",
+          "symbol": "crx_scale",
+          "definition": {
+            "path": "crx_ops.py",
+            "line": 1,
+            "column": 5,
+            "end_line": 1,
+            "end_column": 14,
+            "text": "crx_scale"
+          },
+          "gold": {
+            "references": [
+              {
+                "path": "crx_client.py",
+                "line": 2,
+                "column": 34,
+                "end_line": 2,
+                "end_column": 43,
+                "text": "crx_scale"
+              },
+              {
+                "path": "crx_client.py",
+                "line": 6,
+                "column": 26,
+                "end_line": 6,
+                "end_column": 35,
+                "text": "crx_scale"
+              }
+            ],
+            "edges": [],
+            "references_complete": true,
+            "edges_complete": true,
+            "runtime_note": "Passing crx_scale to partial is not a call; calling partial_fn may dispatch to crx_scale through the partial object.",
+            "inferred_edges": [
+              {
+                "caller": {
+                  "path": "crx_client.py",
+                  "line": 4,
+                  "column": 5,
+                  "end_line": 4,
+                  "end_column": 14,
+                  "text": "crx_entry"
+                },
+                "callee": {
+                  "path": "crx_ops.py",
+                  "line": 1,
+                  "column": 5,
+                  "end_line": 1,
+                  "end_column": 14,
+                  "text": "crx_scale"
+                },
+                "site": {
+                  "path": "crx_client.py",
+                  "line": 7,
+                  "column": 33,
+                  "end_line": 7,
+                  "end_column": 50,
+                  "text": "partial_fn(value)"
+                },
+                "classification": "partial_underlying_dispatch"
+              }
+            ],
+            "source_visible_invocations": [
+              {
+                "path": "crx_client.py",
+                "line": 7,
+                "column": 33,
+                "end_line": 7,
+                "end_column": 50,
+                "text": "partial_fn(value)"
+              }
+            ],
+            "negative_controls": [
+              {
+                "kind": "function_value_not_call",
+                "anchor": {
+                  "path": "crx_client.py",
+                  "line": 6,
+                  "column": 26,
+                  "end_line": 6,
+                  "end_column": 35,
+                  "text": "crx_scale"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "dynamic_type_checking",
+      "root": "dynamic_type_checking",
+      "queries": [
+        {
+          "id": "drx_helper",
+          "symbol": "drx_helper",
+          "definition": {
+            "path": "drx_client.py",
+            "line": 8,
+            "column": 5,
+            "end_line": 8,
+            "end_column": 15,
+            "text": "drx_helper"
+          },
+          "gold": {
+            "references": [
+              {
+                "path": "drx_client.py",
+                "line": 12,
+                "column": 15,
+                "end_line": 12,
+                "end_column": 25,
+                "text": "drx_helper"
+              }
+            ],
+            "edges": [
+              {
+                "caller": {
+                  "path": "drx_client.py",
+                  "line": 11,
+                  "column": 5,
+                  "end_line": 11,
+                  "end_column": 14,
+                  "text": "drx_entry"
+                },
+                "callee": {
+                  "path": "drx_client.py",
+                  "line": 8,
+                  "column": 5,
+                  "end_line": 8,
+                  "end_column": 15,
+                  "text": "drx_helper"
+                },
+                "site": {
+                  "path": "drx_client.py",
+                  "line": 12,
+                  "column": 15,
+                  "end_line": 12,
+                  "end_column": 32,
+                  "text": "drx_helper(value)"
+                },
+                "classification": "unconditional_direct"
+              }
+            ],
+            "references_complete": true,
+            "edges_complete": true
+          }
+        },
+        {
+          "id": "drx_service",
+          "symbol": "drx_service",
+          "definition": {
+            "path": "drx_target.py",
+            "line": 1,
+            "column": 5,
+            "end_line": 1,
+            "end_column": 16,
+            "text": "drx_service"
+          },
+          "gold": {
+            "references": [],
+            "edges": [],
+            "references_complete": true,
+            "edges_complete": true,
+            "runtime_note": "The string literal is not an identifier reference; the getattr invocation resolves dynamically and is recorded separately.",
+            "inferred_edges": [
+              {
+                "caller": {
+                  "path": "drx_client.py",
+                  "line": 11,
+                  "column": 5,
+                  "end_line": 11,
+                  "end_column": 14,
+                  "text": "drx_entry"
+                },
+                "callee": {
+                  "path": "drx_target.py",
+                  "line": 1,
+                  "column": 5,
+                  "end_line": 1,
+                  "end_column": 16,
+                  "text": "drx_service"
+                },
+                "site": {
+                  "path": "drx_client.py",
+                  "line": 13,
+                  "column": 12,
+                  "end_line": 13,
+                  "end_column": 55,
+                  "text": "getattr(drx_target, \"drx_service\")(checked)"
+                },
+                "classification": "dynamic_literal_getattr"
+              }
+            ],
+            "negative_controls": [
+              {
+                "kind": "string_not_direct_reference",
+                "anchor": {
+                  "path": "drx_client.py",
+                  "line": 13,
+                  "column": 32,
+                  "end_line": 13,
+                  "end_column": 45,
+                  "text": "\"drx_service\""
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "drx_protocol",
+          "symbol": "DrxProtocol",
+          "definition": {
+            "path": "drx_types.py",
+            "line": 1,
+            "column": 7,
+            "end_line": 1,
+            "end_column": 18,
+            "text": "DrxProtocol"
+          },
+          "gold": {
+            "references": [
+              {
+                "path": "drx_client.py",
+                "line": 6,
+                "column": 27,
+                "end_line": 6,
+                "end_column": 38,
+                "text": "DrxProtocol"
+              },
+              {
+                "path": "drx_client.py",
+                "line": 11,
+                "column": 22,
+                "end_line": 11,
+                "end_column": 33,
+                "text": "DrxProtocol"
+              }
+            ],
+            "edges": [],
+            "references_complete": true,
+            "edges_complete": true,
+            "runtime_note": "The import is guarded by TYPE_CHECKING and the annotation is postponed; neither is a runtime constructor call.",
+            "type_only_relations": [
+              {
+                "kind": "type_checking_import",
+                "anchor": {
+                  "path": "drx_client.py",
+                  "line": 6,
+                  "column": 5,
+                  "end_line": 6,
+                  "end_column": 38,
+                  "text": "from drx_types import DrxProtocol"
+                }
+              },
+              {
+                "kind": "postponed_annotation",
+                "anchor": {
+                  "path": "drx_client.py",
+                  "line": 11,
+                  "column": 22,
+                  "end_line": 11,
+                  "end_column": 33,
+                  "text": "DrxProtocol"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "nested_decorators_properties",
+      "root": "nested_decorators_properties",
+      "queries": [
+        {
+          "id": "nrx_helper",
+          "symbol": "nrx_helper",
+          "definition": {
+            "path": "nrx_case.py",
+            "line": 17,
+            "column": 9,
+            "end_line": 17,
+            "end_column": 19,
+            "text": "nrx_helper"
+          },
+          "gold": {
+            "references": [
+              {
+                "path": "nrx_case.py",
+                "line": 20,
+                "column": 16,
+                "end_line": 20,
+                "end_column": 26,
+                "text": "nrx_helper"
+              }
+            ],
+            "edges": [
+              {
+                "caller": {
+                  "path": "nrx_case.py",
+                  "line": 19,
+                  "column": 9,
+                  "end_line": 19,
+                  "end_column": 18,
+                  "text": "nrx_inner"
+                },
+                "callee": {
+                  "path": "nrx_case.py",
+                  "line": 17,
+                  "column": 9,
+                  "end_line": 17,
+                  "end_column": 19,
+                  "text": "nrx_helper"
+                },
+                "site": {
+                  "path": "nrx_case.py",
+                  "line": 20,
+                  "column": 16,
+                  "end_line": 20,
+                  "end_column": 32,
+                  "text": "nrx_helper(item)"
+                },
+                "classification": "unconditional_direct"
+              }
+            ],
+            "references_complete": true,
+            "edges_complete": true
+          }
+        },
+        {
+          "id": "nrx_inner",
+          "symbol": "nrx_inner",
+          "definition": {
+            "path": "nrx_case.py",
+            "line": 19,
+            "column": 9,
+            "end_line": 19,
+            "end_column": 18,
+            "text": "nrx_inner"
+          },
+          "gold": {
+            "references": [
+              {
+                "path": "nrx_case.py",
+                "line": 21,
+                "column": 12,
+                "end_line": 21,
+                "end_column": 21,
+                "text": "nrx_inner"
+              }
+            ],
+            "edges": [
+              {
+                "caller": {
+                  "path": "nrx_case.py",
+                  "line": 16,
+                  "column": 5,
+                  "end_line": 16,
+                  "end_column": 14,
+                  "text": "nrx_outer"
+                },
+                "callee": {
+                  "path": "nrx_case.py",
+                  "line": 19,
+                  "column": 9,
+                  "end_line": 19,
+                  "end_column": 18,
+                  "text": "nrx_inner"
+                },
+                "site": {
+                  "path": "nrx_case.py",
+                  "line": 21,
+                  "column": 12,
+                  "end_line": 21,
+                  "end_column": 28,
+                  "text": "nrx_inner(value)"
+                },
+                "classification": "unconditional_direct"
+              }
+            ],
+            "references_complete": true,
+            "edges_complete": true
+          }
+        },
+        {
+          "id": "nrx_identity",
+          "symbol": "nrx_identity",
+          "definition": {
+            "path": "nrx_case.py",
+            "line": 1,
+            "column": 5,
+            "end_line": 1,
+            "end_column": 17,
+            "text": "nrx_identity"
+          },
+          "gold": {
+            "references": [
+              {
+                "path": "nrx_case.py",
+                "line": 4,
+                "column": 2,
+                "end_line": 4,
+                "end_column": 14,
+                "text": "nrx_identity"
+              }
+            ],
+            "edges": [],
+            "references_complete": true,
+            "edges_complete": true,
+            "runtime_note": "The decorator is applied implicitly at function definition; no explicit call expression targets nrx_identity.",
+            "decorator_relations": [
+              {
+                "kind": "decorator_application",
+                "anchor": {
+                  "path": "nrx_case.py",
+                  "line": 4,
+                  "column": 2,
+                  "end_line": 4,
+                  "end_column": 14,
+                  "text": "nrx_identity"
+                },
+                "decorated": {
+                  "path": "nrx_case.py",
+                  "line": 5,
+                  "column": 5,
+                  "end_line": 5,
+                  "end_column": 18,
+                  "text": "nrx_decorated"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "nrx_property",
+          "symbol": "NrxRecord.nrx_value",
+          "definition": {
+            "path": "nrx_case.py",
+            "line": 10,
+            "column": 9,
+            "end_line": 10,
+            "end_column": 18,
+            "text": "nrx_value"
+          },
+          "gold": {
+            "references": [
+              {
+                "path": "nrx_case.py",
+                "line": 14,
+                "column": 19,
+                "end_line": 14,
+                "end_column": 28,
+                "text": "nrx_value"
+              }
+            ],
+            "edges": [],
+            "references_complete": true,
+            "edges_complete": true,
+            "runtime_note": "Property access may invoke the getter via descriptor dispatch; it is not an explicit call expression, and subclasses can override it.",
+            "property_relations": [
+              {
+                "kind": "property_access",
+                "anchor": {
+                  "path": "nrx_case.py",
+                  "line": 14,
+                  "column": 12,
+                  "end_line": 14,
+                  "end_column": 28,
+                  "text": "record.nrx_value"
+                },
+                "reader": {
+                  "path": "nrx_case.py",
+                  "line": 13,
+                  "column": 5,
+                  "end_line": 13,
+                  "end_column": 13,
+                  "text": "nrx_read"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "same_name",
+      "root": "same_name",
+      "queries": [
+        {
+          "id": "snx_left",
+          "symbol": "snx_process",
+          "definition": {
+            "path": "snx_left.py",
+            "line": 1,
+            "column": 5,
+            "end_line": 1,
+            "end_column": 16,
+            "text": "snx_process"
+          },
+          "gold": {
+            "references": [
+              {
+                "path": "snx_client.py",
+                "line": 1,
+                "column": 22,
+                "end_line": 1,
+                "end_column": 33,
+                "text": "snx_process"
+              },
+              {
+                "path": "snx_client.py",
+                "line": 1,
+                "column": 37,
+                "end_line": 1,
+                "end_column": 49,
+                "text": "left_process"
+              },
+              {
+                "path": "snx_client.py",
+                "line": 6,
+                "column": 12,
+                "end_line": 6,
+                "end_column": 24,
+                "text": "left_process"
+              }
+            ],
+            "edges": [
+              {
+                "caller": {
+                  "path": "snx_client.py",
+                  "line": 5,
+                  "column": 5,
+                  "end_line": 5,
+                  "end_column": 14,
+                  "text": "snx_entry"
+                },
+                "callee": {
+                  "path": "snx_left.py",
+                  "line": 1,
+                  "column": 5,
+                  "end_line": 1,
+                  "end_column": 16,
+                  "text": "snx_process"
+                },
+                "site": {
+                  "path": "snx_client.py",
+                  "line": 6,
+                  "column": 12,
+                  "end_line": 6,
+                  "end_column": 31,
+                  "text": "left_process(value)"
+                },
+                "classification": "unconditional_direct"
+              }
+            ],
+            "references_complete": true,
+            "edges_complete": true,
+            "negative_controls": [
+              {
+                "kind": "wrong_callee",
+                "edge": {
+                  "caller": {
+                    "path": "snx_client.py",
+                    "line": 5,
+                    "column": 5,
+                    "end_line": 5,
+                    "end_column": 14,
+                    "text": "snx_entry"
+                  },
+                  "callee": {
+                    "path": "snx_right.py",
+                    "line": 1,
+                    "column": 5,
+                    "end_line": 1,
+                    "end_column": 16,
+                    "text": "snx_process"
+                  },
+                  "site": {
+                    "path": "snx_client.py",
+                    "line": 6,
+                    "column": 12,
+                    "end_line": 6,
+                    "end_column": 31,
+                    "text": "left_process(value)"
+                  },
+                  "classification": "unconditional_direct"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "snx_right",
+          "symbol": "snx_process",
+          "definition": {
+            "path": "snx_right.py",
+            "line": 1,
+            "column": 5,
+            "end_line": 1,
+            "end_column": 16,
+            "text": "snx_process"
+          },
+          "gold": {
+            "references": [
+              {
+                "path": "snx_client.py",
+                "line": 2,
+                "column": 23,
+                "end_line": 2,
+                "end_column": 34,
+                "text": "snx_process"
+              },
+              {
+                "path": "snx_client.py",
+                "line": 2,
+                "column": 38,
+                "end_line": 2,
+                "end_column": 51,
+                "text": "right_process"
+              },
+              {
+                "path": "snx_client.py",
+                "line": 6,
+                "column": 33,
+                "end_line": 6,
+                "end_column": 46,
+                "text": "right_process"
+              }
+            ],
+            "edges": [
+              {
+                "caller": {
+                  "path": "snx_client.py",
+                  "line": 5,
+                  "column": 5,
+                  "end_line": 5,
+                  "end_column": 14,
+                  "text": "snx_entry"
+                },
+                "callee": {
+                  "path": "snx_right.py",
+                  "line": 1,
+                  "column": 5,
+                  "end_line": 1,
+                  "end_column": 16,
+                  "text": "snx_process"
+                },
+                "site": {
+                  "path": "snx_client.py",
+                  "line": 6,
+                  "column": 33,
+                  "end_line": 6,
+                  "end_column": 53,
+                  "text": "right_process(value)"
+                },
+                "classification": "unconditional_direct"
+              }
+            ],
+            "references_complete": true,
+            "edges_complete": true,
+            "negative_controls": [
+              {
+                "kind": "wrong_callee",
+                "edge": {
+                  "caller": {
+                    "path": "snx_client.py",
+                    "line": 5,
+                    "column": 5,
+                    "end_line": 5,
+                    "end_column": 14,
+                    "text": "snx_entry"
+                  },
+                  "callee": {
+                    "path": "snx_left.py",
+                    "line": 1,
+                    "column": 5,
+                    "end_line": 1,
+                    "end_column": 16,
+                    "text": "snx_process"
+                  },
+                  "site": {
+                    "path": "snx_client.py",
+                    "line": 6,
+                    "column": 33,
+                    "end_line": 6,
+                    "end_column": 53,
+                    "text": "right_process(value)"
+                  },
+                  "classification": "unconditional_direct"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "snx_alpha",
+          "symbol": "SnxAlpha.snx_run",
+          "definition": {
+            "path": "snx_models.py",
+            "line": 2,
+            "column": 9,
+            "end_line": 2,
+            "end_column": 16,
+            "text": "snx_run"
+          },
+          "gold": {
+            "references": [
+              {
+                "path": "snx_client.py",
+                "line": 6,
+                "column": 60,
+                "end_line": 6,
+                "end_column": 67,
+                "text": "snx_run"
+              }
+            ],
+            "edges": [
+              {
+                "caller": {
+                  "path": "snx_client.py",
+                  "line": 5,
+                  "column": 5,
+                  "end_line": 5,
+                  "end_column": 14,
+                  "text": "snx_entry"
+                },
+                "callee": {
+                  "path": "snx_models.py",
+                  "line": 2,
+                  "column": 9,
+                  "end_line": 2,
+                  "end_column": 16,
+                  "text": "snx_run"
+                },
+                "site": {
+                  "path": "snx_client.py",
+                  "line": 6,
+                  "column": 55,
+                  "end_line": 6,
+                  "end_column": 69,
+                  "text": "left.snx_run()"
+                },
+                "classification": "typed_receiver_declared_target"
+              }
+            ],
+            "references_complete": true,
+            "edges_complete": true,
+            "negative_controls": [
+              {
+                "kind": "wrong_callee",
+                "edge": {
+                  "caller": {
+                    "path": "snx_client.py",
+                    "line": 5,
+                    "column": 5,
+                    "end_line": 5,
+                    "end_column": 14,
+                    "text": "snx_entry"
+                  },
+                  "callee": {
+                    "path": "snx_models.py",
+                    "line": 6,
+                    "column": 9,
+                    "end_line": 6,
+                    "end_column": 16,
+                    "text": "snx_run"
+                  },
+                  "site": {
+                    "path": "snx_client.py",
+                    "line": 6,
+                    "column": 55,
+                    "end_line": 6,
+                    "end_column": 69,
+                    "text": "left.snx_run()"
+                  },
+                  "classification": "unconditional_direct"
+                }
+              }
+            ],
+            "runtime_note": "Declared receiver type does not exclude overriding subclasses."
+          }
+        },
+        {
+          "id": "snx_beta",
+          "symbol": "SnxBeta.snx_run",
+          "definition": {
+            "path": "snx_models.py",
+            "line": 6,
+            "column": 9,
+            "end_line": 6,
+            "end_column": 16,
+            "text": "snx_run"
+          },
+          "gold": {
+            "references": [
+              {
+                "path": "snx_client.py",
+                "line": 6,
+                "column": 77,
+                "end_line": 6,
+                "end_column": 84,
+                "text": "snx_run"
+              }
+            ],
+            "edges": [
+              {
+                "caller": {
+                  "path": "snx_client.py",
+                  "line": 5,
+                  "column": 5,
+                  "end_line": 5,
+                  "end_column": 14,
+                  "text": "snx_entry"
+                },
+                "callee": {
+                  "path": "snx_models.py",
+                  "line": 6,
+                  "column": 9,
+                  "end_line": 6,
+                  "end_column": 16,
+                  "text": "snx_run"
+                },
+                "site": {
+                  "path": "snx_client.py",
+                  "line": 6,
+                  "column": 71,
+                  "end_line": 6,
+                  "end_column": 86,
+                  "text": "right.snx_run()"
+                },
+                "classification": "typed_receiver_declared_target"
+              }
+            ],
+            "references_complete": true,
+            "edges_complete": true,
+            "negative_controls": [
+              {
+                "kind": "wrong_callee",
+                "edge": {
+                  "caller": {
+                    "path": "snx_client.py",
+                    "line": 5,
+                    "column": 5,
+                    "end_line": 5,
+                    "end_column": 14,
+                    "text": "snx_entry"
+                  },
+                  "callee": {
+                    "path": "snx_models.py",
+                    "line": 2,
+                    "column": 9,
+                    "end_line": 2,
+                    "end_column": 16,
+                    "text": "snx_run"
+                  },
+                  "site": {
+                    "path": "snx_client.py",
+                    "line": 6,
+                    "column": 71,
+                    "end_line": 6,
+                    "end_column": 86,
+                    "text": "right.snx_run()"
+                  },
+                  "classification": "unconditional_direct"
+                }
+              }
+            ],
+            "runtime_note": "Declared receiver type does not exclude overriding subclasses."
+          }
+        }
+      ]
+    }
+  ]
+}

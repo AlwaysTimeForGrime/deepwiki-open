@@ -61,4 +61,9 @@ preview-features = true
 known_first_party = ["bench", "deepwiki_bench", "deepwiki_bench_cli"]
 ignore = ["DEP002"]
 optional_dependencies_dev_groups = ["test"]
-extend_exclude = [".*/tests/.*"]
+extend_exclude = [".*/tests/.*", ".*/data/tool-experiment/.*"]
+
+# Imported only by the isolated query interpreter that prepare_tooling creates,
+# never by the bench process itself.
+[tool.deptry.per_rule_ignores]
+DEP001 = ["psutil", "google"]
