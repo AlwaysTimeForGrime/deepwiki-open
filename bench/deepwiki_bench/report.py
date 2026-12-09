@@ -45,13 +45,13 @@ _METRIC_DEFINITIONS: dict[str, str] = {
         "Share of expected citations present in the generated answer."
     ),
     "citation_validity": (
-        "Share of emitted citations that resolve to the expected context."
+        "Share of emitted citations that match the expected citation set."
     ),
     "unsupported_citations": (
         "Number of emitted citations outside the cached context."
     ),
     "cited_symbol_coverage": (
-        "Share of expected symbols cited in the generated answer."
+        "Share of expected symbols present in both the context and the generated answer."
     ),
 }
 
@@ -288,9 +288,11 @@ def _stage_results_section(report: BenchmarkReport) -> str:
 
 def _per_query_section(report: BenchmarkReport) -> str:
     subsections: list[str] = []
+    prior_evidence: Mapping[str, Mapping[str, Any]] = {}
     for stage in report.stages:
         if not stage.per_query:
             continue
+        evidence_for_stage = stage.query_evidence or prior_evidence
         metric_columns = sorted(
             {metric for metrics in stage.per_query.values() for metric in metrics}
         )
@@ -298,7 +300,7 @@ def _per_query_section(report: BenchmarkReport) -> str:
         rows = []
         for query in sorted(stage.per_query, key=str):
             info = report.queries.get(query)
-            evidence = stage.query_evidence.get(query, {})
+            evidence = evidence_for_stage.get(query, {})
             rows.append(
                 [
                     _cell(query),
@@ -322,6 +324,8 @@ def _per_query_section(report: BenchmarkReport) -> str:
             f"### {stage.name}\n\n"
             + _table([_cell(column) for column in columns], rows)
         )
+        if stage.query_evidence:
+            prior_evidence = stage.query_evidence
     body = (
         "\n\n".join(subsections)
         if subsections

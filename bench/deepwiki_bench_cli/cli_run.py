@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import tempfile
 from collections.abc import Callable
 from pathlib import Path
@@ -47,6 +48,24 @@ def _parse_stages(raw: str) -> tuple[str, ...]:
             f"unsupported stage {unsupported!r}; only {', '.join(_SUPPORTED_STAGES)} is implemented"
         )
     return stages
+
+
+def _parse_gates(gates: tuple[str, ...]) -> tuple[tuple[str, float], ...]:
+    parsed: list[tuple[str, float]] = []
+    for gate in gates:
+        if "=" not in gate:
+            raise ValueError(f"invalid --fail-under value: {gate}")
+        name, raw = gate.split("=", 1)
+        if not name:
+            raise ValueError(f"invalid --fail-under metric: {gate}")
+        try:
+            threshold = float(raw)
+        except ValueError as exc:
+            raise ValueError(f"invalid --fail-under threshold: {gate}") from exc
+        if not math.isfinite(threshold):
+            raise ValueError(f"--fail-under threshold must be finite: {gate}")
+        parsed.append((name, threshold))
+    return tuple(parsed)
 
 
 def _emit_summary(
@@ -140,7 +159,10 @@ def register_run_command(
         "fail_under",
         multiple=True,
         metavar="METRIC=VALUE",
-        help="Exit 1 when a metric is below the value.",
+        help=(
+            "Exit 1 when a metric is below the value. Use stage.metric when "
+            "more than one stage exposes the same name."
+        ),
     )
     @click.option("--dry-run", is_flag=True, help="Prepare retrieval and quote cost; no network.")
     @click.option("--output", type=click.Path(path_type=str), default=None, help="Write the MyST report to PATH.")
@@ -209,6 +231,10 @@ def register_run_command(
                 code="usage_error",
                 exit_code=2,
             )
+        try:
+            parsed_gates = _parse_gates(fail_under)
+        except ValueError as exc:
+            raise cli_error(str(exc), code="usage_error", exit_code=2) from exc
 
         repository = path(repo_override, Path.cwd()) or repo(settings)
         selected_questions = questions_path(settings, questions)
@@ -384,36 +410,52 @@ def register_run_command(
         except Exception as exc:
             raise cli_error(str(exc), code="provider_error", exit_code=4) from exc
 
-        metrics: dict[str, float] = {}
-        for stage in result.stages:
-            for name, value in stage.metrics.items():
-                metrics.setdefault(f"{stage.name}.{name}", value)
-                metrics.setdefault(name, value)
-        for gate in fail_under:
-            if "=" not in gate:
+        stage_metrics = {stage.name: stage.metrics for stage in result.stages}
+        for name, threshold in parsed_gates:
+            if "." in name:
+                stage_name, metric_name = name.split(".", 1)
+                if (
+                    stage_name not in stage_metrics
+                    or metric_name not in stage_metrics[stage_name]
+                ):
+                    raise cli_error(
+                        f"unknown metric in --fail-under: {name}",
+                        code="usage_error",
+                        exit_code=2,
+                    )
+                value = stage_metrics[stage_name][metric_name]
+            else:
+                matches = [
+                    (stage.name, stage.metrics[name])
+                    for stage in result.stages
+                    if name in stage.metrics
+                ]
+                if not matches:
+                    raise cli_error(
+                        f"unknown metric in --fail-under: {name}",
+                        code="usage_error",
+                        exit_code=2,
+                    )
+                if len(matches) > 1:
+                    raise cli_error(
+                        f"ambiguous metric in --fail-under: {name}",
+                        hint=(
+                            "Use one of: "
+                            + ", ".join(f"{stage}.{name}" for stage, _ in matches)
+                        ),
+                        code="usage_error",
+                        exit_code=2,
+                    )
+                value = matches[0][1]
+            if not math.isfinite(value):
                 raise cli_error(
-                    f"invalid --fail-under value: {gate}",
+                    f"metric {name} is not finite",
                     code="usage_error",
                     exit_code=2,
                 )
-            name, raw = gate.split("=", 1)
-            try:
-                threshold = float(raw)
-            except ValueError as exc:
+            if value < threshold:
                 raise cli_error(
-                    f"invalid --fail-under threshold: {gate}",
-                    code="usage_error",
-                    exit_code=2,
-                ) from exc
-            if name not in metrics:
-                raise cli_error(
-                    f"unknown metric in --fail-under: {name}",
-                    code="usage_error",
-                    exit_code=2,
-                )
-            if metrics[name] < threshold:
-                raise cli_error(
-                    f"gate failed: {name}={metrics[name]:.4f} < {threshold:.4f}",
+                    f"gate failed: {name}={value:.4f} < {threshold:.4f}",
                     code="gate_failed",
                     exit_code=1,
                 )

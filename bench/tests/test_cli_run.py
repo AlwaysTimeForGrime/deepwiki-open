@@ -726,6 +726,105 @@ def test_run_fail_under_rejects_unknown_metric(tmp_path: Path, monkeypatch) -> N
     assert "unknown metric" in result.output
 
 
+def test_run_fail_under_validates_before_pipeline(
+    tmp_path: Path, monkeypatch
+) -> None:
+    repo, questions = _fixture(tmp_path)
+
+    def unexpected(*args, **kwargs):
+        raise AssertionError("pipeline must not run for invalid gates")
+
+    monkeypatch.setattr(cli_run, "run_pipeline", unexpected)
+    monkeypatch.setattr(cli_run, "build_embedding_provider", unexpected)
+    monkeypatch.setenv("VOYAGE_API_KEY", "test-key")
+
+    for gate, message in (("recall@5", "invalid --fail-under"), ("recall@5=nan", "finite")):
+        result = CliRunner().invoke(
+            cli,
+            [
+                "run",
+                "--repo",
+                str(repo),
+                "--questions",
+                str(questions),
+                "--yes",
+                "--fail-under",
+                gate,
+            ],
+        )
+        assert result.exit_code == 2, result.output
+        assert message in result.output
+
+
+def test_run_fail_under_rejects_ambiguous_metric(
+    tmp_path: Path, monkeypatch
+) -> None:
+    repo, questions = _fixture(tmp_path)
+    stages = (
+        StageReport(name="retrieve", metrics={"recall@5": 0.6}),
+        StageReport(name="rerank", metrics={"recall@5": 0.6}),
+    )
+    _patch_pipeline(monkeypatch, repo, stages)
+    monkeypatch.setenv("VOYAGE_API_KEY", "test-key")
+
+    ambiguous = CliRunner().invoke(
+        cli,
+        [
+            "run",
+            "--repo",
+            str(repo),
+            "--questions",
+            str(questions),
+            "--yes",
+            "--fail-under",
+            "recall@5=0.5",
+        ],
+    )
+    assert ambiguous.exit_code == 2, ambiguous.output
+    assert "ambiguous" in ambiguous.output
+
+    qualified = CliRunner().invoke(
+        cli,
+        [
+            "run",
+            "--repo",
+            str(repo),
+            "--questions",
+            str(questions),
+            "--yes",
+            "--fail-under",
+            "retrieve.recall@5=0.5",
+        ],
+    )
+    assert qualified.exit_code == 0, qualified.output
+
+
+def test_run_fail_under_rejects_non_finite_metric(
+    tmp_path: Path, monkeypatch
+) -> None:
+    repo, questions = _fixture(tmp_path)
+    stages = (StageReport(name="retrieve", metrics={"recall@5": float("nan")}),)
+    _patch_pipeline(monkeypatch, repo, stages)
+    monkeypatch.setenv("VOYAGE_API_KEY", "test-key")
+
+    result = CliRunner().invoke(
+        cli,
+        [
+            "run",
+            "--repo",
+            str(repo),
+            "--questions",
+            str(questions),
+            "--yes",
+            "--fail-under",
+            "recall@5=0.5",
+        ],
+    )
+
+    assert result.exit_code == 2, result.output
+    assert "not finite" in result.output
+
+
 def test_default_real_pipeline_writes_no_files(
     tmp_path: Path, monkeypatch
 ) -> None:
