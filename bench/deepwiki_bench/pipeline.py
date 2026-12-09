@@ -1,0 +1,156 @@
+"""Linear benchmark pipeline: run stages and assemble one in-memory report."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+from time import perf_counter_ns
+from typing import Any
+
+from . import runio
+from .provenance import capture_code_provenance, capture_input_provenance
+from .report import BenchmarkReport, ReportProvenance, StageReport
+from .run_config import RunConfig
+from .runners.retrieval import RetrievalRunner, RunResult
+
+__all__ = ["PipelineResult", "run_pipeline"]
+
+_CONFIDENCE_LEVEL = 0.95  # Mirrors stats.bootstrap_ci's default.
+_IMPLEMENTED_STAGES = ("retrieve",)
+
+
+@dataclass(frozen=True)
+class PipelineResult:
+    """The assembled report and the stages it summarizes."""
+
+    report: BenchmarkReport
+    stages: tuple[StageReport, ...]
+
+
+@dataclass
+class _InputContext:
+    repo: Path
+    questions: Path | None
+    out_dir: Path
+
+
+def run_pipeline(
+    config: RunConfig,
+    *,
+    workspace: Path,
+    provider: Any,
+    reranker: Any = None,
+    generator: Any = None,
+) -> PipelineResult:
+    """Run ``config.stages`` in order and build a report without durable output.
+
+    ``workspace`` and its lifetime belong to the caller. ``reranker`` and
+    ``generator`` are accepted for stages that later tasks add.
+    """
+    unsupported = next(
+        (stage for stage in config.stages if stage not in _IMPLEMENTED_STAGES), None
+    )
+    if unsupported is not None:
+        raise ValueError(f"pipeline stage {unsupported!r} is not implemented")
+
+    started = perf_counter_ns()
+    result = RetrievalRunner().run(config.to_spec(workspace), provider)
+    duration_ms = (perf_counter_ns() - started) / 1_000_000
+
+    stages = [_retrieval_stage(result, duration_ms)]
+    report = _build_report(config, workspace, stages)
+    return PipelineResult(report=report, stages=tuple(stages))
+
+
+def _retrieval_stage(result: RunResult, duration_ms: float) -> StageReport:
+    manifest = result.manifest
+    return StageReport(
+        name="retrieve",
+        metrics=dict(result.metrics),
+        intervals=dict(result.intervals),
+        per_query={
+            query_id: dict(values) for query_id, values in result.per_query.items()
+        },
+        usage=dict(result.usage.model_dump()),
+        duration_ms=duration_ms,
+        details={
+            "files": int(manifest.get("repo", {}).get("files", 0)),
+            "chunks": int(manifest.get("chunking", {}).get("chunks", 0)),
+        },
+    )
+
+
+def _build_report(
+    config: RunConfig, workspace: Path, stages: list[StageReport]
+) -> BenchmarkReport:
+    code = capture_code_provenance()
+    inputs = capture_input_provenance(
+        _InputContext(
+            repo=config.repository,
+            questions=config.questions,
+            out_dir=workspace,
+        )
+    )
+    return BenchmarkReport(
+        title=f"Benchmark report: {Path(config.repository).name} / {','.join(config.stages)}",
+        run_id=runio.utc_stamp(),
+        provenance=ReportProvenance(
+            repo_path=inputs.repo_path,
+            repo_revision=inputs.repo_revision,
+            repo_dirty=inputs.repo_dirty,
+            questions_digest=inputs.questions_digest,
+            bench_version=code.package_version,
+            python_version=code.python_version,
+            generated_at=datetime.now(UTC).isoformat(),
+        ),
+        config=_config_payload(config),
+        stages=tuple(stages),
+        limitations=_limitations(stages),
+    )
+
+
+def _config_payload(config: RunConfig) -> dict[str, Any]:
+    return {
+        "repository": str(config.repository),
+        "questions": str(config.questions) if config.questions is not None else None,
+        "stages": list(config.stages),
+        "provider": config.provider,
+        "model": config.model,
+        "dimensions": config.dimensions,
+        "chunker": config.chunker,
+        "budget": config.budget,
+        "word_budget": config.word_budget,
+        "word_overlap": config.word_overlap,
+        "top_k": config.top_k,
+        "k_values": list(config.k_values),
+        "stride": config.stride,
+        "max_files": config.max_files,
+        "extensions": list(config.extensions),
+        "exclude": list(config.exclude),
+        "max_cost": config.max_cost,
+        "rerank_model": config.rerank_model,
+        "rerank_top_n": config.rerank_top_n,
+        "generate_model": config.generate_model,
+        "generate_modules": config.generate_modules,
+    }
+
+
+def _limitations(stages: list[StageReport]) -> tuple[str, ...]:
+    retrieve = next((stage for stage in stages if stage.name == "retrieve"), None)
+    query_count = len(retrieve.per_query) if retrieve is not None else 0
+    files = int(retrieve.details.get("files", 0)) if retrieve is not None else 0
+    chunks = int(retrieve.details.get("chunks", 0)) if retrieve is not None else 0
+    return (
+        f"{query_count} {_plural('query', query_count)} evaluated.",
+        f"Confidence intervals: {_CONFIDENCE_LEVEL:.0%} percentile bootstrap.",
+        (
+            f"Corpus scope: {files} {_plural('file', files)}, "
+            f"{chunks} {_plural('chunk', chunks)}."
+        ),
+        "one repository; synthetic queries",
+    )
+
+
+def _plural(noun: str, count: int) -> str:
+    return noun if count == 1 else f"{noun}s"
