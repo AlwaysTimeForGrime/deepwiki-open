@@ -3323,6 +3323,7 @@ dependencies = [
     { name = "tree-sitter-json" },
     { name = "tree-sitter-language-pack" },
     { name = "tree-sitter-powershell" },
+    { name = "tree-sitter-python" },
     { name = "tree-sitter-rust" },
     { name = "tree-sitter-toml" },
     { name = "tree-sitter-yaml" },
