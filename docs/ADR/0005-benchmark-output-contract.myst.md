@@ -12,7 +12,7 @@ label: adr-0005-benchmark-output-contract
 
 # Benchmark output is an optional MyST report at a caller-supplied path
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Decision owner:** deepwiki-open research bench
 - **Supersedes:** [ADR 0001](0001-bench-results-hierarchy.myst.md) (benchmark results hierarchy)
 - **Related:** [ADR 0002](0002-documentation-hygiene.myst.md) (documentation hygiene), `bench/AGENTS.md`
@@ -159,17 +159,23 @@ ephemeral.
 
 ## More Information
 
-- Supersedes [ADR 0001](0001-bench-results-hierarchy.myst.md), which is now
-  marked superseded by this record. ADR 0005 remains proposed until approved.
+- Supersedes [ADR 0001](0001-bench-results-hierarchy.myst.md), which is marked
+  superseded by this record. ADR 0005 is accepted.
 - [ADR 0002](0002-documentation-hygiene.myst.md) still governs documentation
   written under `docs/`; a report written elsewhere is outside that policy.
 - `bench/AGENTS.md` governs benchmark changes and comparability.
+- Implementation plan: [Bench output contract implementation plan](../plans/2026-12-08-bench-output-contract-implementation.myst.md).
 
-### Open questions
+### Resolved decisions
 
-- What exact fields belong in the default summary?
-- Should `--output -` mean stdout, or should stdout remain summary-only?
-- What is the report schema version and compatibility policy?
-- Should the report include a machine-readable block in front matter or a
-  fenced section?
-- How should a caller compare two reports without a tracker?
+- The default summary is one line per stage.
+- `--output -` writes the full report to stdout and suppresses the summary;
+  combining it with `--quiet` or `--json` exits 2.
+- The report schema is version 1, recorded in front matter and in the
+  machine-readable block.
+- The machine-readable block is a fenced `json` section under
+  `## Machine-readable summary`.
+- `compare` is deferred; reports can be read or diffed directly until a
+  follow-up adds it.
+- Caches and intermediate files are internal execution state; no durable run
+  directory is part of the contract.

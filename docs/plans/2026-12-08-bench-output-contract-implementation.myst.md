@@ -13,6 +13,11 @@ keywords:
 
 > **For agentic workers:** Hybrid execution: implement Tasks 1–13 natively, with phase-gated reviews after Tasks 5, 8, and 11 and a final whole-branch review. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+```{note} Status
+Implemented. ADR 0005 is accepted; the task history is in the branch commits and
+the SDD ledger. The final whole-branch review remains.
+```
+
 **Goal:** Implement ADR-0005: a benchmark run writes at most one optional MyST report at a caller-supplied path, prints one summary line per stage by default, and keeps no results hierarchy or tracker.
 
 **Architecture:** Add a pure report model/renderer and a linear pipeline that runs the existing retrieval, rerank, purity, and generate runners inside a temporary workspace. The CLI owns the only durable write. After the new `run` command satisfies the output contract, delete the results hierarchy, the old postprocess commands, the observability exporter, and the workflow graph.

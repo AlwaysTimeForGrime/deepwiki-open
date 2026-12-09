@@ -13,9 +13,10 @@ keywords:
 # Bench interface design: one optional MyST report
 
 ```{note} Status
-Design draft for review. It implements the proposed
-[ADR 0005](../ADR/0005-benchmark-output-contract.myst.md) and does not authorize
-code changes until approved.
+Implemented. [ADR 0005](../ADR/0005-benchmark-output-contract.myst.md) is
+accepted; this document records the interface design as built. Deferred: the
+`compare` command, removal of internal runner persistence, and any optional
+tracker.
 ```
 
 ## Goal

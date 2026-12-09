@@ -56,8 +56,8 @@ below; they are historical findings, not current behavior:
 - Before remediation, each ADO policy poll rediscovered the project ID. The
   current client caches that stable ID while refreshing policy configuration
   and evaluations on every poll.
-- `check_generated_docs.py` probes candidate Python interpreters before
-  invoking the bench results generator; this conditional behavior remains.
+- `check_generated_docs.py` previously probed candidate Python interpreters
+  before invoking the bench results generator; both were retired with ADR 0005.
 
 ### Performance hypotheses and current disposition
 
@@ -172,17 +172,15 @@ probes candidate Python interpreters, but its real cost is unknown.
 3. If task timings show a useful fast path, document the smallest relevant task for
    iteration while retaining `root:docs` as the final full contract. Keep generation
    separate from freshness checking.
-4. Measure how many interpreter candidates `find_bench_python` actually probes and
-   the duration of the import test in the documented local and CI environments. Only
-   simplify the probe if the common invocation can use its active interpreter
-   without changing strict-mode behavior or the skip/fail contract.
+4. The interpreter probe and bench-results generator described here were retired
+   with ADR 0005; no further measurement is needed for that path.
 5. Consider caching only after verifying complete task inputs and deterministic
    outputs. Do not set cache options merely to hide a slow or under-scoped check.
 
 **Acceptance evidence.** A single MyST version is reported by local and CI builds;
 all existing docs contracts still run in the final gate; an iterative path is faster
-in measured practice and does not suppress relevant failures. Interpreter-probe or
-cache changes require an observed reduction and unchanged pass/fail behavior.
+in measured practice and does not suppress relevant failures. Cache changes
+require an observed reduction and unchanged pass/fail behavior.
 
 ## Workstream 4: Reduce repeated ADO polling work safely
 
