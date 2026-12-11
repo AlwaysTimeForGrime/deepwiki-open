@@ -121,11 +121,55 @@ tasks:
       cache: false
       runFromWorkspaceRoot: true
 
+  validate-links:
+    command: uv
+    deps:
+      - root:bench-lock
+    args:
+      - run
+      - --project
+      - bench
+      - --preview-features
+      - lockfile-format-check
+      - --locked
+      - --extra
+      - test
+      - python
+      - scripts/check_docs_links.py
+    inputs:
+      - '@group(docs-contract)'
+    options:
+      cache: false
+      runFromWorkspaceRoot: true
+
+  sweep-stale:
+    command: uv
+    deps:
+      - root:bench-lock
+    args:
+      - run
+      - --project
+      - bench
+      - --preview-features
+      - lockfile-format-check
+      - --locked
+      - --extra
+      - test
+      - python
+      - scripts/sweep_stale_docs.py
+    inputs:
+      - '@group(docs-contract)'
+    options:
+      cache: false
+      runFromWorkspaceRoot: true
+
   check:
     command: noop
     deps:
       - docs:check-agents-size
       - docs:check-generated
+      - docs:validate-links
+      - docs:sweep-stale
       - docs:build
       - docs:test-hygiene
     inputs:

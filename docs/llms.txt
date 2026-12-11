@@ -30,6 +30,7 @@
 - [Documentation Compiler/AST Spike Plan](documentation-compiler-spike-plan.myst.md): The MyST migration is decided for authored documentation under `docs/` except `docs/archive/` and `docs/scratchpad/`; it is not yet complete. This plan evaluates compiler-backed tooling and does not reopen that migration decision.
 - [Git tooling for repository work](git-tooling.myst.md): This guide records which installed Git helpers add value to this repository's agent workflow. They are optional conveniences, not dependencies of the project or correctness contracts.
 - [Human workflow](human-workflow.myst.md): This guide covers the normal path from a local change to a validated pull request. The shorter agent workflow explains the non-interactive and worktree-safety rules for automated contributors. Repository-specific commands and constraints live in the root AGENTS.md.
+- [Documentation site map](index.myst.md): This page is auto-generated from the docs/ corpus by
 - [OpenWiki workflow](openwiki-workflow.myst.md)
 - [Bench interface design: one optional MyST report](plans/2026-12-08-bench-interface-design.myst.md): Implemented. ADR 0005 is
 - [Bench Output Contract Implementation Plan](plans/2026-12-08-bench-output-contract-implementation.myst.md): **For agentic workers:** Hybrid execution: implement Tasks 1–13 natively, with phase-gated reviews after Tasks 5, 8, and 11 and a final whole-branch review. Steps use checkbox (`- [ ]`) syntax for tracking.

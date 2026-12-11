@@ -1,5 +1,5 @@
 ---
-status: "Completed"
+status: "Stale"
 date: "2026-12-04"
 scope: "ADO PR helper delivery and policy-wait feedback"
 ---

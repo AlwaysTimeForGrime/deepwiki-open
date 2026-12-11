@@ -1,5 +1,5 @@
 ---
-status: "Proposed plan; implementation not authorized by this note"
+status: "Stale"
 date: "2026-12-03"
 decision-makers: "Repository owner"
 consulted: "Repository owner"

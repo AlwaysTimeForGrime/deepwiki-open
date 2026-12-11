@@ -7,6 +7,7 @@ keywords:
   - friction
   - measurement
   - plan
+status: "Stale"
 ---
 (agentic-loop-friction-plan)=
 # Agentic Loop Friction: Investigation and Remediation Plan

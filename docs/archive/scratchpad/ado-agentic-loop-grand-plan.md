@@ -1,6 +1,6 @@
 # ADO as the Agentic Engineering Control Plane
 
-**Status:** Proposed; planning only, no implementation authorized by this document  
+**Status:** Stale  
 **Date:** 2026-12-04  
 **Scope:** Connect the five ADO priorities into one auditable agentic engineering loop. Preserve authored documentation, existing review gates, and least-privilege boundaries.
 

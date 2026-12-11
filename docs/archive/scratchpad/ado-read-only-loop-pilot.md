@@ -1,5 +1,5 @@
 ---
-status: "Experiment design; not execution authorization"
+status: "Stale"
 date: "2026-12-02"
 decision-makers: "Repository owner"
 consulted: "Repository owner"

@@ -1,5 +1,5 @@
 ---
-status: "Completed"
+status: "Stale"
 date: "2026-12-04"
 scope: "Local ADO PR validation progress reporting"
 ---
