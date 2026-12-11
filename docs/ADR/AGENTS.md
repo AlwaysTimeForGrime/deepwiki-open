@@ -22,3 +22,4 @@ Before proposing an architectural design or authoring an ADR:
 - [0006-apiv2-stateless-pyrefly-adapter.myst.md](0006-apiv2-stateless-pyrefly-adapter.myst.md) — Proposed: apiv2 slice 1 answers "who calls X" by invoking `pyrefly query` per request.
 - [0007-apiv2-persistent-lsp-session.myst.md](0007-apiv2-persistent-lsp-session.myst.md) — Proposed: apiv2 slice 1 holds one long-lived `pyrefly lsp` session.
 - [0008-apiv2-precomputed-symbol-snapshot.myst.md](0008-apiv2-precomputed-symbol-snapshot.myst.md) — Proposed: apiv2 slice 1 harvests references once into a commit-stamped snapshot.
+- [0009-adr-projection-to-azure-devops.myst.md](0009-adr-projection-to-azure-devops.myst.md) — Proposed: one-way, idempotent projection of ADR records into CMMI Change Requests with repository, PR and commit links.
