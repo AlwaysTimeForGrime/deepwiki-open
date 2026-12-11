@@ -17,6 +17,7 @@ Archive material under `docs/archive/` and `docs/scratchpad/` is excluded.
 - [Azure DevOps MCP capability matrix](azure-devops-mcp-matrix.myst.md) - This matrix covers `azure-devops-full` from
 - [Azure DevOps MCP on-premises upgrade runbook](azure-devops-mcp-upgrade.myst.md) - This runbook keeps the on-premises fork current without moving published tags
 - [Azure DevOps MCP integration](azure-devops-mcp.myst.md) - This repository can mount the community `@ahouben/azure-devops-mcp` server into the current OMP or OpenCode session. It targets the LAN Azure DevOps Server collection over HTTPS; it does not make CI depend on that server.
+- [CMMI work item templates](cmmi-work-item-templates.myst.md) - Project `deepwiki-open` runs on CMMI. States are `Proposed → Active → Resolved →
 - [Commit-keyed CodeQL on the GitHub mirror](codeql-commit-scan.myst.md) - The on-premises repository does not have GitHub Advanced Security. CodeQL runs
 - [Documentation Compiler/AST Spike Plan](documentation-compiler-spike-plan.myst.md) - The MyST migration is decided for authored documentation under `docs/` except `docs/archive/` and `docs/scratchpad/`; it is not yet complete. This plan evaluates compiler-backed tooling and does not reopen that migration decision.
 - [Git tooling for repository work](git-tooling.myst.md) - This guide records which installed Git helpers add value to this repository's agent workflow. They are optional conveniences, not dependencies of the project or correctness contracts.
@@ -32,6 +33,9 @@ Archive material under `docs/archive/` and `docs/scratchpad/` is excluded.
 - [Documentation hygiene: generate docs and enforce integrity checks](ADR/0002-documentation-hygiene.myst.md)
 - [0003 bench refactoring sprints](ADR/0003-bench-refactoring-sprints.myst.md)
 - [Benchmark output is an optional MyST report at a caller-supplied path](ADR/0005-benchmark-output-contract.myst.md)
+- [apiv2 slice 1: pyrefly as a stateless CLI oracle](ADR/0006-apiv2-stateless-pyrefly-adapter.myst.md)
+- [apiv2 slice 1: one long-lived pyrefly language server](ADR/0007-apiv2-persistent-lsp-session.myst.md)
+- [apiv2 slice 1: precomputed reference snapshot](ADR/0008-apiv2-precomputed-symbol-snapshot.myst.md)
 - [Architecture Decision Records](ADR/AGENTS.md) - This directory contains architectural and research decision records. Read the relevant ADR before work that may affect its decision. Check each record’s **Status**, **Supersedes**, and **Related** fields; distinguish accepted decisions from proposals and open questions. Preserve decision history and cross-references when updating records.
 
 ## plans

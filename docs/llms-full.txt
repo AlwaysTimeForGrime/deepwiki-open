@@ -722,6 +722,410 @@ ephemeral.
 - Caches and intermediate files are internal execution state; no durable run
   directory is part of the contract.
 
+<!-- source: docs/ADR/0006-apiv2-stateless-pyrefly-adapter.myst.md -->
+---
+title: "apiv2 slice 1: pyrefly as a stateless CLI oracle"
+description: "Answer 'who calls X' by invoking pyrefly per query; no server, no cache, no index."
+date: 2026-12-10
+keywords:
+  - apiv2
+  - pyrefly
+  - code-intelligence
+label: adr-0006
+---
+
+# apiv2 slice 1: pyrefly as a stateless CLI oracle
+
+- **Status:** Proposed
+- **Decision owner:** deepwiki-open
+- **Supersedes:** none
+- **Related:** [ADR 0007](0007-apiv2-persistent-lsp-session.myst.md), [ADR 0008](0008-apiv2-precomputed-symbol-snapshot.myst.md)
+
+## Context and Problem Statement
+
+`apiv2/` is a clean slate. The first slice answers one question — *who calls this
+symbol* — over our own Python repository. The corpus is bounded and known, so
+every answer can be checked against source.
+
+The previous approach built a graph, resolved calls heuristically, and attached
+a confidence number to each edge. That produced plausible edges that were wrong
+and left consumers unable to distinguish fact from guess. `apiv2` treats
+resolution as a lookup against a type checker, not an inference: an edge exists
+or it does not.
+
+`pyrefly 1.5.3` is installed and answers both questions directly:
+
+```
+pyrefly query find-references <file> <line> <column>   # JSON ranges
+pyrefly query call-hierarchy  <file> <line> <column>   # JSON incoming/outgoing
+```
+
+How should the slice invoke that engine: per request, through a persistent
+session, or ahead of time?
+
+## Decision Drivers
+
+- An answer must be provable from source; no confidence values, no heuristics.
+- Absence must be meaningful: no result means no reference, not "we could not tell".
+- Interactive latency for a single query on this repository.
+- Clean slate: `apiv2/` imports nothing from `api/`.
+- Fewest moving parts that still meet the above.
+- No test files; correctness is demonstrated by running queries and reading output.
+
+## Considered Options
+
+- **Stateless CLI oracle** — spawn `pyrefly query` per request.
+- **Persistent LSP session** — one `pyrefly lsp` process, `textDocument/references` per query.
+- **Precomputed symbol snapshot** — batch every callable once, answer from the artifact.
+- Pattern candidates reviewed: *Adapter* (wrap the engine behind our interface),
+  *Facade* (one narrow entry point over two pyrefly commands), *Cache-aside*
+  (rejected here — a cache without invalidation reintroduces staleness as truth).
+
+## Decision Outcome
+
+Chosen option: "Stateless CLI oracle", because it is the only option whose
+correctness argument needs no lifecycle, no invalidation, and no enumeration:
+every answer is produced by the engine at the moment it is asked.
+
+### Design Invariants
+
+- Every returned reference is a `(uri, range)` emitted by pyrefly for this query.
+- No result is ever synthesised, widened, or repaired.
+- Empty output is a valid, final answer.
+- The module never reads `api/`.
+
+### Consequences
+
+- Good, because there is no stale state to reason about: an edited file changes
+  the next answer immediately.
+- Good, because failure is local and visible — a non-zero exit or malformed JSON
+  surfaces as an error, not as a partial graph.
+- Bad, because each query pays engine startup; batch enumeration would be slow.
+- Bad, because callers that need many symbols must loop and accept that cost.
+- Neutral, because the wrapper is thin enough to be replaced by ADR 0007 or 0008
+  without changing the public interface.
+
+### Confirmation
+
+Demonstrate on the two cases the previous tool answered wrongly:
+`_extract_repo_name` must return `api/repository.py:168`, and
+`is_token_limit_error` must return the import and the call in
+`api/services/research.py`. Read the JSON against the source. No test files.
+
+### Proposed Solution Outline
+
+```
+apiv2/
+  resolve.py     # name -> definition position (pyrefly hover / definition query)
+  references.py  # position -> references (pyrefly find-references)
+  cli.py         # `apiv2 callers <symbol>`
+```
+
+Public surface: `callers(symbol: str) -> list[Reference]`, where `Reference` is a
+file and 1-based line, or an empty list. Errors are raised, never returned as
+empty.
+
+## Pros and Cons of the Options
+
+### Stateless CLI oracle
+
+- Good, because there is nothing to invalidate; freshness is structural.
+- Good, because the whole slice is one subprocess call and one JSON parse.
+- Good, because it stays honest under editing, which is when the answer matters.
+- Bad, because per-query startup dominates for many-symbol work.
+- Bad, because it re-parses the project on each call, so cost scales with corpus.
+
+### Persistent LSP session
+
+- Good, because startup is amortised across queries.
+- Neutral, because it needs the same JSON mapping as the CLI option.
+- Bad, because a long-lived process has lifecycle, restart, and partial-state
+  failure modes that must then be answered for.
+- Bad, because "the server is up" can diverge from "the file on disk changed".
+
+### Precomputed symbol snapshot
+
+- Good, because queries become local lookups.
+- Bad, because it requires enumerating every callable, which pyrefly does not
+  expose as a command; that enumeration would be a second, weaker source of truth.
+- Bad, because the artifact is stale the moment a file changes, and staleness
+  here reads as a false negative — the exact failure this slice exists to avoid.
+
+## More Information
+
+The engine is trusted as an oracle, not consulted as an opinion: no confidence
+fields exist in the output, and no fallback runs when it returns nothing. If a
+later slice needs bulk analysis, ADR 0008 becomes relevant again — but as an
+optimisation over this interface, not as a replacement for its guarantees.
+
+<!-- source: docs/ADR/0007-apiv2-persistent-lsp-session.myst.md -->
+---
+title: "apiv2 slice 1: one long-lived pyrefly language server"
+description: "Hold a single pyrefly LSP session and answer 'who calls X' over JSON-RPC."
+date: 2026-12-10
+keywords:
+  - apiv2
+  - pyrefly
+  - lsp
+label: adr-0007
+---
+
+# apiv2 slice 1: one long-lived pyrefly language server
+
+- **Status:** Proposed
+- **Decision owner:** deepwiki-open
+- **Supersedes:** none
+- **Related:** [ADR 0006](0006-apiv2-stateless-pyrefly-adapter.myst.md), [ADR 0008](0008-apiv2-precomputed-symbol-snapshot.myst.md)
+
+## Context and Problem Statement
+
+`apiv2/` is a clean slate. The first slice answers *who calls this symbol* over
+our own Python repository, with no confidence values and no heuristics: an edge
+is a reference the type checker resolved, or it is absent.
+
+`pyrefly 1.5.3` exposes two ways to ask: a one-shot CLI (`pyrefly query
+find-references <file> <line> <column>`) and a language server (`pyrefly lsp`).
+The CLI re-parses the project per invocation; the server parses once and stays
+warm. If the slice is expected to answer more than one question per session, the
+per-query startup of the CLI becomes the dominant cost.
+
+Should the slice own a server process, or call the engine per request?
+
+## Decision Drivers
+
+- An answer must be provable; no confidence values, no heuristics.
+- Absence must be meaningful.
+- Repeated queries in one working session should not each pay full startup.
+- Clean slate: nothing imported from `api/`.
+- The freshness guarantee must survive editing, not just initial indexing.
+- No test files; correctness is demonstrated by running queries and reading output.
+
+## Considered Options
+
+- **Persistent LSP session** — spawn `pyrefly lsp` once, issue
+  `textDocument/references` per query.
+- **Stateless CLI oracle** — spawn `pyrefly query` per request.
+- **Precomputed symbol snapshot** — batch harvest into a local artifact.
+- Pattern candidates reviewed: *Session* (own the server's lifetime explicitly),
+  *Proxy* (our object forwards to the remote engine), *Facade* (one narrow
+  interface over protocol plumbing). *Connection pool* was rejected: one project
+  needs one server, so pooling adds state without adding capacity.
+
+## Decision Outcome
+
+Chosen option: "Persistent LSP session", because it removes per-query parsing
+cost while keeping the engine as the sole source of truth — provided freshness is
+enforced by the protocol rather than assumed.
+
+### Design Invariants
+
+- Every reference comes from a `textDocument/references` response for the
+  current document version.
+- Filesystem changes are delivered to the server (`didChange`/`didSave`) before
+  any query that could observe them; a query against an unopened file opens it
+  first.
+- A dead or unresponsive server is an error, never an empty result.
+- The module never reads `api/`.
+
+### Consequences
+
+- Good, because the second and subsequent queries cost a protocol round trip
+  rather than a project parse.
+- Good, because the interface is the same one an editor uses, so behaviour
+  matches what a developer sees in their IDE.
+- Bad, because the slice now owns a process: startup handshake, shutdown,
+  timeouts, and recovery.
+- Bad, because staleness becomes possible and must be prevented by discipline —
+  the failure mode is silent false negatives.
+- Neutral, because the public surface stays identical to ADR 0006's, so the
+  choice is reversible behind the interface.
+
+### Confirmation
+
+Demonstrate on the two known cases, then edit a call site and re-run the same
+query in the same session: the new reference must appear without restarting.
+Read the JSON against source. No test files.
+
+### Proposed Solution Outline
+
+```
+apiv2/
+  session.py     # spawn/handshake/shutdown of `pyrefly lsp`; JSON-RPC framing
+  documents.py   # open, didChange, didSave bookkeeping per file
+  references.py  # position -> references via textDocument/references
+  cli.py         # `apiv2 callers <symbol>` reusing one session per process
+```
+
+Public surface: `callers(symbol) -> list[Reference]`, plus an explicit
+`Session` context manager. Errors raise; empty is empty.
+
+## Pros and Cons of the Options
+
+### Persistent LSP session
+
+- Good, because repeated queries are cheap once the project is loaded.
+- Good, because protocol semantics are explicit about document versions.
+- Bad, because the slice inherits process lifecycle: handshake, timeouts,
+  crash recovery, orphaned servers.
+- Bad, because correctness now depends on our change notifications being right;
+  a missed `didChange` produces a confidently wrong "no references".
+
+### Stateless CLI oracle
+
+- Good, because freshness is structural: no state, nothing to invalidate.
+- Good, because there is no process to own.
+- Bad, because every query pays a full project parse.
+- Bad, because many-symbol work becomes visibly slow.
+
+### Precomputed symbol snapshot
+
+- Good, because queries are local and instant.
+- Bad, because enumeration of callables needs a second source of truth that
+  pyrefly does not provide as a command.
+- Bad, because staleness is baked in rather than prevented.
+
+## More Information
+
+This option trades a structural guarantee (ADR 0006) for throughput. It is the
+right trade only if the slice is used for repeated interrogation in one session;
+if most calls are single-shot, ADR 0006 dominates. Revisit when measured
+per-query cost on this repository is known.
+
+<!-- source: docs/ADR/0008-apiv2-precomputed-symbol-snapshot.myst.md -->
+---
+title: "apiv2 slice 1: precomputed reference snapshot"
+description: "Harvest pyrefly answers for every callable once, answer 'who calls X' from a local artifact."
+date: 2026-12-10
+keywords:
+  - apiv2
+  - pyrefly
+  - snapshot
+label: adr-0008
+---
+
+# apiv2 slice 1: precomputed reference snapshot
+
+- **Status:** Proposed
+- **Decision owner:** deepwiki-open
+- **Supersedes:** none
+- **Related:** [ADR 0006](0006-apiv2-stateless-pyrefly-adapter.myst.md), [ADR 0007](0007-apiv2-persistent-lsp-session.myst.md)
+
+## Context and Problem Statement
+
+`apiv2/` is a clean slate. The first slice answers *who calls this symbol* over
+our own Python repository, with no confidence values: a reference the type
+checker resolved, or nothing.
+
+Both other designs answer one question at a time. But the questions we actually
+ask are rarely singular: dead code wants every callable, impact analysis wants a
+neighbourhood, review wants "what touches this module". `pyrefly query` answers
+each one from scratch.
+
+Should the slice ask the engine per question, or harvest once and answer from
+the result?
+
+## Decision Drivers
+
+- An answer must be provable; no confidence values, no heuristics.
+- Absence must be meaningful, including at whole-repository scale.
+- Whole-corpus questions (dead code, module impact) should not require N engine
+  invocations at the moment they are asked.
+- Clean slate: nothing imported from `api/`.
+- The artifact's validity must be visible, not assumed.
+- No test files; correctness is demonstrated by running queries and reading output.
+
+## Considered Options
+
+- **Precomputed reference snapshot** — enumerate callables once, ask pyrefly for
+  each, store references keyed by definition.
+- **Stateless CLI oracle** — one engine invocation per question.
+- **Persistent LSP session** — one warm server, one protocol round trip per question.
+- Pattern candidates reviewed: *Repository* (the snapshot is a queryable store of
+  domain facts), *Materialized view* (derived data with an explicit source
+  version), *Cache-aside* (rejected: a cache answers "unknown" as "absent").
+  The distinguishing requirement is that the artifact carries the commit it
+  describes.
+
+## Decision Outcome
+
+Chosen option: "Precomputed reference snapshot", because the questions that
+justify this slice are corpus-wide, and answering them by looping an engine call
+per symbol makes the useful queries the slow ones.
+
+### Design Invariants
+
+- The snapshot records the commit and the pyrefly version it was built with.
+- A query against a snapshot whose commit does not match `HEAD` fails loudly
+  rather than answering from stale data.
+- Every stored reference is an engine-emitted `(uri, range)`; nothing is derived.
+- Callable enumeration is the only non-engine step, and it must not infer
+  relationships — it only lists definitions.
+- The module never reads `api/`.
+
+### Consequences
+
+- Good, because dead code and module impact become single local queries.
+- Good, because the cost is paid once, in a visible build step.
+- Bad, because the snapshot is stale by construction; freshness must be checked,
+  not assumed.
+- Bad, because enumeration of callables needs a definition lister that pyrefly
+  does not expose as a command, introducing a second, weaker component.
+- Bad, because a partial build (engine failure mid-harvest) must be detected, or
+  absence becomes ambiguous — the failure this slice exists to prevent.
+
+### Confirmation
+
+Build the snapshot for this repository, then answer the two known cases from it:
+`_extract_repo_name` and `is_token_limit_error` must return the same references
+the engine returns live. Then change one call site and confirm the stale-commit
+guard refuses the query instead of answering. No test files.
+
+### Proposed Solution Outline
+
+```
+apiv2/
+  enumerate.py   # list callables (definitions only; no relationship inference)
+  harvest.py     # per callable -> pyrefly references; writes snapshot
+  snapshot.py    # open, verify commit/version, query by symbol
+  cli.py         # `apiv2 build` | `apiv2 callers <symbol>`
+```
+
+Snapshot format: one JSON object per callable, `{symbol, def_site, references[]}`,
+plus a header `{commit, pyrefly_version, built_at}`.
+
+## Pros and Cons of the Options
+
+### Precomputed reference snapshot
+
+- Good, because corpus-wide questions are the reason the slice exists, and this
+  is the only option that answers them cheaply.
+- Good, because the build cost is explicit and one-time per commit.
+- Bad, because "no references" is only as trustworthy as the build was complete;
+  a failed harvest looks identical to dead code unless the build is verified.
+- Bad, because enumeration is a second component with its own correctness
+  question, and it is not the engine.
+
+### Stateless CLI oracle
+
+- Good, because freshness is structural.
+- Good, because there is one component: the engine.
+- Bad, because N-symbol questions cost N project parses.
+
+### Persistent LSP session
+
+- Good, because repeated questions are cheap without a build step.
+- Good, because freshness is maintained by the protocol.
+- Bad, because corpus-wide questions still need one round trip per symbol, and
+  the session must stay alive for the whole traversal.
+
+## More Information
+
+This option is the only one that can answer "which functions have no callers" in
+one query, which is the second of the three things this module exists to do. Its
+weakness is concentrated in two places — enumeration and build completeness —
+and both are observable, which is why the commit guard and build verification are
+invariants rather than niceties.
+
 <!-- source: docs/ADR/AGENTS.md -->
 # Architecture Decision Records
 
@@ -744,6 +1148,9 @@ Before proposing an architectural design or authoring an ADR:
 - [0002-documentation-hygiene.myst.md](0002-documentation-hygiene.myst.md) — Sets deterministic documentation generation and integrity checks, including AGENTS.md size/chain caps and consistent local/CI enforcement.
 - [0003-bench-refactoring-sprints.myst.md](0003-bench-refactoring-sprints.myst.md) — Proposes file-owned mini-sprints for refactoring `bench/` while preserving benchmark and results contracts.
 - [0005-benchmark-output-contract.myst.md](0005-benchmark-output-contract.myst.md) — Accepted: benchmark output is an optional single MyST report at a caller-supplied path; supersedes ADR 0001.
+- [0006-apiv2-stateless-pyrefly-adapter.myst.md](0006-apiv2-stateless-pyrefly-adapter.myst.md) — Proposed: apiv2 slice 1 answers "who calls X" by invoking `pyrefly query` per request.
+- [0007-apiv2-persistent-lsp-session.myst.md](0007-apiv2-persistent-lsp-session.myst.md) — Proposed: apiv2 slice 1 holds one long-lived `pyrefly lsp` session.
+- [0008-apiv2-precomputed-symbol-snapshot.myst.md](0008-apiv2-precomputed-symbol-snapshot.myst.md) — Proposed: apiv2 slice 1 harvests references once into a commit-stamped snapshot.
 
 <!-- source: docs/AGENTS.md -->
 # Documentation router
@@ -756,6 +1163,7 @@ Read the guidance or plan relevant to your task:
 - [Human workflow](human-workflow.myst.md) — workstation-to-pull-request workflow.
 - [Git tooling](git-tooling.myst.md) — assessed Git Extras commands, Toolbelt availability, and safe use.
 - [Security scanning](security-scanning.myst.md) — Betterleaks, Syft, Grype, Trivy, and OSV-Scanner locally and on demand.
+- [CMMI work item templates](cmmi-work-item-templates.myst.md) — canonical field payloads, naming, and state rules for the CMMI project.
 - [Azure DevOps MCP integration](azure-devops-mcp.myst.md) — on-premises ADO MCP server, credential boundary, PR workflow.
 - [Azure DevOps MCP upgrade runbook](azure-devops-mcp-upgrade.myst.md) — replay the on-premises delta onto a new Microsoft release without moving published tags.
 - [Azure DevOps MCP capability matrix](azure-devops-mcp-matrix.myst.md) — per-tool access and verification status for the full on-premises MCP server.
@@ -2002,6 +2410,152 @@ verification to bypass a trust or certificate error.
 These commands are local developer tooling, not CI dependencies. `complete` is
 an explicit merge action; it does not bypass policy or merge stale validation.
 
+<!-- source: docs/cmmi-work-item-templates.myst.md -->
+---
+title: CMMI work item templates
+description: Canonical field payloads and conventions for creating work items in the deepwiki-open ADO project.
+date: 2026-12-10
+keywords:
+  - azure-devops
+  - cmmi
+  - work-items
+label: cmmi-work-item-templates
+---
+
+# CMMI work item templates
+
+Project `deepwiki-open` runs on CMMI. States are `Proposed → Active → Resolved →
+Closed`; Test Case adds `Design` and `Ready`. `Done`, `Doing` and `To Do` are
+Basic leftovers and fail validation on save.
+
+Fields below were read from the live type definitions, not from a generic CMMI
+guide. Two surprises worth remembering: there is **no `AcceptanceCriteria`
+field**, and **no `Effort` field**.
+
+## Conventions
+
+- **Title:** `Area: outcome` — subsystem first, result second, no trailing period.
+- **Description:** Markdown with three headings — *Context*, *Change*,
+  *Verification*. Acceptance criteria live inside *Verification*, because the
+  type has no dedicated field.
+- **Tags:** `area/*` and `kind/*`.
+- **Assignee:** required by rule in `Proposed` and `Active`; set at creation.
+
+## Required fields and defaults
+
+| Type | Required (default applied on create) |
+| --- | --- |
+| Epic | `Priority` 2, `Triage` Pending, `ValueArea` Business |
+| Requirement | `RequirementType` Functional, `ValueArea` Business, `Priority` 2, `Triage` Pending, `Committed` No, `UserAcceptanceTest` Not Ready |
+| Task | `Priority` 2, `Triage` Pending, `Blocked` No |
+| Bug | `Priority` 2, `Triage` Pending, `Severity` 3 - Medium, `ValueArea` Business |
+
+`AreaId`, `IterationId` and `State` are required but defaulted by the server.
+
+## Field payloads
+
+Epic:
+
+```json
+[
+  {"name":"System.Title","value":"<Area>: <outcome>"},
+  {"name":"System.Description","value":"### Context\n\n### Change\n\n### Verification","format":"Markdown"},
+  {"name":"Microsoft.VSTS.Common.Priority","value":"2"},
+  {"name":"Microsoft.VSTS.Common.Triage","value":"Pending"},
+  {"name":"Microsoft.VSTS.Common.ValueArea","value":"Business"},
+  {"name":"System.AssignedTo","value":"<identity>"},
+  {"name":"System.Tags","value":"area/<area>; kind/<kind>"}
+]
+```
+
+Requirement (the CMMI counterpart of the retired `Issue` type):
+
+```json
+[
+  {"name":"System.Title","value":"<Area>: <outcome>"},
+  {"name":"System.Description","value":"### Context\n\n### Change\n\n### Verification\n\n- [ ] <criterion>\n- [ ] <criterion>","format":"Markdown"},
+  {"name":"Microsoft.VSTS.CMMI.RequirementType","value":"Functional"},
+  {"name":"Microsoft.VSTS.Common.ValueArea","value":"Business"},
+  {"name":"Microsoft.VSTS.Common.Priority","value":"2"},
+  {"name":"Microsoft.VSTS.Common.Triage","value":"Pending"},
+  {"name":"Microsoft.VSTS.CMMI.Committed","value":"No"},
+  {"name":"Microsoft.VSTS.CMMI.UserAcceptanceTest","value":"Not Ready"},
+  {"name":"System.AssignedTo","value":"<identity>"},
+  {"name":"System.Tags","value":"area/<area>; kind/<kind>"}
+]
+```
+
+Task:
+
+```json
+[
+  {"name":"System.Title","value":"<Area>: <outcome>"},
+  {"name":"System.Description","value":"### Context\n\n### Change\n\n### Verification","format":"Markdown"},
+  {"name":"Microsoft.VSTS.Common.Priority","value":"2"},
+  {"name":"Microsoft.VSTS.Common.Triage","value":"Pending"},
+  {"name":"Microsoft.VSTS.CMMI.Blocked","value":"No"},
+  {"name":"System.AssignedTo","value":"<identity>"},
+  {"name":"System.Tags","value":"area/<area>"}
+]
+```
+
+Bug:
+
+```json
+[
+  {"name":"System.Title","value":"<Area>: <symptom>"},
+  {"name":"Microsoft.VSTS.TCM.ReproSteps","value":"1. \n2. \n3. ","format":"Markdown"},
+  {"name":"Microsoft.VSTS.Common.Severity","value":"3 - Medium"},
+  {"name":"Microsoft.VSTS.Common.Priority","value":"2"},
+  {"name":"Microsoft.VSTS.Common.Triage","value":"Pending"},
+  {"name":"Microsoft.VSTS.Common.ValueArea","value":"Business"},
+  {"name":"System.AssignedTo","value":"<identity>"},
+  {"name":"System.Tags","value":"area/<area>; kind/defect"}
+]
+```
+
+## Creation
+
+```text
+wit_work_item_write { action: "create", project: "deepwiki-open",
+  workItemType: "Requirement", fields: <payload above> }
+```
+
+Parenting: create the children, then link with
+`wit_work_item_link_write { action: "link", updates: [{ id, linkToId, type: "parent" }] }`.
+
+## Creating templates via REST
+
+Work item templates are **team-scoped**; the project-scoped path 404s.
+
+```
+GET/POST /{collection}/{project}/{team}/_apis/wit/templates?api-version=7.1
+```
+
+On this server: `https://192.168.1.5:8445/DefaultCollection/deepwiki-open/deepwiki-open%20Team`.
+Authentication is **NTLM** — Basic is rejected with 401.
+
+Body: `{ "name", "description", "workItemTypeName", "fields": { "<ref>": "<value>" } }`.
+Created 2026-12-10 — nine templates, one per type we actually create by hand:
+`Bug`, `Task`, `Requirement`, `Epic`, `Feature`, `Change Request`, `Risk`, `Review`, `Test Case`.
+Not templated, by design: `Code Review Request/Response`, `Feedback Request/Response`,
+`Shared Steps`, `Shared Parameter`, `Test Plan`, `Test Suite` — system-generated or rarely handwritten.
+
+## State rules learned the hard way
+
+- Changing `System.WorkItemType` fails while the item holds a state the *new*
+  type does not define. Set a valid state first, then the type.
+- A type change validates the whole document, so unrelated required fields must
+  already be satisfied.
+- `Assigned To` is enforced in `Proposed` and `Active`. A missing assignee
+  surfaces as `TF401320… Rule Error for field Assigned To`, which reads like a
+  state error but is not.
+
+## Definition of done
+
+Move to `Closed` only when the verification step was actually run and any
+artefact it produced is linked. Otherwise `Resolved`.
+
 <!-- source: docs/codeql-commit-scan.myst.md -->
 ---
 title: "Commit-keyed CodeQL on the GitHub mirror"
@@ -2347,6 +2901,7 @@ Archive material under `docs/archive/` and `docs/scratchpad/` is excluded.
 - [Azure DevOps MCP capability matrix](azure-devops-mcp-matrix.myst.md) - This matrix covers `azure-devops-full` from
 - [Azure DevOps MCP on-premises upgrade runbook](azure-devops-mcp-upgrade.myst.md) - This runbook keeps the on-premises fork current without moving published tags
 - [Azure DevOps MCP integration](azure-devops-mcp.myst.md) - This repository can mount the community `@ahouben/azure-devops-mcp` server into the current OMP or OpenCode session. It targets the LAN Azure DevOps Server collection over HTTPS; it does not make CI depend on that server.
+- [CMMI work item templates](cmmi-work-item-templates.myst.md) - Project `deepwiki-open` runs on CMMI. States are `Proposed → Active → Resolved →
 - [Commit-keyed CodeQL on the GitHub mirror](codeql-commit-scan.myst.md) - The on-premises repository does not have GitHub Advanced Security. CodeQL runs
 - [Documentation Compiler/AST Spike Plan](documentation-compiler-spike-plan.myst.md) - The MyST migration is decided for authored documentation under `docs/` except `docs/archive/` and `docs/scratchpad/`; it is not yet complete. This plan evaluates compiler-backed tooling and does not reopen that migration decision.
 - [Git tooling for repository work](git-tooling.myst.md) - This guide records which installed Git helpers add value to this repository's agent workflow. They are optional conveniences, not dependencies of the project or correctness contracts.
@@ -2362,6 +2917,9 @@ Archive material under `docs/archive/` and `docs/scratchpad/` is excluded.
 - [Documentation hygiene: generate docs and enforce integrity checks](ADR/0002-documentation-hygiene.myst.md)
 - [0003 bench refactoring sprints](ADR/0003-bench-refactoring-sprints.myst.md)
 - [Benchmark output is an optional MyST report at a caller-supplied path](ADR/0005-benchmark-output-contract.myst.md)
+- [apiv2 slice 1: pyrefly as a stateless CLI oracle](ADR/0006-apiv2-stateless-pyrefly-adapter.myst.md)
+- [apiv2 slice 1: one long-lived pyrefly language server](ADR/0007-apiv2-persistent-lsp-session.myst.md)
+- [apiv2 slice 1: precomputed reference snapshot](ADR/0008-apiv2-precomputed-symbol-snapshot.myst.md)
 - [Architecture Decision Records](ADR/AGENTS.md) - This directory contains architectural and research decision records. Read the relevant ADR before work that may affect its decision. Check each record’s **Status**, **Supersedes**, and **Related** fields; distinguish accepted decisions from proposals and open questions. Preserve decision history and cross-references when updating records.
 
 ## plans

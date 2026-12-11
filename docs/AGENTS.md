@@ -8,6 +8,7 @@ Read the guidance or plan relevant to your task:
 - [Human workflow](human-workflow.myst.md) — workstation-to-pull-request workflow.
 - [Git tooling](git-tooling.myst.md) — assessed Git Extras commands, Toolbelt availability, and safe use.
 - [Security scanning](security-scanning.myst.md) — Betterleaks, Syft, Grype, Trivy, and OSV-Scanner locally and on demand.
+- [CMMI work item templates](cmmi-work-item-templates.myst.md) — canonical field payloads, naming, and state rules for the CMMI project.
 - [Azure DevOps MCP integration](azure-devops-mcp.myst.md) — on-premises ADO MCP server, credential boundary, PR workflow.
 - [Azure DevOps MCP upgrade runbook](azure-devops-mcp-upgrade.myst.md) — replay the on-premises delta onto a new Microsoft release without moving published tags.
 - [Azure DevOps MCP capability matrix](azure-devops-mcp-matrix.myst.md) — per-tool access and verification status for the full on-premises MCP server.
