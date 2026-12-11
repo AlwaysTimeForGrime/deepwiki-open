@@ -19,3 +19,6 @@ Before proposing an architectural design or authoring an ADR:
 - [0002-documentation-hygiene.myst.md](0002-documentation-hygiene.myst.md) — Sets deterministic documentation generation and integrity checks, including AGENTS.md size/chain caps and consistent local/CI enforcement.
 - [0003-bench-refactoring-sprints.myst.md](0003-bench-refactoring-sprints.myst.md) — Proposes file-owned mini-sprints for refactoring `bench/` while preserving benchmark and results contracts.
 - [0005-benchmark-output-contract.myst.md](0005-benchmark-output-contract.myst.md) — Accepted: benchmark output is an optional single MyST report at a caller-supplied path; supersedes ADR 0001.
+- [0006-apiv2-stateless-pyrefly-adapter.myst.md](0006-apiv2-stateless-pyrefly-adapter.myst.md) — Proposed: apiv2 slice 1 answers "who calls X" by invoking `pyrefly query` per request.
+- [0007-apiv2-persistent-lsp-session.myst.md](0007-apiv2-persistent-lsp-session.myst.md) — Proposed: apiv2 slice 1 holds one long-lived `pyrefly lsp` session.
+- [0008-apiv2-precomputed-symbol-snapshot.myst.md](0008-apiv2-precomputed-symbol-snapshot.myst.md) — Proposed: apiv2 slice 1 harvests references once into a commit-stamped snapshot.
