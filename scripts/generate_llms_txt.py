@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import re
+import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
@@ -120,13 +121,41 @@ def _is_excluded(text: str) -> bool:
     return False
 
 
+def _tracked_doc_paths(docs_dir: Path) -> list[Path]:
+    """Return committed docs paths, in index order.
+
+    The generator is compared byte-for-byte in CI, where only committed files
+    exist. Walking the working tree let any untracked page join the local
+    corpus, producing output CI could never reproduce.
+    """
+    repo_root = docs_dir.parent
+    try:
+        listed = subprocess.run(
+            ["git", "ls-files", "-z", "--", "docs"],
+            cwd=repo_root,
+            check=True,
+            capture_output=True,
+        ).stdout
+    except (OSError, subprocess.CalledProcessError):
+        return sorted(
+            docs_dir.rglob("*.md"),
+            key=lambda path: path.relative_to(docs_dir).as_posix(),
+        )
+    paths = [
+        repo_root / rel
+        for rel in (item.decode("utf-8", "surrogateescape") for item in listed.split(b"\0"))
+        if rel and rel.endswith(".md")
+    ]
+    return sorted(
+        (p for p in paths if p.exists()),
+        key=lambda path: path.relative_to(docs_dir).as_posix(),
+    )
+
+
 def iter_docs(docs_dir: Path) -> list[DocPage]:
     """Single enumeration of all eligible documentation files."""
     pages: list[DocPage] = []
-    for p in sorted(
-        docs_dir.rglob("*.md"),
-        key=lambda path: path.relative_to(docs_dir).as_posix(),
-    ):
+    for p in _tracked_doc_paths(docs_dir):
         rel = PurePosixPath(p.relative_to(docs_dir)).as_posix()
         # Match the site and active-docs plan: neither archive nor scratchpad
         # content belongs in the published LLM corpus.
