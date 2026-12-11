@@ -1,0 +1,35 @@
+# DeepWiki Bench configuration
+[bench]
+repo = "C:\\Projects\\deepwiki-open.hygiene.new"
+runs_dir = "runs"
+
+[corpus]
+extensions = [".rs"]
+exclude = ["target/**", ".git/**"]
+stride = 1
+
+[chunking]
+strategy = "cast"
+budget = 2000
+word_budget = 350
+word_overlap = 100
+
+[queries]
+path = ""
+k = [1, 5, 10]
+
+[embedding]
+provider = "voyage-context"
+model = "voyage-context-4"
+dimensions = 1024
+
+[cost]
+max_usd = 5.0
+
+[output]
+report = true
+
+[profiles.ci]
+format = "json"
+yes = true
+max_usd = 20.0
