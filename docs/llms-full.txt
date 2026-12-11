@@ -1054,8 +1054,9 @@ many questions.
 2. **Persistent LSP session** — start one `pyrefly lsp` process when `apiv2`
    starts. Keep it running. Send `textDocument/references` per question.
 3. **Precomputed symbol snapshot** — run `pyrefly check --report-scip` once to
-   build a snapshot file containing every symbol and every implementation
-   relationship. Answer questions by reading the snapshot file directly.
+   parse the single `index.scip` and join it against one AST pass, producing a
+   snapshot file containing every symbol and every implementation relationship.
+   Answer questions by reading the snapshot file directly.
 
 ## Decision Outcome
 
@@ -1310,15 +1311,14 @@ from .types import SymbolSnapshot
 
 
 class SnapshotBuilder(Protocol):
-    """Build contract for creating snapshots."""
+    """Build contract for creating snapshots.
 
-    def build(self, repo_root: Path, commit: str) -> SymbolSnapshot:
-        """Build a fresh snapshot from ``repo_root`` at ``commit``.
-
-        Runs ``pyrefly check --report-scip``, parses the SCIP output,
-        and returns an in-memory :class:`SymbolSnapshot`. Does not write
-        to disk; callers are responsible for persistence.
-        """
+    Runs ``pyrefly check --report-scip`` once against the single
+    ``index.scip``, parses the SCIP output, and returns an in-memory
+    :class:`SymbolSnapshot`. Does not write to disk; callers are
+    responsible for persistence. The build is *index-once, join-once* —
+    not per-symbol queries.
+    """
         ...
 ```
 
