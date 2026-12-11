@@ -54,7 +54,10 @@ site:
 
     Push-Location $validationDirectory
     try {
-        & $mystCli build --html --strict --check-links
+        # No --check-links: the changelog is generated from commit messages, so a
+        # URL quoted in a commit body would make CI depend on a third party's
+        # availability (repowise.dev answered 402 and blocked a release).
+        & $mystCli build --html --strict
         if ($LASTEXITCODE -ne 0) {
             throw "MyST validation of the generated changelog failed with exit code $LASTEXITCODE."
         }
