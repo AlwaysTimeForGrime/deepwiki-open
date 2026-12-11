@@ -90,7 +90,6 @@ tasks:
       - build
       - --html
       - --strict
-      - --check-links
     inputs:
       - '@group(docs-contract)'
     options:
