@@ -52,9 +52,23 @@ def _is_superseded_doc(path: Path) -> bool:
 
 
 def expected_docs_pages(docs_dir: Path) -> list[str]:
-    """Walk the public documentation tree independently of the generator."""
+    """Enumerate the committed documentation tree independently of the generator.
+
+    Uses the git index, not the working tree: an untracked page exists for one
+    author but not for CI, and the corpus must describe what is actually
+    committed.
+    """
+    listed = subprocess.run(
+        ["git", "ls-files", "-z", "--", "docs"],
+        cwd=REPO_ROOT,
+        check=True,
+        capture_output=True,
+    ).stdout
     pages: list[str] = []
-    for path in sorted(docs_dir.rglob("*.md")):
+    for name in sorted(item.decode("utf-8", "surrogateescape") for item in listed.split(b"\0")):
+        if not name.endswith(".md"):
+            continue
+        path = REPO_ROOT / name
         if not path.is_file():
             continue
         rel = path.relative_to(docs_dir)
