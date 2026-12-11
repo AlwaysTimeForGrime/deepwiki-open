@@ -35,7 +35,7 @@ Archive material under `docs/archive/` and `docs/scratchpad/` is excluded.
 - [Benchmark output is an optional MyST report at a caller-supplied path](ADR/0005-benchmark-output-contract.myst.md)
 - [apiv2 slice 1: pyrefly as a stateless CLI oracle](ADR/0006-apiv2-stateless-pyrefly-adapter.myst.md)
 - [apiv2 slice 1: one long-lived pyrefly language server](ADR/0007-apiv2-persistent-lsp-session.myst.md)
-- [apiv2 slice 1: precomputed reference snapshot](ADR/0008-apiv2-precomputed-symbol-snapshot.myst.md)
+- [apiv2 slice 1: precomputed symbol snapshot](ADR/0008-apiv2-precomputed-symbol-snapshot.myst.md)
 - [Architecture Decision Records](ADR/AGENTS.md) - This directory contains architectural and research decision records. Read the relevant ADR before work that may affect its decision. Check each record’s **Status**, **Supersedes**, and **Related** fields; distinguish accepted decisions from proposals and open questions. Preserve decision history and cross-references when updating records.
 
 ## plans
