@@ -48,6 +48,7 @@ def test_cli_exposes_only_retained_commands() -> None:
         "inspect",
         "init",
         "completion",
+        "experiment",
     }
 
 

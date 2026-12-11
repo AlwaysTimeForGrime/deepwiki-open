@@ -7,6 +7,7 @@ keywords:
   - evidence
   - deterministic-checks
   - engineering-workflow
+status: "Stale"
 ---
 (agentic-engineering-loop)=
 # Agentic engineering loop

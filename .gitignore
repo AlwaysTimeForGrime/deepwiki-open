@@ -56,6 +56,9 @@ scripts/.cache/
 /runs/
 docs/bench-results/.artifacts/
 .artifacts/
+# generated SCIP indexes and local experiment evidence
+*.scip
+/results/
 
 # MyST build outputs
 _build

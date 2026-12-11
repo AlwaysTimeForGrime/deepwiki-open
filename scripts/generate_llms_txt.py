@@ -4,6 +4,7 @@
 Outputs:
   docs/llms.txt       — Sectioned index of documentation (conforms to llmstxt.org)
   docs/llms-full.txt  — Concatenated full text of all included docs with source markers
+  docs/index.myst.md  — Human-readable documentation site map
 
 Rules:
   - iter_docs() is the single source of truth for docs membership.
@@ -208,6 +209,38 @@ def emit_full(pages: list[DocPage]) -> str:
     return "\n".join(out).strip() + "\n"
 
 
+def emit_sitemap(pages: list[DocPage]) -> str:
+    """Generate docs/index.myst.md content from the same iter_docs() enumeration."""
+    from collections import defaultdict
+
+    groups: dict[str, list[DocPage]] = defaultdict(list)
+    for p in pages:
+        dir_part = str(PurePosixPath(p.rel_path).parent)
+        groups[dir_part].append(p)
+
+    out: list[str] = [
+        HEADER,
+        "# Documentation site map",
+        "",
+        "This page is auto-generated from the docs/ corpus by",
+        "`scripts/generate_llms_txt.py`. Do not hand-edit.",
+        "Archive material under `docs/archive/` and `docs/scratchpad/` is excluded.",
+        "",
+    ]
+
+    for dir_part in sorted(groups.keys()):
+        group_pages = sorted(groups[dir_part], key=lambda p: p.rel_path)
+        section = dir_part.replace("/", " › ") if dir_part != "." else "Root"
+        out.append(f"## {section}")
+        out.append("")
+        for p in group_pages:
+            desc_str = f" - {p.description}" if p.description else ""
+            out.append(f"- [{p.title}]({p.rel_path}){desc_str}")
+        out.append("")
+
+    return "\n".join(out).strip() + "\n"
+
+
 def write_or_check(path: Path, new_content: str, check: bool) -> bool:
     """Compare or write atomically; return True if stale/changed."""
     current = path.read_text(encoding="utf-8-sig").replace("\r\n", "\n") if path.exists() else ""
@@ -235,15 +268,19 @@ def main(argv: list[str] | None = None) -> int:
     pages = iter_docs(docs_dir)
     llms_txt = emit_index(pages)
     llms_full_txt = emit_full(pages)
+    sitemap_txt = emit_sitemap(pages)
 
     llms_path = docs_dir / "llms.txt"
     llms_full_path = docs_dir / "llms-full.txt"
+    sitemap_path = docs_dir / "index.myst.md"
 
     stale_files: list[Path] = []
     if write_or_check(llms_path, llms_txt, args.check):
         stale_files.append(llms_path)
     if write_or_check(llms_full_path, llms_full_txt, args.check):
         stale_files.append(llms_full_path)
+    if write_or_check(sitemap_path, sitemap_txt, args.check):
+        stale_files.append(sitemap_path)
 
     if args.check:
         if stale_files:
@@ -254,7 +291,7 @@ def main(argv: list[str] | None = None) -> int:
         print("Generated documentation is up to date.")
         return 0
 
-    print(f"Generated {llms_path} and {llms_full_path}")
+    print(f"Generated {llms_path}, {llms_full_path}, and {sitemap_path}")
     return 0
 
 

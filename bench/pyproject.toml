@@ -27,6 +27,8 @@ dependencies = [
     "openai>=1.0",
     "pandoc>=2.4",
     "pydantic>=2.0.0",
+    "pylsp-rope>=0.1.18",
+    "python-lsp-ruff>=2.3.4",
     "rank-eval>=0.1.3",
     "requests>=2.31",
     "rich>=13.0",
@@ -61,4 +63,9 @@ preview-features = true
 known_first_party = ["bench", "deepwiki_bench", "deepwiki_bench_cli"]
 ignore = ["DEP002"]
 optional_dependencies_dev_groups = ["test"]
-extend_exclude = [".*/tests/.*"]
+extend_exclude = [".*/tests/.*", ".*/data/tool-experiment/.*"]
+
+# Imported only by the isolated query interpreter that prepare_tooling creates,
+# never by the bench process itself.
+[tool.deptry.per_rule_ignores]
+DEP001 = ["psutil", "google"]

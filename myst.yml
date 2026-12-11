@@ -6,6 +6,7 @@ project:
   exclude:
     - "docs/archive/**"
     - "docs/scratchpad/**"
+    - "results/**"
     # The root agent router is CommonMark, not published site content.
     - "AGENTS.md"
     # OpenWiki owns its generated pages and metadata/routing lifecycle.

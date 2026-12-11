@@ -64,7 +64,9 @@ dependencies = [
     "markitdown>=0.1.9",
     "markdown-it-py>=4.3.0",
     "perplexityai>=0.51.0",
+    "pylsp-rope>=0.1.18",
     "pyodbc>=5.5.0",
+    "python-lsp-ruff>=2.3.4",
     "tree-sitter-python>=0.25.0",
 ]
 
@@ -99,3 +101,9 @@ optional_dependencies_dev_groups = ["dev"]
 gitpython = "git"
 google-generativeai = "google"
 python-dotenv = "dotenv"
+
+[tool.pyrefly]
+project-includes = [
+    "**/*.py*",
+    "**/*.ipynb",
+]

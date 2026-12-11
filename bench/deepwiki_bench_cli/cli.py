@@ -22,6 +22,7 @@ from deepwiki_bench_cli.cli_corpus import register_corpus_commands
 from deepwiki_bench_cli.cli_environment import register_environment_commands
 from deepwiki_bench_cli.cli_inspect import register_inspect_commands
 from deepwiki_bench_cli.cli_questions import register_questions_commands
+from deepwiki_bench_cli.cli_experiment import register_experiment_command
 from deepwiki_bench_cli.cli_run import register_run_command
 
 FORMATS = ("table", "json", "jsonl", "csv")
@@ -320,11 +321,10 @@ class BenchGroup(click.Group):
     sections: ClassVar[dict[str, tuple[str, ...]]] = {
         "Start here": ("init", "doctor", "config"),
         "Prepare": ("scan", "chunks", "questions"),
-        "Evaluate": ("run",),
+        "Evaluate": ("run", "experiment"),
         "Explore": ("inspect",),
         "Utility": ("completion",),
     }
-
     def format_commands(self, ctx: click.Context, formatter: click.HelpFormatter) -> None:
         commands = {name: self.get_command(ctx, name) for name in self.list_commands(ctx)}
         seen: set[str] = set()
@@ -443,6 +443,8 @@ register_run_command(
     confirm_live=_confirm_live,
     cli_error=CliError,
 )
+
+register_experiment_command(cli)
 
 
 # ---------------------------------------------------------------------------

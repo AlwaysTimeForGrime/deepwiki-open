@@ -6,6 +6,7 @@ keywords:
   - agentic-engineering
   - baseline
   - evidence
+status: "Stale"
 ---
 (ado-agentic-loop-pilot-baseline)=
 # Azure DevOps agentic-loop pilot baseline

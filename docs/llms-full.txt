@@ -750,12 +750,36 @@ Before proposing an architectural design or authoring an ADR:
 
 Read the guidance or plan relevant to your task:
 
-- [MyST documentation migration plan](documentation-compiler-spike-plan.myst.md) — approved scope and validation for active docs; excludes `archive/` and `scratchpad/`.
-- [Azure DevOps MCP capability matrix](azure-devops-mcp-matrix.myst.md) — per-tool access and verification status for the full on-premises MCP server.
-- [Azure DevOps MCP upgrade runbook](azure-devops-mcp-upgrade.myst.md) — replay the on-premises delta onto a new Microsoft release without moving published tags.
-- [Commit-keyed CodeQL on the GitHub mirror](codeql-commit-scan.myst.md) — run CodeQL on a mirrored commit and cache the SARIF findings locally.
+## Active documentation
+
+- [Agent workflow](agent-workflow.myst.md) — safe agent workflow for code and documentation changes.
+- [Human workflow](human-workflow.myst.md) — workstation-to-pull-request workflow.
+- [Git tooling](git-tooling.myst.md) — assessed Git Extras commands, Toolbelt availability, and safe use.
 - [Security scanning](security-scanning.myst.md) — Betterleaks, Syft, Grype, Trivy, and OSV-Scanner locally and on demand.
+- [Azure DevOps MCP integration](azure-devops-mcp.myst.md) — on-premises ADO MCP server, credential boundary, PR workflow.
+- [Azure DevOps MCP upgrade runbook](azure-devops-mcp-upgrade.myst.md) — replay the on-premises delta onto a new Microsoft release without moving published tags.
+- [Azure DevOps MCP capability matrix](azure-devops-mcp-matrix.myst.md) — per-tool access and verification status for the full on-premises MCP server.
+- [OpenWiki workflow](openwiki-workflow.myst.md) — regenerate the optional OpenWiki code wiki.
+- [Commit-keyed CodeQL on the GitHub mirror](codeql-commit-scan.myst.md) — run CodeQL on a mirrored commit and cache the SARIF findings locally.
+- [Python SCIP toolchain recommendation](python-scip-toolchain.myst.md) — Pyrefly as the SCIP producer.
+- [Documentation links](links.myst.md) — curated external references.
+- [Documentation compiler spike plan](documentation-compiler-spike-plan.myst.md) — evaluate compiler-backed doc tooling; excludes `archive/` and `scratchpad/`.
+
+## Active plans
+
+None currently active; see archive for historical plans.
+
+## Decisions
+
 - [ADR/AGENTS.md](ADR/AGENTS.md) — architectural and research decision records.
+
+## Generated documentation
+
+- [docs/llms.txt](llms.txt) — generated short documentation index.
+- [docs/llms-full.txt](llms-full.txt) — generated full documentation corpus.
+
+## Archive (historical, not policy)
+
 - [archive/AGENTS.md](archive/AGENTS.md) — historical plans, handoffs, and research; preserve archival material.
 
 <!-- source: docs/AGENTS.myst.md -->
@@ -775,10 +799,37 @@ The adjacent `AGENTS.md` remains the canonical plain-Markdown router; this file 
 
 Read the guidance or plan relevant to your task:
 
-- {ref}`MyST documentation migration plan <documentation-compiler-spike-plan>` — approved scope: docs outside `archive/` and `scratchpad/`; build and link validation are required.
-- [ADR/AGENTS.md](ADR/AGENTS.md) — architectural and research decision records.
-- [archive/AGENTS.md](archive/AGENTS.md) — historical plans, handoffs, and research; preserve archival material.
+## Active documentation
+
+- [Agent workflow](agent-workflow.myst.md) — safe agent workflow for code and documentation changes.
+- [Human workflow](human-workflow.myst.md) — workstation-to-pull-request workflow.
 - [Git tooling](git-tooling.myst.md) — assessed Git Extras commands, Toolbelt availability, and safe use.
+- [Security scanning](security-scanning.myst.md) — Betterleaks, Syft, Grype, Trivy, and OSV-Scanner locally and on demand.
+- [Azure DevOps MCP integration](azure-devops-mcp.myst.md) — on-premises ADO MCP server, credential boundary, PR workflow.
+- [Azure DevOps MCP upgrade runbook](azure-devops-mcp-upgrade.myst.md) — replay the on-premises delta onto a new Microsoft release without moving published tags.
+- [Azure DevOps MCP capability matrix](azure-devops-mcp-matrix.myst.md) — per-tool access and verification status for the full on-premises MCP server.
+- [OpenWiki workflow](openwiki-workflow.myst.md) — regenerate the optional OpenWiki code wiki.
+- [Commit-keyed CodeQL on the GitHub mirror](codeql-commit-scan.myst.md) — run CodeQL on a mirrored commit and cache the SARIF findings locally.
+- [Python SCIP toolchain recommendation](python-scip-toolchain.myst.md) — Pyrefly as the SCIP producer.
+- [Documentation links](links.myst.md) — curated external references.
+- [Documentation compiler spike plan](documentation-compiler-spike-plan.myst.md) — evaluate compiler-backed doc tooling; excludes `archive/` and `scratchpad/`.
+
+## Active plans
+
+None currently active; see archive for historical plans.
+
+## Decisions
+
+- [ADR/AGENTS.md](ADR/AGENTS.md) — architectural and research decision records.
+
+## Generated documentation
+
+- [docs/llms.txt](llms.txt) — generated short documentation index.
+- [docs/llms-full.txt](llms-full.txt) — generated full documentation corpus.
+
+## Archive (historical, not policy)
+
+- [archive/AGENTS.md](archive/AGENTS.md) — historical plans, handoffs, and research; preserve archival material.
 
 <!-- source: docs/CHANGELOG.myst.md -->
 # Changelog
@@ -789,6 +840,96 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+### Added
+
+- Move scheduled updater to ADO
+- Publish traceable pipeline evidence
+- Add read-only MCP reader
+- Deploy MyST docs after main validation
+- Add privacy-bounded Langfuse task tracing
+- Export run metrics to Langfuse
+- Compare run metrics in Langfuse
+- Summarize benchmark repeatability
+- Compare benchmark variants across replicates
+- Add declared metric direction scores
+- Audit question set comparability
+- Add bootstrap uncertainty intervals
+- Add policy-driven benchmark promotion gates
+- Generate changelog with git-cliff
+- Add opt-in full Azure DevOps profile
+- Add commit-keyed CodeQL mirror scan
+- Add Betterleaks and scanner pipeline
+- Add MyST report model
+- Add per-stage summary formatter
+- Add linear run pipeline
+- Add run command
+- Add optional MyST report output
+- Add rerank stage
+- Add purity stage
+- Add generate stage
+- Add SQL store, caches, and markdown claim splitter
+
+### Changed
+
+- Consolidate on the full Azure DevOps profile
+- Retire results hierarchy and legacy commands
+- Drop observability exporter
+- Retire workflow graph and legacy modules
+- Drop the Helix grammar path from markdown claims
+
+### Documentation
+
+- Explain no-commit bump behavior
+- Explain Git HTTP warning
+- Refresh pages and claims for ADO
+- Add router context guidance
+- Add adjunct pilot plan
+- Add agentic loop grand plan
+- Record pilot baseline evidence
+- Record reviewer-policy deferral
+- Document solo-review policy
+- Refresh repository knowledge
+- Document observability operations
+- Clarify ADO hosting authority
+- Record prek switch execution
+- Quote moon passthrough in PowerShell examples
+- Add code search usage guidance
+- Record verified pipeline definition writes
+- Add capability matrix
+- Reconcile matrix with the 2.11.1 release
+- Align matrix with the .3 dist-tags
+- Record the final .5 dist-tags
+- Add the on-premises upgrade runbook
+- Add 2026-12-08 handoff
+- Remove 2026-12-08 handoff
+- Document codemap as a tool
+- Define benchmark output contract
+- Phase-gate implementation reviews
+- Accept ADR 0005
+
+### Fixed
+
+- Preserve push progress output order
+- Route pipeline metadata reads over trusted HTTPS
+- Honor process environment credentials
+- Stabilize generated page ordering
+- Preserve llms source bodies
+- Regenerate
+- Keep non-finite values out of summary
+- Validate output usage before preflight
+- Keep JSON summary schema stable
+- Verify chained stages and rerank baseline
+- Complete removal surface
+- Close final report contract gaps
+- Harden fail-under gate semantics
+- Parse Python with the native tree-sitter grammar
+
+### Performance
+
+- Reduce validation-loop overhead
+
+## [0.0.1] - 2026-12-04
 
 ### Added
 
@@ -859,20 +1000,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Add one-shot PR ship command
 - Show ship progress during long waits
 - Stream Git push progress
-- Move scheduled updater to ADO
-- Publish traceable pipeline evidence
-- Add read-only MCP reader
-- Deploy MyST docs after main validation
-- Add privacy-bounded Langfuse task tracing
-- Export run metrics to Langfuse
-- Compare run metrics in Langfuse
-- Summarize benchmark repeatability
-- Compare benchmark variants across replicates
-- Add declared metric direction scores
-- Audit question set comparability
-- Add bootstrap uncertainty intervals
-- Add policy-driven benchmark promotion gates
-- Generate changelog with git-cliff
 
 ### Changed
 
@@ -927,18 +1054,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Refresh generated indexes
 - Expand agent documentation guidance
 - Align agent PR workflow
-- Explain no-commit bump behavior
-- Explain Git HTTP warning
-- Refresh pages and claims for ADO
-- Add router context guidance
-- Add adjunct pilot plan
-- Add agentic loop grand plan
-- Record pilot baseline evidence
-- Record reviewer-policy deferral
-- Document solo-review policy
-- Refresh repository knowledge
-- Document observability operations
-- Clarify ADO hosting authority
 
 ### Fixed
 
@@ -1006,15 +1121,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fixups
 - Verify local main synchronization
 - Clarify queued validation progress
-- Preserve push progress output order
-- Route pipeline metadata reads over trusted HTTPS
-- Honor process environment credentials
-- Stabilize generated page ordering
 
 ### Performance
 
 - Reuse prepared RAG retriever across requests (#619)
-- Reduce validation-loop overhead
 
 <!-- generated by git-cliff -->
 
@@ -1123,6 +1233,7 @@ keywords:
   - evidence
   - deterministic-checks
   - engineering-workflow
+status: "Stale"
 ---
 (agentic-engineering-loop)=
 # Agentic engineering loop
@@ -1210,6 +1321,7 @@ keywords:
   - agentic-engineering
   - baseline
   - evidence
+status: "Stale"
 ---
 (ado-agentic-loop-pilot-baseline)=
 # Azure DevOps agentic-loop pilot baseline
@@ -2215,6 +2327,49 @@ pwsh.exe -File .\scripts\cz.ps1 bump --dry-run --yes
 
 The release sequence, including baseline-tag setup and post-merge tag publishing, is documented in the [full release procedure](../README.md#changelog-and-versions). In brief, preview the bump, run it on an approved release branch, then generate and review checked-in changelog notes with `pwsh.exe -File .\scripts\cliff.ps1` for the PR. The trusted `main` pipeline validates and publishes an artifact for its `main` checkout and available tags; this is not the release-branch snapshot or a replacement for checked-in notes through the approved PR workflow. Before the first release, establish and publish a baseline tag matching the configured `cz.yaml` version. A normal bump requires at least one eligible conventional commit after that tag; if `HEAD` is at the baseline, `[NO_COMMITS_FOUND]` means no release was produced. Do not use `--allow-no-commit` unless a version-only release is intended.
 
+<!-- source: docs/index.myst.md -->
+<!-- generated by scripts/generate_llms_txt.py; run with --check in CI -->
+
+# Documentation site map
+
+This page is auto-generated from the docs/ corpus by
+`scripts/generate_llms_txt.py`. Do not hand-edit.
+Archive material under `docs/archive/` and `docs/scratchpad/` is excluded.
+
+## Root
+
+- [Documentation router](AGENTS.md) - Read the guidance or plan relevant to your task:
+- [Documentation router](AGENTS.myst.md) - Read the guidance or plan relevant to your task:
+- [Changelog](CHANGELOG.myst.md) - All notable changes to this project will be documented in this file.
+- [Agent workflow](agent-workflow.myst.md) - This guide supplements the repository-wide agent instructions and the nearest `AGENTS.md` for the area being changed. See the human workflow for interactive workstation and pull-request operations.
+- [Agentic engineering loop](agentic-engineering-loop.myst.md) - This repository treats agentic engineering as an iterative evidence process, not as a sequence of successful-looking tool calls. Agents can propose hypotheses and changes; explicit contracts define acceptance; executable evidence tests the proposed change against those contracts; counterexamples refine the implementation or the contract.
+- [Azure DevOps agentic-loop pilot baseline](agentic-loop-baseline.myst.md) - This is the first end-to-end ADO pilot observation, not a before/after comparison. One successful run establishes a baseline; it does not show that the loop improved engineering outcomes.
+- [Azure DevOps MCP capability matrix](azure-devops-mcp-matrix.myst.md) - This matrix covers `azure-devops-full` from
+- [Azure DevOps MCP on-premises upgrade runbook](azure-devops-mcp-upgrade.myst.md) - This runbook keeps the on-premises fork current without moving published tags
+- [Azure DevOps MCP integration](azure-devops-mcp.myst.md) - This repository can mount the community `@ahouben/azure-devops-mcp` server into the current OMP or OpenCode session. It targets the LAN Azure DevOps Server collection over HTTPS; it does not make CI depend on that server.
+- [Commit-keyed CodeQL on the GitHub mirror](codeql-commit-scan.myst.md) - The on-premises repository does not have GitHub Advanced Security. CodeQL runs
+- [Documentation Compiler/AST Spike Plan](documentation-compiler-spike-plan.myst.md) - The MyST migration is decided for authored documentation under `docs/` except `docs/archive/` and `docs/scratchpad/`; it is not yet complete. This plan evaluates compiler-backed tooling and does not reopen that migration decision.
+- [Git tooling for repository work](git-tooling.myst.md) - This guide records which installed Git helpers add value to this repository's agent workflow. They are optional conveniences, not dependencies of the project or correctness contracts.
+- [Human workflow](human-workflow.myst.md) - This guide covers the normal path from a local change to a validated pull request. The shorter agent workflow explains the non-interactive and worktree-safety rules for automated contributors. Repository-specific commands and constraints live in the root AGENTS.md.
+- [Documentation site map](index.myst.md) - This page is auto-generated from the docs/ corpus by
+- [Documentation Links](links.myst.md) - ::::{tab-set}
+- [OpenWiki workflow](openwiki-workflow.myst.md)
+- [Python SCIP toolchain recommendation](python-scip-toolchain.myst.md) - Use **Pyrefly as the SCIP producer** for the Python investigation workflow. `scip-python` was tested and dropped: its bundled Pyright rejected the configured Python 3.14 version and resolved Python 3.11 standard-library symbols, and the generated index used an unspecified position encoding the consumer cannot read. The experiment now carries a single SCIP arm, so there is no producer-vs-producer comparison left to interpret. This does not prove that Pyrefly's environment resolution or index coverage is complete.
+- [Security scanning](security-scanning.myst.md) - The repository has two security layers: a fast secret scan in the pre-commit
+
+## ADR
+
+- [Documentation hygiene: generate docs and enforce integrity checks](ADR/0002-documentation-hygiene.myst.md)
+- [0003 bench refactoring sprints](ADR/0003-bench-refactoring-sprints.myst.md)
+- [Benchmark output is an optional MyST report at a caller-supplied path](ADR/0005-benchmark-output-contract.myst.md)
+- [Architecture Decision Records](ADR/AGENTS.md) - This directory contains architectural and research decision records. Read the relevant ADR before work that may affect its decision. Check each record’s **Status**, **Supersedes**, and **Related** fields; distinguish accepted decisions from proposals and open questions. Preserve decision history and cross-references when updating records.
+
+## plans
+
+- [Bench interface design: one optional MyST report](plans/2026-12-08-bench-interface-design.myst.md) - Implemented. ADR 0005 is
+- [Bench Output Contract Implementation Plan](plans/2026-12-08-bench-output-contract-implementation.myst.md) - **For agentic workers:** Hybrid execution: implement Tasks 1–13 natively, with phase-gated reviews after Tasks 5, 8, and 11 and a final whole-branch review. Steps use checkbox (`- [ ]`) syntax for tracking.
+- [Agentic Loop Friction: Investigation and Remediation Plan](plans/agentic-loop-friction-remediation-plan.myst.md) - Plan and implementation record. This document records repository-visible workflow friction and code-level
+
 <!-- source: docs/links.myst.md -->
 ---
 title: "Documentation Links"
@@ -2345,6 +2500,7 @@ keywords:
   - myst
   - context-economy
   - design
+status: "Stale"
 ---
 
 # Bench interface design: one optional MyST report
@@ -2716,6 +2872,7 @@ keywords:
   - implementation-plan
   - adr-0005
   - myst
+status: "Stale"
 ---
 
 # Bench Output Contract Implementation Plan
@@ -3706,6 +3863,8 @@ git commit -m "test(bench): verify output contract"
 
 ### Task 14: Final whole-branch review
 
+**Status:** Abandoned — plan marked Stale; ADR-0005 accepted via PR #85. No whole-branch review performed.
+
 - [ ] **Step 1: Dispatch a fresh reviewer**
 
 Review the full branch diff from `566b5b6` to `HEAD` against ADR-0005 and this plan. The reviewer must return spec-compliance and quality verdicts.
@@ -3742,6 +3901,7 @@ keywords:
   - friction
   - measurement
   - plan
+status: "Stale"
 ---
 (agentic-loop-friction-plan)=
 # Agentic Loop Friction: Investigation and Remediation Plan
@@ -4129,6 +4289,19 @@ only pre-change measurements.
 - [Agentic engineering loop](../agentic-engineering-loop.myst.md)
 - [Azure DevOps pilot baseline](../agentic-loop-baseline.myst.md)
 - [Repository research philosophy](../../README.md#research-philosophy)
+
+<!-- source: docs/python-scip-toolchain.myst.md -->
+# Python SCIP toolchain recommendation
+
+Use **Pyrefly as the SCIP producer** for the Python investigation workflow. `scip-python` was tested and dropped: its bundled Pyright rejected the configured Python 3.14 version and resolved Python 3.11 standard-library symbols, and the generated index used an unspecified position encoding the consumer cannot read. The experiment now carries a single SCIP arm, so there is no producer-vs-producer comparison left to interpret. This does not prove that Pyrefly's environment resolution or index coverage is complete.
+
+Retain the generated SCIP consumer to query Pyrefly's index. SCIP occurrences are reference evidence, not call edges. Keep them separate from Pyrefly's native reference and call-hierarchy results, and verify source locations. Pyrefly and an index produced by Pyrefly are dependent evidence, not independent corroboration.
+
+The fixture gold now enumerates complete reference and edge sets for all 20 queries, and the medium snapshot has only reviewed anchors rather than complete reference or edge gold. Pyrefly's native reference query and its SCIP index agree on ordinary references but diverge on alias imports and override inclusion; those are operation semantics, not an environment-matched ranking. Do not infer general precision, recall, or coverage from those results. Keep the original comparison's environment and timing caveats intact; this recommendation does not retroactively make it a matched comparison.
+
+The restored bounded-snapshot configuration and recorded indexing invocation point to an interpreter under the original temporary uv environment. `pyrefly dump-config --full` confirmed that path; overriding it with the retained pinned venv changed the reported site-packages path, but still reported base-runtime paths under the original Scoop installation. A new controlled reprobe in `results/followup/environment/pinned-runtime-reprobe/` instead used the restored CPython 3.14.9 runtime and explicitly supplied the retained pinned site-packages; Pyrefly returned the `BaseModel` declaration from that pinned Pydantic package, and its three-file bounded `check` exited 0. The reprobe is documented in that directory and archived as `C:/Projects/python-scip-evidence/pinned-runtime-reprobe.tar.gz` (SHA-256 `72eb9ff0e8d7902ad2fdf3cf9ad17ffd7361d4994bb2178201f3f73765130402`). This verifies one dependency binding under the corrected paths, not every import or the historical index's inputs; full environment verification remains incomplete.
+
+The original comparison archive is `C:/Projects/python-scip-evidence/original-run-gcpzfziu/original-evidence.tar`; its SHA-256 manifest is `C:/Projects/python-scip-evidence/original-run-gcpzfziu/sha256-manifest.json`, with the independently restore-verified tree at `C:/Projects/python-scip-evidence/original-run-gcpzfziu-restore-a563zafp/`. Follow-up evidence is archived at `C:/Projects/python-scip-evidence/followup-j5_wl_a3/followup-evidence.zip` (SHA-256 `14dce1b81a7e5f49c30639913f3c349e020769a64ce1314290ce4b0d4143c639`), with manifest `C:/Projects/python-scip-evidence/followup-j5_wl_a3/sha256-manifest.json`, restore verification `C:/Projects/python-scip-evidence/followup-j5_wl_a3/verification.json`, and restored tree `C:/Projects/python-scip-evidence/followup-j5_wl_a3-restore-644ipqzc/`. The follow-up restore verified 34,349 files with no missing, extra, or mismatched files. The working follow-up environment notes and summary remain in `results/followup/environment/`; the archive is local evidence storage, not an off-machine backup.
 
 <!-- source: docs/security-scanning.myst.md -->
 ---

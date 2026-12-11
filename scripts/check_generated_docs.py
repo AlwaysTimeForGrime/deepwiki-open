@@ -2,7 +2,7 @@
 """Check that all generated documentation surfaces are current.
 
 Supported generator:
-- llms: scripts/generate_llms_txt.py --check
+- llms: scripts/generate_llms_txt.py --check (also generates docs/index.myst.md)
 """
 
 from __future__ import annotations

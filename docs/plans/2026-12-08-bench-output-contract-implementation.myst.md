@@ -7,6 +7,7 @@ keywords:
   - implementation-plan
   - adr-0005
   - myst
+status: "Stale"
 ---
 
 # Bench Output Contract Implementation Plan
@@ -996,6 +997,8 @@ git commit -m "test(bench): verify output contract"
 ---
 
 ### Task 14: Final whole-branch review
+
+**Status:** Abandoned — plan marked Stale; ADR-0005 accepted via PR #85. No whole-branch review performed.
 
 - [ ] **Step 1: Dispatch a fresh reviewer**
 
