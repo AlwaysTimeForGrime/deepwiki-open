@@ -150,13 +150,13 @@ def test_run_rejects_unsupported_stage(tmp_path: Path) -> None:
             "--questions",
             str(questions),
             "--stages",
-            "retrieve,decider",
+            "retrieve,bogus",
             "--dry-run",
         ],
     )
 
     assert result.exit_code == 2
-    assert "decider" in result.output
+    assert "bogus" in result.output
 
 
 def test_run_accepts_rerank_stage(tmp_path: Path, monkeypatch) -> None:

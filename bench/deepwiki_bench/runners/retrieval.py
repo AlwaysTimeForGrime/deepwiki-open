@@ -101,6 +101,7 @@ class RetrievalRunner:
         prepared: PreparedRetrieval | None = None,
         progress: Progress | None = None,
         on_run_dir: Callable[[Path], None] | None = None,
+        context_map: dict[tuple[str, int], str] | None = None,
     ) -> RunResult:
         if spec.provider is None or spec.model is None:
             raise ValueError("retrieval requires provider and model")
@@ -119,7 +120,7 @@ class RetrievalRunner:
                 on_run_dir(run_dir)
             if progress:
                 progress("embed-documents", 0, len(prepared.chunks))
-            vectors = _document_vectors(spec, provider, prepared)
+            vectors = _document_vectors(spec, provider, prepared, context_map)
             if len(vectors) != len(prepared.chunks):
                 raise RuntimeError(
                     f"provider returned {len(vectors)} document vectors for {len(prepared.chunks)} chunks"
@@ -222,13 +223,29 @@ def _extensions(spec: RunSpec) -> tuple[str, ...]:
     return suffixes
 
 
-def _document_vectors(spec: RunSpec, provider: Any, prepared: PreparedRetrieval) -> list[list[float]]:
+def _embed_text(chunk: Chunk, context_map: dict[tuple[str, int], str] | None) -> str:
+    """Chunk text with graph-derived context prepended, when supplied."""
+    if not context_map:
+        return chunk.text
+    context = context_map.get((chunk.file, chunk.start_line))
+    return f"{context}\n\n{chunk.text}" if context else chunk.text
+
+
+def _document_vectors(
+    spec: RunSpec,
+    provider: Any,
+    prepared: PreparedRetrieval,
+    context_map: dict[tuple[str, int], str] | None = None,
+) -> list[list[float]]:
     if spec.provider == "voyage-context" and hasattr(provider, "embed_document_groups"):
         # Groups are emitted by first chunk index, which is the corpus order.
         # The flattened provider response must be mapped back to chunk indices;
         # sorting group names alone would silently permute vectors.
         files = sorted(prepared.groups, key=lambda file: prepared.groups[file][0])
-        groups = [[prepared.chunks[index].text for index in prepared.groups[file]] for file in files]
+        groups = [
+            [_embed_text(prepared.chunks[index], context_map) for index in prepared.groups[file]]
+            for file in files
+        ]
         vectors = list(provider.embed_document_groups(groups))
         expected = sum(len(group) for group in groups)
         if len(vectors) != expected:
@@ -244,7 +261,7 @@ def _document_vectors(spec: RunSpec, provider: Any, prepared: PreparedRetrieval)
         if any(vector is None for vector in mapped):
             raise RuntimeError("grouped embedding response did not cover every chunk")
         return [vector for vector in mapped if vector is not None]
-    return list(provider.embed_documents([chunk.text for chunk in prepared.chunks]))
+    return list(provider.embed_documents([_embed_text(chunk, context_map) for chunk in prepared.chunks]))
 
 
 def _rank(
@@ -298,7 +315,7 @@ def _usage(spec: RunSpec, provider: Any, prepared: PreparedRetrieval) -> Usage:
 
 
 def _manifest_base(spec: RunSpec, prepared: PreparedRetrieval) -> dict[str, Any]:
-    unit = prepared.chunks[0].budget_unit if prepared.chunks else "chars"
+    unit = prepared.chunks[0].budget_unit if prepared.chunks else "non_whitespace_chars"
     variants = sorted({chunk.variant for chunk in prepared.chunks})
     strategy = variants[0] if len(variants) == 1 else "mixed"
     fallback_chunks = sum(1 for chunk in prepared.chunks if chunk.variant != spec.chunker)

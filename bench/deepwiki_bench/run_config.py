@@ -9,7 +9,7 @@ from .config import RunSpec
 
 __all__ = ["KNOWN_STAGES", "RunConfig"]
 
-KNOWN_STAGES: tuple[str, ...] = ("retrieve", "rerank", "purity", "generate")
+KNOWN_STAGES: tuple[str, ...] = ("retrieve", "rerank", "decider", "purity", "generate")
 
 
 @dataclass(frozen=True)
@@ -35,6 +35,11 @@ class RunConfig:
     max_cost: float = 5.0
     rerank_model: str = "rerank-3"
     rerank_top_n: int = 20
+    context_file: Path | None = None
+    decider_model: str = "pplx-decider-v1.3"
+    decider_mode: str = "pointwise"
+    decider_top_k: int = 100
+    decider_pack_size: int = 25
     generate_model: str = "gpt-5.4-mini"
     generate_modules: int = 10
 
@@ -61,6 +66,12 @@ class RunConfig:
             raise ValueError("top_k must be positive")
         if self.rerank_top_n < 1:
             raise ValueError("rerank_top_n must be positive")
+        if self.decider_mode not in ("pointwise", "packed"):
+            raise ValueError("decider_mode must be 'pointwise' or 'packed'")
+        if self.decider_top_k < 1:
+            raise ValueError("decider_top_k must be positive")
+        if self.decider_pack_size < 1:
+            raise ValueError("decider_pack_size must be positive")
         if self.generate_modules < 1:
             raise ValueError("generate_modules must be positive")
         if not self.k_values or any(k < 1 for k in self.k_values):
