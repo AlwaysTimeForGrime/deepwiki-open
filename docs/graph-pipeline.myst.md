@@ -105,6 +105,18 @@ produced from a different working directory can carry two project identities,
 after which every reference looks external and the writers produce plausible but
 wrong edges. `structure.py` refuses to run when the overlap drops below half.
 
+### Committing
+
+The commit hooks run `python scripts/deptry_check.py`, so an interpreter named
+`python` has to be on `PATH`; on Windows the `py` launcher alone is not enough
+and the hook fails with "program not found" before any other check runs.
+
+A `bench.toml` at the repository root also breaks six tests: the CLI resolves
+that filename against the working directory, so it shadows the configuration
+files the CLI tests create in their temporary directories. Run configurations
+belong inside `bench/`, where they are found when the CLI is run from there and
+are invisible from the root.
+
 ## What is next
 
 1. **Incremental sync.** A one-line edit currently costs a full rebuild and a
