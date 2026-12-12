@@ -57,7 +57,7 @@ The following CLI tools are installed in this environment (note: repo-level conf
 - Use conventional commit subjects: `type(scope): summary`. The scope describes the changed subsystem, not the author or agent; scopes are open vocabulary, not a fixed list.
 - Use `feat` and `fix` for feature and bug work; use `docs`, `test`, `build`, `ci`, `refactor`, `perf`, or `chore` when those better describe the change.
 - Mark breaking changes with `!` in the subject or a `BREAKING CHANGE:` footer.
-- Commit non-interactively with a conventional subject. The local `commit-msg` hook and PR Build Validation run `cz check`; do not bypass them with `--no-verify`.
+- Commit non-interactively with a conventional subject. PR Build Validation runs `cz check`; do not bypass it with `--no-verify`.
 - **Release safety:** `cz bump` changes the version/changelog and creates a Git commit and tag; run it only when explicitly requested and after a release baseline exists.
 - See [the agent workflow](docs/agent-workflow.myst.md) for the end-to-end agent checklist.
 

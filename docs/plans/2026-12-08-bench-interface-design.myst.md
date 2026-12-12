@@ -8,7 +8,7 @@ keywords:
   - myst
   - context-economy
   - design
-status: "Stale"
+status: "Implemented"
 ---
 
 # Bench interface design: one optional MyST report
@@ -202,7 +202,7 @@ description: "Recall, MRR, purity, and provenance for one benchmark run."
 date: "2026-12-08T22:10:00Z"
 run_id: "20261208T2210Z"
 repo: "codex-rs"
-revision: "f67868d050"
+revision: "0000000"
 dirty: false
 stages: ["retrieve", "rerank"]
 provider: "voyage-context"
@@ -293,10 +293,7 @@ relative weight.
 | Module | Lines | Change |
 | --- | ---: | --- |
 | `runio.py` | 262 | Replace run-directory I/O with report writing and temp workspace |
-| `recipes.py` | 477 | Replace workflow compilation with a linear stage list |
-| `workflow*.py` | 1,279 | Remove the graph kernel; a small pipeline runner replaces it |
 | `cli.py` | 638 | Reduce wiring; one command tree, fewer shared helpers |
-| `cli_retrieve.py` | 262 | Become `cli_run.py` with the `run` contract |
 | `cli_render.py` | 219 | Keep only the compact summary renderer |
 | `promotion_gate.py` | 216 | Keep as a library; no CLI surface in v1 |
 

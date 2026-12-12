@@ -129,7 +129,7 @@ ci(azure): validate pull-request commits
 
 Commit types and scopes make agent changes machine-readable; git-cliff turns release-relevant Conventional Commits into categorized changelog notes.
 
-The local `commit-msg` hook runs `cz check`. Azure Build Validation and GitHub Actions validate all commits in each PR range. Git-generated merge messages beginning with `Merge` are allowed.
+Azure Build Validation and GitHub Actions validate all commits in each PR range. Git-generated merge messages beginning with `Merge` are allowed.
 
 For interactive human use on Windows:
 

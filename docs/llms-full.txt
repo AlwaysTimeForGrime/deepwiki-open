@@ -140,10 +140,6 @@ Compliance is confirmed by deterministic scripts and tests, not by convention:
   stale detection, and generator/checker wiring.
 * `.pre-commit-config.yaml` and the docs CI workflow run the applicable checks.
   CI remains authoritative when a hook is skipped.
-* Once the bench-results implementation is available, its
-  `deepwiki-bench results index --check` check is registered with generated-doc
-  validation, as required by ADR 0001.
-
 A repository implementation review during this template conversion identified
 items that should be reconciled with these accepted contracts before claiming
 full conformance: the current docs generator explicitly excludes
@@ -1544,10 +1540,7 @@ the file remains valid.
 ### Proposed Solution Outline
 
 ```
-scripts/ado_adr_sync.ps1        # project one or all ADRs
 scripts/ado_adr_delete.ps1      # delete by tag (supersede path) — exists
-azure-pipelines.yml             # job: on docs/ADR/** changes
-moon.yml                        # root:ado-adr-sync, root:ado-adr-delete
 ```
 
 Mapping:
@@ -3291,9 +3284,9 @@ This guide records which installed Git helpers add value to this repository's ag
 
 ## Inventory and availability
 
-The inspected `C:\Program Files\Git\mingw64\bin` directory contained 80 `git-*` executable entries (79 shell scripts and one Windows executable). `git extras --version` reported 7.2.0. The local `git extras --help` lookup fails because its man page is missing; use the upstream [Git Extras command catalog](https://github.com/tj/git-extras/blob/main/Commands.md) for descriptions.
+The inspected `C:\Program Files\Git\ucrt64\bin` directory contained 88 `git-*` executable entries (Git Extras). `git extras --version` reported 7.6.0-dev. Use the upstream [Git Extras command catalog](https://github.com/tj/git-extras/blob/main/Commands.md) for descriptions.
 
-The separate [`nvie/git-toolbelt`](https://github.com/nvie/git-toolbelt) command set was not present in that directory or discoverable in the Git Bash `PATH` used for this review. Distinctive commands such as `git-current-branch`, `git-modified-since`, `git-diff-since`, `git-cleanup`, and `git-fixup` were unavailable. `git-root`, `git-local-commits`, and `git-wip` do exist, but are Git Extras commands here; their presence does not mean Toolbelt is installed. No repository workflow depends on Toolbelt.
+The separate [`nvie/git-toolbelt`](https://github.com/nvie/git-toolbelt) command set is also installed alongside Git Extras. Its distinctive commands — `git-current-branch`, `git-modified-since`, `git-diff-since`, `git-cleanup`, `git-fixup`, `git-brv`, `git-delta`, `git-missing`, `git-root`, and `git-show-tree` — are available. `git-current-branch`, `git-modified-since`, and `git-root` read working-tree state; `git-cleanup`, `git-fixup`, `git-fixup-with`, and `git sync` mutate branches or history and should not be run as routine agent steps without explicit authorization. No repository workflow depends on either Git Extras or Toolbelt.
 
 The inventory covered every `git-*` entry, checked file types, and screened command sources for common repository, filesystem, and network side effects. Only read-only candidates were executed; mutating, networked, interactive, and credential-facing helpers were not run against the supplied worktree.
 
@@ -3602,7 +3595,7 @@ fix(api): preserve request-local history
 ci(azure): validate pull-request commits
 ```
 
-The `commit-msg` hook runs `cz check`. On Windows, use the interactive Commitizen helper if desired:
+On Windows, use the interactive Commitizen helper if desired:
 
 ```powershell
 pwsh.exe -File .\scripts\cz.ps1 commit
@@ -3827,7 +3820,7 @@ keywords:
   - myst
   - context-economy
   - design
-status: "Stale"
+status: "Implemented"
 ---
 
 # Bench interface design: one optional MyST report
@@ -4021,7 +4014,7 @@ description: "Recall, MRR, purity, and provenance for one benchmark run."
 date: "2026-12-08T22:10:00Z"
 run_id: "20261208T2210Z"
 repo: "codex-rs"
-revision: "f67868d050"
+revision: "0000000"
 dirty: false
 stages: ["retrieve", "rerank"]
 provider: "voyage-context"
@@ -4112,10 +4105,7 @@ relative weight.
 | Module | Lines | Change |
 | --- | ---: | --- |
 | `runio.py` | 262 | Replace run-directory I/O with report writing and temp workspace |
-| `recipes.py` | 477 | Replace workflow compilation with a linear stage list |
-| `workflow*.py` | 1,279 | Remove the graph kernel; a small pipeline runner replaces it |
 | `cli.py` | 638 | Reduce wiring; one command tree, fewer shared helpers |
-| `cli_retrieve.py` | 262 | Become `cli_run.py` with the `run` contract |
 | `cli_render.py` | 219 | Keep only the compact summary renderer |
 | `promotion_gate.py` | 216 | Keep as a library; no CLI surface in v1 |
 
@@ -4199,7 +4189,7 @@ keywords:
   - implementation-plan
   - adr-0005
   - myst
-status: "Stale"
+status: "Implemented"
 ---
 
 # Bench Output Contract Implementation Plan
@@ -4281,7 +4271,7 @@ def _report() -> BenchmarkReport:
         run_id="20261208T2210Z",
         provenance=ReportProvenance(
             repo_path="C:/repo/codex-rs",
-            repo_revision="f67868d050",
+            repo_revision="0000000",
             repo_dirty=False,
             questions_digest="abc123",
             bench_version="0.1.0",
