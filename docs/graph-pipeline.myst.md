@@ -151,6 +151,26 @@ files the CLI tests create in their temporary directories. Run configurations
 belong inside `bench/`, where they are found when the CLI is run from there and
 are invisible from the root.
 
+## What it assumes about source shape
+
+Two places read Python by shape rather than by a language rule, and both fail
+closed:
+
+- A method's receiver is identified by position, not by the name `self` or `cls`.
+  `def __init_subclass__(subcls, **kwargs)` is legal Python; identifying the
+  receiver by name would treat it as a one-parameter function and break override
+  matching.
+- Registry dispatch requires an `__init_subclass__` that stores the new subclass
+  in a class-level mapping, a guard read through `getattr`, and a sibling method
+  that indexes the same mapping. Registration by decorator, by
+  `__subclasses__()`, or through an entry point produces no edges rather than a
+  guess.
+
+Everything else the writers compare against is a CPython protocol name
+(`__init__`, `__init_subclass__`, `__name__`), a field of the standard `ast`
+module, or a wire format from a dependency: SCIP symbol punctuation, `file:///`
+URIs from LSP, and `LIST<…>` / `NOTHING` / `NULL` from Neo4j's `valueType`.
+
 ## What is next
 
 1. **Incremental sync.** A one-line edit currently costs a full rebuild and a
