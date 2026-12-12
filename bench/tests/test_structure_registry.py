@@ -1,10 +1,10 @@
 """Registry detection used to derive dispatch edges.
 
 The graph links a factory to the classes it can return by recognising the
-self-registration idiom, not by name: ``__init_subclass__`` writes the subclass
-into a registry under one of its attributes, and a sibling method reads that
-registry. These cover the detection, including the trap that the registry write
-is also a subscript and must not be mistaken for the factory.
+self-registration idiom, not by name: ``__init_subclass__`` stores the subclass
+in a class-level mapping under one of its attributes, and a sibling method reads
+that same mapping. These cover the detection, including the trap that the mapping
+write is also a subscript and must not be mistaken for the factory.
 """
 
 from __future__ import annotations
@@ -42,18 +42,22 @@ class Beta(Streamer):
 
 
 def _classes(source: str) -> dict[str, ast.ClassDef]:
-    return {node.name: node for node in ast.parse(source).body if isinstance(node, ast.ClassDef)}
+    return {
+        node.name: node
+        for node in ast.parse(source).body
+        if isinstance(node, ast.ClassDef)
+    }
 
 
 def test_factory_is_the_method_that_reads_the_registry():
     found = subclass_registry(_classes(REGISTRY)["Streamer"])
 
     assert found is not None
-    factory, line, attribute, base = found
+    factory, line, attribute, registry = found
     assert factory == "create"
     assert line > 1
     assert attribute == "provider"
-    assert base == "Streamer"
+    assert registry == "_registry"
 
 
 def test_class_without_registration_is_not_a_dispatch_base():
@@ -67,6 +71,29 @@ def test_class_literal_reads_only_string_attributes():
 
     assert class_literal(classes["Alpha"], "provider") == "alpha"
     assert class_literal(classes["Alpha"], "missing") is None
+
+
+def test_registry_name_is_not_assumed():
+    source = '''
+class Plugin:
+    _providers = {}
+
+    def __init_subclass__(subcls, **kwargs):
+        super().__init_subclass__(**kwargs)
+        if kind := getattr(subcls, "kind", None):
+            Plugin._providers[kind] = subcls
+
+    @classmethod
+    def create(cls, kind):
+        return Plugin._providers[kind]
+'''
+    found = subclass_registry(_classes(source)["Plugin"])
+
+    assert found is not None
+    factory, _, attribute, registry = found
+    assert factory == "create"
+    assert attribute == "kind"
+    assert registry == "_providers"
 
 
 def test_unconditional_registration_has_no_attribute_guard():
@@ -84,7 +111,7 @@ class Base:
     found = subclass_registry(_classes(source)["Base"])
 
     assert found is not None
-    factory, _, attribute, base = found
+    factory, _, attribute, registry = found
     assert factory == "build"
     assert attribute == ""
-    assert base == "Base"
+    assert registry == "_registry"

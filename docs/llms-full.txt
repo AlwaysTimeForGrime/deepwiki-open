@@ -3367,10 +3367,12 @@ out from a factory method defeats a static call graph: the factory returns one o
 N classes, and the graph records no edge from it to any of them.
 
 `structure.py` detects the shape without relying on names: a method called
-``__init_subclass__`` assigns into ``<Base>._registry`` keyed by an attribute
-that ``getattr`` reads, and a sibling method indexes that registry. It then takes
-the ``INHERITS`` closure of the base and keeps the subclasses that declare the
-guard attribute as a literal.
+``__init_subclass__`` stores the new subclass in a class-level mapping, keyed by
+an attribute that ``getattr`` reads, and a sibling method indexes that same
+mapping. The mapping attribute is whatever the assignment targets — ``_registry``
+is not assumed, and a differently named mapping is found the same way. It then
+takes the ``INHERITS`` closure of the base and keeps the subclasses that declare
+the guard attribute as a literal.
 
 ```
 (impl:Class)-[:REGISTERED_IN {attribute, value}]->(base:Class)
@@ -3384,9 +3386,13 @@ argument: any registered subclass is a candidate. For this repository that is
 method is two, so the dispatch edge is the difference between "two callers" and
 "two callers and six implementations behind a registry".
 
-The registry *write* is also a subscript on ``_registry``, which is why the
-factory is identified by a load-context read rather than by the first method that
-mentions the registry.
+The registry *write* is also a subscript on the mapping, which is why the factory
+is identified by a load-context read rather than by the first method that mentions
+the registry.
+
+The detector matches one shape and emits nothing for the others: registration by
+decorator, by ``__subclasses__()``, or through an entry point is not recognised.
+It fails closed rather than guessing.
 
 ## What was measured and rejected
 

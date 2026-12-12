@@ -32,24 +32,28 @@ def module_of(path: Path, root: Path) -> str:
     return ".".join(parts)
 
 
-def subclass_registry(cls: ast.ClassDef) -> tuple[str, str, str] | None:
+def subclass_registry(cls: ast.ClassDef) -> tuple[str, int, str, str] | None:
     """Detect the self-registration idiom in a class.
 
-    Returns ``(factory, attribute, base)`` when the class carries an
-    ``__init_subclass__`` that writes the subclass into a registry keyed by one
-    of its attributes, and has a method that reads that registry.
+    Returns ``(factory, factory_line, guard_attribute, registry_attribute)`` when
+    the class has an ``__init_subclass__`` that stores the new subclass in a
+    class-level mapping, and another method that reads that same mapping.
 
-    This is a shape, not a name convention: the base is whichever class name the
-    assignment is made through, the guard is whichever attribute ``getattr``
-    reads, and the factory is whichever method indexes the registry.
+    Nothing here names the repository's classes or its attribute conventions: the
+    mapping attribute is whatever the assignment targets, the guard is whatever
+    ``getattr`` reads, and the factory is whichever sibling method indexes that
+    mapping. A different name for the mapping is found just as well as
+    ``_registry``; a different registration mechanism is not this shape and is
+    simply not matched.
     """
-    register_base = None
+    registry = None
     guard = None
     for node in cls.body:
         if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             continue
         if node.name != "__init_subclass__":
             continue
+        cls_arg = node.args.args[0].arg if node.args.args else "cls"
         for inner in ast.walk(node):
             if (
                 isinstance(inner, ast.Call)
@@ -61,23 +65,24 @@ def subclass_registry(cls: ast.ClassDef) -> tuple[str, str, str] | None:
             ):
                 guard = inner.args[1].value
         for inner in ast.walk(node):
-            target = (
-                inner.targets[0]
-                if isinstance(inner, ast.Assign)
-                else (inner.target if isinstance(inner, ast.AugAssign) else None)
-            )
-            if target is None:
+            if isinstance(inner, ast.Assign):
+                target, value = inner.targets[0], inner.value
+            elif isinstance(inner, ast.AugAssign):
+                target, value = inner.target, inner.value
+            else:
                 continue
-            if isinstance(target, ast.Subscript):
-                target = target.value
+            if not isinstance(value, ast.Name) or value.id != cls_arg:
+                continue  # not storing the subclass itself
+            if not isinstance(target, ast.Subscript):
+                continue
+            container = target.value
             if (
-                isinstance(target, ast.Attribute)
-                and target.attr == "_registry"
-                and isinstance(target.value, ast.Name)
+                isinstance(container, ast.Attribute)
+                and isinstance(container.value, (ast.Name, ast.Attribute))
             ):
-                register_base = target.value.id
+                registry = container.attr
                 break
-    if register_base is None:
+    if registry is None:
         return None
 
     factory = None
@@ -91,13 +96,13 @@ def subclass_registry(cls: ast.ClassDef) -> tuple[str, str, str] | None:
                 isinstance(inner, ast.Subscript)
                 and isinstance(inner.ctx, ast.Load)
                 and isinstance(inner.value, ast.Attribute)
-                and inner.value.attr == "_registry"
+                and inner.value.attr == registry
             ) or (
                 isinstance(inner, ast.Call)
                 and isinstance(inner.func, ast.Attribute)
                 and inner.func.attr == "get"
                 and isinstance(inner.func.value, ast.Attribute)
-                and inner.func.value.attr == "_registry"
+                and inner.func.value.attr == registry
             )
             if reads:
                 factory = node
@@ -106,7 +111,7 @@ def subclass_registry(cls: ast.ClassDef) -> tuple[str, str, str] | None:
             break
     if factory is None:
         return None
-    return factory.name, factory.lineno, guard or "", register_base
+    return factory.name, factory.lineno, guard or "", registry
 
 
 def class_literal(cls: ast.ClassDef, attribute: str) -> str | None:
@@ -151,7 +156,7 @@ def derive_dispatch(session, root: Path) -> tuple[int, int]:
             classes[(path.as_posix(), node.lineno)] = node
             found = subclass_registry(node)
             if found:
-                factory_name, factory_line, attribute, register_base = found
+                factory_name, factory_line, attribute, registry = found
                 bases.append(
                     (
                         path.as_posix(),
@@ -160,14 +165,14 @@ def derive_dispatch(session, root: Path) -> tuple[int, int]:
                         factory_name,
                         factory_line,
                         attribute,
-                        register_base,
+                        registry,
                     )
                 )
     if not bases:
         return 0, 0
 
     rows = []
-    for path, line, name, factory, factory_line, attribute, register_base in bases:
+    for path, line, name, factory, factory_line, attribute, registry in bases:
         impls = [
             dict(r)
             for r in session.run(
@@ -196,7 +201,7 @@ def derive_dispatch(session, root: Path) -> tuple[int, int]:
                     "factory_line": factory_line,
                     "attribute": attribute,
                     "value": value or "",
-                    "base": register_base,
+                    "registry": registry,
                 }
             )
 
@@ -209,10 +214,10 @@ def derive_dispatch(session, root: Path) -> tuple[int, int]:
             MATCH (factory:Function {path: row.base_path, line_number: row.factory_line})
             MERGE (impl)-[reg:REGISTERED_IN]->(base)
               SET reg.attribute = row.attribute, reg.value = row.value,
-                  reg.source = 'ast'
+                  reg.registry = row.registry, reg.source = 'ast'
             MERGE (factory)-[d:DISPATCHES_TO]->(impl)
               SET d.attribute = row.attribute, d.value = row.value,
-                  d.method = 'self-registration',
+                  d.registry = row.registry, d.method = 'self-registration',
                   d.confidence = 'over-approximation',
                   d.source = 'ast+inherits'
         """,
