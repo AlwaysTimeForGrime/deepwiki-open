@@ -61,15 +61,16 @@ be re-bound; they are preserved in
 Measured after the last rebuild, 2026-12-11:
 
 ```
-Function 1,254 · Class 182 · Variable 892 · Chunk 1,422 · Module 186 · File 177
-CALLS 1,631 · CHUNK_OF 1,730 · CALLS_EXTERNAL 3,947 · SIMILAR_TO 1,737
-CONTAINS 4,261 · INSTANTIATES 459 · DECLARES 323 · DECORATED_BY 222
-IMPORTS 210 · RAISES 197 · INHERITS 99 · OVERRIDES 13
+Function 1,293 · Class 184 · Variable 904 · Chunk 1,500 · Module 199 · File 190
+CALLS 1,682 · CHUNK_OF 1,775 · CALLS_EXTERNAL 4,261 · SIMILAR_TO 1,780
+CONTAINS 4,436 · INSTANTIATES 455 · DECLARES 332 · IMPORTS 239
+DECORATED_BY 222 · RAISES 202 · INHERITS 97 · OVERRIDES 13
+DISPATCHES_TO 9 · REGISTERED_IN 9
 ```
 
 Deterministic checks: call sites inside their caller span, imports against the
 AST import text, and `CHUNK_OF` inside function spans all report zero failures.
-Chunk purity is 80%.
+Chunk purity is 79%.
 
 Retrieval over 100 docstring-derived questions, `voyage-4-large` at 1024
 dimensions: `r@1` 0.790, `r@5` 0.970, `r@10` 1.000.
@@ -171,19 +172,49 @@ Everything else the writers compare against is a CPython protocol name
 module, or a wire format from a dependency: SCIP symbol punctuation, `file:///`
 URIs from LSP, and `LIST<…>` / `NOTHING` / `NULL` from Neo4j's `valueType`.
 
+## Long-horizon execution
+
+The writers are a batch sequence today, and every defect in round 12 was a
+partial-re-execution defect: a stage re-entered against a moved tree created
+duplicate nodes, wrote zero edges from a stale index, and dropped chunks it
+could not attach. All three passed silently. Running 54 such stages over a long
+horizon does not add failure modes, it makes those three persistent.
+
+What that implies for the design:
+
+- **Key every stage on content plus semantics.** An input hash that omits the
+  stage's own version will serve results the current code no longer justifies,
+  and the result looks exactly like correctness.
+- **Upsert against compiler identity, never append.** A duplicate
+  `(path, name, line, occurrence)` is an error, not a merge.
+- **Reaping is a stage.** Deleting stale nodes left 47 orphaned external nodes
+  that had to be removed by hand.
+- **Anchor each execution to a commit** and record it, so "as of which revision"
+  is a query rather than an assumption.
+- **Declared cardinality.** A stage that produces zero where its input predicts
+  non-zero must fail loudly; `done: 0` must not be indistinguishable from
+  "nothing to do".
+
+Two further consequences follow from the same reasoning. Execution should be
+demand-driven — compute what a query needs and memoise it, because over a long
+horizon most of the corpus is never queried. And the graph should not also be
+the working store: indexes, IR and summaries belong in a commit-keyed sidecar,
+or every mid-flight re-entry has to reason about a half-mutated artifact.
+
 ## What is next
 
 1. **Incremental sync.** A one-line edit currently costs a full rebuild and a
    re-embedding of the corpus. Identity is path-scoped, so the blast radius is
-   one file plus the edges pointing into it, which makes a diff tractable. Until
-   this exists the graph is a photograph rather than a tool.
+   one file plus the edges pointing into it. Until this exists the graph is a
+   photograph rather than a tool.
 2. **Change-impact queries.** Transitive `CALLS` callers, `OVERRIDES` in
-   subclasses and `RAISES` from callers together answer "what breaks if this
-   signature changes", which is the thing a graph can do that search cannot.
+   subclasses, `RAISES` from callers and now `DISPATCHES_TO` for registry
+   dispatch together answer "what breaks if this signature changes". The edges
+   exist; the query does not.
 3. **The Data API surface.** `reflex/datapi.py` generates the SDL from the live
    graph, but Aura pins the schema at creation, so `Module`, `DECLARES`,
-   `OVERRIDES`, `DECORATED_BY` and `RAISES` stay unqueryable there until the
-   console schema is regenerated.
+   `OVERRIDES`, `DECORATED_BY`, `RAISES`, `REGISTERED_IN` and `DISPATCHES_TO`
+   stay unqueryable there until the console schema is regenerated.
 4. **A lexical field worth querying.** `chunk_text_fts` indexes prose plus
    synthetic context; prose queries match the inherited `api/` fork rather than
    the code they describe. If lexical retrieval is wanted, the field is the

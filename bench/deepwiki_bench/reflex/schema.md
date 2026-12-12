@@ -74,6 +74,9 @@ external labels, `relative_path`.
 (Function|Class)-[:DECORATED_BY]->(Function|Class|ExternalFunction)   count, lines
 (Function)-[:RAISES]->(Class|ExternalClass)                          count, lines
 (Function)-[:OVERRIDES]->(Function)       inherited declaration with matching signature
+(Class)-[:REGISTERED_IN]->(Class)         self-registration: attribute, value, registry
+(Function)-[:DISPATCHES_TO]->(Class)      registry lookup: attribute, value, registry,
+                                          method, confidence
 ```
 
 `CONTAINS` therefore answers two questions with one edge type: physical layout
@@ -91,6 +94,7 @@ pyrefly-lsp-call-hierarchy   CALLS_EXTERNAL
 pyrefly-scip         INHERITS
 ast-imports          IMPORTS
 ast-span             DECLARES, OVERRIDES
+ast+inherits         REGISTERED_IN, DISPATCHES_TO
 import-root          CONTAINS (Module → File|Module)
 ```
 
@@ -142,6 +146,9 @@ Function (lang) / Class (lang) RANGE
   not collapse into one node. `ExternalClass` has only a short name, because
   `INHERITS` created those nodes before SCIP qualified names were available; a
   raised `x.Error` and an inherited `y.Error` would still merge.
+- `REGISTERED_IN` and `DISPATCHES_TO` are derived from the self-registration shape
+  and the `INHERITS` closure. `confidence` is `over-approximation`: the lookup
+  key is a runtime argument, so any registered subclass is a candidate.
 - `RAISES` counts sites: one edge per (function, exception) with `count` and the
   list of `lines`.
 - Annotations never create, remove, or retarget edges.
