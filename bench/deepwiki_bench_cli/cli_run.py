@@ -13,6 +13,7 @@ import click
 from deepwiki_bench import cost
 from deepwiki_bench.pipeline import run_pipeline
 from deepwiki_bench.providers.live_transports import (
+    LiveDecisionProvider,
     LiveGenerator,
     LiveReranker,
     ProviderAuthError,
@@ -24,7 +25,7 @@ from deepwiki_bench.runners.retrieval import RetrievalRunner
 
 from deepwiki_bench_cli.summary import format_summary, summary_payload
 
-_SUPPORTED_STAGES: tuple[str, ...] = ("retrieve", "rerank", "purity", "generate")
+_SUPPORTED_STAGES: tuple[str, ...] = ("retrieve", "rerank", "decider", "purity", "generate")
 _PREFLIGHT_DIR = Path(tempfile.gettempdir()) / "deepwiki-bench-preflight"
 
 
@@ -152,6 +153,17 @@ def register_run_command(
     @click.option("--max-cost", type=float, default=None, help="Upper-bound USD ceiling.")
     @click.option("--rerank-model", default=None, help="Reranker model.")
     @click.option("--rerank-top-n", type=int, default=None, help="Candidates to rerank.")
+    @click.option("--decider-model", default=None, help="Perplexity Decider model.")
+    @click.option(
+        "--decider-mode",
+        type=click.Choice(["pointwise", "packed"]),
+        default=None,
+        help="Score candidates one by one or in packed groups.",
+    )
+    @click.option("--decider-top-k", type=int, default=None, help="Candidates scored by the Decider.")
+    @click.option("--decider-pack-size", type=int, default=None, help="Candidates per packed request.")
+    @click.option("--context-file", type=click.Path(path_type=str), default=None,
+                  help="JSON map of file/line to context prepended before embedding.")
     @click.option("--generate-model", default=None, help="Generation model.")
     @click.option("--generate-modules", type=int, default=None, help="Modules to generate.")
     @click.option(
@@ -192,6 +204,11 @@ def register_run_command(
         max_cost: float | None,
         rerank_model: str | None,
         rerank_top_n: int | None,
+        decider_model: str | None,
+        decider_mode: str | None,
+        decider_top_k: int | None,
+        decider_pack_size: int | None,
+        context_file: str | None,
         generate_model: str | None,
         generate_modules: int | None,
         fail_under: tuple[str, ...],
@@ -314,6 +331,24 @@ def register_run_command(
             else cfg(settings.config, "rerank.top_n", 20)
         )
         selected_rerank_top_n = int(raw_rerank_top_n)
+        selected_decider_model = decider_model or str(
+            cfg(settings.config, "decider.model", "pplx-decider-v1.3")
+        )
+        selected_decider_mode = decider_mode or str(
+            cfg(settings.config, "decider.mode", "pointwise")
+        )
+        raw_decider_top_k = (
+            decider_top_k
+            if decider_top_k is not None
+            else cfg(settings.config, "decider.top_k", 100)
+        )
+        selected_decider_top_k = int(raw_decider_top_k)
+        raw_decider_pack = (
+            decider_pack_size
+            if decider_pack_size is not None
+            else cfg(settings.config, "decider.pack_size", 25)
+        )
+        selected_decider_pack = int(raw_decider_pack)
         selected_generate_model = generate_model or str(
             cfg(settings.config, "generation.model", "gpt-5.4-mini")
         )
@@ -346,8 +381,13 @@ def register_run_command(
                 ),
                 exclude=_strings(cfg(settings.config, "corpus.exclude", []), ()),
                 max_cost=selected_max_cost,
+                context_file=Path(context_file) if context_file else None,
                 rerank_model=selected_rerank_model,
                 rerank_top_n=selected_rerank_top_n,
+                decider_model=selected_decider_model,
+                decider_mode=selected_decider_mode,
+                decider_top_k=selected_decider_top_k,
+                decider_pack_size=selected_decider_pack,
                 generate_model=selected_generate_model,
                 generate_modules=selected_generate_modules,
             )
@@ -377,12 +417,19 @@ def register_run_command(
         require_key(selected_provider)
         if "rerank" in config.stages:
             require_key("voyage")
+        if "decider" in config.stages:
+            require_key("perplexity")
         if "generate" in config.stages:
             require_key("openai")
         confirm_live(settings, "live run")
         reranker = (
             LiveReranker(model=config.rerank_model)
             if "rerank" in config.stages
+            else None
+        )
+        decision_provider = (
+            LiveDecisionProvider(provider="perplexity", model=config.decider_model)
+            if "decider" in config.stages
             else None
         )
         generator = (
@@ -402,6 +449,7 @@ def register_run_command(
                     provider=provider_client,
                     reranker=reranker,
                     generator=generator,
+                    decider=decision_provider,
                 )
         except ProviderAuthError as exc:
             raise cli_error(str(exc), code="missing_api_key", exit_code=3) from exc

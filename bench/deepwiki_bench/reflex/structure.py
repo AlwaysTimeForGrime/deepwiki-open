@@ -1,0 +1,639 @@
+"""Structural gaps: module layer, decorators, raises.
+
+- `Module` nodes own files (`Module-[:CONTAINS]->File`), derived from the import
+  root, so imports have a package layer instead of only file-to-file edges.
+- `DECORATED_BY` edges from SCIP occurrences at decorator positions.
+- `RAISES` edges from `raise X(...)` to the class it constructs.
+
+Deterministic: SCIP decides the symbol, AST decides the position.
+
+    python -m deepwiki_bench.reflex.structure --root bench --scip bench.scip --write
+"""
+
+from __future__ import annotations
+
+import argparse
+import ast
+import os
+import re
+from pathlib import Path
+
+from neo4j import GraphDatabase
+
+from . import scip_pb2
+from .paths import REPO
+
+
+def module_of(path: Path, root: Path) -> str:
+    rel = path.relative_to(root).with_suffix("")
+    parts = list(rel.parts)
+    if parts and parts[-1] == "__init__":
+        parts.pop()
+    return ".".join(parts)
+
+
+def subclass_registry(cls: ast.ClassDef) -> tuple[str, int, str, str] | None:
+    """Detect the self-registration idiom in a class.
+
+    Returns ``(factory, factory_line, guard_attribute, registry_attribute)`` when
+    the class has an ``__init_subclass__`` that stores the new subclass in a
+    class-level mapping, and another method that reads that same mapping.
+
+    Nothing here names the repository's classes or its attribute conventions: the
+    mapping attribute is whatever the assignment targets, the guard is whatever
+    ``getattr`` reads, and the factory is whichever sibling method indexes that
+    mapping. A different name for the mapping is found just as well as
+    ``_registry``; a different registration mechanism is not this shape and is
+    simply not matched.
+    """
+    registry = None
+    guard = None
+    for node in cls.body:
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        if node.name != "__init_subclass__":
+            continue
+        cls_arg = node.args.args[0].arg if node.args.args else "cls"
+        for inner in ast.walk(node):
+            if (
+                isinstance(inner, ast.Call)
+                and isinstance(inner.func, ast.Name)
+                and inner.func.id == "getattr"
+                and len(inner.args) >= 2
+                and isinstance(inner.args[1], ast.Constant)
+                and isinstance(inner.args[1].value, str)
+            ):
+                guard = inner.args[1].value
+        for inner in ast.walk(node):
+            if isinstance(inner, ast.Assign):
+                target, value = inner.targets[0], inner.value
+            elif isinstance(inner, ast.AugAssign):
+                target, value = inner.target, inner.value
+            else:
+                continue
+            if not isinstance(value, ast.Name) or value.id != cls_arg:
+                continue  # not storing the subclass itself
+            if not isinstance(target, ast.Subscript):
+                continue
+            container = target.value
+            if (
+                isinstance(container, ast.Attribute)
+                and isinstance(container.value, (ast.Name, ast.Attribute))
+            ):
+                registry = container.attr
+                break
+    if registry is None:
+        return None
+
+    factory = None
+    for node in cls.body:
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        if node.name == "__init_subclass__":
+            continue  # writes the registry; it does not dispatch through it
+        for inner in ast.walk(node):
+            reads = (
+                isinstance(inner, ast.Subscript)
+                and isinstance(inner.ctx, ast.Load)
+                and isinstance(inner.value, ast.Attribute)
+                and inner.value.attr == registry
+            ) or (
+                isinstance(inner, ast.Call)
+                and isinstance(inner.func, ast.Attribute)
+                and inner.func.attr == "get"
+                and isinstance(inner.func.value, ast.Attribute)
+                and inner.func.value.attr == registry
+            )
+            if reads:
+                factory = node
+                break
+        if factory:
+            break
+    if factory is None:
+        return None
+    return factory.name, factory.lineno, guard or "", registry
+
+
+def class_literal(cls: ast.ClassDef, attribute: str) -> str | None:
+    """The string a class body assigns to ``attribute``, if it is a literal."""
+    for node in cls.body:
+        if (
+            isinstance(node, ast.Assign)
+            and isinstance(node.value, ast.Constant)
+            and isinstance(node.value.value, str)
+            and any(isinstance(t, ast.Name) and t.id == attribute for t in node.targets)
+        ):
+            return node.value.value
+    return None
+
+
+def derive_dispatch(session, root: Path) -> tuple[int, int]:
+    """Materialise the self-registration dispatch set.
+
+    A base class whose ``__init_subclass__`` writes each subclass into a
+    registry, plus a factory that reads that registry, means the factory can
+    return any registered subclass. A static call graph cannot see that, so the
+    set is derived from two facts the graph already holds: the registry shape
+    (AST) and the inheritance chain (SCIP).
+
+    The edge is an over-approximation and says so: the key is a runtime argument,
+    so any subclass whose registration guard is satisfied is a candidate.
+    """
+    trees: dict[Path, ast.AST] = {}
+    classes: dict[tuple[str, int], ast.ClassDef] = {}
+    bases = []
+    for path in sorted(root.rglob("*.py")):
+        if any(part in {".venv", "__pycache__", "_build"} for part in path.parts):
+            continue
+        try:
+            tree = ast.parse(path.read_text(encoding="utf-8", errors="replace"))
+            trees[path] = tree
+        except SyntaxError:
+            continue
+        for node in tree.body:
+            if not isinstance(node, ast.ClassDef):
+                continue
+            classes[(path.as_posix(), node.lineno)] = node
+            found = subclass_registry(node)
+            if found:
+                factory_name, factory_line, attribute, registry = found
+                bases.append(
+                    (
+                        path.as_posix(),
+                        node.lineno,
+                        node.name,
+                        factory_name,
+                        factory_line,
+                        attribute,
+                        registry,
+                    )
+                )
+    if not bases:
+        return 0, 0
+
+    rows = []
+    for path, line, name, factory, factory_line, attribute, registry in bases:
+        impls = [
+            dict(r)
+            for r in session.run(
+                """
+            MATCH (base:Class {path: $path, line_number: $line})
+            MATCH (impl:Class)-[:INHERITS*1..10]->(base)
+            RETURN impl.path AS path, impl.line_number AS line
+        """,
+                path=path,
+                line=line,
+            )
+        ]
+        for impl in impls:
+            cls = classes.get((impl["path"], impl["line"]))
+            if cls is None:
+                continue
+            value = class_literal(cls, attribute) if attribute else None
+            if attribute and value is None:
+                continue  # does not satisfy the registration guard
+            rows.append(
+                {
+                    "path": impl["path"],
+                    "line": impl["line"],
+                    "base_path": path,
+                    "base_line": line,
+                    "factory_line": factory_line,
+                    "attribute": attribute,
+                    "value": value or "",
+                    "registry": registry,
+                }
+            )
+
+    if rows:
+        session.run(
+            """
+            UNWIND $rows AS row
+            MATCH (impl:Class {path: row.path, line_number: row.line})
+            MATCH (base:Class {path: row.base_path, line_number: row.base_line})
+            MATCH (factory:Function {path: row.base_path, line_number: row.factory_line})
+            MERGE (impl)-[reg:REGISTERED_IN]->(base)
+              SET reg.attribute = row.attribute, reg.value = row.value,
+                  reg.registry = row.registry, reg.source = 'ast'
+            MERGE (factory)-[d:DISPATCHES_TO]->(impl)
+              SET d.attribute = row.attribute, d.value = row.value,
+                  d.registry = row.registry, d.method = 'self-registration',
+                  d.confidence = 'over-approximation',
+                  d.source = 'ast+inherits'
+        """,
+            rows=rows,
+        ).consume()
+    return len(rows), len(rows)
+
+
+def expr_position(node: ast.AST) -> tuple[int, int] | None:
+    """Position of the name a decorator/exception resolves through."""
+    if isinstance(node, ast.Call):
+        node = node.func
+    if isinstance(node, ast.Attribute):
+        return node.end_lineno, node.end_col_offset - len(node.attr)
+    if isinstance(node, ast.Name):
+        return node.lineno, node.col_offset
+    return None
+
+
+def name_of(symbol: str) -> str:
+    s = symbol.rstrip(".#")
+    s = re.sub(r"\.\(\$?[^)]*\)", "", s)
+    s = re.sub(r"\((?:\+\d+)?\)\.?$", "", s)
+    part = re.split(r"[/#]", s)[-1]
+    part = re.sub(r"^`([^`]+)`$", r"\1", part)
+    if ")." in part:
+        part = part.rsplit(").", 1)[1]
+    return part or symbol
+
+
+def qualified_name_of(symbol: str) -> str | None:
+    """`<module>.<name>` from a SCIP symbol, matching ExternalFunction.qualified_name.
+
+    The module segment is backticked when it contains `/` or `-`, so it has to be
+    matched as a unit rather than split on separators.
+    """
+    s = symbol.rstrip(".#")
+    s = re.sub(r"\([^)]*\)\.?$", "", s)
+    match = re.match(r"^.*`([^`]*)`/([^/`]+)$", s) or re.match(
+        r"^.*?([\w.\-]+)/([^/`]+)$", s
+    )
+    if not match:
+        return None
+    module, name = match.group(1), match.group(2)
+    if not module or not name:
+        return None
+    return f"{module}.{name}"
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--root", required=True)
+    ap.add_argument("--scip", required=True)
+    ap.add_argument("--write", action="store_true")
+    args = ap.parse_args()
+    root = (REPO / args.root).resolve()
+
+    index = scip_pb2.Index()
+    index.ParseFromString(Path(args.scip).read_bytes())
+
+    all_defs = {
+        occ.symbol
+        for doc in index.documents
+        for occ in doc.occurrences
+        if occ.symbol_roles & 1
+    }
+    all_refs = {
+        occ.symbol
+        for doc in index.documents
+        for occ in doc.occurrences
+        if not occ.symbol_roles & 1
+    }
+    # A pyrefly index can come out internally inconsistent: definitions under one
+    # project identity and references under another (`deepwiki-bench 0.1.0` vs
+    # `bench .` with a directory-prefixed module path). Every symbol then looks
+    # external, which silently produces plausible but wrong edges. Refuse.
+    if all_refs and len(all_refs & all_defs) < len(all_refs) // 2:
+        raise SystemExit(
+            f"{args.scip}: references resolve to {len(all_refs & all_defs)} of "
+            f"{len(all_refs)} definitions — the index is inconsistent, rebuild it "
+            f"with an explicit -c <pyrefly.toml>"
+        )
+
+    defs: dict[str, tuple[str, int]] = {}
+    refs: dict[str, dict[tuple[int, int], str]] = {}
+    for doc in index.documents:
+        local = {}
+        for occ in doc.occurrences:
+            r = list(occ.range)
+            if not r:
+                continue
+            if occ.symbol_roles & 1:
+                defs[occ.symbol] = (doc.relative_path, r[0] + 1)
+            else:
+                local[(r[0] + 1, r[1])] = occ.symbol
+        refs[doc.relative_path] = local
+
+    driver = GraphDatabase.driver(
+        os.environ["NEO4J_URI"],
+        auth=(os.environ["NEO4J_USERNAME"], os.environ["NEO4J_PASSWORD"]),
+    )
+    with driver.session(database="neo4j") as s:
+        classes = {
+            (r["path"], r["line"])
+            for r in s.run(
+                "MATCH (k:Class) WHERE k.path STARTS WITH $p RETURN k.path AS path, k.line_number AS line",
+                p=root.as_posix(),
+            )
+        }
+        functions = {
+            (r["path"], r["line"])
+            for r in s.run(
+                "MATCH (f:Function) WHERE f.path STARTS WITH $p RETURN f.path AS path, f.line_number AS line",
+                p=root.as_posix(),
+            )
+        }
+
+    def resolve(symbol: str | None, require_class: bool = False):
+        if not symbol:
+            return None
+        target = defs.get(symbol)
+        if target is None:
+            name = name_of(symbol)
+            # An unresolved name that is not CamelCase is a value, not an
+            # exception class (e.g. `raise err`); do not mint a node for it.
+            if require_class and not name[:1].isupper():
+                return None
+            return ("external", name)
+        rel_path, line = target
+        path = (root / rel_path).as_posix()
+        if (path, line) in classes:
+            return ("class", path, line)
+        if (path, line) in functions:
+            return ("function", path, line)
+        name = name_of(symbol)
+        if require_class and not name[:1].isupper():
+            return None
+        return ("external", name)
+
+    modules, decorates, raises_edges = [], [], []
+    for doc in index.documents:
+        path = root / doc.relative_path
+        try:
+            text = path.read_text(encoding="utf-8", errors="replace")
+            tree = ast.parse(text)
+        except (OSError, SyntaxError):
+            continue
+        abs_path = path.as_posix()
+        name = module_of(path, root)
+        parent = name.rsplit(".", 1)[0] if "." in name else None
+        modules.append(
+            {
+                "name": name,
+                "file": abs_path,
+                "parent": parent,
+                "is_package": path.name == "__init__.py",
+                "importable": all(part.isidentifier() for part in name.split(".")),
+            }
+        )
+
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                if not node.decorator_list:
+                    continue
+                owner_label = (
+                    "Function"
+                    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+                    else "Class"
+                )
+                owner_ok = (abs_path, node.lineno) in (
+                    functions if owner_label == "Function" else classes
+                )
+                if not owner_ok:
+                    continue
+                for deco in node.decorator_list:
+                    pos = expr_position(deco)
+                    symbol = refs.get(doc.relative_path, {}).get(pos) if pos else None
+                    target = resolve(symbol)
+                    if not target:
+                        continue
+                    decorates.append(
+                        {
+                            "owner_label": owner_label,
+                            "path": abs_path,
+                            "line": node.lineno,
+                            "target": target,
+                            "deco_line": deco.lineno,
+                            "qualified_name": qualified_name_of(symbol)
+                            if symbol and target[0] == "external"
+                            else None,
+                        }
+                    )
+
+            if isinstance(node, ast.Raise) and node.exc is not None:
+                pos = expr_position(node.exc)
+                symbol = refs.get(doc.relative_path, {}).get(pos) if pos else None
+                target = resolve(symbol, require_class=True)
+                if not target:
+                    continue
+                enclosing = None
+                line = pos[0] if pos else 0
+                for cand in ast.walk(tree):
+                    if (
+                        isinstance(cand, (ast.FunctionDef, ast.AsyncFunctionDef))
+                        and cand.lineno <= line <= (cand.end_lineno or cand.lineno)
+                        and (enclosing is None or cand.lineno > enclosing.lineno)
+                    ):
+                        enclosing = cand
+                if enclosing is None:
+                    continue
+                raises_edges.append(
+                    {
+                        "path": abs_path,
+                        "line": enclosing.lineno,
+                        "target": target,
+                        "site": line,
+                    }
+                )
+
+    print(
+        f"modules {len(modules)}  decorators {len(decorates)}  raises {len(raises_edges)}"
+    )
+    unknown = [
+        (r["path"], r["line"])
+        for r in decorates + raises_edges
+        if (r["path"], r["line"]) not in functions | classes
+    ]
+    if unknown:
+        print(
+            f"  owners missing from graph: {len(set(unknown))}  e.g. {sorted(set(unknown))[:3]}"
+        )
+    if not args.write:
+        driver.close()
+        return 0
+
+    def collapse(rows: list[dict]) -> list[dict]:
+        """One edge per (owner, target): repeated raises on one pair keep their sites."""
+        merged: dict[tuple, dict] = {}
+        for row in rows:
+            key = (row["path"], row["line"], row["target"], row.get("qualified_name"))
+            item = merged.get(key)
+            if item is None:
+                item = dict(row)
+                item["lines"] = [row.pop("site")]
+                merged[key] = item
+            else:
+                item["lines"].append(row.pop("site"))
+        for item in merged.values():
+            item["count"] = len(item["lines"])
+        return list(merged.values())
+
+    for row in decorates:
+        row["site"] = row.pop("deco_line")
+    deco_rows = collapse(decorates)
+    raise_rows = collapse(raises_edges)
+
+    with driver.session(database="neo4j") as s:
+        s.run(
+            """
+            UNWIND $rows AS row
+            MERGE (m:Module {name: row.name})
+            SET m.is_package = row.is_package, m.importable = row.importable
+            WITH m, row
+            MATCH (f:File {path: row.file})
+            MERGE (m)-[:CONTAINS]->(f)
+        """,
+            rows=modules,
+        ).consume()
+
+        parents = sorted({r["parent"] for r in modules if r["parent"]})
+        s.run(
+            """
+            UNWIND $names AS name
+            MERGE (m:Module {name: name})
+        """,
+            names=parents,
+        ).consume()
+        s.run(
+            """
+            UNWIND $rows AS row
+            WITH row WHERE row.parent IS NOT NULL
+            MATCH (p:Module {name: row.parent})
+            MATCH (m:Module {name: row.name})
+            MERGE (p)-[:CONTAINS]->(m)
+        """,
+            rows=modules,
+        ).consume()
+
+        in_repo = [d for d in deco_rows if d["target"][0] in ("class", "function")]
+        external = [d for d in deco_rows if d["target"][0] == "external"]
+        written = 0
+        for label in ("Function", "Class"):
+            rows = [d for d in in_repo if d["owner_label"] == label]
+            if not rows:
+                continue
+            for i in range(0, len(rows), 500):
+                written += s.run(
+                    f"""
+                    UNWIND $rows AS row
+                    MATCH (o:{label} {{path: row.path, line_number: row.line}})
+                    MATCH (t {{path: row.target[1], line_number: row.target[2]}})
+                    MERGE (o)-[r:DECORATED_BY]->(t)
+                    SET r.source = 'pyrefly-scip+ast', r.count = row.count, r.lines = row.lines
+                    RETURN count(r) AS n
+                """,
+                    rows=rows[i : i + 500],
+                ).single()["n"]
+        external_qn = [d for d in external if d["qualified_name"]]
+        external_bare = [d for d in external if not d["qualified_name"]]
+        for i in range(0, len(external_qn), 500):
+            rows = external_qn[i : i + 500]
+            written += s.run(
+                """
+                UNWIND $rows AS row
+                MERGE (t:ExternalFunction {qualified_name: row.qualified_name})
+                SET t.name = row.target[1]
+                WITH row, t
+                MATCH (o) WHERE o.path = row.path AND o.line_number = row.line
+                      AND (o:Function OR o:Class)
+                MERGE (o)-[r:DECORATED_BY]->(t)
+                SET r.source = 'pyrefly-scip+ast', r.count = row.count, r.lines = row.lines
+                RETURN count(r) AS n
+            """,
+                rows=rows,
+            ).single()["n"]
+        for i in range(0, len(external_bare), 500):
+            rows = external_bare[i : i + 500]
+            written += s.run(
+                """
+                UNWIND $rows AS row
+                MERGE (t:ExternalFunction {name: row.target[1]})
+                WITH row, t
+                MATCH (o) WHERE o.path = row.path AND o.line_number = row.line
+                      AND (o:Function OR o:Class)
+                MERGE (o)-[r:DECORATED_BY]->(t)
+                SET r.source = 'pyrefly-scip+ast', r.count = row.count, r.lines = row.lines
+                RETURN count(r) AS n
+            """,
+                rows=rows,
+            ).single()["n"]
+        print(f"  decorated_by written {written}/{len(deco_rows)}")
+
+        in_repo_r = [r for r in raise_rows if r["target"][0] == "class"]
+        ext_r = [r for r in raise_rows if r["target"][0] != "class"]
+        written = 0
+        for i in range(0, len(in_repo_r), 500):
+            written += s.run(
+                """
+                UNWIND $rows AS row
+                MATCH (f:Function {path: row.path, line_number: row.line})
+                MATCH (k:Class {path: row.target[1], line_number: row.target[2]})
+                MERGE (f)-[r:RAISES]->(k)
+                SET r.source = 'pyrefly-scip+ast', r.count = row.count, r.lines = row.lines
+                RETURN count(r) AS n
+            """,
+                rows=in_repo_r[i : i + 500],
+            ).single()["n"]
+        for i in range(0, len(ext_r), 500):
+            rows = ext_r[i : i + 500]
+            written += s.run(
+                """
+                UNWIND $rows AS row
+                MERGE (k:ExternalClass {name: row.target[1]})
+                WITH row, k
+                MATCH (f:Function {path: row.path, line_number: row.line})
+                MERGE (f)-[r:RAISES]->(k)
+                SET r.source = 'pyrefly-scip+ast', r.count = row.count, r.lines = row.lines
+                RETURN count(r) AS n
+            """,
+                rows=rows,
+            ).single()["n"]
+        print(f"  raises written {written}/{len(raise_rows)}")
+
+        stats = s.run("""
+            MATCH (m:Module)-[:CONTAINS]->(:File) WITH count(*) AS module_links
+            MATCH (m:Module)-[:CONTAINS]->(:Module) WITH module_links, count(*) AS module_children
+            MATCH ()-[d:DECORATED_BY]->() WITH module_links, module_children, count(d) AS decorates
+            MATCH ()-[x:RAISES]->() RETURN module_links, module_children, decorates, count(x) AS raises
+        """).single()
+        print(dict(stats))
+
+        # Class -> method membership and overrides are graph-wide derivations, not
+        # per-root ones: they pair nodes that share a path or an INHERITS chain.
+        # Kept here so the structural pass is reproducible from one file.
+        declares = s.run("""
+            MATCH (k:Class), (f:Function)
+            WHERE f.path = k.path
+              AND f.line_number >= k.line_number
+              AND f.line_number <= coalesce(k.end_line, k.line_number)
+            WITH f, k ORDER BY k.line_number DESC
+            WITH f, collect(k)[0] AS k
+            WHERE NOT EXISTS {
+                MATCH (outer:Function)
+                WHERE outer.path = f.path AND outer <> f
+                  AND outer.line_number < f.line_number
+                  AND coalesce(outer.end_line, outer.line_number) >= f.line_number
+            }
+            MERGE (k)-[r:DECLARES]->(f)
+            SET r.source = 'ast-span'
+            RETURN count(r) AS n
+        """).single()["n"]
+        overrides = s.run("""
+            MATCH (child:Class)-[:INHERITS*1..10]->(ancestor:Class)
+            MATCH (child)-[:DECLARES]->(m:Function)
+            MATCH (ancestor)-[:DECLARES]->(p:Function)
+            WHERE m.name = p.name AND m.arity = p.arity AND m.params = p.params
+            MERGE (m)-[r:OVERRIDES]->(p)
+            SET r.source = 'inherits+declares+signature'
+            RETURN count(r) AS n
+        """).single()["n"]
+        print(f"  declares {declares}  overrides {overrides}")
+        registers, dispatches = derive_dispatch(s, root)
+        print(f"  registered_in {registers}  dispatches_to {dispatches}")
+    driver.close()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

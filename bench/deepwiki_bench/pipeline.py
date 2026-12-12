@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -17,6 +18,7 @@ from .queries import QueryDataset
 from .report import BenchmarkReport, QueryInfo, ReportProvenance, StageReport
 from .run_config import RunConfig
 from .runners.generate import GenerateResult, GenerateRunner
+from .runners.decider import DeciderResult, DeciderRunner
 from .runners.purity import PurityResult, PurityRunner
 from .runners.rerank import RerankResult, RerankRunner
 from .runners.retrieval import RetrievalRunner, RunResult
@@ -24,7 +26,7 @@ from .runners.retrieval import RetrievalRunner, RunResult
 __all__ = ["PipelineResult", "run_pipeline"]
 
 _CONFIDENCE_LEVEL = 0.95  # Mirrors stats.bootstrap_ci's default.
-_IMPLEMENTED_STAGES = ("retrieve", "rerank", "purity", "generate")
+_IMPLEMENTED_STAGES = ("retrieve", "rerank", "decider", "purity", "generate")
 
 
 @dataclass(frozen=True)
@@ -49,6 +51,7 @@ def run_pipeline(
     provider: Any,
     reranker: Any = None,
     generator: Any = None,
+    decider: Any = None,
 ) -> PipelineResult:
     """Run ``config.stages`` in order and build a report without durable output.
 
@@ -61,8 +64,20 @@ def run_pipeline(
     if unsupported is not None:
         raise ValueError(f"pipeline stage {unsupported!r} is not implemented")
 
+    context_map = None
+    if config.context_file is not None:
+        payload = json.loads(Path(config.context_file).read_text(encoding="utf-8"))
+        entries = payload.get("files", payload)
+        context_map = {
+            (path, int(line)): text
+            for path, by_line in entries.items()
+            for line, text in by_line.items()
+        }
+
     started = perf_counter_ns()
-    result = RetrievalRunner().run(config.to_spec(workspace), provider)
+    result = RetrievalRunner().run(
+        config.to_spec(workspace), provider, context_map=context_map
+    )
     duration_ms = (perf_counter_ns() - started) / 1_000_000
 
     dataset = (
@@ -111,6 +126,28 @@ def run_pipeline(
             )
         )
         ranked_dir = reranked.child_dir
+    if "decider" in config.stages:
+        started = perf_counter_ns()
+        decided = DeciderRunner().run(
+            ranked_dir,
+            out_dir=workspace,
+            provider="perplexity",
+            model=config.decider_model,
+            mode=config.decider_mode,
+            top_k=config.decider_top_k,
+            pack_size=config.decider_pack_size,
+            k_values=config.k_values,
+            decider=decider,
+        )
+        duration_ms = (perf_counter_ns() - started) / 1_000_000
+        stages.append(
+            _decider_stage(
+                decided,
+                duration_ms,
+                _query_evidence(query_objects, decided.ranked),
+            )
+        )
+        ranked_dir = decided.child_dir
     if "purity" in config.stages:
         started = perf_counter_ns()
         purity = PurityRunner().run(
@@ -204,6 +241,24 @@ def _rerank_stage(
         usage=dict(result.usage.model_dump()),
         duration_ms=duration_ms,
         details=_baseline_details(retrieval.metrics.get("recall@5")),
+    )
+
+
+def _decider_stage(
+    result: DeciderResult,
+    duration_ms: float,
+    query_evidence: Mapping[str, Mapping[str, Any]],
+) -> StageReport:
+    return StageReport(
+        name="decider",
+        metrics=dict(result.metrics),
+        intervals=dict(result.intervals),
+        per_query={
+            query_id: dict(values) for query_id, values in result.per_query.items()
+        },
+        query_evidence=query_evidence,
+        usage=dict(result.usage.model_dump()),
+        duration_ms=duration_ms,
     )
 
 
