@@ -135,10 +135,6 @@ Compliance is confirmed by deterministic scripts and tests, not by convention:
   stale detection, and generator/checker wiring.
 * `.pre-commit-config.yaml` and the docs CI workflow run the applicable checks.
   CI remains authoritative when a hook is skipped.
-* Once the bench-results implementation is available, its
-  `deepwiki-bench results index --check` check is registered with generated-doc
-  validation, as required by ADR 0001.
-
 A repository implementation review during this template conversion identified
 items that should be reconciled with these accepted contracts before claiming
 full conformance: the current docs generator explicitly excludes

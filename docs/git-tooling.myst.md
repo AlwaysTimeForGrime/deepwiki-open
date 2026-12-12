@@ -14,9 +14,9 @@ This guide records which installed Git helpers add value to this repository's ag
 
 ## Inventory and availability
 
-The inspected `C:\Program Files\Git\mingw64\bin` directory contained 80 `git-*` executable entries (79 shell scripts and one Windows executable). `git extras --version` reported 7.2.0. The local `git extras --help` lookup fails because its man page is missing; use the upstream [Git Extras command catalog](https://github.com/tj/git-extras/blob/main/Commands.md) for descriptions.
+The inspected `C:\Program Files\Git\ucrt64\bin` directory contained 88 `git-*` executable entries (Git Extras). `git extras --version` reported 7.6.0-dev. Use the upstream [Git Extras command catalog](https://github.com/tj/git-extras/blob/main/Commands.md) for descriptions.
 
-The separate [`nvie/git-toolbelt`](https://github.com/nvie/git-toolbelt) command set was not present in that directory or discoverable in the Git Bash `PATH` used for this review. Distinctive commands such as `git-current-branch`, `git-modified-since`, `git-diff-since`, `git-cleanup`, and `git-fixup` were unavailable. `git-root`, `git-local-commits`, and `git-wip` do exist, but are Git Extras commands here; their presence does not mean Toolbelt is installed. No repository workflow depends on Toolbelt.
+The separate [`nvie/git-toolbelt`](https://github.com/nvie/git-toolbelt) command set is also installed alongside Git Extras. Its distinctive commands — `git-current-branch`, `git-modified-since`, `git-diff-since`, `git-cleanup`, `git-fixup`, `git-brv`, `git-delta`, `git-missing`, `git-root`, and `git-show-tree` — are available. `git-current-branch`, `git-modified-since`, and `git-root` read working-tree state; `git-cleanup`, `git-fixup`, `git-fixup-with`, and `git sync` mutate branches or history and should not be run as routine agent steps without explicit authorization. No repository workflow depends on either Git Extras or Toolbelt.
 
 The inventory covered every `git-*` entry, checked file types, and screened command sources for common repository, filesystem, and network side effects. Only read-only candidates were executed; mutating, networked, interactive, and credential-facing helpers were not run against the supplied worktree.
 

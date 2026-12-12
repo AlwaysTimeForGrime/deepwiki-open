@@ -7,7 +7,7 @@ keywords:
   - implementation-plan
   - adr-0005
   - myst
-status: "Stale"
+status: "Implemented"
 ---
 
 # Bench Output Contract Implementation Plan
@@ -89,7 +89,7 @@ def _report() -> BenchmarkReport:
         run_id="20261208T2210Z",
         provenance=ReportProvenance(
             repo_path="C:/repo/codex-rs",
-            repo_revision="f67868d050",
+            repo_revision="0000000",
             repo_dirty=False,
             questions_digest="abc123",
             bench_version="0.1.0",

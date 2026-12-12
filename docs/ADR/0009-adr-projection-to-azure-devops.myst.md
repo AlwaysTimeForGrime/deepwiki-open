@@ -95,10 +95,7 @@ the file remains valid.
 ### Proposed Solution Outline
 
 ```
-scripts/ado_adr_sync.ps1        # project one or all ADRs
 scripts/ado_adr_delete.ps1      # delete by tag (supersede path) — exists
-azure-pipelines.yml             # job: on docs/ADR/** changes
-moon.yml                        # root:ado-adr-sync, root:ado-adr-delete
 ```
 
 Mapping:

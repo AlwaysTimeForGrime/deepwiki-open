@@ -43,7 +43,7 @@ fix(api): preserve request-local history
 ci(azure): validate pull-request commits
 ```
 
-The `commit-msg` hook runs `cz check`. On Windows, use the interactive Commitizen helper if desired:
+On Windows, use the interactive Commitizen helper if desired:
 
 ```powershell
 pwsh.exe -File .\scripts\cz.ps1 commit
