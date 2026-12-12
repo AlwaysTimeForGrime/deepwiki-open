@@ -74,6 +74,34 @@ Chunk purity is 80%.
 Retrieval over 100 docstring-derived questions, `voyage-4-large` at 1024
 dimensions: `r@1` 0.790, `r@5` 0.970, `r@10` 1.000.
 
+## Registry dispatch
+
+A class that registers its subclasses in ``__init_subclass__`` and hands them
+out from a factory method defeats a static call graph: the factory returns one of
+N classes, and the graph records no edge from it to any of them.
+
+`structure.py` detects the shape without relying on names: a method called
+``__init_subclass__`` assigns into ``<Base>._registry`` keyed by an attribute
+that ``getattr`` reads, and a sibling method indexes that registry. It then takes
+the ``INHERITS`` closure of the base and keeps the subclasses that declare the
+guard attribute as a literal.
+
+```
+(impl:Class)-[:REGISTERED_IN {attribute, value}]->(base:Class)
+(factory:Function)-[:DISPATCHES_TO {attribute, value, method, confidence}]->(impl:Class)
+```
+
+`confidence` is `over-approximation`, because the lookup key is a runtime
+argument: any registered subclass is a candidate. For this repository that is
+`ChatStreamer.create` and nine subclasses, six of which declare their own
+`respond_stream`; the other three inherit it. The direct caller count for that
+method is two, so the dispatch edge is the difference between "two callers" and
+"two callers and six implementations behind a registry".
+
+The registry *write* is also a subscript on ``_registry``, which is why the
+factory is identified by a load-context read rather than by the first method that
+mentions the registry.
+
 ## What was measured and rejected
 
 - **Hybrid retrieval.** Equal-weight fusion of the vector and full-text arms

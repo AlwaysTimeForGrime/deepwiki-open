@@ -32,6 +32,195 @@ def module_of(path: Path, root: Path) -> str:
     return ".".join(parts)
 
 
+def subclass_registry(cls: ast.ClassDef) -> tuple[str, str, str] | None:
+    """Detect the self-registration idiom in a class.
+
+    Returns ``(factory, attribute, base)`` when the class carries an
+    ``__init_subclass__`` that writes the subclass into a registry keyed by one
+    of its attributes, and has a method that reads that registry.
+
+    This is a shape, not a name convention: the base is whichever class name the
+    assignment is made through, the guard is whichever attribute ``getattr``
+    reads, and the factory is whichever method indexes the registry.
+    """
+    register_base = None
+    guard = None
+    for node in cls.body:
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        if node.name != "__init_subclass__":
+            continue
+        for inner in ast.walk(node):
+            if (
+                isinstance(inner, ast.Call)
+                and isinstance(inner.func, ast.Name)
+                and inner.func.id == "getattr"
+                and len(inner.args) >= 2
+                and isinstance(inner.args[1], ast.Constant)
+                and isinstance(inner.args[1].value, str)
+            ):
+                guard = inner.args[1].value
+        for inner in ast.walk(node):
+            target = (
+                inner.targets[0]
+                if isinstance(inner, ast.Assign)
+                else (inner.target if isinstance(inner, ast.AugAssign) else None)
+            )
+            if target is None:
+                continue
+            if isinstance(target, ast.Subscript):
+                target = target.value
+            if (
+                isinstance(target, ast.Attribute)
+                and target.attr == "_registry"
+                and isinstance(target.value, ast.Name)
+            ):
+                register_base = target.value.id
+                break
+    if register_base is None:
+        return None
+
+    factory = None
+    for node in cls.body:
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        if node.name == "__init_subclass__":
+            continue  # writes the registry; it does not dispatch through it
+        for inner in ast.walk(node):
+            reads = (
+                isinstance(inner, ast.Subscript)
+                and isinstance(inner.ctx, ast.Load)
+                and isinstance(inner.value, ast.Attribute)
+                and inner.value.attr == "_registry"
+            ) or (
+                isinstance(inner, ast.Call)
+                and isinstance(inner.func, ast.Attribute)
+                and inner.func.attr == "get"
+                and isinstance(inner.func.value, ast.Attribute)
+                and inner.func.value.attr == "_registry"
+            )
+            if reads:
+                factory = node
+                break
+        if factory:
+            break
+    if factory is None:
+        return None
+    return factory.name, factory.lineno, guard or "", register_base
+
+
+def class_literal(cls: ast.ClassDef, attribute: str) -> str | None:
+    """The string a class body assigns to ``attribute``, if it is a literal."""
+    for node in cls.body:
+        if (
+            isinstance(node, ast.Assign)
+            and isinstance(node.value, ast.Constant)
+            and isinstance(node.value.value, str)
+            and any(isinstance(t, ast.Name) and t.id == attribute for t in node.targets)
+        ):
+            return node.value.value
+    return None
+
+
+def derive_dispatch(session, root: Path) -> tuple[int, int]:
+    """Materialise the self-registration dispatch set.
+
+    A base class whose ``__init_subclass__`` writes each subclass into a
+    registry, plus a factory that reads that registry, means the factory can
+    return any registered subclass. A static call graph cannot see that, so the
+    set is derived from two facts the graph already holds: the registry shape
+    (AST) and the inheritance chain (SCIP).
+
+    The edge is an over-approximation and says so: the key is a runtime argument,
+    so any subclass whose registration guard is satisfied is a candidate.
+    """
+    trees: dict[Path, ast.AST] = {}
+    classes: dict[tuple[str, int], ast.ClassDef] = {}
+    bases = []
+    for path in sorted(root.rglob("*.py")):
+        if any(part in {".venv", "__pycache__", "_build"} for part in path.parts):
+            continue
+        try:
+            tree = ast.parse(path.read_text(encoding="utf-8", errors="replace"))
+            trees[path] = tree
+        except SyntaxError:
+            continue
+        for node in tree.body:
+            if not isinstance(node, ast.ClassDef):
+                continue
+            classes[(path.as_posix(), node.lineno)] = node
+            found = subclass_registry(node)
+            if found:
+                factory_name, factory_line, attribute, register_base = found
+                bases.append(
+                    (
+                        path.as_posix(),
+                        node.lineno,
+                        node.name,
+                        factory_name,
+                        factory_line,
+                        attribute,
+                        register_base,
+                    )
+                )
+    if not bases:
+        return 0, 0
+
+    rows = []
+    for path, line, name, factory, factory_line, attribute, register_base in bases:
+        impls = [
+            dict(r)
+            for r in session.run(
+                """
+            MATCH (base:Class {path: $path, line_number: $line})
+            MATCH (impl:Class)-[:INHERITS*1..10]->(base)
+            RETURN impl.path AS path, impl.line_number AS line
+        """,
+                path=path,
+                line=line,
+            )
+        ]
+        for impl in impls:
+            cls = classes.get((impl["path"], impl["line"]))
+            if cls is None:
+                continue
+            value = class_literal(cls, attribute) if attribute else None
+            if attribute and value is None:
+                continue  # does not satisfy the registration guard
+            rows.append(
+                {
+                    "path": impl["path"],
+                    "line": impl["line"],
+                    "base_path": path,
+                    "base_line": line,
+                    "factory_line": factory_line,
+                    "attribute": attribute,
+                    "value": value or "",
+                    "base": register_base,
+                }
+            )
+
+    if rows:
+        session.run(
+            """
+            UNWIND $rows AS row
+            MATCH (impl:Class {path: row.path, line_number: row.line})
+            MATCH (base:Class {path: row.base_path, line_number: row.base_line})
+            MATCH (factory:Function {path: row.base_path, line_number: row.factory_line})
+            MERGE (impl)-[reg:REGISTERED_IN]->(base)
+              SET reg.attribute = row.attribute, reg.value = row.value,
+                  reg.source = 'ast'
+            MERGE (factory)-[d:DISPATCHES_TO]->(impl)
+              SET d.attribute = row.attribute, d.value = row.value,
+                  d.method = 'self-registration',
+                  d.confidence = 'over-approximation',
+                  d.source = 'ast+inherits'
+        """,
+            rows=rows,
+        ).consume()
+    return len(rows), len(rows)
+
+
 def expr_position(node: ast.AST) -> tuple[int, int] | None:
     """Position of the name a decorator/exception resolves through."""
     if isinstance(node, ast.Call):
@@ -435,6 +624,8 @@ def main() -> int:
             RETURN count(r) AS n
         """).single()["n"]
         print(f"  declares {declares}  overrides {overrides}")
+        registers, dispatches = derive_dispatch(s, root)
+        print(f"  registered_in {registers}  dispatches_to {dispatches}")
     driver.close()
     return 0
 
