@@ -26,6 +26,7 @@ Read the guidance or plan relevant to your task:
 - [OpenWiki workflow](openwiki-workflow.myst.md) — regenerate the optional OpenWiki code wiki.
 - [Commit-keyed CodeQL on the GitHub mirror](codeql-commit-scan.myst.md) — run CodeQL on a mirrored commit and cache the SARIF findings locally.
 - [Python SCIP toolchain recommendation](python-scip-toolchain.myst.md) — Pyrefly as the SCIP producer.
+- [Graph pipeline](graph-pipeline.myst.md) — the in-repo code graph: what the writers do, why the order is load-bearing, what was measured and rejected, and what is next.
 - [Documentation links](links.myst.md) — curated external references.
 - [Documentation compiler spike plan](documentation-compiler-spike-plan.myst.md) — evaluate compiler-backed doc tooling; excludes `archive/` and `scratchpad/`.
 
