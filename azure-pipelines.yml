@@ -22,6 +22,11 @@ variables:
   adoTestCasePrHelperId: '8'
   adoHttpsCollectionUri: 'https://192.168.1.5:8445/DefaultCollection'
   docsDeployUsername: 'DESKTOP-K0QQSE9\ub'
+  # Deployment is serialised by definition, not by branch: this file is consumed
+  # by more than one pipeline definition, and only the one whose id matches
+  # below writes the site. Override per definition if the deploying pipeline
+  # changes.
+  docsDeployDefinitionId: '2'
 
 pool:
   name: Default
@@ -83,8 +88,8 @@ steps:
   displayName: Validate PR Conventional Commit messages
   condition: eq(variables['Build.Reason'], 'PullRequest')
 
-- script: '"$(uvExe)" lock --refresh --preview-features lockfile-format-check --project bench'
-  displayName: Refresh uv lock before locked sync
+- script: '"$(uvExe)" lock --check --preview-features lockfile-format-check --project bench'
+  displayName: Verify uv lock matches pyproject
 
 - script: '"$(uvExe)" sync --project bench --locked --extra test --python 3.13'
   displayName: Install locked documentation dependencies
@@ -146,7 +151,7 @@ steps:
 
 - task: PowerShell@2
   displayName: Deploy MyST site to ADO host
-  condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+  condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'), eq(variables['System.DefinitionId'], variables['docsDeployDefinitionId']))
   inputs:
     targetType: inline
     pwsh: true
