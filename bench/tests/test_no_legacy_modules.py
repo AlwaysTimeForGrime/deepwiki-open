@@ -6,13 +6,13 @@ from pathlib import Path
 
 
 def test_legacy_modules_are_gone() -> None:
-    package = Path(__file__).parents[1] / "deepwiki_bench"
+    package = Path(__file__).parents[1] / "cerberus_bench"
     assert not list(package.glob("workflow*.py"))
     assert not list(package.glob("results*.py"))
     for name in ("langfuse_export.py", "recipes.py", "legacy.py", "cache_compat.py"):
         assert not (package / name).exists()
 
-    cli_package = Path(__file__).parents[1] / "deepwiki_bench_cli"
+    cli_package = Path(__file__).parents[1] / "cerberus_bench_cli"
     for name in (
         "cli_results.py",
         "cli_runs.py",

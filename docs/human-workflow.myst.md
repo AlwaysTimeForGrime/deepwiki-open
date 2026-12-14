@@ -1,6 +1,6 @@
 ---
 title: "Human Workflow"
-description: "A practical workstation-to-pull-request workflow for contributing to deepwiki-open."
+description: "A practical workstation-to-pull-request workflow for contributing to Cerberus."
 keywords:
   - contribution
   - workflow

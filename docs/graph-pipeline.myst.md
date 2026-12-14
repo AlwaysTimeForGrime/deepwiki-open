@@ -1,7 +1,7 @@
 # Graph pipeline
 
 The repository now carries its own code graph: a compiler-backed set of nodes and
-edges, written by code in `bench/deepwiki_bench/reflex/` and rebuildable from a
+edges, written by code in `bench/cerberus_bench/reflex/` and rebuildable from a
 fresh clone. This page records what the nine commits that introduced it do, why
 they are ordered the way they are, and what is still open.
 
@@ -128,7 +128,7 @@ It fails closed rather than guessing.
 
 ```
 pyrefly check -c bench/pyrefly.toml --report-scip bench.scip
-uv run --project bench python -m deepwiki_bench.reflex.build \
+uv run --project bench python -m cerberus_bench.reflex.build \
     --root bench --scip bench.scip --write --gds
 ```
 

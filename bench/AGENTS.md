@@ -2,9 +2,9 @@
 
 ## Purpose
 
-This package contains the reusable evaluation bench for DeepWiki codebase
-intelligence. Changes allowed here may alter benchmark execution, measurement, or
-interpretation.
+This package contains Cerberus's reusable evaluation bench for codebase-
+intelligence research. Changes allowed here may alter benchmark execution,
+measurement, or interpretation.
 
 ## Agent guidance
 

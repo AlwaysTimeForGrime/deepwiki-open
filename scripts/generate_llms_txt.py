@@ -190,7 +190,7 @@ def emit_index(pages: list[DocPage]) -> str:
 
     out: list[str] = [
         HEADER,
-        "# deepwiki-open Documentation",
+        "# Cerberus Documentation",
         "",
         "> Code-aware repository intelligence for agentic engineering.",
         "",
@@ -228,7 +228,7 @@ def emit_full(pages: list[DocPage]) -> str:
     """Generate llms-full.txt content."""
     out: list[str] = [
         HEADER,
-        "# deepwiki-open Documentation (Full Reference)",
+        "# Cerberus Documentation (Full Reference)",
         "",
     ]
     for p in pages:

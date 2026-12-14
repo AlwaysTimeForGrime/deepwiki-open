@@ -8,8 +8,8 @@ import sys
 from pathlib import Path
 
 import pytest
-from deepwiki_bench import tool_experiment
-from deepwiki_bench.tool_experiment import ARMS, Evidence, ToolResult, run_experiment
+from cerberus_bench import tool_experiment
+from cerberus_bench.tool_experiment import ARMS, Evidence, ToolResult, run_experiment
 
 
 def test_experiment_preserves_order_failures_and_verifies_evidence(
@@ -96,7 +96,7 @@ def test_experiment_preserves_order_failures_and_verifies_evidence(
 def test_external_tool_targets_do_not_come_from_expected_evidence(
     tmp_path: Path, monkeypatch
 ) -> None:
-    from deepwiki_bench import tool_experiment
+    from cerberus_bench import tool_experiment
 
     repo = tmp_path / "repo"
     repo.mkdir()

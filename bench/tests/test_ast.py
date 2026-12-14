@@ -8,7 +8,7 @@ import pytest
     reason="tree-sitter is not installed",
 )
 def test_rust_ast_index_extracts_top_level_symbols_with_inclusive_spans():
-    from deepwiki_bench.ast import RustAstIndex
+    from cerberus_bench.ast import RustAstIndex
 
     source = "fn first() {}\n\nstruct Point {\n    x: i32,\n}\n"
 
@@ -31,7 +31,7 @@ def test_rust_ast_index_extracts_top_level_symbols_with_inclusive_spans():
 
 
 def test_rust_ast_index_preserves_docs_order_and_decodes_replacement_bytes():
-    from deepwiki_bench.ast import RustAstIndex
+    from cerberus_bench.ast import RustAstIndex
 
     source = b"/// Build a point.\nstruct Point;\n\nimpl Point {}\n\xfffn ignored() {}\n"
 

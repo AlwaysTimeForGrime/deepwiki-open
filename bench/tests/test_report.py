@@ -1,7 +1,7 @@
 import json
 from pathlib import Path
 
-from deepwiki_bench.report import (
+from cerberus_bench.report import (
     BenchmarkReport,
     QueryInfo,
     ReportProvenance,

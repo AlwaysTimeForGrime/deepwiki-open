@@ -1,7 +1,7 @@
 import json
 
-from deepwiki_bench.report import StageReport
-from deepwiki_bench_cli.summary import format_summary, summary_payload
+from cerberus_bench.report import StageReport
+from cerberus_bench_cli.summary import format_summary, summary_payload
 
 
 def _stages() -> tuple[StageReport, ...]:

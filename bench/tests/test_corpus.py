@@ -1,7 +1,7 @@
 from pathlib import Path
 
-from deepwiki_bench.corpus import discover_files, build_corpus
-from deepwiki_bench.chunking import FixedWindowChunker
+from cerberus_bench.corpus import discover_files, build_corpus
+from cerberus_bench.chunking import FixedWindowChunker
 
 
 def test_discover_files_is_sorted_and_applies_stride(tmp_path: Path):

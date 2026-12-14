@@ -4,8 +4,8 @@ from pathlib import Path
 
 import pytest
 
-from deepwiki_bench.models import Usage
-from deepwiki_bench.runners.generate import GENERATION_METRICS, GenerateRunner
+from cerberus_bench.models import Usage
+from cerberus_bench.runners.generate import GENERATION_METRICS, GenerateRunner
 
 
 def _chunk(file: str, start: int, end: int, text: str, symbols: list[str]) -> dict:

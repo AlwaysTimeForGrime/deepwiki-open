@@ -3,9 +3,9 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from deepwiki_bench.chunking import CastChunker, FixedWindowChunker, LineWordChunker
-from deepwiki_bench.models import CodeSpan, SourceFile
-from deepwiki_bench.source import SourceLoader, validate_citation
+from cerberus_bench.chunking import CastChunker, FixedWindowChunker, LineWordChunker
+from cerberus_bench.models import CodeSpan, SourceFile
+from cerberus_bench.source import SourceLoader, validate_citation
 
 
 def test_source_file_uses_repository_relative_identity(tmp_path: Path):

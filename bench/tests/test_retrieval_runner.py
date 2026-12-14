@@ -1,8 +1,8 @@
 import json
 from pathlib import Path
 
-from deepwiki_bench.config import RunSpec
-from deepwiki_bench.runners.retrieval import RetrievalRunner
+from cerberus_bench.config import RunSpec
+from cerberus_bench.runners.retrieval import RetrievalRunner
 
 
 class FakeProvider:

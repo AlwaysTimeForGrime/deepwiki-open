@@ -6,8 +6,8 @@ import json
 from pathlib import Path
 
 from click.testing import CliRunner
-from deepwiki_bench_cli import cli_experiment
-from deepwiki_bench_cli.cli import cli
+from cerberus_bench_cli import cli_experiment
+from cerberus_bench_cli.cli import cli
 
 
 def test_experiment_tools_help_and_options() -> None:

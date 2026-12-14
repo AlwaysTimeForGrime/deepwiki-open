@@ -1,6 +1,6 @@
 import pytest
 
-from deepwiki_bench.ir_metrics import evaluate_ir_metrics
+from cerberus_bench.ir_metrics import evaluate_ir_metrics
 
 
 def test_evaluate_ir_metrics_aggregate_and_per_query():

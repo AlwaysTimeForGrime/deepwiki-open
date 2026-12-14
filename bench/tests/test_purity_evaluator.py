@@ -1,5 +1,5 @@
-from deepwiki_bench.evaluators import PurityEvaluator, PurityRunMetadata
-from deepwiki_bench.models import Chunk, CodeSpan, MetricResult, Query, RankedResult
+from cerberus_bench.evaluators import PurityEvaluator, PurityRunMetadata
+from cerberus_bench.models import Chunk, CodeSpan, MetricResult, Query, RankedResult
 
 
 def _chunk(file: str, start: int, end: int, text: str) -> Chunk:

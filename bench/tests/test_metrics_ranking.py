@@ -1,11 +1,11 @@
-from deepwiki_bench.metrics import (
+from cerberus_bench.metrics import (
     evaluate_ranked_results,
     evaluate_ranked_results_with_first_line,
     first_line_hit,
     strict_hit,
 )
-from deepwiki_bench.models import Chunk, CodeSpan, Query, RankedResult
-from deepwiki_bench.ranking import order_by_score
+from cerberus_bench.models import Chunk, CodeSpan, Query, RankedResult
+from cerberus_bench.ranking import order_by_score
 
 
 def _chunk(file: str, start: int, end: int) -> Chunk:

@@ -14,7 +14,7 @@ def test_observability_extra_is_removed() -> None:
 
     assert "observability" not in data["project"].get("optional-dependencies", {})
     assert "langfuse" not in text.lower()
-    assert not (bench_dir / "deepwiki_bench" / "langfuse_export.py").exists()
+    assert not (bench_dir / "cerberus_bench" / "langfuse_export.py").exists()
 
     lock = (bench_dir / "uv.lock").read_text(encoding="utf-8")
     assert "langfuse" not in lock.lower()

@@ -1,6 +1,6 @@
-# deepwiki-open
+# Cerberus
 
-`deepwiki-open` is an experimental workstream for **code-aware repository intelligence and SWE-agent engineering research**.
+Cerberus is an experimental workstream for **code-aware repository intelligence and SWE-agent engineering research**.
 
 The name is deliberately broader than a product specification. The project is a place to investigate how software-engineering agents can reason about real repositories, how those claims can be evaluated, and how recurring agent failure modes can be reduced to reproducible engineering constraints.
 
@@ -53,11 +53,11 @@ See [Agentic engineering loop](docs/agentic-engineering-loop.myst.md) for how th
 
 ## Bench
 
-`bench/` contains the reusable `deepwiki-bench` package for evaluating codebase-intelligence approaches. It includes corpus and source handling, chunking, ranking, retrieval and generation evaluation, metrics, providers, caching, reporting, provenance, and a linear run pipeline.
+`bench/` contains the reusable Cerberus benchmark package for evaluating codebase-intelligence approaches. It includes corpus and source handling, chunking, ranking, retrieval and generation evaluation, metrics, providers, caching, reporting, provenance, and a linear run pipeline.
 
 The bench is also the repository's experimental substrate: research questions can be expressed as campaigns and controlled comparisons rather than being reduced to a single product score.
 
-See `docs/ADR/0005-benchmark-output-contract.myst.md` for the output and provenance contract, and `deepwiki-bench run --help` for the current interface.
+See `docs/ADR/0005-benchmark-output-contract.myst.md` for the output and provenance contract, and `cerberus-bench run --help` for the current interface.
 
 ## Repository guards
 

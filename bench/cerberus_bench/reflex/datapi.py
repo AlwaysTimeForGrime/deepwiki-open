@@ -1,0 +1,246 @@
+"""Generate the Aura Data API SDL from the live graph.
+
+Aura pins the Data API schema at creation and refuses queries for labels it does
+not know about, so the SDL in this directory has to be regenerated and pasted
+into *Data API -> Edit Schema* whenever the graph gains a node label, a scalar or
+a relationship. Doing that by hand is how `Module` and `RAISES` were missing.
+
+Output conventions are the console's own, so the file can be pasted back without
+editing: tab indent, every field of a node type sorted by name, relationship
+properties grouped into `<Relationship>Properties` types, and a field name built
+the way @neo4j/graphql builds it (`callsFunctions`, `functionsCalls`).
+
+    python -m cerberus_bench.reflex.datapi --out cerberus_bench/reflex/datapi.graphql
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+from collections import defaultdict
+from pathlib import Path
+
+from neo4j import GraphDatabase
+
+SCALAR = {
+    "INTEGER": "Int",
+    "FLOAT": "Float",
+    "BOOLEAN": "Boolean",
+    "STRING": "String",
+    "LIST": None,  # handled by list element type below
+}
+
+PLURAL = {
+    "Function": "functions",
+    "Class": "classes",
+    "Chunk": "chunks",
+    "File": "files",
+    "Variable": "variables",
+    "Module": "modules",
+    "Repository": "repositories",
+    "ExternalFunction": "externalFunctions",
+    "ExternalClass": "externalClasses",
+}
+
+# Vector properties are large and never selected through the Data API; exposing
+# them only makes the schema harder to read.
+SKIP = {"graphEmbedding", "node2vec", "embedding"}
+
+
+def camel(name: str) -> str:
+    parts = name.lower().split("_")
+    return parts[0] + "".join(p.capitalize() for p in parts[1:])
+
+
+def pascal(name: str) -> str:
+    return "".join(p.capitalize() for p in name.lower().split("_"))
+
+
+def plural(label: str) -> str:
+    if label in PLURAL:
+        return PLURAL[label]
+    return label.lower() + "s"
+
+
+def pascal_plural(label: str) -> str:
+    """`Functions` — the target half of an outgoing relationship field name."""
+    p = plural(label)
+    return p[:1].upper() + p[1:]
+
+
+def scalar_and_nullable(
+    types: list[str], elem: str | None = None
+) -> tuple[str | None, bool]:
+    """SDL type and whether the property is present on every node of the label.
+
+    `elem` is the sampled element type for lists: Neo4j reports `LIST<NOTHING>`
+    for an empty list, which says nothing about what the list holds.
+    """
+    base = [t.replace(" NOT NULL", "") for t in types if t != "NULL"]
+    if not base:
+        return None, False
+    t = base[0]
+    if t.startswith("LIST<"):
+        inner_raw = t[5:-1]
+        inner_nonnull = inner_raw.endswith(" NOT NULL")
+        inner = inner_raw.replace(" NOT NULL", "")
+        if inner == "NOTHING":
+            # An empty list says nothing about its elements; a sampled element
+            # gives the type but not its nullability, so stay conservative.
+            inner = (elem or "STRING").replace(" NOT NULL", "")
+            inner_nonnull = False
+        mapped = SCALAR.get(inner) or inner.capitalize()
+        bang = "!" if inner_nonnull else ""
+        return f"[{mapped}{bang}]", "NULL" not in types
+    return SCALAR.get(t), "NULL" not in types
+
+
+def sample_list_element(session, label: str, key: str) -> str | None:
+    row = session.run(f"""
+        MATCH (n:`{label}`) WHERE size(n.`{key}`) > 0
+        RETURN valueType(n.`{key}`[0]) AS t LIMIT 1
+    """).single()
+    return row["t"] if row else None
+
+
+def read_graph(session):
+    node_props: dict[str, dict[str, tuple[str, bool]]] = defaultdict(dict)
+    untyped: list[str] = []
+    unmapped: list[str] = []
+    for row in session.run("MATCH (n) UNWIND labels(n) AS label RETURN DISTINCT label"):
+        label = row["label"]
+        total = session.run(f"MATCH (n:`{label}`) RETURN count(n) AS t").single()["t"]
+        if not total:
+            continue
+        for r in session.run(f"""
+            MATCH (n:`{label}`) UNWIND keys(n) AS k
+            WITH k, collect(DISTINCT valueType(n[k])) AS types
+            RETURN k, types
+        """):
+            if r["k"] in SKIP:
+                continue
+            elem = None
+            if any(t.startswith("LIST<NOTHING") for t in r["types"]):
+                elem = sample_list_element(session, label, r["k"])
+                if elem is None:
+                    untyped.append(f"{label}.{r['k']}")
+                    continue
+            scalar, full = scalar_and_nullable(r["types"], elem)
+            if scalar:
+                node_props[label][r["k"]] = (scalar, full)
+            else:
+                unmapped.append(f"{label}.{r['k']}")
+
+    relationships = [
+        dict(r)
+        for r in session.run("""
+        MATCH (a)-[r]->(b)
+        RETURN type(r) AS rel, labels(a)[0] AS from_label, labels(b)[0] AS to_label,
+               count(*) AS n
+    """)
+    ]
+
+    rel_props: dict[str, dict[str, tuple[str, bool]]] = defaultdict(dict)
+    for r in session.run("""
+        MATCH ()-[r]->() UNWIND keys(r) AS k
+        WITH type(r) AS rel, k, collect(DISTINCT valueType(r[k])) AS types
+        RETURN rel, k, types
+    """):
+        scalar, full = scalar_and_nullable(r["types"])
+        if scalar:
+            rel_props[r["rel"]][r["k"]] = (scalar, full)
+        else:
+            unmapped.append(f"{r['rel']}.{r['k']}")
+    return node_props, relationships, rel_props, untyped, unmapped
+
+
+def build_sdl(node_props, relationships, rel_props) -> str:
+    known = set(node_props)
+    fields: dict[str, list[str]] = defaultdict(list)
+
+    for r in relationships:
+        rel, a, b = r["rel"], r["from_label"], r["to_label"]
+        if a not in known or b not in known:
+            continue
+        if r["n"] == 0:
+            continue
+        props = f', properties: "{pascal(rel)}Properties"' if rel_props.get(rel) else ""
+        fields[a].append(
+            f"\t{camel(rel)}{pascal_plural(b)}: [{b}!]! "
+            f'@relationship(type: "{rel}", direction: OUT{props})'
+        )
+        fields[b].append(
+            f"\t{plural(a)}{pascal(rel)}: [{a}!]! "
+            f'@relationship(type: "{rel}", direction: IN{props})'
+        )
+
+    blocks: list[tuple[str, list[str]]] = []
+    for rel in sorted(rel_props):
+        if not rel_props[rel]:
+            continue
+        body = [f"type {pascal(rel)}Properties @relationshipProperties {{"]
+        for name, (scalar, full) in sorted(rel_props[rel].items()):
+            body.append(f"\t{name}: {scalar}{'!' if full else ''}")
+        body.append("}")
+        blocks.append((f"{pascal(rel)}Properties", body))
+
+    for label in sorted(node_props):
+        body = [f"type {label} @node {{"]
+        fields_block = sorted(set(fields[label]))
+        fields_block += [
+            f"\t{name}: {scalar}{'!' if full else ''}"
+            for name, (scalar, full) in sorted(node_props[label].items())
+        ]
+        body.extend(sorted(fields_block))
+        body.append("}")
+        blocks.append((label, body))
+
+    lines = [
+        "# Generated from the live graph by cerberus_bench.reflex.datapi.",
+        "# Paste into Aura -> Data API -> Edit Schema, then regenerate this file.",
+        "",
+    ]
+    for _, body in sorted(blocks):
+        lines.extend(body)
+        lines.append("")
+    return "\n".join(lines).rstrip() + "\n"
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--print", dest="show", action="store_true")
+    args = ap.parse_args()
+
+    driver = GraphDatabase.driver(
+        os.environ["NEO4J_URI"],
+        auth=(os.environ["NEO4J_USERNAME"], os.environ["NEO4J_PASSWORD"]),
+    )
+    with driver.session(database="neo4j") as session:
+        node_props, relationships, rel_props, untyped, unmapped = read_graph(session)
+    driver.close()
+
+    sdl = build_sdl(node_props, relationships, rel_props)
+    Path(args.out).write_text(sdl, encoding="utf-8")
+    print(
+        json.dumps(
+            {
+                "labels": sorted(node_props),
+                "relationship_property_types": sorted(
+                    k for k, v in rel_props.items() if v
+                ),
+                "untyped_empty_lists": untyped,
+                "unmapped_scalar_types": unmapped,
+                "lines": sdl.count("\n"),
+            },
+            indent=1,
+        )
+    )
+    if args.show:
+        print(sdl)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

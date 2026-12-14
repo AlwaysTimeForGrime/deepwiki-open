@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import ast
 
-from deepwiki_bench.reflex.params import method_flags, positional_params
+from cerberus_bench.reflex.params import method_flags, positional_params
 
 
 def _function(source: str, name: str = "f") -> ast.FunctionDef:

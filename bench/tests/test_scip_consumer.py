@@ -6,7 +6,7 @@ import json
 from types import SimpleNamespace as NS
 
 import pytest
-from deepwiki_bench.scip_consumer import SCHEMA_REVISION, Consumer, serve
+from cerberus_bench.scip_consumer import SCHEMA_REVISION, Consumer, serve
 
 
 def occurrence(symbol, line, start, end, roles):
