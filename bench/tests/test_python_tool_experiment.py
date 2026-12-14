@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 
 import pytest
-from deepwiki_bench.python_tool_experiment import (
+from cerberus_bench.python_tool_experiment import (
     InvalidGold,
     canonical_digest,
     edge_corroboration,
@@ -407,7 +407,7 @@ def test_interpreter_descriptor_hashes_canonical_environment(
         )()
 
     monkeypatch.setattr(
-        "deepwiki_bench.python_tool_experiment.subprocess.run", fake_run
+        "cerberus_bench.python_tool_experiment.subprocess.run", fake_run
     )
     descriptor = interpreter_descriptor(interpreter)
     without_digest = {
@@ -418,7 +418,7 @@ def test_interpreter_descriptor_hashes_canonical_environment(
 
 
 def test_tooling_setup_reuses_verified_bindings(tmp_path: Path, monkeypatch) -> None:
-    from deepwiki_bench.python_tool_experiment import (
+    from cerberus_bench.python_tool_experiment import (
         SCIP_SCHEMA_REVISION,
         file_digest,
         prepare_tooling,

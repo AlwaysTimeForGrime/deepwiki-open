@@ -4,7 +4,7 @@ import math
 import random
 from collections import Counter
 
-from deepwiki_bench.test_retrieval import rank_files, words
+from cerberus_bench.test_retrieval import rank_files, words
 
 
 def reference_rank(source_path: str, source_text: str, candidates: list[str]) -> list[str]:

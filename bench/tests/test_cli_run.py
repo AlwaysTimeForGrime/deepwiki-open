@@ -6,10 +6,10 @@ import json
 from pathlib import Path
 
 from click.testing import CliRunner
-from deepwiki_bench.pipeline import PipelineResult
-from deepwiki_bench.report import BenchmarkReport, ReportProvenance, StageReport
-from deepwiki_bench_cli import cli_run
-from deepwiki_bench_cli.cli import cli
+from cerberus_bench.pipeline import PipelineResult
+from cerberus_bench.report import BenchmarkReport, ReportProvenance, StageReport
+from cerberus_bench_cli import cli_run
+from cerberus_bench_cli.cli import cli
 
 
 class _FakeProvider:
@@ -599,7 +599,7 @@ def test_run_workspace_is_temporary(tmp_path: Path, monkeypatch) -> None:
         )
 
     assert invoked.exit_code == 0, invoked.output
-    assert seen["workspace"].name.startswith("deepwiki-bench-")
+    assert seen["workspace"].name.startswith("cerberus-bench-")
     assert not seen["workspace"].exists()
 
 

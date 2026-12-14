@@ -1,7 +1,7 @@
 import pytest
 
-from deepwiki_bench.evaluators.operations import OperationalEvaluator, summarize_operations
-from deepwiki_bench.evaluators.relationships import (
+from cerberus_bench.evaluators.operations import OperationalEvaluator, summarize_operations
+from cerberus_bench.evaluators.relationships import (
     RelationshipEvaluator,
     relationship_metrics,
 )

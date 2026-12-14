@@ -1,5 +1,5 @@
 {
-  "name": "deepwiki-open-tooling",
+  "name": "cerberus",
   "private": true,
   "devDependencies": {
     "@ninelives/azure-devops-mcp": "2.11.1-onprem.7",

@@ -1,7 +1,7 @@
 import subprocess
 
 import pytest
-from deepwiki_bench.test_retrieval import (
+from cerberus_bench.test_retrieval import (
     _path_tokens,
     _source_batch,
     is_test_file,

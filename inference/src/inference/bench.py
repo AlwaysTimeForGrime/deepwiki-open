@@ -25,7 +25,7 @@ from pathlib import Path
 import httpx
 
 REPO = Path(__file__).resolve().parents[3]
-DEFAULT_SOURCE = str(REPO / "bench" / "deepwiki_bench" / "reflex" / "*.py")
+DEFAULT_SOURCE = str(REPO / "bench" / "cerberus_bench" / "reflex" / "*.py")
 
 
 async def token_count(client: httpx.AsyncClient, base: str, text: str) -> int:

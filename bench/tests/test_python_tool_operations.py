@@ -5,7 +5,7 @@ from __future__ import annotations
 import base64
 from pathlib import Path
 
-from deepwiki_bench.python_tool_operations import (
+from cerberus_bench.python_tool_operations import (
     _ast_grep,
     _env,
     _hierarchy_edges,
@@ -22,7 +22,7 @@ from deepwiki_bench.python_tool_operations import (
     _zoekt,
     _zoekt_evidence,
 )
-from deepwiki_bench.tool_experiment import Evidence, ToolResult, _source_verify
+from cerberus_bench.tool_experiment import Evidence, ToolResult, _source_verify
 
 
 def test_clean_environment_removes_pythonpath_and_disables_user_site(
@@ -106,7 +106,7 @@ def test_terminal_identifier_preserves_plain_names_and_uses_qualified_tail():
 def test_ast_grep_queries_terminal_identifier_and_preserves_symbol(
     tmp_path, monkeypatch
 ):
-    from deepwiki_bench import python_tool_operations as operations
+    from cerberus_bench import python_tool_operations as operations
 
     calls = []
     monkeypatch.setattr(
@@ -130,7 +130,7 @@ def test_ast_grep_queries_terminal_identifier_and_preserves_symbol(
 
 
 def test_zoekt_queries_terminal_identifier_using_existing_index(tmp_path, monkeypatch):
-    from deepwiki_bench import python_tool_operations as operations
+    from cerberus_bench import python_tool_operations as operations
 
     calls = []
     monkeypatch.setattr(
@@ -156,7 +156,7 @@ def test_zoekt_queries_terminal_identifier_using_existing_index(tmp_path, monkey
 def test_tree_sitter_queries_terminal_identifier_and_preserves_symbol(
     tmp_path, monkeypatch
 ):
-    from deepwiki_bench import python_tool_operations as operations
+    from cerberus_bench import python_tool_operations as operations
 
     calls = []
     monkeypatch.setattr(
@@ -259,7 +259,7 @@ def test_result_keeps_unavailability_explicit():
 def test_tree_sitter_uses_tooling_interpreter_and_records_versions(
     tmp_path, monkeypatch
 ):
-    from deepwiki_bench import python_tool_operations as operations
+    from cerberus_bench import python_tool_operations as operations
 
     source = tmp_path / "src"
     source.mkdir()
@@ -366,7 +366,7 @@ def test_lsp_hierarchy_edge_requires_native_ranges_and_source_call(tmp_path):
 
 
 def test_hierarchy_command_failure_reports_native_diagnostic(tmp_path):
-    from deepwiki_bench.python_tool_operations import _hierarchy_response
+    from cerberus_bench.python_tool_operations import _hierarchy_response
 
     command = {
         "status": "error",

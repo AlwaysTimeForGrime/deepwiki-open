@@ -5,7 +5,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-from deepwiki_bench.python_tool_measure import measure_command, measure_jsonl
+from cerberus_bench.python_tool_measure import measure_command, measure_jsonl
 
 
 def test_command_runs_five_fresh_processes_and_records_output(tmp_path: Path) -> None:
@@ -69,7 +69,7 @@ def test_jsonl_primes_sequence_then_measures_repeated_final_request(
 def test_memory_unavailable_is_explicit_without_psutil_or_helper(
     tmp_path: Path, monkeypatch
 ) -> None:
-    from deepwiki_bench import python_tool_measure as measure
+    from cerberus_bench import python_tool_measure as measure
 
     monkeypatch.setattr(measure, "psutil", None)
     result = measure._cold(
@@ -89,7 +89,7 @@ def test_memory_unavailable_is_explicit_without_psutil_or_helper(
 def test_tooling_interpreter_supplies_memory_sampler(
     tmp_path: Path, monkeypatch
 ) -> None:
-    from deepwiki_bench import python_tool_measure as measure
+    from cerberus_bench import python_tool_measure as measure
 
     monkeypatch.setattr(measure, "psutil", None)
     result = measure._cold(

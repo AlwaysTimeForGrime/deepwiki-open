@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import ast
 
-from deepwiki_bench.reflex.structure import class_literal, subclass_registry
+from cerberus_bench.reflex.structure import class_literal, subclass_registry
 
 REGISTRY = '''
 from abc import ABC

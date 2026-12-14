@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from deepwiki_bench.config import RunSpec
+from cerberus_bench.config import RunSpec
 
 
 def test_run_spec_resolves_repository_and_has_stable_identity(tmp_path: Path):

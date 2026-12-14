@@ -359,6 +359,60 @@ wheels = [
 ]
 
 [[package]]
+name = "cerberus-bench"
+version = "0.1.0"
+source = { editable = "." }
+dependencies = [
+    { name = "click" },
+    { name = "diagnose" },
+    { name = "diagnostic" },
+    { name = "diagnostics" },
+    { name = "diskcache" },
+    { name = "docutils" },
+    { name = "google" },
+    { name = "griffe" },
+    { name = "httpx" },
+    { name = "ir-measures" },
+    { name = "latexmk" },
+    { name = "loguru" },
+    { name = "mamba" },
+    { name = "mdformat" },
+    { name = "mdformat-myst" },
+    { name = "mini-swe-agent" },
+    { name = "mypy" },
+    { name = "myst-nb" },
+    { name = "myst-parser" },
+    { name = "mystmd" },
+    { name = "neo4j" },
+    { name = "neo4j-graphrag" },
+    { name = "numpy" },
+    { name = "openai" },
+    { name = "pandoc" },
+    { name = "perplexityai" },
+    { name = "protobuf" },
+    { name = "pydantic" },
+    { name = "pylsp-rope" },
+    { name = "python-lsp-ruff" },
+    { name = "rank-eval" },
+    { name = "requests" },
+    { name = "rich" },
+    { name = "sphinx" },
+    { name = "sphinx-autodoc2" },
+    { name = "structlog" },
+    { name = "tenacity" },
+    { name = "tiktoken" },
+    { name = "tree-sitter" },
+    { name = "tree-sitter-language-pack" },
+    { name = "tree-sitter-rust" },
+    { name = "voyageai" },
+]
+
+[package.optional-dependencies]
+test = [
+    { name = "pytest" },
+]
+
+[[package]]
 name = "certifi"
 version = "2026.11.20"
 source = { registry = "https://pypi.org/simple" }
@@ -635,60 +689,6 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/37/e0/66319918883cf6dd6dea3805210c3cafd9e65dfaa6f8b852482cff10a026/debugpy-1.8.22-cp314-cp314-win32.whl", hash = "sha256:feea785c7bbeb8cfd5b01a63f9061c899dc468c8be81671141a29305774fa294", size = 5359408, upload-time = "2026-09-15T21:44:36.128Z" },
     { url = "https://files.pythonhosted.org/packages/94/53/5b4d91f7fffb9393ac907133201d1da0c070d57e463ee8e2ec1db3cb63b6/debugpy-1.8.22-cp314-cp314-win_amd64.whl", hash = "sha256:d593a330297332ec435f3965c448b6d500e03f33675cf2063178bc76377a788e", size = 5397429, upload-time = "2026-09-15T21:44:38.429Z" },
     { url = "https://files.pythonhosted.org/packages/56/3d/c7dc9f35bc9e22cdb53679f844bee40fd5cff871862f60595869a433400d/debugpy-1.8.22-py2.py3-none-any.whl", hash = "sha256:a9e9d3550e15ca479c59333e90845029190531f0cacfedab3b815a57bd913947", size = 5374857, upload-time = "2026-09-15T21:44:54.454Z" },
-]
-
-[[package]]
-name = "deepwiki-bench"
-version = "0.1.0"
-source = { editable = "." }
-dependencies = [
-    { name = "click" },
-    { name = "diagnose" },
-    { name = "diagnostic" },
-    { name = "diagnostics" },
-    { name = "diskcache" },
-    { name = "docutils" },
-    { name = "google" },
-    { name = "griffe" },
-    { name = "httpx" },
-    { name = "ir-measures" },
-    { name = "latexmk" },
-    { name = "loguru" },
-    { name = "mamba" },
-    { name = "mdformat" },
-    { name = "mdformat-myst" },
-    { name = "mini-swe-agent" },
-    { name = "mypy" },
-    { name = "myst-nb" },
-    { name = "myst-parser" },
-    { name = "mystmd" },
-    { name = "neo4j" },
-    { name = "neo4j-graphrag" },
-    { name = "numpy" },
-    { name = "openai" },
-    { name = "pandoc" },
-    { name = "perplexityai" },
-    { name = "protobuf" },
-    { name = "pydantic" },
-    { name = "pylsp-rope" },
-    { name = "python-lsp-ruff" },
-    { name = "rank-eval" },
-    { name = "requests" },
-    { name = "rich" },
-    { name = "sphinx" },
-    { name = "sphinx-autodoc2" },
-    { name = "structlog" },
-    { name = "tenacity" },
-    { name = "tiktoken" },
-    { name = "tree-sitter" },
-    { name = "tree-sitter-language-pack" },
-    { name = "tree-sitter-rust" },
-    { name = "voyageai" },
-]
-
-[package.optional-dependencies]
-test = [
-    { name = "pytest" },
 ]
 
 [[package]]

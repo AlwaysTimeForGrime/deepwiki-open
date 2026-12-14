@@ -4,8 +4,8 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from deepwiki_bench.models import CodeSpan, Query
-from deepwiki_bench.queries import QueryDataset, QueryRecord
+from cerberus_bench.models import CodeSpan, Query
+from cerberus_bench.queries import QueryDataset, QueryRecord
 
 
 def test_query_record_converts_legacy_shape_to_query():

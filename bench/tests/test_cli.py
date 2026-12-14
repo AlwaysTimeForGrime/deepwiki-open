@@ -2,7 +2,7 @@ import json
 from pathlib import Path
 
 import click
-from deepwiki_bench_cli.cli import cli, main
+from cerberus_bench_cli.cli import cli, main
 
 
 def _fixture(tmp_path: Path) -> tuple[Path, Path]:

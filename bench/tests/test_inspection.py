@@ -3,8 +3,8 @@ from pathlib import Path
 
 import pytest
 
-from deepwiki_bench.config import RunSpec
-from deepwiki_bench.inspection import (
+from cerberus_bench.config import RunSpec
+from cerberus_bench.inspection import (
     ChunkInspection,
     QueryInspection,
     RunBundle,
@@ -13,9 +13,9 @@ from deepwiki_bench.inspection import (
     load_run_bundle,
     source_excerpt,
 )
-from deepwiki_bench.models import Chunk, CodeSpan, Query, RankedResult
-from deepwiki_bench.runners.retrieval import RetrievalRunner
-from deepwiki_bench.runio import write_json, write_jsonl
+from cerberus_bench.models import Chunk, CodeSpan, Query, RankedResult
+from cerberus_bench.runners.retrieval import RetrievalRunner
+from cerberus_bench.runio import write_json, write_jsonl
 
 SOURCE_TEXT = (
     "fn alpha() {\n"

@@ -8,8 +8,8 @@ counts non-whitespace code points rather than bytes.
 
 from __future__ import annotations
 
-from deepwiki_bench.chunking import CastChunker
-from deepwiki_bench.models import SourceFile
+from cerberus_bench.chunking import CastChunker
+from cerberus_bench.models import SourceFile
 
 
 def source(text: str) -> SourceFile:

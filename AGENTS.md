@@ -10,7 +10,7 @@
   - [inference/AGENTS.md](inference/AGENTS.md)
 <!--toc:end-->
 
-deepwiki-open repository is one bounded workstream in a much larger agentic-engineering research compendium, not a mere deepwiki-clone.
+Cerberus is one bounded workstream in a much larger agentic-engineering research compendium, not a mere DeepWiki clone.
 Its focus is code-aware repository intelligence for agentic engineering, informed by Microsoft's Multi-Agent Reference Architecture;
 other research areas should use separate repos/projects. I want room for original ideas as well as paper-derived methods,
 without rigid process constraining exploration.
@@ -42,8 +42,8 @@ The following CLI tools are installed in this environment (note: repo-level conf
 - **Structured data:** `jq`, `yq`, `json-grep`
 - **Python environments:**
   - `uv` / `uv tool` (system-managed CLIs)
-  - `api.venv` — core `deepwiki-open` API/retrieval environment (300+ packages)
-  - `bench.venv` — `deepwiki-bench` evaluation environment (200+ packages)
+  - `api.venv` — core Cerberus API/retrieval environment (300+ packages)
+  - `bench.venv` — benchmark evaluation environment (200+ packages)
 
 - **Codemap MCP:** Use its repository-intelligence tools when they help with a task; they are optional navigation aids, not required startup steps. See [the agent workflow](docs/agent-workflow.myst.md#1-orient-before-editing) for when to use them and how to verify their results.
 ### Agent Execution Rules

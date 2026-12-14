@@ -1,6 +1,6 @@
 import pytest
 
-from deepwiki_bench.cost import (
+from cerberus_bench.cost import (
     BudgetExceeded,
     UnknownModelError,
     budget_guard,

@@ -141,8 +141,8 @@ Python projects. The configuration lives in each `pyproject.toml`:
 
 - `api`: `[tool.deptry]` with `known_first_party = ["api"]`, module maps for
   `git`, `google`, and `dotenv`, and the `dev` group marked as development.
-- `bench`: first-party modules `bench`, `deepwiki_bench`, and
-  `deepwiki_bench_cli`, the `test` group marked as development, and nested
+- `bench`: first-party modules `bench`, `cerberus_bench`, and
+  `cerberus_bench_cli`, the `test` group marked as development, and nested
   `tests/` excluded from import scanning.
 
 Run it with:

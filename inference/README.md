@@ -24,7 +24,7 @@ uv run --project inference rerank-bench --tokens 160 --group-size 20 --runs 30
 | `--width` | `192` | server `RERANK_WIDTH`, used only to label padded tokens |
 | `--runs` | `30` | measured repetitions |
 | `--warmup` | `5` | untimed repetitions before measuring |
-| `--source` | `<repo>/bench/deepwiki_bench/reflex/*.py` | document corpus |
+| `--source` | `<repo>/bench/cerberus_bench/reflex/*.py` | document corpus |
 
 ## Output
 

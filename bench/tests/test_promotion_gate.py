@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from bench.deepwiki_bench.promotion_gate import (
+from cerberus_bench.promotion_gate import (
     PromotionPolicy,
     evaluate_promotion_gate,
     load_promotion_policy,

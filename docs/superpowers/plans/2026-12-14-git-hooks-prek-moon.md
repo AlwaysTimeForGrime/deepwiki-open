@@ -552,8 +552,8 @@ In `bench/moon.yml`, add:
 ```yaml
 fileGroups:
   sources:
-    - 'deepwiki_bench/**/*.py'
-    - 'deepwiki_bench_cli/**/*.py'
+    - 'cerberus_bench/**/*.py'
+    - 'cerberus_bench_cli/**/*.py'
     - 'tests/**/*.py'
 ```
 

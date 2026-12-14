@@ -6,8 +6,8 @@ import json
 from pathlib import Path
 
 import pytest
-from deepwiki_bench.pipeline import run_pipeline
-from deepwiki_bench.run_config import RunConfig
+from cerberus_bench.pipeline import run_pipeline
+from cerberus_bench.run_config import RunConfig
 
 
 class FakeProvider:

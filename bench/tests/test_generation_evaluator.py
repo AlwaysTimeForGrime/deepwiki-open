@@ -1,10 +1,10 @@
-from deepwiki_bench.evaluators.generation import (
+from cerberus_bench.evaluators.generation import (
     GenerationEvaluator,
     cited_symbol_coverage,
     extract_citations,
     unsupported_citation_count,
 )
-from deepwiki_bench.models import MetricResult
+from cerberus_bench.models import MetricResult
 
 
 def test_extracts_citations_and_scores_presence_and_validity_against_plain_records():

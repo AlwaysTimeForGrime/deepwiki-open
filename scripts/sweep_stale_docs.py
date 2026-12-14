@@ -5,7 +5,8 @@ Flags candidates for human review — does not auto-delete or auto-edit.
 
 Patterns:
   A: References to removed/retired modules (deepwiki_bench.results,
-     langfuse_export, workflow.*, cli_results, cli_recipe, cli_report, etc.)
+     cerberus_bench.results, langfuse_export, workflow.*, cli_results,
+     cli_recipe, cli_report, etc.)
   B: Front-matter date older than --max-months with no status field
      (candidate for staleness flagging)
   C: ADR linked as "Accepted" in AGENTS.md but ADR body says "Proposed"
@@ -36,21 +37,34 @@ DOCS_DIR = REPO_ROOT / "docs"
 # Modules/commands removed by ADR-0005 / bench output contract
 _REMOVED_MODULE_PATTERNS = [
     r"deepwiki_bench\.results",
+    r"cerberus_bench\.results",
     r"deepwiki_bench_cli\.cli_results",
+    r"cerberus_bench_cli\.cli_results",
     r"deepwiki_bench_cli\.cli_runs",
+    r"cerberus_bench_cli\.cli_runs",
     r"deepwiki_bench_cli\.cli_report",
+    r"cerberus_bench_cli\.cli_report",
     r"deepwiki_bench_cli\.cli_evaluation",
+    r"cerberus_bench_cli\.cli_evaluation",
     r"deepwiki_bench_cli\.cli_postprocess",
+    r"cerberus_bench_cli\.cli_postprocess",
     r"deepwiki_bench_cli\.cli_recipe",
+    r"cerberus_bench_cli\.cli_recipe",
     r"deepwiki_bench_cli\.cli_retrieve",
+    r"cerberus_bench_cli\.cli_retrieve",
     r"langfuse_export",
     r"deepwiki_bench\.workflow",
+    r"cerberus_bench\.workflow",
     r"deepwiki_bench\.recipes",
+    r"cerberus_bench\.recipes",
     r"deepwiki_bench\.legacy",
+    r"cerberus_bench\.legacy",
     r"deepwiki_bench\.cache_compat",
+    r"cerberus_bench\.cache_compat",
     r"results index --check",
     r"results publish",
     r"deepwiki-bench results",
+    r"cerberus-bench results",
 ]
 
 _REMOVED_MODULE_RE = re.compile("|".join(_REMOVED_MODULE_PATTERNS), re.IGNORECASE)

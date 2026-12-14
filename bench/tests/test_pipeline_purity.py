@@ -5,8 +5,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from deepwiki_bench.pipeline import run_pipeline
-from deepwiki_bench.run_config import RunConfig
+from cerberus_bench.pipeline import run_pipeline
+from cerberus_bench.run_config import RunConfig
 
 
 class FakeProvider:

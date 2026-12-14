@@ -3,10 +3,10 @@ from pathlib import Path
 
 import pytest
 
-from deepwiki_bench.config import RunSpec
-from deepwiki_bench.models import Chunk, CodeSpan, Query, RankedResult
-from deepwiki_bench.runners.rerank import RerankRunner
-from deepwiki_bench.runners.retrieval import RetrievalRunner
+from cerberus_bench.config import RunSpec
+from cerberus_bench.models import Chunk, CodeSpan, Query, RankedResult
+from cerberus_bench.runners.rerank import RerankRunner
+from cerberus_bench.runners.retrieval import RetrievalRunner
 
 
 class FakeEmbeddingProvider:

@@ -1,7 +1,7 @@
 [project]
-name = "open-deepwiki-api"
+name = "cerberus-api"
 version = "1.0.0"
-description = "Backend API for DeepWiki, providing smart code analysis and AI-powered documentation generation."
+description = "Backend API for Cerberus, providing smart code analysis and AI-powered documentation generation."
 requires-python = ">=3.13,<3.15"
 
 dependencies = [
