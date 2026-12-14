@@ -3,8 +3,6 @@ language: python
 tasks:
   tests:
     command: uv
-    deps:
-      - root:bench-lock
     args:
       - run
       - --project

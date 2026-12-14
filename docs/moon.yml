@@ -39,8 +39,6 @@ tasks:
 
   check-agents-size:
     command: uv
-    deps:
-      - root:bench-lock
     args:
       - run
       - --project
@@ -60,8 +58,6 @@ tasks:
 
   check-generated:
     command: uv
-    deps:
-      - root:bench-lock
     args:
       - run
       - --project
@@ -97,8 +93,6 @@ tasks:
 
   test-hygiene:
     command: uv
-    deps:
-      - root:bench-lock
     args:
       - run
       - --project
@@ -121,8 +115,6 @@ tasks:
 
   validate-links:
     command: uv
-    deps:
-      - root:bench-lock
     args:
       - run
       - --project
@@ -142,8 +134,6 @@ tasks:
 
   sweep-stale:
     command: uv
-    deps:
-      - root:bench-lock
     args:
       - run
       - --project
