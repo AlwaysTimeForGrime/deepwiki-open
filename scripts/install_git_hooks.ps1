@@ -3,7 +3,7 @@ $PSNativeCommandUseErrorActionPreference = $true
 $ErrorActionPreference = 'Stop'
 $PSApplicationOutputEncoding = [System.Text.Encoding]::UTF8
 
-foreach ($tool in 'git', 'prek', 'uv', 'moon', 'cz', 'typos', 'deptry', 'myst', 'actionlint', 'pinact') {
+foreach ($tool in 'git', 'prek', 'uv', 'moon', 'python', 'cz', 'typos', 'deptry', 'myst', 'actionlint', 'pinact') {
     if (-not (Get-Command $tool -ErrorAction SilentlyContinue)) {
         throw "$tool is not on PATH; install it before enabling hooks."
     }
