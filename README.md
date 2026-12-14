@@ -89,7 +89,7 @@ Moonrepo provides the repository task graph and affected-based CI selection. The
 - `moon run docs:generate-llms` regenerates documentation indexes after source changes.
 - `moon ci :test :lint` is the current pipeline invocation; it currently selects no tasks. Fixing that target-name selection is deferred.
 
-Test tasks (`test-unit`) use smart caching (`cacheLifetime: '7 days'`), so changing only docs skips the test suite. Non-test tasks (`typos`, `deptry`, `security`, `audit-*`) have `runInCI: false` and run locally only.
+Test tasks (`test-unit`) use smart caching (`cacheLifetime: '7 days'`), so changing only docs skips the test suite. Non-test tasks run locally only: `typos` and `deptry` are `runInCI: skip`; `security` and `audit-*` are `runInCI: false`.
 
 `tests/` holds the tests authored in this repository (API/RAG and repository tooling); upstream deepwiki-open tests are not vendored. See `tests/pytest.ini` for the suite configuration.
 

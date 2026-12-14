@@ -2,6 +2,7 @@
 # See https://prek.j178.dev for more information.
 #:schema https://www.schemastore.org/prek.json
 
+# ruff-pre-commit hooks use language: python; keep this to pin their hook env.
 default_language_version = { python = "python3.12" }
 default_stages = ["pre-commit"]
 exclude = '''

@@ -34,3 +34,11 @@ def test_main_propagates_failure() -> None:
         return subprocess.CompletedProcess(command, 2)
 
     assert moon_pre_push.main(stdin=stdin, run=fake_run) == 2
+
+
+def test_main_reports_missing_moon(capsys) -> None:
+    def fake_run(command: list[str], check: bool = False) -> subprocess.CompletedProcess:
+        raise FileNotFoundError("moon")
+
+    assert moon_pre_push.main(stdin=io.StringIO(""), run=fake_run) == 1
+    assert "moon" in capsys.readouterr().err

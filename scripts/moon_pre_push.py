@@ -20,7 +20,14 @@ def main(
     # Git appends the remote name/URL and pipes refs; drain both so moon
     # does not receive them as arguments or see a blocked stdin.
     (stdin or sys.stdin).read()
-    return run(build_command(), check=False).returncode
+    try:
+        return run(build_command(), check=False).returncode
+    except FileNotFoundError:
+        print(
+            "moon is not on PATH; install moon, then run `moon run root:install-hooks`.",
+            file=sys.stderr,
+        )
+        return 1
 
 
 if __name__ == "__main__":

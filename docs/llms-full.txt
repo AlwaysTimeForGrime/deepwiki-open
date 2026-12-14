@@ -3910,6 +3910,8 @@ The `.moon/workspace.yml` file defines the workspace:
 | `root:ado-pr` | Azure DevOps PR create/status/complete | No | No |
 | `root:audit-*` | Various audits (vulture, zizmor, git-sizer, rumdl, yamllint) | No | No |
 
+`test-unit` is the fast offline suite; `test-integration` is a reserved no-op tier until integration tests exist; each project's `tests` task aggregates both. `pre-commit` runs affected `test-unit` on staged files, `pre-push` runs the cached `test-unit` tier, and `test-integration` runs manually or in CI.
+
 ### Docs project (`docs/moon.yml`)
 
 | Task | Description | CI? | Cache? |
