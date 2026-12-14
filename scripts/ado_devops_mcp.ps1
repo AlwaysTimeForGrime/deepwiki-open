@@ -147,7 +147,7 @@ if ([string]::IsNullOrWhiteSpace($pat)) {
 }
 
 $repositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
-$serverEntry = Join-Path $repositoryRoot 'node_modules\@ahouben\azure-devops-mcp\dist\index.js'
+$serverEntry = Join-Path $repositoryRoot 'node_modules\@ninelives\azure-devops-mcp\dist\index.js'
 $certificatePath = Join-Path $env:LOCALAPPDATA 'DeepwikiOpen\ado-server-192.168.1.5.pem'
 if (-not (Test-Path -LiteralPath $serverEntry -PathType Leaf)) {
     throw 'Pinned MCP package is not installed. Run npm ci from the repository root.'

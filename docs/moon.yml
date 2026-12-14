@@ -10,7 +10,6 @@ fileGroups:
     - '/**/AGENTS.md'
     - '/README.md'
     - '/api/README.md'
-    - '/tests/README.md'
     - '/docs/**/*'
     - '/myst.yml'
     - '/scripts/**/*.py'

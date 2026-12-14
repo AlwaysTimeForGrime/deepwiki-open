@@ -48,3 +48,7 @@ Archive material under `docs/archive/` and `docs/scratchpad/` is excluded.
 - [Bench interface design: one optional MyST report](plans/2026-12-08-bench-interface-design.myst.md) - Implemented. ADR 0005 is
 - [Bench Output Contract Implementation Plan](plans/2026-12-08-bench-output-contract-implementation.myst.md) - **For agentic workers:** Hybrid execution: implement Tasks 1–13 natively, with phase-gated reviews after Tasks 5, 8, and 11 and a final whole-branch review. Steps use checkbox (`- [ ]`) syntax for tracking.
 - [Agentic Loop Friction: Investigation and Remediation Plan](plans/agentic-loop-friction-remediation-plan.myst.md) - Plan and implementation record. This document records repository-visible workflow friction and code-level
+
+## superpowers › plans
+
+- [Git Hooks: prek + moon Integration Implementation Plan](superpowers/plans/2026-12-14-git-hooks-prek-moon.md) - **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.

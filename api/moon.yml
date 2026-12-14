@@ -18,26 +18,19 @@ tasks:
       - tests
       - -m
       - "not network"
-      - --ignore=tests/integration
-      - --ignore=tests/unit/test_google_embedder.py
-      - --ignore=tests/unit/test_all_embedders.py
       - -q
     inputs:
-      - 'api/**/*.py'
-      - 'tests/**/*.py'
+      - '**/*.py'
+      - '/tests/**/*.py'
+      - '/tests/pytest.ini'
+      - '/scripts/**/*.py'
       - 'pyproject.toml'
       - 'uv.lock'
-    outputs:
-      - 'api/test-results/**/*'
-      - 'api/coverage/**/*'
     options:
       cache: true
       cacheLifetime: '7 days'
       runInCI: true
       runFromWorkspaceRoot: true
-      affectedFiles:
-        pass: 'args'
-        filter: ['**/*.py']
     checks:
       - check: fingerprint
         script: 'python --version'

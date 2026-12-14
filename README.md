@@ -77,7 +77,7 @@ See `docs/ADR/0002-documentation-hygiene.myst.md` for the specification.
 
 ## Moonrepo tasks
 
-Moonrepo provides the repository task graph and affected-based CI selection. The configured projects are the repository root and `docs/`; `api/` and `bench/` are separate `uv` projects invoked by root tasks.
+Moonrepo provides the repository task graph and affected-based CI selection. The configured projects are the repository root, `docs/`, `api/`, and `bench/`; the Python suites run in their own `uv` environments.
 
 - `npm ci` installs the pinned Moon CLI and MyST toolchain; add `node_modules/.bin`
   to `PATH` or use a globally installed `moon`.
@@ -89,9 +89,9 @@ Moonrepo provides the repository task graph and affected-based CI selection. The
 - `moon run docs:generate-llms` regenerates documentation indexes after source changes.
 - `moon ci :test :lint` runs affected test/lint tasks in CI (skips when unrelated files change).
 
-Test tasks (`api-tests`, `bench-tests`) use smart caching (`cacheLifetime: '7 days'`) and `affectedFiles` — changing only docs skips the test suite. Non-test tasks (`typos`, `deptry`, `security`, `audit-*`) have `runInCI: false` and run locally only.
+Test tasks (`api-tests`, `bench-tests`) use smart caching (`cacheLifetime: '7 days'`), so changing only docs skips the test suite. Non-test tasks (`typos`, `deptry`, `security`, `audit-*`) have `runInCI: false` and run locally only.
 
-Provider-backed tests, network repository tests, and the manual API smoke test are opt-in; see `tests/README.md` before running them.
+`tests/` holds the tests authored in this repository (API/RAG and repository tooling); upstream deepwiki-open tests are not vendored. See `tests/pytest.ini` for the suite configuration.
 ## Azure DevOps MCP
 
 The OMP and OpenCode project configs (`.omp/mcp.json`, `.opencode/opencode.json`) register the full on-premises Azure DevOps MCP server for repository sessions. `npm ci` installs its pinned package. See the [integration guide](docs/azure-devops-mcp.myst.md) for credential setup, TLS trust, tools, and write boundaries. It is not a CI dependency.
