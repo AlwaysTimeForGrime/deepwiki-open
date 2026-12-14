@@ -10,7 +10,8 @@
         "--integration",
         "claude-setup"
       ],
-      "command": "C:\\Users\\ubuntu\\scoop\\apps\\codemap\\current\\codemap.exe"
+      "command": "C:\\Users\\ubuntu\\scoop\\apps\\codemap\\current\\codemap.exe",
+      "disabled": true
     }
   }
 }
