@@ -38,6 +38,9 @@ STEPS = [
     ("structure", ["--root", "{root}", "--scip", "{scip}"]),
     ("context", ["--root", "{root}"]),
     ("embed", []),
+    # Deterministic edge checks last: a build that cannot verify its own edges
+    # is not done (round 9 ran it as a manual post-step; it belongs here).
+    ("verify", []),
 ]
 
 

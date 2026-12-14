@@ -28,6 +28,7 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--property", default="embedding")
     ap.add_argument("--index", default="chunk_embeddings")
+    ap.add_argument("--write", action="store_true")
     args = ap.parse_args()
 
     driver = GraphDatabase.driver(
@@ -47,6 +48,10 @@ def main() -> int:
         """)
         ]
     print("chunks", len(rows))
+    if not args.write:
+        print("dry run: pass --write to embed and store vectors")
+        driver.close()
+        return 0
 
     if rows:
         provider = build_embedding_provider("voyage", MODEL, dimensions=DIMS)

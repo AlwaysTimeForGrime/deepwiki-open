@@ -76,7 +76,12 @@ params     positional parameter names and arity
 structure  Module, DECLARES, DECORATED_BY, RAISES, OVERRIDES
 context    signature/docstring, chunk context and contextual_text
 embed      voyage-4-large vectors
+verify     deterministic edge checks (dangling CALLS, self-loops, ...)
 ```
+
+Every writer mutates the graph only under `--write`; without it they print what
+they would do. `verify` is the exception that proves the rule: it is a checker,
+not a writer — `--write` there only controls whether flagged edges are stamped.
 
 `build.py --gds` additionally runs `gds.cypher`. Getting the order wrong fails
 silently: `nodes` after `spans` collapses every `end_line`, and `context` before

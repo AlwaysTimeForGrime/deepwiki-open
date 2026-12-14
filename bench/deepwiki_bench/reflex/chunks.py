@@ -30,6 +30,10 @@ MERGE (c)-[r:CHUNK_OF]->(f) SET r.overlap_lines = overlap
 RETURN count(r) AS links
 """
 
+# `purity` is coverage, not single-function purity: overlap_lines is summed over
+# every CHUNK_OF edge and capped at the chunk's line count, so a chunk tiled by
+# two functions still scores 1.0. Renaming the property would break consumers;
+# the semantics are documented here and in schema.md.
 PURITY = """
 MATCH (c:Chunk) OPTIONAL MATCH (c)-[r:CHUNK_OF]->(:Function)
 WITH c, (c.end_line - c.start_line + 1) AS lines, coalesce(sum(r.overlap_lines), 0) AS in_fn
@@ -43,7 +47,7 @@ RETURN count(c) AS chunks, round(avg(c.purity) * 100) AS purity
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--root", default="bench")
-    ap.add_argument("--budget", type=int, default=1400)
+    ap.add_argument("--budget", type=int, default=800)
     ap.add_argument("--write", action="store_true")
     args = ap.parse_args()
     root = REPO / args.root
@@ -90,7 +94,7 @@ def main() -> int:
             r["path"]
             for r in s.run(
                 "MATCH (f:File) WHERE f.path STARTS WITH $p RETURN f.path AS path",
-                p=root.as_posix(),
+                p=root.as_posix() + "/",
             )
         }
         on_disk = paths

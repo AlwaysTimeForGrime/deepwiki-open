@@ -1,0 +1,44 @@
+language: python
+
+tasks:
+  tests:
+    command: uv
+    args:
+      - run
+      - --project
+      - api
+      - --preview-features
+      - lockfile-format-check
+      - --locked
+      - --extra
+      - dev
+      - python
+      - -m
+      - pytest
+      - tests
+      - -m
+      - "not network"
+      - --ignore=tests/integration
+      - --ignore=tests/unit/test_google_embedder.py
+      - --ignore=tests/unit/test_all_embedders.py
+      - -q
+    inputs:
+      - 'api/**/*.py'
+      - 'tests/**/*.py'
+      - 'pyproject.toml'
+      - 'uv.lock'
+    outputs:
+      - 'api/test-results/**/*'
+      - 'api/coverage/**/*'
+    options:
+      cache: true
+      cacheLifetime: '7 days'
+      runInCI: true
+      runFromWorkspaceRoot: true
+      affectedFiles:
+        pass: 'args'
+        filter: ['**/*.py']
+    checks:
+      - check: fingerprint
+        script: 'python --version'
+        hash: stdout

@@ -102,10 +102,9 @@ def check_chunks(session):
     ]
     results = []
     for row in rows:
-        contained = row["cs"] <= row["fl"] <= row["ce"] and (
-            row["fe"] or row["fl"]
-        ) <= (row["ce"] + 0)
-        overlapping = row["cs"] <= (row["fe"] or row["fl"]) and row["fl"] <= row["ce"]
+        fend = row["fe"] or row["fl"]
+        contained = row["cs"] <= row["fl"] and fend <= row["ce"]
+        overlapping = row["cs"] <= fend and row["fl"] <= row["ce"]
         results.append(
             {
                 "rid": row["rid"],
@@ -132,6 +131,7 @@ def main() -> int:
 
     bad_imports = [r for r in imports if not r["ok"]]
     bad_chunks = [r for r in chunks if not r["ok"]]
+    partial = [r for r in chunks if r["ok"] and not r["fully_contains"]]
     print(
         f"IMPORTS  {len(imports)} edges  failures {len(bad_imports)} "
         f"({len(bad_imports) / max(len(imports), 1) * 100:.1f}%)"
@@ -139,8 +139,10 @@ def main() -> int:
     for r in bad_imports[:5]:
         print(f"   {Path(r['src']).name} -> {Path(r['dst']).name}")
     print(
-        f"CHUNK_OF {len(chunks)} edges  not fully inside {len(bad_chunks)} "
-        f"({len(bad_chunks) / max(len(chunks), 1) * 100:.1f}%)"
+        f"CHUNK_OF {len(chunks)} edges  not overlapping {len(bad_chunks)} "
+        f"({len(bad_chunks) / max(len(chunks), 1) * 100:.1f}%)  "
+        f"partially covered {len(partial)} "
+        f"({len(partial) / max(len(chunks), 1) * 100:.1f}%)"
     )
 
     if args.write:

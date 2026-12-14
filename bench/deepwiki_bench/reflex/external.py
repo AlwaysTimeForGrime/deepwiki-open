@@ -71,6 +71,11 @@ class Lsp:
         self._write({"jsonrpc": "2.0", "id": rid, "method": method, "params": params})
         while True:
             msg = self._read()
+            if "method" in msg and "id" in msg:
+                # Server->client request (e.g. workspace/configuration). Answer
+                # with null — leaving it hanging can stall the server.
+                self._write({"jsonrpc": "2.0", "id": msg["id"], "result": None})
+                continue
             if msg.get("id") == rid:
                 if "error" in msg:
                     raise RuntimeError(msg["error"])
@@ -97,6 +102,14 @@ def is_external(target: Path, project: Path) -> bool:
 
 
 def name_column(source_line: str, name: str) -> int:
+    """Column of the function name in its ``def`` line.
+
+    The first bare occurrence of the name can be a comment, decorator argument
+    or default value; the definition site is ``def [async] name(``.
+    """
+    match = re.search(rf"\bdef\s+(?:async\s+)?{re.escape(name)}\s*\(", source_line)
+    if match:
+        return match.start() + match.group(0).index(name)
     match = re.search(re.escape(name), source_line)
     return match.start() if match else source_line.find("(") + 1
 
@@ -125,7 +138,7 @@ def main() -> int:
             RETURN f.path AS path, f.line_number AS line, f.name AS name
             ORDER BY f.path, f.line_number
         """,
-                prefix=project.as_posix(),
+                prefix=project.as_posix() + "/",
             )
         ]
     if args.limit:

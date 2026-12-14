@@ -20,7 +20,6 @@ import argparse
 import ast
 import json
 import os
-import random
 from pathlib import Path
 
 from neo4j import GraphDatabase
@@ -28,6 +27,8 @@ from neo4j_graphrag.embeddings.base import Embedder
 from neo4j_graphrag.retrievers import HybridRetriever, VectorRetriever
 
 from deepwiki_bench.providers.live_transports import build_embedding_provider
+
+from .stats import bootstrap
 
 VECTOR_INDEX = "chunk_embeddings"
 FULLTEXT_INDEX = "chunk_text_fts"
@@ -97,8 +98,10 @@ def hit(item, query: dict) -> bool:
     end = data.get("end_line")
     if start is None or end is None:
         return False
+    # Anchor on a path separator: a bare endswith lets "b.py" match ".../ab.py".
+    want = "/" + query["file"].replace("\\", "/")
     return (
-        path.endswith(query["file"].replace("\\", "/"))
+        (path == want[1:] or path.endswith(want))
         and start <= query["end"]
         and query["start"] <= end
     )
@@ -109,19 +112,6 @@ def hits_at(results_by_query, questions, k) -> list[float]:
         1.0 if any(hit(item, query) for item in result.items[:k]) else 0.0
         for query, result in zip(questions, results_by_query)
     ]
-
-
-def bootstrap(diffs: list[float], reps: int = 5000, seed: int = 13):
-    rng = random.Random(seed)
-    n = len(diffs)
-    means = sorted(
-        sum(diffs[rng.randrange(n)] for _ in range(n)) / n for _ in range(reps)
-    )
-    return (
-        means[int(0.025 * reps)],
-        means[int(0.975 * reps) - 1],
-        sum(1 for m in means if m <= 0) / reps,
-    )
 
 
 def main() -> int:

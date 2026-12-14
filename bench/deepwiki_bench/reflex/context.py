@@ -63,15 +63,16 @@ def main() -> int:
     )
     with driver.session(database="neo4j") as s:
         sigs = collect_signatures(root)
-        for i in range(0, len(sigs), 1000):
-            s.run(
-                """
-                UNWIND $rows AS row
-                MATCH (f:Function {path: row.path, line_number: row.line})
-                SET f.signature = row.signature, f.docstring = row.docstring
-            """,
-                rows=sigs[i : i + 1000],
-            ).consume()
+        if args.write:
+            for i in range(0, len(sigs), 1000):
+                s.run(
+                    """
+                    UNWIND $rows AS row
+                    MATCH (f:Function {path: row.path, line_number: row.line})
+                    SET f.signature = row.signature, f.docstring = row.docstring
+                """,
+                    rows=sigs[i : i + 1000],
+                ).consume()
         print(f"signatures: {len(sigs)}")
 
         chunks = {

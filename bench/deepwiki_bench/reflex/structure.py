@@ -21,15 +21,15 @@ from pathlib import Path
 from neo4j import GraphDatabase
 
 from . import scip_pb2
-from .paths import REPO
+from .indexcheck import require_consistent
+from .paths import REPO, module_of
+from .positions import ast_col_to_scip
 
 
-def module_of(path: Path, root: Path) -> str:
-    rel = path.relative_to(root).with_suffix("")
-    parts = list(rel.parts)
-    if parts and parts[-1] == "__init__":
-        parts.pop()
-    return ".".join(parts)
+def _names_self(expr: ast.AST, cls_name: str, receiver: str | None) -> bool:
+    """The registry must live on this class, not on any object with the same
+    attribute name — `Other._registry` is a different mapping."""
+    return isinstance(expr, ast.Name) and expr.id in {cls_name, receiver}
 
 
 def subclass_registry(cls: ast.ClassDef) -> tuple[str, int, str, str] | None:
@@ -78,7 +78,7 @@ def subclass_registry(cls: ast.ClassDef) -> tuple[str, int, str, str] | None:
             container = target.value
             if (
                 isinstance(container, ast.Attribute)
-                and isinstance(container.value, (ast.Name, ast.Attribute))
+                and _names_self(container.value, cls.name, cls_arg)
             ):
                 registry = container.attr
                 break
@@ -91,18 +91,21 @@ def subclass_registry(cls: ast.ClassDef) -> tuple[str, int, str, str] | None:
             continue
         if node.name == "__init_subclass__":
             continue  # writes the registry; it does not dispatch through it
+        receiver = node.args.args[0].arg if node.args.args else None
         for inner in ast.walk(node):
             reads = (
                 isinstance(inner, ast.Subscript)
                 and isinstance(inner.ctx, ast.Load)
                 and isinstance(inner.value, ast.Attribute)
                 and inner.value.attr == registry
+                and _names_self(inner.value.value, cls.name, receiver)
             ) or (
                 isinstance(inner, ast.Call)
                 and isinstance(inner.func, ast.Attribute)
                 and inner.func.attr == "get"
                 and isinstance(inner.func.value, ast.Attribute)
                 and inner.func.value.attr == registry
+                and _names_self(inner.func.value.value, cls.name, receiver)
             )
             if reads:
                 factory = node
@@ -237,6 +240,16 @@ def expr_position(node: ast.AST) -> tuple[int, int] | None:
     return None
 
 
+def scip_key(
+    pos: tuple[int, int], lines: list[str], encoding: int
+) -> tuple[int, int]:
+    """AST (line, byte-col) -> the (line, char) key used in ``refs``."""
+    line, col = pos
+    if line <= len(lines):
+        col = ast_col_to_scip(lines[line - 1], col, encoding)
+    return (line, col)
+
+
 def name_of(symbol: str) -> str:
     s = symbol.rstrip(".#")
     s = re.sub(r"\.\(\$?[^)]*\)", "", s)
@@ -277,29 +290,10 @@ def main() -> int:
 
     index = scip_pb2.Index()
     index.ParseFromString(Path(args.scip).read_bytes())
-
-    all_defs = {
-        occ.symbol
-        for doc in index.documents
-        for occ in doc.occurrences
-        if occ.symbol_roles & 1
-    }
-    all_refs = {
-        occ.symbol
-        for doc in index.documents
-        for occ in doc.occurrences
-        if not occ.symbol_roles & 1
-    }
-    # A pyrefly index can come out internally inconsistent: definitions under one
-    # project identity and references under another (`deepwiki-bench 0.1.0` vs
-    # `bench .` with a directory-prefixed module path). Every symbol then looks
-    # external, which silently produces plausible but wrong edges. Refuse.
-    if all_refs and len(all_refs & all_defs) < len(all_refs) // 2:
-        raise SystemExit(
-            f"{args.scip}: references resolve to {len(all_refs & all_defs)} of "
-            f"{len(all_refs)} definitions — the index is inconsistent, rebuild it "
-            f"with an explicit -c <pyrefly.toml>"
-        )
+    # A pyrefly index can come out internally inconsistent: definitions under
+    # one project identity and references under another. Every symbol then
+    # looks external, which silently produces plausible but wrong edges.
+    require_consistent(index, args.scip)
 
     defs: dict[str, tuple[str, int]] = {}
     refs: dict[str, dict[tuple[int, int], str]] = {}
@@ -324,14 +318,14 @@ def main() -> int:
             (r["path"], r["line"])
             for r in s.run(
                 "MATCH (k:Class) WHERE k.path STARTS WITH $p RETURN k.path AS path, k.line_number AS line",
-                p=root.as_posix(),
+                p=root.as_posix() + "/",
             )
         }
         functions = {
             (r["path"], r["line"])
             for r in s.run(
                 "MATCH (f:Function) WHERE f.path STARTS WITH $p RETURN f.path AS path, f.line_number AS line",
-                p=root.as_posix(),
+                p=root.as_posix() + "/",
             )
         }
 
@@ -366,6 +360,8 @@ def main() -> int:
         except (OSError, SyntaxError):
             continue
         abs_path = path.as_posix()
+        lines = text.splitlines()
+        enc = doc.position_encoding
         name = module_of(path, root)
         parent = name.rsplit(".", 1)[0] if "." in name else None
         modules.append(
@@ -394,7 +390,11 @@ def main() -> int:
                     continue
                 for deco in node.decorator_list:
                     pos = expr_position(deco)
-                    symbol = refs.get(doc.relative_path, {}).get(pos) if pos else None
+                    symbol = (
+                        refs.get(doc.relative_path, {}).get(scip_key(pos, lines, enc))
+                        if pos
+                        else None
+                    )
                     target = resolve(symbol)
                     if not target:
                         continue
@@ -413,7 +413,11 @@ def main() -> int:
 
             if isinstance(node, ast.Raise) and node.exc is not None:
                 pos = expr_position(node.exc)
-                symbol = refs.get(doc.relative_path, {}).get(pos) if pos else None
+                symbol = (
+                    refs.get(doc.relative_path, {}).get(scip_key(pos, lines, enc))
+                    if pos
+                    else None
+                )
                 target = resolve(symbol, require_class=True)
                 if not target:
                     continue
@@ -487,13 +491,23 @@ def main() -> int:
             rows=modules,
         ).consume()
 
+        # Parent modules that own no file still need the same properties the
+        # file-backed ones get, or they sit in the graph with nulls forever.
         parents = sorted({r["parent"] for r in modules if r["parent"]})
         s.run(
             """
-            UNWIND $names AS name
-            MERGE (m:Module {name: name})
+            UNWIND $rows AS row
+            MERGE (m:Module {name: row.name})
+            SET m.is_package = coalesce(m.is_package, true),
+                m.importable = coalesce(m.importable, row.importable)
         """,
-            names=parents,
+            rows=[
+                {
+                    "name": name,
+                    "importable": all(part.isidentifier() for part in name.split(".")),
+                }
+                for name in parents
+            ],
         ).consume()
         s.run(
             """

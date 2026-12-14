@@ -21,7 +21,9 @@ from pathlib import Path
 from neo4j import GraphDatabase
 
 from . import scip_pb2
+from .indexcheck import require_consistent
 from .paths import REPO
+from .positions import ast_col_to_scip
 
 ROOT = REPO / "bench"  # overridden by --root
 
@@ -81,6 +83,7 @@ def main() -> int:
 
     index = scip_pb2.Index()
     index.ParseFromString(args.scip.read_bytes())
+    require_consistent(index, str(args.scip))
 
     defs: dict[tuple[str, str], tuple[str, int]] = {}
     for doc in index.documents:
@@ -98,11 +101,22 @@ def main() -> int:
         rel = doc.relative_path
         path = ROOT / rel
         try:
-            tree = ast.parse(path.read_text(encoding="utf-8"))
+            text = path.read_text(encoding="utf-8")
+            tree = ast.parse(text)
         except (OSError, SyntaxError):
             continue
         spans = enclosing(tree)
-        sites = call_sites(tree)
+        lines = text.splitlines()
+        enc = doc.position_encoding
+        sites = {
+            (
+                line,
+                ast_col_to_scip(lines[line - 1], col, enc)
+                if line <= len(lines)
+                else col,
+            )
+            for line, col in call_sites(tree)
+        }
         for occ in doc.occurrences:
             if occ.symbol_roles & 1:
                 continue

@@ -1,0 +1,21 @@
+{
+  "mcpServers": {
+    "azure-devops": {
+      "command": "pwsh",
+      "args": [
+        "-NoLogo",
+        "-NoProfile",
+        "-NonInteractive",
+        "-File",
+        "scripts/ado_devops_mcp.ps1",
+        "-CredentialTarget",
+        "DeepwikiOpen/AzureDevOps/Full",
+        "-Domains",
+        "all",
+        "-ProfileName",
+        "ado-mcp-full-profile"
+      ],
+      "env": {}
+    }
+  }
+}

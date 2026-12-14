@@ -5,7 +5,8 @@ being measured. Proposals are written back with provenance, accepted only when a
 held-out retrieval metric improves, and never allowed to alter identity or
 edges — those stay compiler-derived.
 
-This package starts as a placeholder for the loop; see README.md.
+Writers live in the sibling modules (`nodes`, `calls`, `enrich`, `structure`,
+...); `build.py` runs them in dependency order. See README.md.
 """
 
 __all__: list[str] = []

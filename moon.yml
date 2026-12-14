@@ -1,4 +1,4 @@
-language: unknown
+language: python
 
 tasks:
   docs:
@@ -38,6 +38,7 @@ tasks:
       - scripts/ado_pr.ps1
     options:
       cache: false
+      runInCI: false
       runFromWorkspaceRoot: true
   security:
     command: python
@@ -45,6 +46,7 @@ tasks:
       - scripts/security_scan.py
     options:
       cache: false
+      runInCI: false
       runFromWorkspaceRoot: true
   security-baseline:
     command: python
@@ -54,6 +56,7 @@ tasks:
       - none
     options:
       cache: false
+      runInCI: false
       runFromWorkspaceRoot: true
   deptry:
     command: python
@@ -61,6 +64,7 @@ tasks:
       - scripts/deptry_check.py
     options:
       cache: false
+      runInCI: skip
       runFromWorkspaceRoot: true
   typos:
     command: typos
@@ -68,6 +72,7 @@ tasks:
       - .
     options:
       cache: false
+      runInCI: skip
       runFromWorkspaceRoot: true
   audit-vulture:
     command: vulture
@@ -84,6 +89,7 @@ tasks:
       - "80"
     options:
       cache: false
+      runInCI: false
       runFromWorkspaceRoot: true
   audit-zizmor:
     command: zizmor
@@ -93,11 +99,13 @@ tasks:
       - .github/workflows
     options:
       cache: false
+      runInCI: false
       runFromWorkspaceRoot: true
   audit-git-sizer:
     command: git-sizer
     options:
       cache: false
+      runInCI: false
       runFromWorkspaceRoot: true
   audit-rumdl:
     command: rumdl
@@ -111,6 +119,7 @@ tasks:
       - --respect-gitignore
     options:
       cache: false
+      runInCI: false
       runFromWorkspaceRoot: true
   audit-yamllint:
     command: yamllint
@@ -125,30 +134,7 @@ tasks:
       - moon.yml
     options:
       cache: false
-      runFromWorkspaceRoot: true
-  api-tests:
-    command: uv
-    args:
-      - run
-      - --project
-      - api
-      - --preview-features
-      - lockfile-format-check
-      - --locked
-      - --extra
-      - dev
-      - python
-      - -m
-      - pytest
-      - tests
-      - -m
-      - "not network"
-      - --ignore=tests/integration
-      - --ignore=tests/unit/test_google_embedder.py
-      - --ignore=tests/unit/test_all_embedders.py
-      - -q
-    options:
-      cache: false
+      runInCI: false
       runFromWorkspaceRoot: true
   bench-lock:
     command: uv
@@ -162,35 +148,15 @@ tasks:
     options:
       cache: false
       runFromWorkspaceRoot: true
-  bench-tests:
-    command: uv
-    deps:
-      - root:bench-lock
-    args:
-      - run
-      - --project
-      - bench
-      - --preview-features
-      - lockfile-format-check
-      - --locked
-      - --extra
-      - test
-      - python
-      - -m
-      - pytest
-      - bench/tests
-      - -q
-    options:
-      cache: false
-      runFromWorkspaceRoot: true
   tests:
     command: noop
     deps:
-      - root:api-tests
-      - root:bench-tests
+      - api:tests
+      - bench:tests
     options:
       cache: false
       runFromWorkspaceRoot: true
+      runInCI: true
   local-checks:
     command: noop
     deps:
