@@ -81,15 +81,15 @@ Moonrepo provides the repository task graph and affected-based CI selection. The
 
 - `npm ci` installs the pinned Moon CLI and MyST toolchain; add `node_modules/.bin`
   to `PATH` or use a globally installed `moon`.
-- `moon run root:api-tests` runs the offline API/repository test slice (affected-based: skips when no API/test files changed).
-- `moon run root:bench-tests` runs the benchmark package tests (affected-based).
+- `moon run api:test-unit` runs the offline API/repository unit slice.
+- `moon run bench:test-unit` runs the benchmark package unit tests.
 - `moon run root:tests` runs both suites in their intended Python environments.
 - `moon run root:local-checks` adds the documentation contracts to those tests.
 - `moon run root:docs` runs only documentation checks.
 - `moon run docs:generate-llms` regenerates documentation indexes after source changes.
-- `moon ci :test :lint` runs affected test/lint tasks in CI (skips when unrelated files change).
+- `moon ci :tests` runs affected test tasks in CI (exact target names).
 
-Test tasks (`api-tests`, `bench-tests`) use smart caching (`cacheLifetime: '7 days'`), so changing only docs skips the test suite. Non-test tasks (`typos`, `deptry`, `security`, `audit-*`) have `runInCI: false` and run locally only.
+Test tasks (`test-unit`) use smart caching (`cacheLifetime: '7 days'`), so changing only docs skips the test suite. Non-test tasks (`typos`, `deptry`, `security`, `audit-*`) have `runInCI: false` and run locally only.
 
 `tests/` holds the tests authored in this repository (API/RAG and repository tooling); upstream deepwiki-open tests are not vendored. See `tests/pytest.ini` for the suite configuration.
 
@@ -158,8 +158,8 @@ Install the tools and hooks once per clone. On Windows, install git-cliff with W
 ```powershell
 winget install git-cliff
 uv tool install "commitizen==4.20.1"
-uv tool install prek
-prek install --scope repo -t pre-commit -t commit-msg
+uv tool install "prek==0.6.1"
+moon run root:install-hooks
 prek run --all-files
 ```
 
