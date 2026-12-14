@@ -1,0 +1,40 @@
+language: python
+
+tasks:
+  tests:
+    command: uv
+    deps:
+      - root:bench-lock
+    args:
+      - run
+      - --project
+      - bench
+      - --preview-features
+      - lockfile-format-check
+      - --locked
+      - --extra
+      - test
+      - python
+      - -m
+      - pytest
+      - tests
+      - -q
+    inputs:
+      - '**/*.py'
+      - 'pyproject.toml'
+      - 'uv.lock'
+    outputs:
+      - 'bench/test-results/**/*'
+      - 'bench/coverage/**/*'
+    options:
+      cache: true
+      cacheLifetime: '7 days'
+      runInCI: true
+      runFromWorkspaceRoot: true
+      affectedFiles:
+        pass: 'args'
+        filter: ['**/*.py']
+    checks:
+      - check: fingerprint
+        script: 'python --version'
+        hash: stdout

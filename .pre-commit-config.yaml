@@ -95,15 +95,16 @@ repos:
 
       - id: typos
         name: typos (source spellcheck)
-        entry: typos
-        args: [.]
+        entry: moon
+        args: [run, root:typos]
         language: system
         always_run: true
         pass_filenames: false
 
       - id: deptry
         name: deptry dependency hygiene
-        entry: python scripts/deptry_check.py
+        entry: moon
+        args: [run, root:deptry]
         language: system
         always_run: true
         pass_filenames: false
@@ -148,7 +149,8 @@ repos:
       # before paying the cost of the test suite.
       - id: local-tests
         name: local tests (API + bench)
-        entry: python scripts/prek_tests.py
+        entry: moon
+        args: [run, root:tests]
         language: system
         always_run: true
         pass_filenames: false

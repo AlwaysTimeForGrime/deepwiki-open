@@ -1,7 +1,19 @@
 projects:
   root: .
   docs: docs
+  api: api
+  bench: bench
 
 vcs:
   defaultBranch: main
   provider: other
+  hooks:
+    pre-commit:
+      # Moon-managed pre-commit hook (manual mode — run `moon sync hooks` to enable)
+      # Runs typos and deptry on affected staged files. Tasks need `inputs` defined
+      # for --affected to be effective; add inputs to those tasks when ready.
+      - 'moon run root:typos root:deptry --affected --status=staged'
+
+experiments:
+  asyncGraphBuilding: true       # v2.2+: 40-170% faster graph building
+  asyncAffectedTracking: true    # v2.2+: 50-150% faster affected detection

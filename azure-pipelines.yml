@@ -141,6 +141,24 @@ steps:
       Write-Host "##vso[task.setvariable variable=DocsCheckStatus]$status"
       if ($exitCode -ne 0) { exit $exitCode }
 
+- task: PowerShell@2
+  displayName: Run affected test tasks with Moon CI
+  condition: succeededOrFailed()
+  inputs:
+    targetType: inline
+    pwsh: true
+    workingDirectory: $(Build.SourcesDirectory)
+    script: |
+      $ErrorActionPreference = 'Continue'
+      if ($env:SYSTEM_PULLREQUEST_PULLREQUESTID) {
+        $env:MOON_BASE = $env:SYSTEM_PULLREQUEST_TARGETBRANCH
+      }
+      & moon ci :test :lint --output-style buffer-only-failure
+      $exitCode = $LASTEXITCODE
+      $status = if ($exitCode -eq 0) { 'passed' } else { 'failed' }
+      Write-Host "##vso[task.setvariable variable=MoonCiTestStatus]$status"
+      if ($exitCode -ne 0) { exit $exitCode }
+
 - task: PublishBuildArtifacts@1
   displayName: Publish rendered MyST site
   condition: succeeded()
