@@ -18,7 +18,7 @@ external labels, `relative_path`.
   name*, path*, line_number*, occurrence_index*,
   relative_path, end_line, lang, is_dependency,
   signature, docstring,                      // from ast
-  params, arity,                             // positional names minus self/cls
+  params, arity,                             // positional names minus the receiver
   signature_inferred, docstring_inferred,    // from pyrefly hover
   reflex_role, reflex_purpose,               // round 1 annotations
   reflex_iter, reflex_model, reflex_prompt_sha,
@@ -42,7 +42,8 @@ external labels, `relative_path`.
   relative_path, start_line, end_line, text, variant, budget_unit,
   context, contextual_text, defines, uses, scope,
   before_names, after_names,
-  purity, function_lines,
+  purity, function_lines,      // fraction of lines inside >=1 Function (coverage,
+                               // not single-function purity; capped at 1.0)
   embedding,               // voyage-4-large, 1024-d
   embedding_model })
 

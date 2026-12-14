@@ -96,7 +96,7 @@ def main() -> int:
                    a.name AS aname, b.name AS bname, b.path AS bpath,
                    b.line_number AS bline, r.line_number AS call_line
         """,
-                prefix=REPO.as_posix(),
+                prefix=REPO.as_posix() + "/",
             )
         ]
         external = [
@@ -109,7 +109,7 @@ def main() -> int:
                    a.name AS aname, e.qualified_name AS callee,
                    r.line_number AS call_line
         """,
-                prefix=REPO.as_posix(),
+                prefix=REPO.as_posix() + "/",
             )
         ]
     driver.close()
@@ -176,6 +176,8 @@ def main() -> int:
             "apath": row["apath"],
             "aline": row["aline"],
             "callee": callee,
+            "bpath": row.get("bpath"),
+            "bline": row.get("bline"),
             "call_line": row["call_line"],
             "verdict": verdict,
             "reason": (payload.get("reason") or "")[:160],
@@ -213,7 +215,7 @@ def main() -> int:
                 """
                 UNWIND $rows AS row
                 MATCH (a:Function {path: row.apath, line_number: row.aline})
-                OPTIONAL MATCH (a)-[r:CALLS]->(b:Function {name: row.callee})
+                OPTIONAL MATCH (a)-[r:CALLS]->(b:Function {path: row.bpath, line_number: row.bline})
                 WHERE row.kind = 'CALLS' AND r.line_number = row.call_line
                 SET r.reflex_audit = row.verdict, r.reflex_audit_reason = row.reason,
                     r.reflex_iter = row.iter, r.reflex_model = row.model

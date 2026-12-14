@@ -96,6 +96,51 @@ class Plugin:
     assert registry == "_providers"
 
 
+def test_registry_read_on_another_object_is_not_the_factory():
+    source = '''
+class Helper:
+    _registry = {}
+
+
+class Base:
+    _registry = {}
+
+    def __init_subclass__(cls, **kwargs):
+        super().__init_subclass__(**kwargs)
+        if name := getattr(cls, "provider", None):
+            Base._registry[name] = cls
+
+    @classmethod
+    def create(cls, provider):
+        return Helper._registry.get(provider)
+'''
+    found = subclass_registry(_classes(source)["Base"])
+
+    assert found is None
+
+
+def test_registry_read_through_cls_is_the_factory():
+    source = '''
+class Base:
+    _registry = {}
+
+    def __init_subclass__(cls, **kwargs):
+        super().__init_subclass__(**kwargs)
+        if name := getattr(cls, "provider", None):
+            cls._registry[name] = cls
+
+    @classmethod
+    def create(cls, provider):
+        return cls._registry[provider]
+'''
+    found = subclass_registry(_classes(source)["Base"])
+
+    assert found is not None
+    factory, _, _, registry = found
+    assert factory == "create"
+    assert registry == "_registry"
+
+
 def test_unconditional_registration_has_no_attribute_guard():
     source = '''
 class Base:

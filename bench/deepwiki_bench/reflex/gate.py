@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import random
 import tempfile
 from pathlib import Path
 
@@ -22,6 +21,7 @@ from deepwiki_bench.queries import QueryDataset
 from deepwiki_bench.runners.retrieval import RetrievalRunner
 
 from .paths import REPO
+from .stats import bootstrap
 
 
 def context_map(path: Path | None) -> dict[tuple[str, int], str] | None:
@@ -53,22 +53,6 @@ def recall_at(ranked, queries, k: int) -> dict[str, float]:
         )
         scores[query.id] = 1.0 if hit else 0.0
     return scores
-
-
-def bootstrap(
-    diffs: list[float], reps: int, seed: int = 13
-) -> tuple[float, float, float]:
-    rng = random.Random(seed)
-    n = len(diffs)
-    means = []
-    for _ in range(reps):
-        total = sum(diffs[rng.randrange(n)] for _ in range(n))
-        means.append(total / n)
-    means.sort()
-    lo = means[int(0.025 * reps)]
-    hi = means[int(0.975 * reps) - 1]
-    p = sum(1 for m in means if m <= 0) / reps
-    return lo, hi, p
 
 
 def main() -> int:
@@ -137,7 +121,7 @@ def main() -> int:
             "without": recall_at(result.ranked, dataset.queries, args.k),
             "with": recall_at(decided.ranked, dataset.queries, args.k),
         }
-        label_without, label_with = "retrieve", "decider"
+        label_without, label_with = "retrieve+context", "retrieve+decider"
     else:
         if args.context is None:
             raise SystemExit("--context or --decider is required for a paired gate")

@@ -11,19 +11,10 @@ from __future__ import annotations
 import argparse
 import ast
 import os
-from pathlib import Path
 
 from neo4j import GraphDatabase
 
-from .paths import REPO
-
-
-def module_of(path: Path, root: Path) -> str:
-    rel = path.relative_to(root).with_suffix("")
-    parts = list(rel.parts)
-    if parts and parts[-1] == "__init__":
-        parts.pop()
-    return ".".join(parts)
+from .paths import REPO, module_of
 
 
 def main() -> int:

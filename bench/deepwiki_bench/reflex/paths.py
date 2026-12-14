@@ -11,3 +11,12 @@ from pathlib import Path
 PACKAGE = Path(__file__).resolve().parent
 BENCH = PACKAGE.parent.parent
 REPO = BENCH.parent
+
+
+def module_of(path: Path, root: Path) -> str:
+    """Dotted module name for a file under ``root`` (``__init__`` collapses)."""
+    rel = path.relative_to(root).with_suffix("")
+    parts = list(rel.parts)
+    if parts and parts[-1] == "__init__":
+        parts.pop()
+    return ".".join(parts)

@@ -123,7 +123,9 @@ def main() -> int:
     ap.add_argument("--write", action="store_true")
     args = ap.parse_args()
 
-    prefix = (REPO / args.root).as_posix()
+    # Trailing separator: a bare prefix also matches sibling directories like
+    # `bench_extra/`.
+    prefix = (REPO / args.root).as_posix() + "/"
     driver = GraphDatabase.driver(
         os.environ["NEO4J_URI"],
         auth=(os.environ["NEO4J_USERNAME"], os.environ["NEO4J_PASSWORD"]),

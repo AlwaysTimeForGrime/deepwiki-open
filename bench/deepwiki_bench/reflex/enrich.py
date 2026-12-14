@@ -17,8 +17,10 @@ from pathlib import Path
 from neo4j import GraphDatabase
 
 from . import scip_pb2
+from .indexcheck import require_consistent
 from .nodes import name_of as parent_name_of
 from .paths import REPO
+from .positions import ast_col_to_scip
 
 
 def ranges(occ) -> tuple[int, int]:
@@ -49,6 +51,7 @@ def main() -> int:
 
     index = scip_pb2.Index()
     index.ParseFromString(Path(args.scip).read_bytes())
+    require_consistent(index, args.scip)
 
     defs: dict[str, tuple[str, int]] = {}
     for doc in index.documents:
@@ -69,7 +72,7 @@ def main() -> int:
                 MATCH (k:Class) WHERE k.path STARTS WITH $prefix
                 RETURN k.path AS path, k.line_number AS line
             """,
-                prefix=root.as_posix(),
+                prefix=root.as_posix() + "/",
             )
         }
 
@@ -77,7 +80,8 @@ def main() -> int:
     for doc in index.documents:
         path = root / doc.relative_path
         try:
-            tree = ast.parse(path.read_text(encoding="utf-8", errors="replace"))
+            text = path.read_text(encoding="utf-8", errors="replace")
+            tree = ast.parse(text)
         except (OSError, SyntaxError):
             continue
         spans = {}
@@ -85,7 +89,17 @@ def main() -> int:
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 for line in range(node.lineno, (node.end_lineno or node.lineno) + 1):
                     spans[line] = node.lineno
-        sites = call_positions(tree)
+        lines = text.splitlines()
+        enc = doc.position_encoding
+        sites = {
+            (
+                line,
+                ast_col_to_scip(lines[line - 1], col, enc)
+                if line <= len(lines)
+                else col,
+            )
+            for line, col in call_positions(tree)
+        }
         for occ in doc.occurrences:
             if occ.symbol_roles & 1:
                 continue

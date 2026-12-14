@@ -16,23 +16,15 @@ from pathlib import Path
 from neo4j import GraphDatabase
 
 from . import scip_pb2
+from .indexcheck import require_consistent
 from .paths import REPO
 
+# `label_of` classifies from the SCIP symbol grammar, which only distinguishes
+# these three for Python definitions; pyrefly emits UnspecifiedKind for the rest.
 KIND_LABELS = {
     "Function": "Function",
-    "Method": "Function",
-    "StaticMethod": "Function",
-    "Constructor": "Function",
-    "AbstractMethod": "Function",
     "Class": "Class",
-    "Delegate": "Class",
-    "Interface": "Interface",
-    "Protocol": "Interface",
-    "Enum": "Enum",
-    "Struct": "Struct",
-    "Trait": "Trait",
     "Variable": "Variable",
-    "Field": "Variable",
 }
 
 
@@ -85,6 +77,7 @@ def main() -> int:
 
     index = scip_pb2.Index()
     index.ParseFromString(args.scip.read_bytes())
+    require_consistent(index, str(args.scip))
 
     rows, files = [], {}
     seen = {}

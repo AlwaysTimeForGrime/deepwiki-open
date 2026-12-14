@@ -82,11 +82,17 @@ def scalar_and_nullable(
         return None, False
     t = base[0]
     if t.startswith("LIST<"):
-        inner = t[5:-1].replace(" NOT NULL", "")
+        inner_raw = t[5:-1]
+        inner_nonnull = inner_raw.endswith(" NOT NULL")
+        inner = inner_raw.replace(" NOT NULL", "")
         if inner == "NOTHING":
+            # An empty list says nothing about its elements; a sampled element
+            # gives the type but not its nullability, so stay conservative.
             inner = (elem or "STRING").replace(" NOT NULL", "")
+            inner_nonnull = False
         mapped = SCALAR.get(inner) or inner.capitalize()
-        return f"[{mapped}!]", "NULL" not in types
+        bang = "!" if inner_nonnull else ""
+        return f"[{mapped}{bang}]", "NULL" not in types
     return SCALAR.get(t), "NULL" not in types
 
 
@@ -101,6 +107,7 @@ def sample_list_element(session, label: str, key: str) -> str | None:
 def read_graph(session):
     node_props: dict[str, dict[str, tuple[str, bool]]] = defaultdict(dict)
     untyped: list[str] = []
+    unmapped: list[str] = []
     for row in session.run("MATCH (n) UNWIND labels(n) AS label RETURN DISTINCT label"):
         label = row["label"]
         total = session.run(f"MATCH (n:`{label}`) RETURN count(n) AS t").single()["t"]
@@ -122,6 +129,8 @@ def read_graph(session):
             scalar, full = scalar_and_nullable(r["types"], elem)
             if scalar:
                 node_props[label][r["k"]] = (scalar, full)
+            else:
+                unmapped.append(f"{label}.{r['k']}")
 
     relationships = [
         dict(r)
@@ -141,7 +150,9 @@ def read_graph(session):
         scalar, full = scalar_and_nullable(r["types"])
         if scalar:
             rel_props[r["rel"]][r["k"]] = (scalar, full)
-    return node_props, relationships, rel_props, untyped
+        else:
+            unmapped.append(f"{r['rel']}.{r['k']}")
+    return node_props, relationships, rel_props, untyped, unmapped
 
 
 def build_sdl(node_props, relationships, rel_props) -> str:
@@ -207,7 +218,7 @@ def main() -> int:
         auth=(os.environ["NEO4J_USERNAME"], os.environ["NEO4J_PASSWORD"]),
     )
     with driver.session(database="neo4j") as session:
-        node_props, relationships, rel_props, untyped = read_graph(session)
+        node_props, relationships, rel_props, untyped, unmapped = read_graph(session)
     driver.close()
 
     sdl = build_sdl(node_props, relationships, rel_props)
@@ -220,6 +231,7 @@ def main() -> int:
                     k for k, v in rel_props.items() if v
                 ),
                 "untyped_empty_lists": untyped,
+                "unmapped_scalar_types": unmapped,
                 "lines": sdl.count("\n"),
             },
             indent=1,
