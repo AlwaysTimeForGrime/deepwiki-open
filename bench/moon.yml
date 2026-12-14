@@ -1,5 +1,11 @@
 language: python
 
+fileGroups:
+  sources:
+    - 'deepwiki_bench/**/*.py'
+    - 'deepwiki_bench_cli/**/*.py'
+    - 'tests/**/*.py'
+
 tasks:
   test-unit:
     command: uv
@@ -20,7 +26,7 @@ tasks:
       - "not slow"
       - -q
     inputs:
-      - '**/*.py'
+      - '@group(sources)'
       - 'pyproject.toml'
       - 'uv.lock'
     options:

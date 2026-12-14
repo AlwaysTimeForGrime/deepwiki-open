@@ -1,5 +1,16 @@
 language: python
 
+fileGroups:
+  sources:
+    - 'chat/**/*.py'
+    - 'clients/**/*.py'
+    - 'config/**/*.py'
+    - 'rag/**/*.py'
+    - 'routers/**/*.py'
+    - 'schemas/**/*.py'
+    - 'services/**/*.py'
+    - '*.py'
+
 tasks:
   test-unit:
     command: uv
@@ -20,7 +31,7 @@ tasks:
       - "not integration and not network and not slow"
       - -q
     inputs:
-      - '**/*.py'
+      - '@group(sources)'
       - '/tests/**/*.py'
       - '/tests/pytest.ini'
       - '/scripts/**/*.py'

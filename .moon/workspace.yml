@@ -7,12 +7,7 @@ projects:
 vcs:
   defaultBranch: main
   provider: other
-  hooks:
-    pre-commit:
-      # Moon-managed pre-commit hook (manual mode — run `moon sync hooks` to enable)
-      # Runs typos and deptry on affected staged files. Tasks need `inputs` defined
-      # for --affected to be effective; add inputs to those tasks when ready.
-      - 'moon run root:typos root:deptry --affected --status=staged'
+  # hooks are registered in Git config by `moon run root:install-hooks`
 
 experiments:
   asyncGraphBuilding: true       # v2.2+: 40-170% faster graph building
