@@ -133,7 +133,7 @@ Compliance is confirmed by deterministic scripts and tests, not by convention:
 * Documentation-hygiene tests independently enumerate the source tree to
   verify page coverage, link resolution, exclusion rules, cap calculations,
   stale detection, and generator/checker wiring.
-* `.pre-commit-config.yaml` and the docs CI workflow run the applicable checks.
+* `prek.toml` and the docs CI workflow run the applicable checks.
   CI remains authoritative when a hook is skipped.
 A repository implementation review during this template conversion identified
 items that should be reconciled with these accepted contracts before claiming
@@ -203,7 +203,7 @@ an interrupted run does not leave a partial index.
 
 #### 4. Pre-commit and CI wiring
 
-The repository uses `.pre-commit-config.yaml`. Local hooks run the router-size
+The repository uses `prek.toml`. Local hooks run the router-size
 check and generated-document check as always-run hooks, without relying on
 changed filenames. The docs CI workflow runs the same checks; CI uses strict
 mode so a missing required interpreter or generator is an error rather than a
@@ -333,5 +333,5 @@ specific scripts, hooks, or hosting stack.
 * [`scripts/check_agents_md_size.py`](../../scripts/check_agents_md_size.py)
 * [`scripts/check_generated_docs.py`](../../scripts/check_generated_docs.py)
 * [Documentation-hygiene tests](../../bench/tests/test_docs_hygiene.py)
-* Pre-commit configuration: `.pre-commit-config.yaml`
+* Pre-commit configuration: `prek.toml`
 * Docs hygiene CI workflow: `.github/workflows/docs-hygiene.yml`

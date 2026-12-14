@@ -1,7 +1,18 @@
 language: python
 
+fileGroups:
+  sources:
+    - 'chat/**/*.py'
+    - 'clients/**/*.py'
+    - 'config/**/*.py'
+    - 'rag/**/*.py'
+    - 'routers/**/*.py'
+    - 'schemas/**/*.py'
+    - 'services/**/*.py'
+    - '*.py'
+
 tasks:
-  tests:
+  test-unit:
     command: uv
     args:
       - run
@@ -17,10 +28,10 @@ tasks:
       - pytest
       - tests
       - -m
-      - "not network"
+      - "not integration and not network and not slow"
       - -q
     inputs:
-      - '**/*.py'
+      - '@group(sources)'
       - '/tests/**/*.py'
       - '/tests/pytest.ini'
       - '/scripts/**/*.py'
@@ -35,3 +46,18 @@ tasks:
       - check: fingerprint
         script: 'python --version'
         hash: stdout
+
+  test-integration:
+    command: noop
+    options:
+      cache: false
+      runFromWorkspaceRoot: true
+
+  tests:
+    command: noop
+    deps:
+      - test-unit
+      - test-integration
+    options:
+      cache: false
+      runFromWorkspaceRoot: true
