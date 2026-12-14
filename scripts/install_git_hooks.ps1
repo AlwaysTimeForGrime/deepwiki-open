@@ -20,6 +20,18 @@ if ($prek -notmatch '^0\.6\.1(\s|$)') {
     throw "prek 0.6.1 is required (found $prek). Install with: uv tool install prek==0.6.1"
 }
 
+# Legacy `prek install` entries would run every hook a second time.
+$nativePreference = $PSNativeCommandUseErrorActionPreference
+$PSNativeCommandUseErrorActionPreference = $false
+$legacy = git config --local --get-regexp '^hook\.prek-managed-' 2>$null
+if ($legacy) {
+    Write-Warning 'Removing legacy prek install entries (they would double-run hooks).'
+    foreach ($name in 'prek-managed-pre-commit', 'prek-managed-commit-msg', 'prek-managed-pre-push') {
+        git config --local --remove-section "hook.$name" 2>$null
+    }
+}
+$PSNativeCommandUseErrorActionPreference = $nativePreference
+
 git config --local hook.prek-pre-commit.event pre-commit
 git config --local hook.prek-pre-commit.command 'prek hook-impl --hook-type pre-commit --skip-on-missing-config --'
 git config --local hook.prek-commit-msg.event commit-msg

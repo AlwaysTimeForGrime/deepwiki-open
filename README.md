@@ -87,7 +87,7 @@ Moonrepo provides the repository task graph and affected-based CI selection. The
 - `moon run root:local-checks` adds the documentation contracts to those tests.
 - `moon run root:docs` runs only documentation checks.
 - `moon run docs:generate-llms` regenerates documentation indexes after source changes.
-- `moon ci :tests` runs affected test tasks in CI (exact target names).
+- `moon ci :test :lint` is the current pipeline invocation; it currently selects no tasks. Fixing that target-name selection is deferred.
 
 Test tasks (`test-unit`) use smart caching (`cacheLifetime: '7 days'`), so changing only docs skips the test suite. Non-test tasks (`typos`, `deptry`, `security`, `audit-*`) have `runInCI: false` and run locally only.
 

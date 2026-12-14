@@ -27,6 +27,7 @@ tasks:
       - -q
     inputs:
       - '@group(sources)'
+      - '/prek.toml'
       - 'pyproject.toml'
       - 'uv.lock'
     options:

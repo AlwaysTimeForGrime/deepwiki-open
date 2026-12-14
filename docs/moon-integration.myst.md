@@ -55,7 +55,7 @@ The `.moon/workspace.yml` file defines the workspace:
 
 ## Affected-based CI
 
-CI uses `moon ci :tests` instead of static `moon run` invocations. This means:
+The pipeline currently invokes `moon ci :test :lint`, which selects no tasks (known issue; the target-name fix is deferred). Locally, `moon ci :tests` runs affected tests. This means:
 
 - Only tasks whose `inputs` intersect changed files are executed
 - Dependencies and dependents of affected tasks are also run
@@ -67,7 +67,7 @@ CI uses `moon ci :tests` instead of static `moon run` invocations. This means:
 The pipeline runs two moon steps:
 
 1. `moon run root:docs` — documentation contracts (always run)
-2. `moon ci :tests --output-style buffer-only-failure` — affected test selection
+2. `moon ci :test :lint --output-style buffer-only-failure` — currently a no-op; target-name fix is deferred
 
 ## Local development
 
@@ -98,5 +98,5 @@ moon validate-config
 - `cache: false` → `cache: true` on test tasks with `cacheLifetime: '7 days'`
 - Added `inputs` to `test-unit` for affected-based selection
 - Added `runInCI: false`/`skip` to non-test tasks (typos, deptry, security, audits)
-- CI pipeline uses `moon ci :tests` instead of static `moon run root:tests`
+- CI pipeline still invokes `moon ci :test :lint` (a no-op; target-name fix deferred)
 - OTel and Moon MCP are not configured
