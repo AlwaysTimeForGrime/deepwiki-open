@@ -26,6 +26,7 @@ Archive material under `docs/archive/` and `docs/scratchpad/` is excluded.
 - [Human workflow](human-workflow.myst.md) - This guide covers the normal path from a local change to a validated pull request. The shorter agent workflow explains the non-interactive and worktree-safety rules for automated contributors. Repository-specific commands and constraints live in the root AGENTS.md.
 - [Documentation site map](index.myst.md) - This page is auto-generated from the docs/ corpus by
 - [Documentation Links](links.myst.md) - ::::{tab-set}
+- [Moonrepo integration](moon-integration.myst.md) - This repository uses moonrepo as its task runner and monorepo management tool. Moon orchestrates the documentation hygiene checks, test execution, and PR workflow across the workspace.
 - [OpenWiki workflow](openwiki-workflow.myst.md)
 - [Python SCIP toolchain recommendation](python-scip-toolchain.myst.md) - Use **Pyrefly as the SCIP producer** for the Python investigation workflow. `scip-python` was tested and dropped: its bundled Pyright rejected the configured Python 3.14 version and resolved Python 3.11 standard-library symbols, and the generated index used an unspecified position encoding the consumer cannot read. The experiment now carries a single SCIP arm, so there is no producer-vs-producer comparison left to interpret. This does not prove that Pyrefly's environment resolution or index coverage is complete.
 - [Security scanning](security-scanning.myst.md) - The repository has two security layers: a fast secret scan in the pre-commit
@@ -39,6 +40,7 @@ Archive material under `docs/archive/` and `docs/scratchpad/` is excluded.
 - [apiv2 slice 1: one long-lived pyrefly language server](ADR/0007-apiv2-persistent-lsp-session.myst.md)
 - [apiv2 slice 1: precomputed symbol snapshot](ADR/0008-apiv2-precomputed-symbol-snapshot.myst.md)
 - [ADR projection into Azure DevOps](ADR/0009-adr-projection-to-azure-devops.myst.md)
+- [Moonrepo test-runner modernization](ADR/0010-moonrepo-test-runner-modernization.myst.md)
 - [Architecture Decision Records](ADR/AGENTS.md) - This directory contains architectural and research decision records. Read the relevant ADR before work that may affect its decision. Check each record’s **Status**, **Supersedes**, and **Related** fields; distinguish accepted decisions from proposals and open questions. Preserve decision history and cross-references when updating records.
 
 ## plans

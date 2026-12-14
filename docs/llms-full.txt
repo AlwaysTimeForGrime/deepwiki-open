@@ -1609,6 +1609,123 @@ after merge.
 Out of scope: any wiki projection. A read-only mirror adds a second artifact to
 keep in sync without adding decision state, ownership or links.
 
+<!-- source: docs/ADR/0010-moonrepo-test-runner-modernization.myst.md -->
+---
+title: "Moonrepo test-runner modernization"
+description: "Adopt moonrepo's test-runner surfaces for affected-based CI, smart caching, and task gating."
+date: 2026-12-14
+keywords:
+  - moonrepo
+  - moon
+  - ci
+  - affected
+  - caching
+  - task-runner
+label: adr-0010
+---
+
+# Moonrepo test-runner modernization
+
+- **Status:** Accepted
+- **Decision owner:** deepwiki-open
+- **Supersedes:** none
+
+## Context and Problem Statement
+
+The repository uses moonrepo as a static task menu: 17 tasks across root `moon.yml` and `docs/moon.yml`, all with `cache: false`, no `inputs` on root test tasks, no `moon ci`, and no affected-based selection. The CI pipeline (`azure-pipelines.yml`) only runs `moon run root:docs` plus `tests/test_ado_pr.py`. Build #304 for PR !96 confirmed that `root:api-tests` and `root:bench-tests` never run in CI. Even if `moon run root:tests` were added to the pipeline, it would run the full suite every time because no `inputs` are defined for affected-based skipping.
+
+This means the CI pipeline has a significant coverage gap: API tests and benchmark tests are not validated on PRs, only documentation contracts and ADO PR helper unit tests are checked.
+
+## Decision Drivers
+
+- CI must run API and benchmark tests on PRs, but only when relevant files changed (to avoid wasted compute)
+- Test results should be cached incrementally so unchanged code doesn't re-run
+- Local commit-time gates and CI must use the same substantive checks
+- The solution should use moon's native features rather than adding additional tooling
+
+## Considered Options
+
+- **Approach A: CI gap fix only** — Add `inputs`, `cache: true`, `runInCI` to test tasks; replace `moon run root:docs` with `moon ci :test :lint` in the pipeline; add `.moon/workspace.yml` experiments. Minimal change, fixes the verified gap.
+- **Approach B: CI gap fix + performance surfaces** — Approach A plus daemon, async graph/affected tracking, execution plans for CI sharding.
+- **Approach C: Full practical adoption** — Approach B plus task `checks`, `expectFailure`, `envOverride`, wait/cleanup dependencies, Pkl configs, VCS hooks, documentation, ADR.
+
+## Decision Outcome
+
+Chosen option: **Approach C**, because it provides the most complete adoption of moon's test-runner surfaces while staying within the boringly practical zone (no OTel, no Moon MCP). The additional surfaces (task checks, VCS hooks, execution plans, documentation) provide measurable benefit with low implementation cost, and documenting the decision in an ADR makes the architecture inspectable for future maintainers.
+
+## Consequences
+
+### Positive
+
+- CI now runs `api-tests` and `bench-tests` on PRs when relevant files change
+- Test tasks use smart caching (`cacheLifetime: '7 days'`), so unchanged code produces cache hits
+- Non-test tasks (`typos`, `deptry`, `security`, audits) are excluded from CI (`runInCI: false`/`skip`), reducing CI compute
+- Affected-based selection means docs-only changes skip the test suite entirely
+- Moon MCP and OTel are excluded, keeping the scope focused on practical value
+
+### Negative
+
+- `inputs` must be maintained: new test directories or dependency files must be added to `inputs` or tests won't trigger on changes to them
+- `cache: true` on test tasks means `.moon/cache/` grows over time; cache invalidation relies on `cacheLifetime` and input hash changes
+- VCS hooks in `.moon/workspace.yml` are configured in manual mode; they must be explicitly enabled with `moon sync hooks` and do not conflict with the existing prek setup
+
+## Confirmation
+
+Compliance is confirmed by:
+
+- `moon tasks` lists all 22 tasks with correct `runInCI` settings
+- `moon task root:api-tests --json` shows `inputs`, `outputs`, `cache: true`, `cacheLifetime: '7 days'`, `affectedFiles`, and `checks` (fingerprint)
+- `moon task root:bench-tests --json` shows the same
+- `moon ci :test :lint` runs only affected test tasks in CI (skips when only docs change)
+- `azure-pipelines.yml` contains both `moon run root:docs` and `moon ci :test :lint` steps
+- README.md documents the moon task surface and affected-based CI behavior
+- `docs/moon-integration.myst.md` provides the integration reference
+- This ADR documents the decision
+
+## Proposed Solution Outline
+
+### Phase 0 — Workspace foundation
+
+- `.moon/workspace.yml`: `asyncGraphBuilding`, `asyncAffectedTracking` experiments; `projects` map for root and docs
+
+### Phase 1 — Test-runner surfaces (CI gap fix)
+
+- `moon.yml`: `language: python`, `fileGroups` (`test-sources`, `bench-sources`)
+- `api-tests`: `inputs`, `outputs`, `cache: true`, `cacheLifetime: '7 days'`, `runInCI: true`, `affectedFiles`, `checks` (fingerprint)
+- `bench-tests`: Same treatment, keeping `deps: [root:bench-lock]`
+- `tests`: `runInCI: true`
+- `typos`, `deptry`: `runInCI: skip`; `security`, `security-baseline`, `audit-*`, `ado-pr`: `runInCI: false`
+
+### Phase 2 — CI pipeline modernization
+
+- `azure-pipelines.yml`: Add `moon ci :test :lint --output-style buffer-only-failure` step alongside `moon run root:docs`
+
+### Phase 3 — Performance surfaces
+
+- Daemon, async graph building, async affected tracking from Phase 0
+
+### Phase 4 — Advanced surfaces
+
+- VCS hooks (`vcs.hooks` in `.moon/workspace.yml`, manual mode)
+
+### Phase 5 — Documentation
+
+- README.md moon section updated
+- `docs/moon-integration.myst.md` created
+- This ADR (0010)
+
+## More Information
+
+- [Moonrepo documentation](https://moonrepo.dev/docs)
+- [CI guide](https://moonrepo.dev/docs/guides/ci)
+- [Cache concepts](https://moonrepo.dev/docs/concepts/cache)
+- [Affected concepts](https://moonrepo.dev/docs/concepts/affected)
+- [Task configuration](https://moonrepo.dev/docs/config/project)
+- [Workspace configuration](https://moonrepo.dev/docs/config/workspace)
+- [ADR 0002: Documentation hygiene](0002-documentation-hygiene.myst.md)
+- [README.md — Moonrepo tasks](../../README.md#moonrepo-tasks)
+- [docs/moon-integration.myst.md](../moon-integration.myst.md)
+
 <!-- source: docs/ADR/AGENTS.md -->
 # Architecture Decision Records
 
@@ -3669,6 +3786,7 @@ Archive material under `docs/archive/` and `docs/scratchpad/` is excluded.
 - [Human workflow](human-workflow.myst.md) - This guide covers the normal path from a local change to a validated pull request. The shorter agent workflow explains the non-interactive and worktree-safety rules for automated contributors. Repository-specific commands and constraints live in the root AGENTS.md.
 - [Documentation site map](index.myst.md) - This page is auto-generated from the docs/ corpus by
 - [Documentation Links](links.myst.md) - ::::{tab-set}
+- [Moonrepo integration](moon-integration.myst.md) - This repository uses moonrepo as its task runner and monorepo management tool. Moon orchestrates the documentation hygiene checks, test execution, and PR workflow across the workspace.
 - [OpenWiki workflow](openwiki-workflow.myst.md)
 - [Python SCIP toolchain recommendation](python-scip-toolchain.myst.md) - Use **Pyrefly as the SCIP producer** for the Python investigation workflow. `scip-python` was tested and dropped: its bundled Pyright rejected the configured Python 3.14 version and resolved Python 3.11 standard-library symbols, and the generated index used an unspecified position encoding the consumer cannot read. The experiment now carries a single SCIP arm, so there is no producer-vs-producer comparison left to interpret. This does not prove that Pyrefly's environment resolution or index coverage is complete.
 - [Security scanning](security-scanning.myst.md) - The repository has two security layers: a fast secret scan in the pre-commit
@@ -3682,6 +3800,7 @@ Archive material under `docs/archive/` and `docs/scratchpad/` is excluded.
 - [apiv2 slice 1: one long-lived pyrefly language server](ADR/0007-apiv2-persistent-lsp-session.myst.md)
 - [apiv2 slice 1: precomputed symbol snapshot](ADR/0008-apiv2-precomputed-symbol-snapshot.myst.md)
 - [ADR projection into Azure DevOps](ADR/0009-adr-projection-to-azure-devops.myst.md)
+- [Moonrepo test-runner modernization](ADR/0010-moonrepo-test-runner-modernization.myst.md)
 - [Architecture Decision Records](ADR/AGENTS.md) - This directory contains architectural and research decision records. Read the relevant ADR before work that may affect its decision. Check each record’s **Status**, **Supersedes**, and **Related** fields; distinguish accepted decisions from proposals and open questions. Preserve decision history and cross-references when updating records.
 
 ## plans
@@ -3743,6 +3862,118 @@ keywords:
 :::
 
 ::::
+
+<!-- source: docs/moon-integration.myst.md -->
+---
+title: "Moonrepo Integration"
+description: "Moonrepo task runner configuration, affected-based CI selection, and documentation hygiene."
+keywords:
+  - moonrepo
+  - moon
+  - task-runner
+  - ci
+  - affected
+  - documentation-hygiene
+---
+
+# Moonrepo integration
+
+This repository uses [moonrepo](https://moonrepo.dev/) as its task runner and monorepo management tool. Moon orchestrates the documentation hygiene checks, test execution, and PR workflow across the workspace.
+
+## Workspace configuration
+
+The `.moon/workspace.yml` file defines the workspace:
+
+- **Projects**: `root` (repository root) and `docs` (documentation site)
+- **Experiments**: `asyncGraphBuilding` and `asyncAffectedTracking` for faster task graph construction and affected detection
+- **VCS hooks**: `pre-commit` hook configured in manual mode (run `moon sync hooks` to enable)
+
+## Task overview
+
+### Root project (`moon.yml`)
+
+| Task | Description | CI? | Cache? |
+|------|-------------|-----|--------|
+| `root:docs` | Documentation contracts (router size, generated docs, MyST build/link) | Yes | No |
+| `api:tests` | API test suite (pytest, `api/`) | Yes | Yes (7 days) |
+| `bench:tests` | Benchmark test suite (pytest, `bench/`) | Yes | Yes (7 days) |
+| `root:tests` | Aggregation of `api:tests` + `bench:tests` | Yes | No |
+| `root:local-checks` | Aggregation of tests + docs + deptry + typos | No | No |
+| `root:typos` | Source spellcheck | No (skip) | No |
+| `root:deptry` | Dependency hygiene | No (skip) | No |
+| `root:security` | Security scan | No | No |
+| `root:security-baseline` | Security scan baseline | No | No |
+| `root:ado-pr` | Azure DevOps PR create/status/complete | No | No |
+| `root:audit-*` | Various audits (vulture, zizmor, git-sizer, rumdl, yamllint) | No | No |
+
+### Docs project (`docs/moon.yml`)
+
+| Task | Description | CI? | Cache? |
+|------|-------------|-----|--------|
+| `docs:generate-llms` | Generate `llms.txt` / `llms-full.txt` | Yes | No |
+| `docs:check-agents-size` | AGENTS.md size and chain caps | Yes | No |
+| `docs:check-generated` | Generated docs freshness | Yes | No |
+| `docs:build` | MyST site build (`myst build`) | Yes | No |
+| `docs:test-hygiene` | Documentation hygiene tests | Yes | No |
+| `docs:validate-links` | Link checking | Yes | No |
+| `docs:sweep-stale` | Sweep stale docs | Yes | No |
+| `docs:check` | Aggregation of all docs checks | Yes | No |
+
+## Affected-based CI
+
+CI uses `moon ci :test :lint` instead of static `moon run` invocations. This means:
+
+- Only tasks whose `inputs` intersect changed files are executed
+- Dependencies and dependents of affected tasks are also run
+- Test tasks (`api:tests`, `bench:tests`) declare explicit `inputs` (source files + lockfiles), so changing only docs skips the test suite
+- Changed files are passed to test commands via `affectedFiles` (filter: `**/*.py`)
+- Cache hits restore outputs without re-running (`cacheLifetime: 7 days`)
+
+### CI pipeline (`azure-pipelines.yml`)
+
+The pipeline runs two moon steps:
+
+1. `moon run root:docs` — documentation contracts (always run)
+2. `moon ci :test :lint --output-style buffer-only-failure` — affected test selection
+
+## Local development
+
+Install hooks once per clone:
+
+```powershell
+uv tool install prek
+prek install --scope repo -t pre-commit -t commit-msg
+prek run --all-files
+```
+
+Moon-managed hooks are configured in `.moon/workspace.yml` (manual mode). To enable:
+
+```powershell
+moon sync hooks
+```
+
+Validate configuration:
+
+```powershell
+moon validate-config
+```
+
+## Configuration files
+
+| File | Purpose |
+|------|---------|
+| `.moon/workspace.yml` | Workspace-level config: projects, experiments, VCS hooks |
+| `moon.yml` | Root project: task definitions, inputs, outputs, cache settings |
+| `docs/moon.yml` | Docs project: documentation check tasks |
+| `.pre-commit-config.yaml` | Pre-commit hooks (some delegate to moon via `prek_moon.py`) |
+
+## Migration notes
+
+- `cache: false` → `cache: true` on test tasks with `cacheLifetime: '7 days'`
+- Added `inputs` to `api-tests` and `bench-tests` for affected-based selection
+- Added `runInCI: false`/`skip` to non-test tasks (typos, deptry, security, audits)
+- CI pipeline uses `moon ci :test :lint` instead of static `moon run root:tests`
+- OTel and Moon MCP are not configured
 
 <!-- source: docs/openwiki-workflow.myst.md -->
 ---
