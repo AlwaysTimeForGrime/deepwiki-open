@@ -4,10 +4,6 @@
 
 default_language_version = { python = "python3.12" }
 default_stages = ["pre-commit"]
-default_install_hook_types = [
-  "pre-commit",
-  "commit-msg"
-  ]
 exclude = '''
 (?x)^(
   .*\.bak|
@@ -19,8 +15,7 @@ exclude = '''
 '''
 
 [[repos]]
-repo = "https://github.com/pre-commit/pre-commit-hooks"
-rev = "v5.0.0"
+repo = "builtin"
 hooks = [
   {
     id = "trailing-whitespace",
@@ -38,7 +33,10 @@ hooks = [
     id = "check-added-large-files",
     args = ["--maxkb=1024"]
   },
-  { id = "check-yaml" },
+  {
+    id = "check-yaml",
+    args = ["--disallow-unknown-tags"]
+  },
   { id = "check-toml" },
   {
     id = "check-json",
@@ -91,14 +89,9 @@ hooks = [
   {
     id = "typos",
     name = "typos (source spellcheck)",
-    entry = "moon",
-    args = [
-      "run",
-      "root:typos"
-    ],
-    language = "system",
-    always_run = true,
-    pass_filenames = false
+    entry = "typos",
+    args = ["--force-exclude"],
+    language = "system"
   },
   {
     id = "deptry",
@@ -153,12 +146,14 @@ hooks = [
     pass_filenames = false
   },
   {
-    id = "local-tests",
-    name = "local tests (API + bench)",
+    id = "moon-affected-staged",
+    name = "moon affected unit tests (staged)",
     entry = "moon",
     args = [
       "run",
-      "root:tests"
+      ":test-unit",
+      "--affected",
+      "--status=staged"
     ],
     language = "system",
     always_run = true,
