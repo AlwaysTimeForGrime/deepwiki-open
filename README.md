@@ -98,7 +98,7 @@ Test tasks (`test-unit`) use smart caching (`cacheLifetime: '7 days'`), so chang
 Git hooks are registered as Git config entries (Git >= 2.54); no `.git/hooks` shims are written.
 
 - `moon run root:install-hooks` — one-time per clone; checks required tools and registers `prek` for `pre-commit`/`commit-msg` and `moon` for `pre-push`.
-- `moon run root:hooks-status` — read-only check; exits 1 if a managed hook is missing, misconfigured, or disabled.
+- `moon run root:hooks-status` — read-only check; exits 1 if a managed hook is missing, misconfigured, or disabled, and prints the repair command.
 - `git hook list --show-scope pre-commit` (or `commit-msg`, `pre-push`) — inspect what Git will run.
 - `git config --local hook.moon-pre-push.enabled false` — disable one tool without touching the other.
 - `git config --local extensions.worktreeConfig true`, then `git config --worktree hook.moon-pre-push.enabled false` — per-worktree override.

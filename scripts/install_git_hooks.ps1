@@ -52,7 +52,20 @@ if ($Check) {
         [pscustomobject]@{ Hook = $hook.Name; Event = $hook.Event; Status = $status }
     }
     $rows | Format-Table -AutoSize
-    if ($rows | Where-Object { $_.Status -ne 'OK' }) { exit 1 }
+    $problems = @($rows | Where-Object { $_.Status -ne 'OK' })
+    if ($problems) {
+        Write-Host ''
+        Write-Host 'Remedies:'
+        foreach ($row in $problems) {
+            if ($row.Status -eq 'DISABLED') {
+                Write-Host "  git config --local --unset hook.$($row.Hook).enabled"
+            }
+            else {
+                Write-Host '  moon run root:install-hooks'
+            }
+        }
+        exit 1
+    }
     exit 0
 }
 
