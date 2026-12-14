@@ -7,6 +7,7 @@
     - [Commit Metadata for Reporting](#commit-metadata-for-reporting)
   - [bench/AGENTS.md](bench/AGENTS.md)
   - [docs/AGENTS.md](docs/AGENTS.md)
+  - [inference/AGENTS.md](inference/AGENTS.md)
 <!--toc:end-->
 
 deepwiki-open repository is one bounded workstream in a much larger agentic-engineering research compendium, not a mere deepwiki-clone.
@@ -14,9 +15,9 @@ Its focus is code-aware repository intelligence for agentic engineering, informe
 other research areas should use separate repos/projects. I want room for original ideas as well as paper-derived methods,
 without rigid process constraining exploration.
 
-This AGENTS.md is a router for top-level AGENTS.md files in `bench/` and
-`docs/`; their own routers link to more specific guidance for progressive
-disclosure. The TOC table above lists those top-level routers.
+This AGENTS.md is a router for top-level AGENTS.md files in `bench/`, `docs/`
+and `inference/`; their own routers link to more specific guidance for
+progressive disclosure. The TOC table above lists those top-level routers.
 
 ## Repository hosting
 
