@@ -66,3 +66,6 @@ _build
 # Moonrepo local cache and generated Docker support files
 /.moon/cache/
 /.moon/docker/
+
+# repowise local knowledge-graph and wiki state (regenerable cache)
+/.repowise/
