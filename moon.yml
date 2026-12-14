@@ -19,7 +19,7 @@ tasks:
       - bench/deepwiki_bench/**/*
       - bench/tests/test_docs_hygiene.py
       - .gitignore
-      - .pre-commit-config.yaml
+      - prek.toml
       - .github/workflows/docs-hygiene.yml
       - azure-pipelines.yml
       - moon.yml

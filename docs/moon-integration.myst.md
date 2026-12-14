@@ -99,7 +99,7 @@ moon validate-config
 | `.moon/workspace.yml` | Workspace-level config: projects, experiments, VCS hooks |
 | `moon.yml` | Root project: task definitions, inputs, outputs, cache settings |
 | `docs/moon.yml` | Docs project: documentation check tasks |
-| `.pre-commit-config.yaml` | Pre-commit hooks (some delegate to moon via `prek_moon.py`) |
+| `prek.toml` | Pre-commit hooks (some delegate to moon) |
 
 ## Migration notes
 

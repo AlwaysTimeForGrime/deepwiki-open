@@ -238,14 +238,14 @@ def test_agents_chain_cap_includes_intermediate_ancestor(
 
 
 def test_docs_guards_are_wired_into_precommit_and_ci() -> None:
-    precommit = (REPO_ROOT / ".pre-commit-config.yaml").read_text(encoding="utf-8")
+    precommit = (REPO_ROOT / "prek.toml").read_text(encoding="utf-8")
     workflow = (REPO_ROOT / ".github" / "workflows" / "docs-hygiene.yml").read_text(encoding="utf-8")
     azure = (REPO_ROOT / "azure-pipelines.yml").read_text(encoding="utf-8")
     root_moon = (REPO_ROOT / "moon.yml").read_text(encoding="utf-8")
     docs_moon = (REPO_ROOT / "docs" / "moon.yml").read_text(encoding="utf-8")
 
-    assert "id: generated-docs" in precommit
-    assert "entry: python scripts/check_generated_docs.py" in precommit
+    assert 'id = "generated-docs"' in precommit
+    assert 'entry = "python scripts/check_generated_docs.py"' in precommit
     for pipeline in (workflow, azure):
         assert "npm ci --no-audit --no-fund" in pipeline
         assert "moon run root:docs" in pipeline
