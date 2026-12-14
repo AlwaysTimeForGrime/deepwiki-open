@@ -1,7 +1,60 @@
+param([switch]$Check)
+
 $PSNativeCommandArgumentPassing = 'Standard'
 $PSNativeCommandUseErrorActionPreference = $true
 $ErrorActionPreference = 'Stop'
 $PSApplicationOutputEncoding = [System.Text.Encoding]::UTF8
+
+$managed = @(
+    [pscustomobject]@{
+        Name = 'prek-pre-commit'
+        Event = 'pre-commit'
+        Command = 'prek hook-impl --hook-type pre-commit --skip-on-missing-config --'
+    },
+    [pscustomobject]@{
+        Name = 'prek-commit-msg'
+        Event = 'commit-msg'
+        Command = 'prek hook-impl --hook-type commit-msg --skip-on-missing-config --'
+    },
+    [pscustomobject]@{
+        Name = 'moon-pre-push'
+        Event = 'pre-push'
+        Command = 'uv run --no-project python scripts/moon_pre_push.py'
+    }
+)
+
+function Get-LocalHookValue {
+    param([string]$Name, [string]$Key)
+    $previous = $PSNativeCommandUseErrorActionPreference
+    $PSNativeCommandUseErrorActionPreference = $false
+    $value = git config --local --get "hook.$Name.$Key" 2>$null
+    $PSNativeCommandUseErrorActionPreference = $previous
+    return $value
+}
+
+if ($Check) {
+    $rows = foreach ($hook in $managed) {
+        $event = Get-LocalHookValue $hook.Name 'event'
+        $command = Get-LocalHookValue $hook.Name 'command'
+        $enabled = Get-LocalHookValue $hook.Name 'enabled'
+        $status = if (-not $event -or -not $command) {
+            'MISSING'
+        }
+        elseif ($event -ne $hook.Event -or $command -ne $hook.Command) {
+            'MISCONFIGURED'
+        }
+        elseif ($enabled -eq 'false') {
+            'DISABLED'
+        }
+        else {
+            'OK'
+        }
+        [pscustomobject]@{ Hook = $hook.Name; Event = $hook.Event; Status = $status }
+    }
+    $rows | Format-Table -AutoSize
+    if ($rows | Where-Object { $_.Status -ne 'OK' }) { exit 1 }
+    exit 0
+}
 
 foreach ($tool in 'git', 'prek', 'uv', 'moon', 'python', 'cz', 'typos', 'deptry', 'myst', 'actionlint', 'pinact') {
     if (-not (Get-Command $tool -ErrorAction SilentlyContinue)) {
@@ -32,12 +85,10 @@ if ($legacy) {
 }
 $PSNativeCommandUseErrorActionPreference = $nativePreference
 
-git config --local hook.prek-pre-commit.event pre-commit
-git config --local hook.prek-pre-commit.command 'prek hook-impl --hook-type pre-commit --skip-on-missing-config --'
-git config --local hook.prek-commit-msg.event commit-msg
-git config --local hook.prek-commit-msg.command 'prek hook-impl --hook-type commit-msg --skip-on-missing-config --'
-git config --local hook.moon-pre-push.event pre-push
-git config --local hook.moon-pre-push.command 'uv run --no-project python scripts/moon_pre_push.py'
+foreach ($hook in $managed) {
+    git config --local "hook.$($hook.Name).event" $hook.Event
+    git config --local "hook.$($hook.Name).command" $hook.Command
+}
 
 git hook list --show-scope pre-commit
 git hook list --show-scope commit-msg
