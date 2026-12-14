@@ -1,2 +1,0 @@
-tests/test_iota.py: 1 tests passed
-tests/test_kappa.py: no ordinary tests passed

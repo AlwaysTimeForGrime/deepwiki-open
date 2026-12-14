@@ -1,9 +1,0 @@
-{
-  "case": "ordinary_failure",
-  "targets": [
-    "tests/test_epsilon.py"
-  ],
-  "expected": "reject",
-  "exit_code": 1,
-  "evaluator_failure": null
-}

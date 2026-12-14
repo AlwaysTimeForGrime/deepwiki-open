@@ -1,9 +1,7 @@
 # Test Target Guard
 
-Archived test-target-guard experiment. The postmortem summarizes conclusions; preserve candidate, development, and holdout evidence as separate records.
+Archived test-target-guard experiment. The postmortem summarizes conclusions; the candidate, development, and holdout evidence (fixtures, harness, and case-level results) now lives in git history — `git log --diff-filter=D -- docs/archive/research/test-target-guard`.
 
-## Child routers
+## Documents
 
-- [candidate/AGENTS.md](candidate/AGENTS.md) — Candidate
-- [development/AGENTS.md](development/AGENTS.md) — Development
-- [holdout/AGENTS.md](holdout/AGENTS.md) — Holdout
+- [POSTMORTEM.md](POSTMORTEM.md) — conclusions and measured results.

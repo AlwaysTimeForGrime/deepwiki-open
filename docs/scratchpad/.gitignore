@@ -1,0 +1,3 @@
+# Scratch drafts stay local; the directory itself is tracked.
+*
+!.gitignore

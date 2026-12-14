@@ -1,9 +1,0 @@
-{
-  "case": "pass_and_skip",
-  "targets": [
-    "tests/test_theta.py"
-  ],
-  "expected": "accept",
-  "exit_code": 0,
-  "evaluator_failure": null
-}
