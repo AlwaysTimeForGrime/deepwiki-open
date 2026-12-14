@@ -10,7 +10,10 @@ from __future__ import annotations
 import os
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Any, Literal, Protocol
+from typing import TYPE_CHECKING, Any, Literal, Protocol
+
+if TYPE_CHECKING:
+    from perplexity import Perplexity
 
 
 class ProviderAuthError(RuntimeError):
@@ -281,7 +284,12 @@ class DecisionProvider(Protocol):
 
 
 class LiveDecisionProvider:
-    """HTTP transport for Perplexity Decisions or a local 1080 Ti server."""
+    """Transport for Perplexity Decisions or a local 1080 Ti server.
+
+    Uses the ``perplexity`` SDK rather than raw HTTP: it keeps connections
+    alive across calls, and it validates the request shape before sending.
+    ``base_url`` still points at the local server when ``provider="local"``.
+    """
 
     def __init__(
         self,
@@ -306,6 +314,7 @@ class LiveDecisionProvider:
             ).rstrip("/")
         self.requests = 0
         self.input_tokens = 0
+        self._sdk: Perplexity | None = None
 
     def validate_auth(self) -> None:
         if self.provider == "perplexity" and not os.environ.get(
@@ -313,14 +322,18 @@ class LiveDecisionProvider:
         ):
             raise ProviderAuthError("PERPLEXITY_API_KEY is not set.")
 
-    def _headers(self) -> dict[str, str]:
+    def _client(self) -> Perplexity:
+        """One SDK client per provider, so HTTP connections are reused."""
         self.validate_auth()
-        headers = {"Content-Type": "application/json"}
-        if self.provider == "perplexity":
-            headers["Authorization"] = (
-                f"Bearer {os.environ['PERPLEXITY_API_KEY']}"
+        if self._sdk is None:
+            from perplexity import Perplexity
+
+            self._sdk = Perplexity(
+                api_key=os.environ.get("PERPLEXITY_API_KEY") or "local",
+                base_url=self.base_url,
+                timeout=self.timeout,
             )
-        return headers
+        return self._sdk
 
     def decide_pointwise(
         self,
@@ -329,40 +342,30 @@ class LiveDecisionProvider:
         *,
         prompt_template: str,
     ) -> list[DecisionScore]:
-        import httpx
-
+        client = self._client()
+        question = prompt_template.format(query=query)
         results: list[DecisionScore] = []
-        with httpx.Client(timeout=self.timeout, headers=self._headers()) as client:
-            for candidate in candidates:
-                question = prompt_template.format(query=query)
-                payload = {
-                    "model": self.model,
-                    "state": candidate,
-                    "questions": {
-                        "relevant": {
-                            "type": "noul",
-                            "instructions": question,
-                        }
-                    },
-                }
-                response = client.post(
-                    f"{self.base_url}/v1/decisions", json=payload
+        for candidate in candidates:
+            body = client.decisions.create(
+                model=self.model,
+                state=candidate,
+                questions={
+                    "relevant": {"type": "noul", "instructions": question}
+                },
+            ).model_dump()
+            self.requests += 1
+            usage = body.get("usage") or {}
+            tokens = int(
+                usage.get("input_tokens")
+                or max(1, (len(candidate) + len(question)) // 4)
+            )
+            self.input_tokens += tokens
+            results.append(
+                DecisionScore(
+                    score=_extract_prob(body, "relevant"),
+                    tokens=tokens,
                 )
-                response.raise_for_status()
-                body = response.json()
-                self.requests += 1
-                usage = body.get("usage") or {}
-                tokens = int(
-                    usage.get("input_tokens")
-                    or max(1, (len(candidate) + len(question)) // 4)
-                )
-                self.input_tokens += tokens
-                results.append(
-                    DecisionScore(
-                        score=_extract_prob(body, "relevant"),
-                        tokens=tokens,
-                    )
-                )
+            )
         return results
 
     def decide_packed(
@@ -372,54 +375,47 @@ class LiveDecisionProvider:
         *,
         prompt_template: str,
     ) -> list[list[DecisionScore]]:
-        import httpx
-
+        client = self._client()
         all_groups: list[list[DecisionScore]] = []
-        with httpx.Client(timeout=self.timeout, headers=self._headers()) as client:
-            for group in groups:
-                numbered_state = "\n\n".join(
-                    f"[chunk_{index + 1:02d}]\n{text}"
-                    for index, text in enumerate(group)
-                )
-                questions = {
-                    f"chunk_{index + 1:02d}": {
-                        "type": "noul",
-                        "instructions": prompt_template.format(
-                            query=query,
-                            chunk_id=f"chunk_{index + 1:02d}",
+        for group in groups:
+            numbered_state = "\n\n".join(
+                f"[chunk_{index + 1:02d}]\n{text}"
+                for index, text in enumerate(group)
+            )
+            questions = {
+                f"chunk_{index + 1:02d}": {
+                    "type": "noul",
+                    "instructions": prompt_template.format(
+                        query=query,
+                        chunk_id=f"chunk_{index + 1:02d}",
+                    ),
+                }
+                for index in range(len(group))
+            }
+            body = client.decisions.create(
+                model=self.model,
+                state=numbered_state,
+                questions=questions,
+            ).model_dump()
+            self.requests += 1
+            usage = body.get("usage") or {}
+            total_tokens = int(
+                usage.get("input_tokens")
+                or max(1, len(numbered_state) // 4)
+            )
+            self.input_tokens += total_tokens
+            per_item_tokens = total_tokens // max(1, len(group))
+            all_groups.append(
+                [
+                    DecisionScore(
+                        score=_extract_prob(
+                            body, f"chunk_{index + 1:02d}"
                         ),
-                    }
+                        tokens=per_item_tokens,
+                    )
                     for index in range(len(group))
-                }
-                payload = {
-                    "model": self.model,
-                    "state": numbered_state,
-                    "questions": questions,
-                }
-                response = client.post(
-                    f"{self.base_url}/v1/decisions", json=payload
-                )
-                response.raise_for_status()
-                body = response.json()
-                self.requests += 1
-                usage = body.get("usage") or {}
-                total_tokens = int(
-                    usage.get("input_tokens")
-                    or max(1, len(numbered_state) // 4)
-                )
-                self.input_tokens += total_tokens
-                per_item_tokens = total_tokens // max(1, len(group))
-                all_groups.append(
-                    [
-                        DecisionScore(
-                            score=_extract_prob(
-                                body, f"chunk_{index + 1:02d}"
-                            ),
-                            tokens=per_item_tokens,
-                        )
-                        for index in range(len(group))
-                    ]
-                )
+                ]
+            )
         return all_groups
 
 
