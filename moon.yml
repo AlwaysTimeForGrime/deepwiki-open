@@ -27,6 +27,18 @@ tasks:
     options:
       cache: false
       runFromWorkspaceRoot: true
+  install-hooks:
+    command: pwsh
+    args:
+      - -NoLogo
+      - -NoProfile
+      - -NonInteractive
+      - -File
+      - scripts/install_git_hooks.ps1
+    options:
+      cache: false
+      runInCI: false
+      runFromWorkspaceRoot: true
   ado-pr:
     command: pwsh
     args:

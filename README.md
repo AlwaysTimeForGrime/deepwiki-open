@@ -92,6 +92,16 @@ Moonrepo provides the repository task graph and affected-based CI selection. The
 Test tasks (`api-tests`, `bench-tests`) use smart caching (`cacheLifetime: '7 days'`), so changing only docs skips the test suite. Non-test tasks (`typos`, `deptry`, `security`, `audit-*`) have `runInCI: false` and run locally only.
 
 `tests/` holds the tests authored in this repository (API/RAG and repository tooling); upstream deepwiki-open tests are not vendored. See `tests/pytest.ini` for the suite configuration.
+
+## Git hooks
+
+Git hooks are registered as Git config entries (Git >= 2.54); no `.git/hooks` shims are written.
+
+- `moon run root:install-hooks` — one-time per clone; checks required tools and registers `prek` for `pre-commit`/`commit-msg` and `moon` for `pre-push`.
+- `git hook list --show-scope pre-commit` (or `commit-msg`, `pre-push`) — inspect what Git will run.
+- `git config --local hook.moon-pre-push.enabled false` — disable one tool without touching the other.
+- `git config --local extensions.worktreeConfig true`, then `git config --worktree hook.moon-pre-push.enabled false` — per-worktree override.
+
 ## Azure DevOps MCP
 
 The OMP and OpenCode project configs (`.omp/mcp.json`, `.opencode/opencode.json`) register the full on-premises Azure DevOps MCP server for repository sessions. `npm ci` installs its pinned package. See the [integration guide](docs/azure-devops-mcp.myst.md) for credential setup, TLS trust, tools, and write boundaries. It is not a CI dependency.
