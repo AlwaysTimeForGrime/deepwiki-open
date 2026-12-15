@@ -1,134 +1,84 @@
 # Cerberus
 
-Cerberus is an experimental workstream for **code-aware repository intelligence and SWE-agent engineering research**.
+Cerberus is a **local-first engineering intelligence layer**, beginning with Python. It builds toward a rebuildable, type-aware intermediate representation (IR) of a repository by joining symbol identities, concrete syntax, and language-tool results. The aim is to give engineering agents a dependable factual substrate, so they can ask the repository directly instead of reconstructing its structure from source files each time.
 
-The name is deliberately broader than a product specification. The project is a place to investigate how software-engineering agents can reason about real repositories, how those claims can be evaluated, and how recurring agent failure modes can be reduced to reproducible engineering constraints.
+## The core idea
 
-## What this repository is for
+Cerberus combines complementary evidence:
 
-The repository combines three related concerns:
+- **SCIP** provides indexed symbol identities and occurrences.
+- **Concrete syntax (cAST)** grounds symbols and relationships in source constructs and locations.
+- **Language servers and type checkers**, including Pyrefly and BasedPyright in the Python direction, contribute resolved references, type information, and other supported answers.
 
-1. **Repository intelligence**
-   - indexing, retrieval, ranking, and evaluation over source repositories;
-   - experiments with code-aware context and agent-facing information;
-   - reusable benchmarking infrastructure for comparing approaches.
+Cerberus joins these into a repository IR with explicit relationship semantics. Its graph is derived state: change the code and rebuild the representation. The graph is for established facts and deriving conclusions from *facts*, eliminating the need for confidence scoring or model-generated guesses. No probabilistic edge is promoted to fact merely because a model considers it likely.
 
-2. **SWE-agent reliability research**
-   - identify concrete engineering failure modes;
-   - turn useful observations into falsifiable hypotheses;
-   - prefer mechanically reproducible evidence over self-reported agent success;
-   - develop deterministic repository guards when a failure mode admits one.
+The intended contract is that agents can rely on admitted facts without independently rechecking each claim. When evidence is missing or a relationship cannot be resolved, Cerberus preserves that limit as **UNABLE**.
 
-3. **Research infrastructure**
-   - preserve experiment provenance and results;
-   - keep generated and agent-facing documentation reproducible;
-   - record architectural decisions explicitly;
-   - separate exploratory research from repository policy.
+## A funnel for engineering questions
 
-The goal is not to force every research question into a predetermined architecture. The repository should remain capable of accommodating both original ideas and methods derived from published work.
+Cerberus is designed to route questions through progressively more capable and costly stages:
 
-## Research philosophy
+1. Query the factual IR directly for a fast answer when the graph establishes it.
+2. Use a local SWE model to reason over the IR and relevant repository context for harder questions.
+3. When local reasoning returns **UNABLE**, a local Judge model can decide whether more evidence or hosted help is warranted.
+4. Escalate to a hosted model with its tools when local capability is insufficient.
 
-A recurring pattern in this repository is:
+The funnel keeps routine, answerable queries on the quick local path. Model reasoning does not write facts into the graph; hosted conclusions remain distinct from facts admitted by the prescribed analysis pipeline.
 
-```text
-engineering concern
-        ↓
-falsifiable hypothesis
-        ↓
-executable experiment
-        ↓
-measured evidence
-        ↓
-counterexample / refinement
-        ↓
-deterministic invariant, when justified
-```
+## Local adaptation
 
-LLMs and agents may help generate hypotheses, explore implementations, or interpret results. **Repository enforcement is different:** when a rule becomes a guard, its pass/fail condition should be concrete and reproducible rather than dependent on an LLM deciding that the work "looks correct."
+The longer-term direction is to make the local inference stack fit each developer’s hardware, repositories, and recurring work. An example of a proposed three-role stack is a **Guardian**, an **SWE model**, and a **Judge**. Cerberus may automate hardware-specific optimization such as ONNX fusions and optionally derive smaller student models from base models. Specialization should be tunable to the developer’s trade-offs among memory, latency, capability, and context length. The target is a capable three-role local inference stack that can run on ordinary developer hardware without requiring cloud resources. Any of the three roles may instead be deferred to a hosted endpoint. Optionally, any of the three models can be deferred to a hosted endpoint. English-focused engineering models are the default direction; the goal is to spend local compute on the work the developer actually does.
 
-This distinction is intentional. Probabilistic reasoning is useful for discovery; deterministic checks are preferred for enforcement.
+These model-adaptation and escalation capabilities describe the intended direction, not a claim that the full stack is implemented today.
 
-See [Agentic engineering loop](docs/agentic-engineering-loop.myst.md) for how the repository translates that pattern into contracts, evidence, and tooling.
+## Starting scope: Python
 
-## Bench
+Python is the first language target. Its dynamic features and loose typing make symbol and type relationships difficult to establish statically, making it a useful proving ground for the evidence rules. The initial focus is to combine the available SCIP, syntax, and language-server evidence carefully, and leave unsupported or ambiguous claims unresolved.
 
-`bench/` contains the reusable Cerberus benchmark package for evaluating codebase-intelligence approaches. It includes corpus and source handling, chunking, ranking, retrieval and generation evaluation, metrics, providers, caching, reporting, provenance, and a linear run pipeline.
+The current repository contains a compiler-backed Python code graph and experiments with graph-based retrieval. The [graph pipeline notes](docs/graph-pipeline.myst.md) describe its producers, build order, measured behavior, and known limits. The [Python SCIP toolchain recommendation](docs/python-scip-toolchain.myst.md) records why Pyrefly is the selected SCIP producer and what that evidence does and does not establish.
 
-The bench is also the repository's experimental substrate: research questions can be expressed as campaigns and controlled comparisons rather than being reduced to a single product score.
+## Research and benchmark infrastructure
 
-See `docs/ADR/0005-benchmark-output-contract.myst.md` for the output and provenance contract, and `cerberus-bench run --help` for the current interface.
+`bench/` contains the reusable Cerberus benchmark package for evaluating codebase-intelligence approaches. It includes corpus and source handling, chunking, ranking, retrieval and generation evaluation, metrics, providers, caching, reporting, provenance, and a linear run pipeline. It remains the experimental substrate for measuring approaches and refining the project’s direction.
 
-## Repository guards
+The project makes room for original ideas and methods drawn from published work. The working principles are:
 
-Repository guards exist to catch mechanically observable failures before they become trusted evidence or agent context.
+- Keep established facts distinct from model inference.
+- Preserve unresolved cases rather than guessing.
+- Make derived repository state reproducible and rebuildable.
+- Use experiments to refine the design without treating every early direction as a fixed specification.
 
-Current documentation-hygiene work includes:
+## Repository map
 
-- deterministic generated documentation;
-- one source enumeration per generated corpus;
-- bidirectional index/link checks;
-- generated-file freshness checks;
-- explicit `AGENTS.md` size and root-to-leaf context-chain limits;
-- matching local and CI enforcement;
-- deterministic enforcement predicates rather than LLM-as-judge policy checks.
+- `bench/` — benchmark package, graph construction, retrieval experiments, and evaluations.
+- `api/` — API and retrieval components.
+- `inference/` — inference service client and benchmarking tools.
+- `docs/ADR/` — architectural and research decisions.
+- `docs/llms.txt` and `docs/llms-full.txt` — generated documentation indexes.
 
-See `docs/ADR/0002-documentation-hygiene.myst.md` for the specification.
+## Development
 
-## Moonrepo tasks
+Moonrepo provides the repository task graph and affected-based CI selection. The configured projects are the repository root, `docs/`, `api/`, and `bench/`; Python suites run in their own `uv` environments.
 
-Moonrepo provides the repository task graph and affected-based CI selection. The configured projects are the repository root, `docs/`, `api/`, and `bench/`; the Python suites run in their own `uv` environments.
-
-- `npm ci` installs the pinned Moon CLI and MyST toolchain; add `node_modules/.bin`
-  to `PATH` or use a globally installed `moon`.
+- `npm ci` installs the pinned Moon CLI and MyST toolchain; add `node_modules/.bin` to `PATH` or use a globally installed `moon`.
 - `moon run api:test-unit` runs the offline API/repository unit slice.
 - `moon run bench:test-unit` runs the benchmark package unit tests.
 - `moon run root:tests` runs both suites in their intended Python environments.
-- `moon run root:local-checks` adds the documentation contracts to those tests.
-- `moon run root:docs` runs only documentation checks.
+- `moon run root:local-checks` adds documentation contracts to those tests.
+- `moon run root:docs` runs documentation checks.
 - `moon run docs:generate-llms` regenerates documentation indexes after source changes.
-- `moon ci :test :lint` is the current pipeline invocation; it currently selects no tasks. Fixing that target-name selection is deferred.
 
-Test tasks (`test-unit`) use smart caching (`cacheLifetime: '7 days'`), so changing only docs skips the test suite. Non-test tasks run locally only: `typos` and `deptry` are `runInCI: skip`; `security` and `audit-*` are `runInCI: false`.
-
-`tests/` holds the tests authored in this repository (API/RAG and repository tooling); upstream deepwiki-open tests are not vendored. See `tests/pytest.ini` for the suite configuration.
-
-## Git hooks
-
-Git hooks are registered as Git config entries (Git >= 2.54); no `.git/hooks` shims are written.
-
-- `moon run root:install-hooks` — one-time per clone; checks required tools and registers `prek` for `pre-commit`/`commit-msg` and `moon` for `pre-push`.
-- `moon run root:hooks-status` — read-only check; exits 1 if a managed hook is missing, misconfigured, or disabled, and prints the repair command.
-- `git hook list --show-scope pre-commit` (or `commit-msg`, `pre-push`) — inspect what Git will run.
-- `git config --local hook.moon-pre-push.enabled false` — disable one tool without touching the other.
-- `git config --local extensions.worktreeConfig true`, then `git config --worktree hook.moon-pre-push.enabled false` — per-worktree override.
-
-## Azure DevOps MCP
-
-The OMP and OpenCode project configs (`.omp/mcp.json`, `.opencode/opencode.json`) register the full on-premises Azure DevOps MCP server for repository sessions. `npm ci` installs its pinned package. See the [integration guide](docs/azure-devops-mcp.myst.md) for credential setup, TLS trust, tools, and write boundaries. It is not a CI dependency.
-
-## Documentation layout
-
-- `AGENTS.md` — repository-level agent router and scope.
-- `docs/AGENTS.md` — router for documentation areas.
-- `docs/ADR/` — accepted architectural and research decisions.
-- `docs/archive/` — historical research, plans, and handoffs.
-- `docs/llms.txt` — generated short documentation index.
-- `docs/llms-full.txt` — generated full documentation corpus for external ingestion.
-- `openwiki/` — generated, claim-backed code wiki for optional repository navigation; an adjunct to authored docs, excluded from the MyST site and LLM corpus.
-- `docs/openwiki-workflow.myst.md` — regeneration guidance for the adjunct OpenWiki code wiki and its ADO migration boundary.
+`tests/` contains repository-authored tests. See [tests/pytest.ini](tests/pytest.ini) for suite configuration and [docs/agent-workflow.myst.md](docs/agent-workflow.myst.md) for the agent workflow.
 
 ## Status
 
-This is a research repository, not a finished DeepWiki clone or a fixed product specification. Its current purpose is to provide a bounded place to investigate code-aware repository intelligence and SWE-style agent engineering problems while retaining enough structure to make experiments, failures, and architectural decisions inspectable later.
-
-Ideas are allowed to remain uncertain. Evidence should not pretend to be.
+Cerberus is an evolving research workstream, not a finished product or a finalized architecture. Its direction is to build a strict, rebuildable repository IR first, then adapt local intelligence around the developer and escalate deliberately when local evidence or capability runs out. The ambition is broad; the first proving ground is Python.
 
 For the human contribution checklist, see [Human workflow](docs/human-workflow.myst.md).
 
 ## Commit messages
 
-Use Conventional Commits: `<type>(<scope>): <summary>`. The type communicates intent; the optional scope names the affected subsystem, not the author or agent. Scopes are open vocabulary, not a fixed allowlist. Use `feat`/`fix` for feature and bug work; use `docs`, `test`, `build`, `ci`, `refactor`, `perf`, or `chore` when those better describe the change. Mark breaking changes with `!` or a `BREAKING CHANGE:` footer.
+Use Conventional Commits: `<type>(<scope>): <summary>`. The type communicates intent; the optional scope names the affected subsystem. Use `feat`/`fix` for feature and bug work, and `docs`, `test`, `build`, `ci`, `refactor`, `perf`, or `chore` when those better describe the change. Mark breaking changes with `!` or a `BREAKING CHANGE:` footer.
 
 Examples:
 
@@ -138,34 +88,4 @@ docs(agents): describe commit metadata
 ci(azure): validate pull-request commits
 ```
 
-Commit types and scopes make agent changes machine-readable; git-cliff turns release-relevant Conventional Commits into categorized changelog notes.
-
-Azure Build Validation and GitHub Actions validate all commits in each PR range. Git-generated merge messages beginning with `Merge` are allowed.
-
-For interactive human use on Windows:
-
-```powershell
-pwsh.exe -File .\scripts\cz.ps1 commit
-```
-
-For agents and other non-interactive callers, pass the conventional subject directly:
-
-```powershell
-git commit -m "docs(agents): describe commit metadata"
-```
-
-Install the tools and hooks once per clone. On Windows, install git-cliff with WinGet; keep the Commitizen version aligned with CI:
-
-```powershell
-winget install git-cliff
-uv tool install "commitizen==4.20.1"
-uv tool install "prek==0.6.1"
-moon run root:install-hooks
-prek run --all-files
-```
-
-## Changelog and versions
-
-`cz.yaml` is the version source. `cz bump` remains the release mechanism: it selects the version and creates the version commit and tag; it does not update the changelog because `update_changelog_on_bump` is false. Git-cliff generates the MyST changelog from Conventional Commits and available Git tags. To prepare checked-in notes, preview with `pwsh.exe -File .\scripts\cliff.ps1 -OutputPath $env:TEMP\CHANGELOG.myst.md`; when a release is approved, preview the bump with `pwsh.exe -File .\scripts\cz.ps1 bump --dry-run --yes`, run `pwsh.exe -File .\scripts\cz.ps1 bump --yes` on the release branch, then run `pwsh.exe -File .\scripts\cliff.ps1` to generate `docs/CHANGELOG.myst.md`. Review and submit the bump commit and generated notes through the approved PR workflow; push the tag only after the PR merges. The trusted `main` pipeline publishes a separate `git-cliff-changelog` artifact after strict MyST and link validation. It reflects the `main` checkout and tags available to that build, not a release-branch snapshot, and does not replace release-PR checked-in notes. It writes only to artifact staging and never modifies the checked-in changelog, creates commits/tags, or pushes.
-
-Before the first release, create a tag matching the configured `cz.yaml` version on a baseline commit already merged to shared `main`, then publish that baseline tag so release clones can see it. A normal bump requires at least one eligible conventional commit after the matching tag. If `HEAD` is at the baseline, Commitizen returns `[NO_COMMITS_FOUND]` and makes no release; do not use `--allow-no-commit` unless a version-only release is explicitly intended. For later releases, preview and bump on the same release branch, and follow the post-merge tag-push rule above.
+Azure Build Validation and GitHub Actions validate commits in each PR range. Git-generated merge messages beginning with `Merge` are allowed. Azure DevOps (`origin`) is authoritative; GitHub (`personal`) is a read-only mirror.

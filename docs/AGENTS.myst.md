@@ -28,11 +28,11 @@ Read the guidance or plan relevant to your task:
 - [Python SCIP toolchain recommendation](python-scip-toolchain.myst.md) — Pyrefly as the SCIP producer.
 - [Graph pipeline](graph-pipeline.myst.md) — the in-repo code graph: what the writers do, why the order is load-bearing, what was measured and rejected, and what is next.
 - [Documentation links](links.myst.md) — curated external references.
-- [Documentation compiler spike plan](documentation-compiler-spike-plan.myst.md) — evaluate compiler-backed doc tooling; excludes `archive/` and `scratchpad/`.
+- [Documentation compiler spike plan](documentation-compiler-spike-plan.myst.md) — evaluate compiler-backed doc tooling; excludes `scratchpad/`.
 
 ## Active plans
 
-None currently active; see archive for historical plans.
+None currently active.
 
 ## Decisions
 
@@ -42,7 +42,3 @@ None currently active; see archive for historical plans.
 
 - [docs/llms.txt](llms.txt) — generated short documentation index.
 - [docs/llms-full.txt](llms-full.txt) — generated full documentation corpus.
-
-## Archive (historical, not policy)
-
-- [archive/AGENTS.md](archive/AGENTS.md) — historical plans, handoffs, and research; preserve archival material.
