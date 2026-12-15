@@ -19,7 +19,7 @@ Archive material under `docs/archive/` and `docs/scratchpad/` is excluded.
 - [Azure DevOps MCP integration](azure-devops-mcp.myst.md) - This repository can mount the community `@ahouben/azure-devops-mcp` server into the current OMP or OpenCode session. It targets the LAN Azure DevOps Server collection over HTTPS; it does not make CI depend on that server.
 - [CMMI work item templates](cmmi-work-item-templates.myst.md) - Project `deepwiki-open` runs on CMMI. States are `Proposed → Active → Resolved →
 - [Commit-keyed CodeQL on the GitHub mirror](codeql-commit-scan.myst.md) - The on-premises repository does not have GitHub Advanced Security. CodeQL runs
-- [Documentation Compiler/AST Spike Plan](documentation-compiler-spike-plan.myst.md) - The MyST migration is decided for authored documentation under `docs/` except `docs/archive/` and `docs/scratchpad/`; it is not yet complete. This plan evaluates compiler-backed tooling and does not reopen that migration decision.
+- [Documentation Compiler/AST Spike Plan](documentation-compiler-spike-plan.myst.md) - The MyST migration is decided for authored documentation under `docs/` except `docs/scratchpad/`; it is not yet complete. This plan evaluates compiler-backed tooling and does not reopen that migration decision.
 - [External Resources](external-resources.myst.md)
 - [Git tooling for repository work](git-tooling.myst.md) - This guide records which installed Git helpers add value to this repository's agent workflow. They are optional conveniences, not dependencies of the project or correctness contracts.
 - [Graph pipeline](graph-pipeline.myst.md) - The repository now carries its own code graph: a compiler-backed set of nodes and

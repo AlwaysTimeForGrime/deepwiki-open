@@ -26,7 +26,7 @@ HINT_MAX_CHARS = 32_000
 
 
 def tracked_agents_files(repo: Path) -> list[str]:
-    """Find all tracked AGENTS.md files via git ls-files."""
+    """Find tracked AGENTS.md files that still exist in the working tree."""
     proc = subprocess.run(
         ["git", "ls-files", "-z", "--", "AGENTS.md", "*/AGENTS.md"],
         cwd=repo,
@@ -36,7 +36,7 @@ def tracked_agents_files(repo: Path) -> list[str]:
         timeout=60,
     )
     raw = proc.stdout.decode("utf-8").split("\0")
-    return sorted(filter(None, raw))
+    return sorted(rel for rel in filter(None, raw) if (repo / rel).is_file())
 
 
 def chain_for(rel: str, all_files: set[str]) -> list[str]:

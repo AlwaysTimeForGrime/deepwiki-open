@@ -138,7 +138,7 @@ tasks:
       - check
       - docs
       - --exclude
-      - docs/archive/**,openwiki/**
+      - openwiki/**
       - --disable
       - MD013,MD025,MD036,MD071
       - --respect-gitignore

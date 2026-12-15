@@ -38,13 +38,13 @@ Use Codemap when it answers a concrete repository-navigation question; it is not
 
 - Change the root cause and directly affected callers. Keep unrelated cleanup out of the task.
 - Use the environment named by the relevant instructions: `api/.venv` for API/retrieval work and `bench/.venv` for evaluation work. Prefer the repository's existing `uv` commands; do not globally install project dependencies.
-- For active authored documentation, use `*.myst.md` and follow [the migration plan](documentation-compiler-spike-plan.myst.md). Keep agent-router `AGENTS.md` files as plain Markdown. The migration scope excludes `docs/archive/` and `docs/scratchpad/`.
+- For active authored documentation, use `*.myst.md` and follow [the migration plan](documentation-compiler-spike-plan.myst.md). Keep agent-router `AGENTS.md` files as plain Markdown. The migration scope excludes `docs/scratchpad/`.
 - When documentation changes affect generated indexes, run `moon run docs:generate-llms`; do not hand-edit generated output.
 - For the separate repository OpenWiki wiki, follow the [OpenWiki workflow](openwiki-workflow.myst.md) for its ADO-side regeneration lifecycle and current GitHub automation boundary.
 
 The root `AGENTS.md` remains plain Markdown and is excluded from the MyST site. Its standard heading-fragment links trigger MyST's advisory about implicit targets; adding MyST-only `(label)=` anchors would make those markers visible to CommonMark readers. Use explicit labels for headings in authored `.myst.md` pages.
 
-Generated documentation is rendered from the files present in the working tree. The LLM indexer excludes `docs/archive/**` and `docs/scratchpad/**`; an untracked or unrelated Markdown file under another included `docs/` path can still enter `llms.txt` and `llms-full.txt` even when it is outside the commit, so CI may see a different source set. Generate after establishing the intended source set, and validate against a clean committed tree when unrelated documentation is present.
+Generated documentation is rendered from the files present in the working tree. The LLM indexer excludes `docs/scratchpad/**`; an untracked or unrelated Markdown file under another included `docs/` path can still enter `llms.txt` and `llms-full.txt` even when it is outside the commit, so CI may see a different source set. Generate after establishing the intended source set, and validate against a clean committed tree when unrelated documentation is present.
 
 ## 3. Verify the affected behavior
 

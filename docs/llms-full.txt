@@ -1773,11 +1773,11 @@ Read the guidance or plan relevant to your task:
 - [Python SCIP toolchain recommendation](python-scip-toolchain.myst.md) — Pyrefly as the SCIP producer.
 - [Graph pipeline](graph-pipeline.myst.md) — the in-repo code graph: what the writers do, why the order is load-bearing, what was measured and rejected, and what is next.
 - [Documentation links](links.myst.md) — curated external references.
-- [Documentation compiler spike plan](documentation-compiler-spike-plan.myst.md) — evaluate compiler-backed doc tooling; excludes `archive/` and `scratchpad/`.
+- [Documentation compiler spike plan](documentation-compiler-spike-plan.myst.md) — evaluate compiler-backed doc tooling; excludes `scratchpad/`.
 
 ## Active plans
 
-None currently active; see archive for historical plans.
+None currently active.
 
 ## Decisions
 
@@ -1787,10 +1787,6 @@ None currently active; see archive for historical plans.
 
 - [docs/llms.txt](llms.txt) — generated short documentation index.
 - [docs/llms-full.txt](llms-full.txt) — generated full documentation corpus.
-
-## Archive (historical, not policy)
-
-- [archive/AGENTS.md](archive/AGENTS.md) — historical plans, handoffs, and research; preserve archival material.
 
 <!-- source: docs/AGENTS.myst.md -->
 ---
@@ -1823,11 +1819,11 @@ Read the guidance or plan relevant to your task:
 - [Python SCIP toolchain recommendation](python-scip-toolchain.myst.md) — Pyrefly as the SCIP producer.
 - [Graph pipeline](graph-pipeline.myst.md) — the in-repo code graph: what the writers do, why the order is load-bearing, what was measured and rejected, and what is next.
 - [Documentation links](links.myst.md) — curated external references.
-- [Documentation compiler spike plan](documentation-compiler-spike-plan.myst.md) — evaluate compiler-backed doc tooling; excludes `archive/` and `scratchpad/`.
+- [Documentation compiler spike plan](documentation-compiler-spike-plan.myst.md) — evaluate compiler-backed doc tooling; excludes `scratchpad/`.
 
 ## Active plans
 
-None currently active; see archive for historical plans.
+None currently active.
 
 ## Decisions
 
@@ -1837,10 +1833,6 @@ None currently active; see archive for historical plans.
 
 - [docs/llms.txt](llms.txt) — generated short documentation index.
 - [docs/llms-full.txt](llms-full.txt) — generated full documentation corpus.
-
-## Archive (historical, not policy)
-
-- [archive/AGENTS.md](archive/AGENTS.md) — historical plans, handoffs, and research; preserve archival material.
 
 <!-- source: docs/CHANGELOG.myst.md -->
 # Changelog
@@ -2180,13 +2172,13 @@ Use Codemap when it answers a concrete repository-navigation question; it is not
 
 - Change the root cause and directly affected callers. Keep unrelated cleanup out of the task.
 - Use the environment named by the relevant instructions: `api/.venv` for API/retrieval work and `bench/.venv` for evaluation work. Prefer the repository's existing `uv` commands; do not globally install project dependencies.
-- For active authored documentation, use `*.myst.md` and follow [the migration plan](documentation-compiler-spike-plan.myst.md). Keep agent-router `AGENTS.md` files as plain Markdown. The migration scope excludes `docs/archive/` and `docs/scratchpad/`.
+- For active authored documentation, use `*.myst.md` and follow [the migration plan](documentation-compiler-spike-plan.myst.md). Keep agent-router `AGENTS.md` files as plain Markdown. The migration scope excludes `docs/scratchpad/`.
 - When documentation changes affect generated indexes, run `moon run docs:generate-llms`; do not hand-edit generated output.
 - For the separate repository OpenWiki wiki, follow the [OpenWiki workflow](openwiki-workflow.myst.md) for its ADO-side regeneration lifecycle and current GitHub automation boundary.
 
 The root `AGENTS.md` remains plain Markdown and is excluded from the MyST site. Its standard heading-fragment links trigger MyST's advisory about implicit targets; adding MyST-only `(label)=` anchors would make those markers visible to CommonMark readers. Use explicit labels for headings in authored `.myst.md` pages.
 
-Generated documentation is rendered from the files present in the working tree. The LLM indexer excludes `docs/archive/**` and `docs/scratchpad/**`; an untracked or unrelated Markdown file under another included `docs/` path can still enter `llms.txt` and `llms-full.txt` even when it is outside the commit, so CI may see a different source set. Generate after establishing the intended source set, and validate against a clean committed tree when unrelated documentation is present.
+Generated documentation is rendered from the files present in the working tree. The LLM indexer excludes `docs/scratchpad/**`; an untracked or unrelated Markdown file under another included `docs/` path can still enter `llms.txt` and `llms-full.txt` even when it is outside the commit, so CI may see a different source set. Generate after establishing the intended source set, and validate against a clean committed tree when unrelated documentation is present.
 
 ## 3. Verify the affected behavior
 
@@ -3277,7 +3269,7 @@ keywords:
 # Documentation Compiler/AST Spike Plan
 
 ```{note} Status
-The MyST migration is decided for authored documentation under `docs/` except `docs/archive/` and `docs/scratchpad/`; it is not yet complete. This plan evaluates compiler-backed tooling and does not reopen that migration decision.
+The MyST migration is decided for authored documentation under `docs/` except `docs/scratchpad/`; it is not yet complete. This plan evaluates compiler-backed tooling and does not reopen that migration decision.
 ```
 
 (documentation-compiler-spike-plan-objective)=
@@ -3289,7 +3281,7 @@ Determine whether a compiler-backed AST materially improves deterministic docume
 ## Constraints and current evidence
 
 - ADR-0002 governs the experiment: one authoritative document enumeration, deterministic generation and checks, bidirectional link/index validation, and identical local/CI enforcement.
-- Use that existing enumeration for the included docs corpus; exclude `docs/archive/**` and `docs/scratchpad/**`. Do not create a second hand-maintained page list.
+- Use that existing enumeration for the included docs corpus; exclude `docs/scratchpad/**`. Do not create a second hand-maintained page list.
 - Keep agent-router `AGENTS.md` files in plain Markdown unless their consumer is proven to support another format.
 - The API environment has Markdown-It, MyST, Docutils, Sphinx, and related tools. Markdown-It produced AST tokens for a sample, and `myst-docutils-xml` compiled ADR-0002 successfully. These are availability/smoke results, not evidence of corpus-wide suitability.
 - The installed environment contains many unrelated API dependencies; test the documentation toolchain, not every installed package.
@@ -3331,7 +3323,7 @@ Do not require parser-specific node names or stable identities for every AST nod
 (documentation-compiler-spike-plan-decision-gate-and-deliverables)=
 ## Decision gate and deliverables
 
-Deliver a corpus feature inventory, fixture set, parser comparison, one end-to-end prototype, and a go/no-go recommendation. Adopt a parser only if it preserves the required semantics, provides useful source diagnostics, and improves checks or projections enough to justify its operational cost. The MyST migration of authored docs outside `docs/archive/` and `docs/scratchpad/` is a separate decided effort and must be completed; this spike neither claims it is complete nor blocks it.
+Deliver a corpus feature inventory, fixture set, parser comparison, one end-to-end prototype, and a go/no-go recommendation. Adopt a parser only if it preserves the required semantics, provides useful source diagnostics, and improves checks or projections enough to justify its operational cost. The MyST migration of authored docs outside `docs/scratchpad/` is a separate decided effort and must be completed; this spike neither claims it is complete nor blocks it.
 ```
 
 <!-- source: docs/external-resources.myst.md -->
@@ -3695,7 +3687,7 @@ This guide covers the normal path from a local change to a validated pull reques
 
 ## 3. Make and verify the change
 
-Keep the change focused and follow the closest subsystem guidance. For active authored docs under `docs/`, use MyST Markdown (`*.myst.md`) and consult the [migration plan](documentation-compiler-spike-plan.myst.md). `docs/archive/` and `docs/scratchpad/` are outside the migration scope; `AGENTS.md` routers stay plain Markdown.
+Keep the change focused and follow the closest subsystem guidance. For active authored docs under `docs/`, use MyST Markdown (`*.myst.md`) and consult the [migration plan](documentation-compiler-spike-plan.myst.md). `docs/scratchpad/` are outside the migration scope; `AGENTS.md` routers stay plain Markdown.
 
 After editing documentation, run `moon run docs:generate-llms` if source changes affect generated indexes, then run `moon run root:docs` to execute the documentation checks used locally and in CI. Generation is separate from the check task; never hand-edit generated output.
 For OpenWiki regeneration and the current ADO/GitHub automation boundary, see the [OpenWiki workflow](openwiki-workflow.myst.md).
@@ -3779,7 +3771,7 @@ Archive material under `docs/archive/` and `docs/scratchpad/` is excluded.
 - [Azure DevOps MCP integration](azure-devops-mcp.myst.md) - This repository can mount the community `@ahouben/azure-devops-mcp` server into the current OMP or OpenCode session. It targets the LAN Azure DevOps Server collection over HTTPS; it does not make CI depend on that server.
 - [CMMI work item templates](cmmi-work-item-templates.myst.md) - Project `deepwiki-open` runs on CMMI. States are `Proposed → Active → Resolved →
 - [Commit-keyed CodeQL on the GitHub mirror](codeql-commit-scan.myst.md) - The on-premises repository does not have GitHub Advanced Security. CodeQL runs
-- [Documentation Compiler/AST Spike Plan](documentation-compiler-spike-plan.myst.md) - The MyST migration is decided for authored documentation under `docs/` except `docs/archive/` and `docs/scratchpad/`; it is not yet complete. This plan evaluates compiler-backed tooling and does not reopen that migration decision.
+- [Documentation Compiler/AST Spike Plan](documentation-compiler-spike-plan.myst.md) - The MyST migration is decided for authored documentation under `docs/` except `docs/scratchpad/`; it is not yet complete. This plan evaluates compiler-backed tooling and does not reopen that migration decision.
 - [External Resources](external-resources.myst.md)
 - [Git tooling for repository work](git-tooling.myst.md) - This guide records which installed Git helpers add value to this repository's agent workflow. They are optional conveniences, not dependencies of the project or correctness contracts.
 - [Graph pipeline](graph-pipeline.myst.md) - The repository now carries its own code graph: a compiler-backed set of nodes and
