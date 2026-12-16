@@ -21,6 +21,7 @@ fileGroups:
     - '/bench/tests/test_docs_hygiene.py'
     - '/.gitignore'
     - '/.markdownlint.jsonc'
+    - '/.markdownlint-cli2.jsonc'
     - '/prek.toml'
     - '/.github/workflows/docs-hygiene.yml'
     - '/azure-pipelines.yml'
@@ -116,15 +117,7 @@ tasks:
       runFromWorkspaceRoot: true
 
   lint:
-    command: markdownlint
-    args:
-      - --config
-      - .markdownlint.jsonc
-      - --ignore
-      - docs/scratchpad
-      - --ignore
-      - docs/archive
-      - docs
+    command: markdownlint-cli2
     inputs:
       - '@group(docs-contract)'
     options:
