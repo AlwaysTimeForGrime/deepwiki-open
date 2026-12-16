@@ -18,7 +18,7 @@ OpenWiki owns its generated pages, Claims, indexes, provenance, and run metadata
 
 ## Regenerate from the canonical ADO checkout
 
-The supported ADO-side procedure is an OMP session with the OpenWiki MCP tools available, operating on the ADO checkout. For a PR-bound update, start from current `origin/main` and create a topic branch before generating files; follow the [human workflow](human-workflow.myst.md) for the branch and ADO PR steps.
+The supported ADO-side procedure is an OMP session with the OpenWiki MCP tools available, operating on the ADO checkout. For a PR-bound update, start from current `origin/main` and create a topic branch before generating files; follow the [human workflow](../workflow/human-workflow.myst.md) for the branch and ADO PR steps.
 
 1. Resolve the repository root with `git rev-parse --show-toplevel`.
 2. Start or resume the existing wiki in update mode:

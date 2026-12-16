@@ -44,16 +44,19 @@ SECTIONS: list[tuple[str, list[tuple[str, str, str | None]]]] = [
     (
         "Architecture & ADRs",
         [
-            ("ADR/0001-bench-results-hierarchy", "ADR 0001: Hierarchical bench-results records", "Taxonomy, layout, and artifact policy for evaluation runs."),
             ("ADR/0002-documentation-hygiene", "ADR 0002: Documentation hygiene", "Generated documentation, AGENTS.md caps, and llms.txt."),
-            ("ADR/0005-benchmark-output-contract", "ADR 0005: Benchmark output contract", "Optional single MyST report at a caller-supplied path."),
+            ("ADR/0006-apiv2-stateless-pyrefly-adapter", "ADR 0006: Stateless pyrefly adapter", "apiv2 slice 1 via per-request `pyrefly query`."),
+            ("ADR/0007-apiv2-persistent-lsp-session", "ADR 0007: Persistent LSP session", "apiv2 slice 1 via one long-lived `pyrefly lsp`."),
+            ("ADR/0008-apiv2-precomputed-symbol-snapshot", "ADR 0008: Precomputed symbol snapshot", "apiv2 slice 1 via a commit-stamped reference snapshot."),
+            ("ADR/0009-adr-projection-to-azure-devops", "ADR 0009: ADR projection to Azure DevOps", "One-way idempotent projection of ADRs into CMMI Change Requests."),
+            ("ADR/0010-moonrepo-test-runner-modernization", "ADR 0010: Moonrepo test-runner modernization", "Affected-based CI, smart caching, and task gating."),
         ],
     ),
     (
         "Routing & Navigation",
         [
             ("AGENTS", "Docs Router", "Progressive router for docs/."),
-            ("links", "Repository Links", "Internal and external research links."),
+            ("reference/links", "Documentation Links", "Curated external references and the unvetted candidate inbox."),
         ],
     ),
 ]
@@ -170,10 +173,7 @@ def iter_docs(docs_dir: Path) -> list[DocPage]:
         text = p.read_text(encoding="utf-8-sig").replace("\r\n", "\n")
         if _is_excluded(text):
             continue
-        if rel.endswith("AGENTS.myst.md"):
-            # This publication page is distinct from the plain AGENTS.md router.
-            slug = rel[:-3]
-        elif rel.endswith(".myst.md"):
+        if rel.endswith(".myst.md"):
             slug = rel[:-8]
         else:
             slug = rel[:-3]

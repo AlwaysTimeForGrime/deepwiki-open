@@ -45,7 +45,7 @@ The following CLI tools are installed in this environment (note: repo-level conf
   - `api.venv` — core Cerberus API/retrieval environment (300+ packages)
   - `bench.venv` — benchmark evaluation environment (200+ packages)
 
-- **Codemap MCP:** Use its repository-intelligence tools when they help with a task; they are optional navigation aids, not required startup steps. See [the agent workflow](docs/agent-workflow.myst.md#1-orient-before-editing) for when to use them and how to verify their results.
+- **Codemap MCP:** Use its repository-intelligence tools when they help with a task; they are optional navigation aids, not required startup steps. See [the agent workflow](docs/workflow/agent-workflow.myst.md#1-orient-before-editing) for when to use them and how to verify their results.
 ### Agent Execution Rules
 
 - **Verify config files first:** Check for `Taskfile.yml`, `hk.pkl`, `tach.toml`, or `.cz.toml` before invoking workflow targets; fall back to direct commands if unconfigured.
@@ -60,7 +60,7 @@ The following CLI tools are installed in this environment (note: repo-level conf
 - Mark breaking changes with `!` in the subject or a `BREAKING CHANGE:` footer.
 - Commit non-interactively with a conventional subject. PR Build Validation runs `cz check`; do not bypass it with `--no-verify`.
 - **Release safety:** `cz bump` changes the version/changelog and creates a Git commit and tag; run it only when explicitly requested and after a release baseline exists.
-- See [the agent workflow](docs/agent-workflow.myst.md) for the end-to-end agent checklist.
+- See [the agent workflow](docs/workflow/agent-workflow.myst.md) for the end-to-end agent checklist.
 
 <!-- OPENWIKI:START -->
 

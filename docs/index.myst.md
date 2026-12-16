@@ -9,33 +9,12 @@ Archive material under `docs/archive/` and `docs/scratchpad/` is excluded.
 ## Root
 
 - [Documentation router](AGENTS.md) - Read the guidance or plan relevant to your task:
-- [Documentation router](AGENTS.myst.md) - Read the guidance or plan relevant to your task:
 - [Changelog](CHANGELOG.myst.md) - All notable changes to this project will be documented in this file.
-- [Agent workflow](agent-workflow.myst.md) - This guide supplements the repository-wide agent instructions and the nearest `AGENTS.md` for the area being changed. See the human workflow for interactive workstation and pull-request operations.
-- [Agentic engineering loop](agentic-engineering-loop.myst.md) - This repository treats agentic engineering as an iterative evidence process, not as a sequence of successful-looking tool calls. Agents can propose hypotheses and changes; explicit contracts define acceptance; executable evidence tests the proposed change against those contracts; counterexamples refine the implementation or the contract.
-- [Azure DevOps agentic-loop pilot baseline](agentic-loop-baseline.myst.md) - This is the first end-to-end ADO pilot observation, not a before/after comparison. One successful run establishes a baseline; it does not show that the loop improved engineering outcomes.
-- [Azure DevOps MCP capability matrix](azure-devops-mcp-matrix.myst.md) - This matrix covers `azure-devops-full` from
-- [Azure DevOps MCP on-premises upgrade runbook](azure-devops-mcp-upgrade.myst.md) - This runbook keeps the on-premises fork current without moving published tags
-- [Azure DevOps MCP integration](azure-devops-mcp.myst.md) - This repository can mount the community `@ahouben/azure-devops-mcp` server into the current OMP or OpenCode session. It targets the LAN Azure DevOps Server collection over HTTPS; it does not make CI depend on that server.
-- [CMMI work item templates](cmmi-work-item-templates.myst.md) - Project `deepwiki-open` runs on CMMI. States are `Proposed → Active → Resolved →
-- [Commit-keyed CodeQL on the GitHub mirror](codeql-commit-scan.myst.md) - The on-premises repository does not have GitHub Advanced Security. CodeQL runs
-- [Documentation Compiler/AST Spike Plan](documentation-compiler-spike-plan.myst.md) - The MyST migration is decided for authored documentation under `docs/` except `docs/scratchpad/`; it is not yet complete. This plan evaluates compiler-backed tooling and does not reopen that migration decision.
-- [External Resources](external-resources.myst.md)
-- [Git tooling for repository work](git-tooling.myst.md) - This guide records which installed Git helpers add value to this repository's agent workflow. They are optional conveniences, not dependencies of the project or correctness contracts.
-- [Graph pipeline](graph-pipeline.myst.md) - The repository now carries its own code graph: a compiler-backed set of nodes and
-- [Human workflow](human-workflow.myst.md) - This guide covers the normal path from a local change to a validated pull request. The shorter agent workflow explains the non-interactive and worktree-safety rules for automated contributors. Repository-specific commands and constraints live in the root AGENTS.md.
 - [Documentation site map](index.myst.md) - This page is auto-generated from the docs/ corpus by
-- [Documentation Links](links.myst.md) - ::::{tab-set}
-- [Moonrepo integration](moon-integration.myst.md) - This repository uses moonrepo as its task runner and monorepo management tool. Moon orchestrates the documentation hygiene checks, test execution, and PR workflow across the workspace.
-- [OpenWiki workflow](openwiki-workflow.myst.md)
-- [Python SCIP toolchain recommendation](python-scip-toolchain.myst.md) - Use **Pyrefly as the SCIP producer** for the Python investigation workflow. `scip-python` was tested and dropped: its bundled Pyright rejected the configured Python 3.14 version and resolved Python 3.11 standard-library symbols, and the generated index used an unspecified position encoding the consumer cannot read. The experiment now carries a single SCIP arm, so there is no producer-vs-producer comparison left to interpret. This does not prove that Pyrefly's environment resolution or index coverage is complete.
-- [Security scanning](security-scanning.myst.md) - The repository has two security layers: a fast secret scan in the pre-commit
 
 ## ADR
 
 - [Documentation hygiene: generate docs and enforce integrity checks](ADR/0002-documentation-hygiene.myst.md)
-- [0003 bench refactoring sprints](ADR/0003-bench-refactoring-sprints.myst.md)
-- [Benchmark output is an optional MyST report at a caller-supplied path](ADR/0005-benchmark-output-contract.myst.md)
 - [apiv2 slice 1: pyrefly as a stateless CLI oracle](ADR/0006-apiv2-stateless-pyrefly-adapter.myst.md)
 - [apiv2 slice 1: one long-lived pyrefly language server](ADR/0007-apiv2-persistent-lsp-session.myst.md)
 - [apiv2 slice 1: precomputed symbol snapshot](ADR/0008-apiv2-precomputed-symbol-snapshot.myst.md)
@@ -43,12 +22,37 @@ Archive material under `docs/archive/` and `docs/scratchpad/` is excluded.
 - [Moonrepo test-runner modernization](ADR/0010-moonrepo-test-runner-modernization.myst.md)
 - [Architecture Decision Records](ADR/AGENTS.md) - This directory contains architectural and research decision records. Read the relevant ADR before work that may affect its decision. Check each record’s **Status**, **Supersedes**, and **Related** fields; distinguish accepted decisions from proposals and open questions. Preserve decision history and cross-references when updating records.
 
-## plans
+## azure-devops
 
-- [Bench interface design: one optional MyST report](plans/2026-12-08-bench-interface-design.myst.md) - Implemented. ADR 0005 is
-- [Bench Output Contract Implementation Plan](plans/2026-12-08-bench-output-contract-implementation.myst.md) - **For agentic workers:** Hybrid execution: implement Tasks 1–13 natively, with phase-gated reviews after Tasks 5, 8, and 11 and a final whole-branch review. Steps use checkbox (`- [ ]`) syntax for tracking.
-- [Agentic Loop Friction: Investigation and Remediation Plan](plans/agentic-loop-friction-remediation-plan.myst.md) - Plan and implementation record. This document records repository-visible workflow friction and code-level
+- [Azure DevOps MCP capability matrix](azure-devops/azure-devops-mcp-matrix.myst.md) - This matrix covers `azure-devops-full` from
+- [Azure DevOps MCP on-premises upgrade runbook](azure-devops/azure-devops-mcp-upgrade.myst.md) - This runbook keeps the on-premises fork current without moving published tags
+- [Azure DevOps MCP integration](azure-devops/azure-devops-mcp.myst.md) - This repository can mount the community `@ahouben/azure-devops-mcp` server into the current OMP or OpenCode session. It targets the LAN Azure DevOps Server collection over HTTPS; it does not make CI depend on that server.
+- [CMMI work item templates](azure-devops/cmmi-work-item-templates.myst.md) - Project `deepwiki-open` runs on CMMI. States are `Proposed → Active → Resolved →
 
-## superpowers › plans
+## reference
 
-- [Git Hooks: prek + moon Integration Implementation Plan](superpowers/plans/2026-12-14-git-hooks-prek-moon.md) - **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+- [Documentation Links](reference/links.myst.md) - ::::{tab-set}
+
+## research
+
+- [Agentic engineering loop](research/agentic-engineering-loop.myst.md) - This repository treats agentic engineering as an iterative evidence process, not as a sequence of successful-looking tool calls. Agents can propose hypotheses and changes; explicit contracts define acceptance; executable evidence tests the proposed change against those contracts; counterexamples refine the implementation or the contract.
+- [Azure DevOps agentic-loop pilot baseline](research/agentic-loop-baseline.myst.md) - This is the first end-to-end ADO pilot observation, not a before/after comparison. One successful run establishes a baseline; it does not show that the loop improved engineering outcomes.
+- [Documentation Compiler/AST Spike Plan](research/documentation-compiler-spike-plan.myst.md) - The MyST migration is decided for authored documentation under `docs/` except `docs/scratchpad/`; it is not yet complete. This plan evaluates compiler-backed tooling and does not reopen that migration decision.
+- [Graph pipeline](research/graph-pipeline.myst.md) - The repository now carries its own code graph: a compiler-backed set of nodes and
+- [Python SCIP toolchain recommendation](research/python-scip-toolchain.myst.md) - Use **Pyrefly as the SCIP producer** for the Python investigation workflow. `scip-python` was tested and dropped: its bundled Pyright rejected the configured Python 3.14 version and resolved Python 3.11 standard-library symbols, and the generated index used an unspecified position encoding the consumer cannot read. The experiment now carries a single SCIP arm, so there is no producer-vs-producer comparison left to interpret. This does not prove that Pyrefly's environment resolution or index coverage is complete.
+
+## security
+
+- [Commit-keyed CodeQL on the GitHub mirror](security/codeql-commit-scan.myst.md) - The on-premises repository does not have GitHub Advanced Security. CodeQL runs
+- [Security scanning](security/security-scanning.myst.md) - The repository has two security layers: a fast secret scan in the pre-commit
+
+## tooling
+
+- [Moonrepo integration](tooling/moon-integration.myst.md) - This repository uses moonrepo as its task runner and monorepo management tool. Moon orchestrates the documentation hygiene checks, test execution, and PR workflow across the workspace.
+- [OpenWiki workflow](tooling/openwiki-workflow.myst.md)
+
+## workflow
+
+- [Agent workflow](workflow/agent-workflow.myst.md) - This guide supplements the repository-wide agent instructions and the nearest `AGENTS.md` for the area being changed. See the human workflow for interactive workstation and pull-request operations.
+- [Git tooling for repository work](workflow/git-tooling.myst.md) - This guide records which installed Git helpers add value to this repository's agent workflow. They are optional conveniences, not dependencies of the project or correctness contracts.
+- [Human workflow](workflow/human-workflow.myst.md) - This guide covers the normal path from a local change to a validated pull request. The shorter agent workflow explains the non-interactive and worktree-safety rules for automated contributors. Repository-specific commands and constraints live in the root AGENTS.md.

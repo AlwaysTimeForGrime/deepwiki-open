@@ -112,4 +112,4 @@ Compliance is confirmed by:
 - [Workspace configuration](https://moonrepo.dev/docs/config/workspace)
 - [ADR 0002: Documentation hygiene](0002-documentation-hygiene.myst.md)
 - [README.md — Moonrepo tasks](../../README.md#moonrepo-tasks)
-- [docs/moon-integration.myst.md](../moon-integration.myst.md)
+- [docs/moon-integration.myst.md](../tooling/moon-integration.myst.md)

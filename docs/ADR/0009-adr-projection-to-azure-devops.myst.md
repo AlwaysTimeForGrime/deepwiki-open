@@ -15,7 +15,7 @@ label: adr-0009
 - **Status:** Proposed
 - **Decision owner:** deepwiki-open
 - **Supersedes:** none
-- **Related:** [ADR 0002](0002-documentation-hygiene.myst.md), [template reference](../cmmi-work-item-templates.myst.md)
+- **Related:** [ADR 0002](0002-documentation-hygiene.myst.md), [template reference](../azure-devops/cmmi-work-item-templates.myst.md)
 
 ## Context and Problem Statement
 

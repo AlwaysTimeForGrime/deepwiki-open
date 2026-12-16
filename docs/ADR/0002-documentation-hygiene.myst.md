@@ -325,8 +325,8 @@ resolution. The decision adopts those principles, not the reference project's
 specific scripts, hooks, or hosting stack.
 
 * [Documentation router](../AGENTS.md)
-* [ADR 0001: Hierarchical bench-results records](0001-bench-results-hierarchy.myst.md)
-* [ADR 0003: Bench refactoring sprints](0003-bench-refactoring-sprints.myst.md)
+* ADR 0001: Hierarchical bench-results records (removed)
+* ADR 0003: Bench refactoring sprints (removed)
 * [Full ADR template](adr-template-full.myst.md)
 * [Design-pattern reference cheat sheet](https://iretha.github.io/design-patterns/cheat-sheet)
 * [`scripts/generate_llms_txt.py`](../../scripts/generate_llms_txt.py)

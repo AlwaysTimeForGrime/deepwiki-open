@@ -63,7 +63,7 @@ Markdown is not inherently unparseable: Markdown parsers can also produce ASTs. 
 
 ### Azure DevOps MCP: bounded access to an external system
 
-An MCP connection gives an agent a tool interface to external system state and operations. Tool availability is capability, not blanket authorization. Keep credentials scoped to the needed domain, separate read operations from writes, and require a specific bounded request before an external mutation. The repository's [Azure DevOps MCP guide](azure-devops-mcp.myst.md) records the current tool and credential boundary.
+An MCP connection gives an agent a tool interface to external system state and operations. Tool availability is capability, not blanket authorization. Keep credentials scoped to the needed domain, separate read operations from writes, and require a specific bounded request before an external mutation. The repository's [Azure DevOps MCP guide](../azure-devops/azure-devops-mcp.myst.md) records the current tool and credential boundary.
 
 External writes, source changes, commits, and PR merges are distinct actions. Evidence from one does not imply authorization for the others.
 
@@ -75,13 +75,13 @@ Local checks provide fast feedback; PR validation checks the submitted source tr
 
 The generator excludes `docs/archive/**` and `docs/scratchpad/**` from the published corpus. Other untracked or unrelated Markdown files under included `docs/` paths can still be absent from the commit and CI checkout; if generated output includes them, CI sees different inputs and reports the artifact as stale.
 
-Generate from the intended source set, include the authored sources and their generated outputs together, and use a clean committed-tree check when unrelated documentation is present. See the [agent workflow](agent-workflow.myst.md) and [documentation-hygiene ADR](ADR/0002-documentation-hygiene.myst.md) for the operational commands and freshness contract.
+Generate from the intended source set, include the authored sources and their generated outputs together, and use a clean committed-tree check when unrelated documentation is present. See the [agent workflow](../workflow/agent-workflow.myst.md) and [documentation-hygiene ADR](../ADR/0002-documentation-hygiene.myst.md) for the operational commands and freshness contract.
 
 ## Related guidance
 
-- [Research philosophy](../README.md#research-philosophy)
-- [Agent workflow](agent-workflow.myst.md)
+- [Research philosophy](../../README.md#research-philosophy)
+- [Agent workflow](../workflow/agent-workflow.myst.md)
 - [Documentation compiler/AST plan](documentation-compiler-spike-plan.myst.md)
-- [Documentation-hygiene ADR](ADR/0002-documentation-hygiene.myst.md)
-- [Azure DevOps MCP integration](azure-devops-mcp.myst.md)
+- [Documentation-hygiene ADR](../ADR/0002-documentation-hygiene.myst.md)
+- [Azure DevOps MCP integration](../azure-devops/azure-devops-mcp.myst.md)
 - [Azure DevOps pilot baseline](agentic-loop-baseline.myst.md)

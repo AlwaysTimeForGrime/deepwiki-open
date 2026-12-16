@@ -10,7 +10,7 @@ keywords:
 (agent-workflow)=
 # Agent workflow
 
-This guide supplements the repository-wide [agent instructions](../AGENTS.md) and the nearest `AGENTS.md` for the area being changed. See the [human workflow](human-workflow.myst.md) for interactive workstation and pull-request operations.
+This guide supplements the repository-wide [agent instructions](../../AGENTS.md) and the nearest `AGENTS.md` for the area being changed. See the [human workflow](human-workflow.myst.md) for interactive workstation and pull-request operations.
 
 ```{warning} Preserve the supplied worktree
 Treat pre-existing staged, modified, and untracked files as user-owned. Do not reset, clean, stash, overwrite, or include them unless the task explicitly requires it.
@@ -21,7 +21,7 @@ Treat pre-existing staged, modified, and untracked files as user-owned. Do not r
 - Read the root `AGENTS.md` and any closer `AGENTS.md`; inspect the relevant manifest and existing implementation pattern.
 - Confirm the task boundary and intended files. Check branch and per-path worktree state with `git status --short --branch` before actions that could move or rewrite work.
 - For explicitly PR-bound work, use or establish a topic branch before editing or committing. If the supplied checkout is `main`, establish a topic branch only as part of that requested PR workflow; do not make PR-bound commits on `main` or push directly to it. Preserve the supplied worktree.
-- For Azure DevOps PR/merge tasks, read the [local ADO workflow and credential guide](azure-devops-mcp.myst.md#azure-devops-pr-workflow) first and use `moon run root:ado-pr` for PR operations. The standard PR path uses `.env` plus the pinned local TLS certificate; the MCP does not expose PR writes.
+- For Azure DevOps PR/merge tasks, read the [local ADO workflow and credential guide](../azure-devops/azure-devops-mcp.myst.md#azure-devops-pr-workflow) first and use `moon run root:ado-pr` for PR operations. The standard PR path uses `.env` plus the pinned local TLS certificate; the MCP does not expose PR writes.
 - Optional repository orientation: see [Git tooling](git-tooling.myst.md) for the assessed read-only Git Extras commands and their limits. Do not switch branches or create worktrees unless the requested task requires it.
 
 ### Optional Codemap MCP orientation
@@ -38,9 +38,9 @@ Use Codemap when it answers a concrete repository-navigation question; it is not
 
 - Change the root cause and directly affected callers. Keep unrelated cleanup out of the task.
 - Use the environment named by the relevant instructions: `api/.venv` for API/retrieval work and `bench/.venv` for evaluation work. Prefer the repository's existing `uv` commands; do not globally install project dependencies.
-- For active authored documentation, use `*.myst.md` and follow [the migration plan](documentation-compiler-spike-plan.myst.md). Keep agent-router `AGENTS.md` files as plain Markdown. The migration scope excludes `docs/scratchpad/`.
+- For active authored documentation, use `*.myst.md` and follow [the migration plan](../research/documentation-compiler-spike-plan.myst.md). Keep agent-router `AGENTS.md` files as plain Markdown. The migration scope excludes `docs/scratchpad/`.
 - When documentation changes affect generated indexes, run `moon run docs:generate-llms`; do not hand-edit generated output.
-- For the separate repository OpenWiki wiki, follow the [OpenWiki workflow](openwiki-workflow.myst.md) for its ADO-side regeneration lifecycle and current GitHub automation boundary.
+- For the separate repository OpenWiki wiki, follow the [OpenWiki workflow](../tooling/openwiki-workflow.myst.md) for its ADO-side regeneration lifecycle and current GitHub automation boundary.
 
 The root `AGENTS.md` remains plain Markdown and is excluded from the MyST site. Its standard heading-fragment links trigger MyST's advisory about implicit targets; adding MyST-only `(label)=` anchors would make those markers visible to CommonMark readers. Use explicit labels for headings in authored `.myst.md` pages.
 
@@ -60,12 +60,12 @@ Use a Conventional Commit subject `type(scope): summary`. The scope names the af
 git commit -m "docs(agents): clarify verification workflow"
 ```
 
-Never bypass the hook with `--no-verify`. Do not commit, push, merge, or release unless requested. `cz.yaml` holds the version; `cz bump` selects it and creates the version commit and tag. It does not generate changelog notes: run `pwsh.exe -File .\scripts\cliff.ps1` to create `docs/CHANGELOG.myst.md` from Conventional Commits and tags using `cliff.toml`. See the [release procedure](../README.md#changelog-and-versions) for the exact sequence. A release baseline tag matching `cz.yaml` must exist before the first bump, and a normal bump requires an eligible conventional commit after that tag. `NO_COMMITS_FOUND` means no bump was made; do not use `--allow-no-commit` unless a version-only release was explicitly requested.
+Never bypass the hook with `--no-verify`. Do not commit, push, merge, or release unless requested. `cz.yaml` holds the version; `cz bump` selects it and creates the version commit and tag. It does not generate changelog notes: run `pwsh.exe -File .\scripts\cliff.ps1` to create `docs/CHANGELOG.myst.md` from Conventional Commits and tags using `cliff.toml`. See the [release procedure](../../README.md#changelog-and-versions) for the exact sequence. A release baseline tag matching `cz.yaml` must exist before the first bump, and a normal bump requires an eligible conventional commit after that tag. `NO_COMMITS_FOUND` means no bump was made; do not use `--allow-no-commit` unless a version-only release was explicitly requested.
 
 ### Azure DevOps pull request workflow
 
 For this repository's on-premises Azure DevOps Server, use the local
-[PR helper](azure-devops-mcp.myst.md#azure-devops-pr-workflow):
+[PR helper](../azure-devops/azure-devops-mcp.myst.md#azure-devops-pr-workflow):
 
 ```powershell
 moon run root:ado-pr '--' create
@@ -90,4 +90,4 @@ When merge is already authorized and a review pause is unnecessary,
 and verified main sync. Use the review-first sequence above when inspection is
 needed; invoking `ship` itself authorizes the merge.
 
-Report the changed paths, checks actually run and their results, plus any pre-existing failures or user-owned changes left untouched. See [commit and release conventions](../README.md#commit-messages).
+Report the changed paths, checks actually run and their results, plus any pre-existing failures or user-owned changes left untouched. See [commit and release conventions](../../README.md#commit-messages).

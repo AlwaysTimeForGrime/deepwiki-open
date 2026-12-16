@@ -35,7 +35,7 @@ These model-adaptation and escalation capabilities describe the intended directi
 
 Python is the first language target. Its dynamic features and loose typing make symbol and type relationships difficult to establish statically, making it a useful proving ground for the evidence rules. The initial focus is to combine the available SCIP, syntax, and language-server evidence carefully, and leave unsupported or ambiguous claims unresolved.
 
-The current repository contains a compiler-backed Python code graph and experiments with graph-based retrieval. The [graph pipeline notes](docs/graph-pipeline.myst.md) describe its producers, build order, measured behavior, and known limits. The [Python SCIP toolchain recommendation](docs/python-scip-toolchain.myst.md) records why Pyrefly is the selected SCIP producer and what that evidence does and does not establish.
+The current repository contains a compiler-backed Python code graph and experiments with graph-based retrieval. The [graph pipeline notes](docs/research/graph-pipeline.myst.md) describe its producers, build order, measured behavior, and known limits. The [Python SCIP toolchain recommendation](docs/research/python-scip-toolchain.myst.md) records why Pyrefly is the selected SCIP producer and what that evidence does and does not establish.
 
 ## Research and benchmark infrastructure
 
@@ -68,13 +68,13 @@ Moonrepo provides the repository task graph and affected-based CI selection. The
 - `moon run root:docs` runs documentation checks.
 - `moon run docs:generate-llms` regenerates documentation indexes after source changes.
 
-`tests/` contains repository-authored tests. See [tests/pytest.ini](tests/pytest.ini) for suite configuration and [docs/agent-workflow.myst.md](docs/agent-workflow.myst.md) for the agent workflow.
+`tests/` contains repository-authored tests. See [tests/pytest.ini](tests/pytest.ini) for suite configuration and [docs/agent-workflow.myst.md](docs/workflow/agent-workflow.myst.md) for the agent workflow.
 
 ## Status
 
-Cerberus is an evolving research workstream, not a finished product or a finalized architecture. Its direction is to build a strict, rebuildable repository IR first, then adapt local intelligence around the developer and escalate deliberately when local evidence or capability runs out. The ambition is broad; the first proving ground is Python.
+Cerberus is an evolving research workstream and proof-of-concept, not a finished product or a finalized architecture. Its direction is to build a strict, rebuildable repository IR first, then adapt local intelligence around the developer and escalate deliberately when local evidence or capability runs out. The ambition is broad; the first proving ground is Python.
 
-For the human contribution checklist, see [Human workflow](docs/human-workflow.myst.md).
+For the human contribution checklist, see [Human workflow](docs/workflow/human-workflow.myst.md).
 
 ## Commit messages
 

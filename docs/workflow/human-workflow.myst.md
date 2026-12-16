@@ -10,7 +10,7 @@ keywords:
 (human-workflow)=
 # Human workflow
 
-This guide covers the normal path from a local change to a validated pull request. The shorter [agent workflow](agent-workflow.myst.md) explains the non-interactive and worktree-safety rules for automated contributors. Repository-specific commands and constraints live in the root [AGENTS.md](../AGENTS.md).
+This guide covers the normal path from a local change to a validated pull request. The shorter [agent workflow](agent-workflow.myst.md) explains the non-interactive and worktree-safety rules for automated contributors. Repository-specific commands and constraints live in the root [AGENTS.md](../../AGENTS.md).
 
 ## 1. Start from a safe worktree
 
@@ -26,10 +26,10 @@ This guide covers the normal path from a local change to a validated pull reques
 
 ## 3. Make and verify the change
 
-Keep the change focused and follow the closest subsystem guidance. For active authored docs under `docs/`, use MyST Markdown (`*.myst.md`) and consult the [migration plan](documentation-compiler-spike-plan.myst.md). `docs/scratchpad/` are outside the migration scope; `AGENTS.md` routers stay plain Markdown.
+Keep the change focused and follow the closest subsystem guidance. For active authored docs under `docs/`, use MyST Markdown (`*.myst.md`) and consult the [migration plan](../research/documentation-compiler-spike-plan.myst.md). `docs/scratchpad/` are outside the migration scope; `AGENTS.md` routers stay plain Markdown.
 
 After editing documentation, run `moon run docs:generate-llms` if source changes affect generated indexes, then run `moon run root:docs` to execute the documentation checks used locally and in CI. Generation is separate from the check task; never hand-edit generated output.
-For OpenWiki regeneration and the current ADO/GitHub automation boundary, see the [OpenWiki workflow](openwiki-workflow.myst.md).
+For OpenWiki regeneration and the current ADO/GitHub automation boundary, see the [OpenWiki workflow](../tooling/openwiki-workflow.myst.md).
 
 For code, run the focused test and static-check commands for the affected subsystem and callers. Fix failures caused by the change; identify unrelated existing failures rather than hiding them.
 
@@ -71,7 +71,7 @@ the fetched SHA and clean worktree. Treat the successful helper output as final
 local proof; don't run a duplicate `git status` or `git log` unless subsequent
 local actions occurred. Without that option, use
 `moon run root:ado-pr '--' sync-main` separately. See the
-[ADO PR workflow and credential boundary](azure-devops-mcp.myst.md#azure-devops-pr-workflow).
+[ADO PR workflow and credential boundary](../azure-devops/azure-devops-mcp.myst.md#azure-devops-pr-workflow).
 
 When merge is already authorized and a review pause is unnecessary, the
 one-shot `moon run root:ado-pr '--' ship` command creates/reuses the PR, waits for
@@ -86,4 +86,4 @@ use the review-first commands above when inspection is needed.
 pwsh.exe -File .\scripts\cz.ps1 bump --dry-run --yes
 ```
 
-The release sequence, including baseline-tag setup and post-merge tag publishing, is documented in the [full release procedure](../README.md#changelog-and-versions). In brief, preview the bump, run it on an approved release branch, then generate and review checked-in changelog notes with `pwsh.exe -File .\scripts\cliff.ps1` for the PR. The trusted `main` pipeline validates and publishes an artifact for its `main` checkout and available tags; this is not the release-branch snapshot or a replacement for checked-in notes through the approved PR workflow. Before the first release, establish and publish a baseline tag matching the configured `cz.yaml` version. A normal bump requires at least one eligible conventional commit after that tag; if `HEAD` is at the baseline, `[NO_COMMITS_FOUND]` means no release was produced. Do not use `--allow-no-commit` unless a version-only release is intended.
+The release sequence, including baseline-tag setup and post-merge tag publishing, is documented in the [full release procedure](../../README.md#changelog-and-versions). In brief, preview the bump, run it on an approved release branch, then generate and review checked-in changelog notes with `pwsh.exe -File .\scripts\cliff.ps1` for the PR. The trusted `main` pipeline validates and publishes an artifact for its `main` checkout and available tags; this is not the release-branch snapshot or a replacement for checked-in notes through the approved PR workflow. Before the first release, establish and publish a baseline tag matching the configured `cz.yaml` version. A normal bump requires at least one eligible conventional commit after that tag; if `HEAD` is at the baseline, `[NO_COMMITS_FOUND]` means no release was produced. Do not use `--allow-no-commit` unless a version-only release is intended.

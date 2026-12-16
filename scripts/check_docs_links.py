@@ -15,6 +15,7 @@ Zero external dependencies beyond myst-parser (already a repo dependency).
 from __future__ import annotations
 
 import argparse
+import re
 import sys
 from pathlib import Path, PurePosixPath
 
@@ -23,6 +24,12 @@ from docutils.core import publish_doctree
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DOCS_DIR = REPO_ROOT / "docs"
+
+# myst-parser emits internal .md/.myst.md links as ``problematic`` nodes, not
+# ``reference`` nodes, so the AST pass below never sees them. This regex pass
+# covers inline links and reference-style definitions directly.
+_INLINE_LINK_RE = re.compile(r"(?<!!)\]\(\s*(<[^>]+>|[^\s)]+)(?:\s+\"[^\"]*\")?\s*\)")
+_REFDEF_RE = re.compile(r"^\s*\[[^\]]+\]:\s*(<[^>]+>|\S+?)(?:\s+\"[^\"]*\")?\s*$")
 
 # Relative paths excluded from link validation (same exclusions as iter_docs())
 EXCLUDED_REL = {
@@ -109,6 +116,43 @@ def check_links_in_file(file_path: Path) -> list[str]:
     return errors
 
 
+def _markdown_link_errors(file_path: Path) -> list[str]:
+    """Verify relative ``](...)`` and ``]: ...`` targets exist on disk."""
+    errors: list[str] = []
+    base_dir = file_path.parent
+    in_fence = False
+    fence_marker = ""
+
+    for lineno, line in enumerate(
+        file_path.read_text(encoding="utf-8").splitlines(), start=1
+    ):
+        stripped = line.lstrip()
+        if stripped.startswith("```") or stripped.startswith("~~~"):
+            marker = stripped[:3]
+            if not in_fence:
+                in_fence, fence_marker = True, marker
+            elif marker == fence_marker:
+                in_fence = False
+            continue
+        if in_fence:
+            continue
+
+        targets = [m.group(1) for m in _INLINE_LINK_RE.finditer(line)]
+        refdef = _REFDEF_RE.match(line)
+        if refdef:
+            targets.append(refdef.group(1))
+
+        for raw in targets:
+            refuri = raw[1:-1] if raw.startswith("<") and raw.endswith(">") else raw
+            path_part, _frag = _strip_fragment(refuri)
+            if not path_part or _is_absolute_url(path_part):
+                continue
+            target = (base_dir / path_part).resolve()
+            if not target.exists():
+                errors.append(f"{file_path}:{lineno}: broken link: {refuri}")
+    return errors
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Validate internal links across docs/ corpus.")
     parser.add_argument("--repo", type=Path, default=None, help="Repository root path.")
@@ -122,6 +166,7 @@ def main(argv: list[str] | None = None) -> int:
 
     for file_path in files:
         errors = check_links_in_file(file_path)
+        errors.extend(_markdown_link_errors(file_path))
         all_errors.extend(errors)
 
     if all_errors:
