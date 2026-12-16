@@ -147,6 +147,18 @@ hooks = [
     pass_filenames = false
   },
   {
+    id = "markdownlint",
+    name = "markdownlint (docs prose)",
+    entry = "moon",
+    args = [
+      "run",
+      "docs:lint"
+    ],
+    language = "system",
+    files = '^docs/.*\.md$',
+    pass_filenames = false
+  },
+  {
     id = "moon-affected-staged",
     name = "moon affected unit tests (staged)",
     entry = "moon",

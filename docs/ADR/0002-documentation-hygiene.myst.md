@@ -10,6 +10,7 @@ label: adr-0002
 ---
 
 # Documentation hygiene: generate docs and enforce integrity checks
+
 - **Status:** Accepted
 - **Decision owner:** deepwiki-open
 - **Supersedes:** none
@@ -20,7 +21,6 @@ References in this record to `deepwiki-bench results index --check` and
 `docs/bench-results/` are historical; the active documentation contract now
 covers the llms corpus and the MyST site only.
 ```
-
 
 ## Context and Problem Statement
 
@@ -41,28 +41,28 @@ checks.
 
 ## Decision Drivers
 
-* Generated documentation must be deterministic and regenerable.
-* New pages must not disappear from indexes merely because a curation list was
+- Generated documentation must be deterministic and regenerable.
+- New pages must not disappear from indexes merely because a curation list was
   not updated.
-* Routers loaded into agent context must remain short, with structured data in
+- Routers loaded into agent context must remain short, with structured data in
   separate documents.
-* Stale generated files and oversized context chains must fail with actionable
+- Stale generated files and oversized context chains must fail with actionable
   diagnostics.
-* Local and CI enforcement must use reproducible predicates and the same
+- Local and CI enforcement must use reproducible predicates and the same
   substantive checks.
-* The solution should use the repository's existing tools rather than require a
+- The solution should use the repository's existing tools rather than require a
   new documentation platform or style regime.
 
 ## Considered Options
 
-* One source enumeration per corpus, deterministic generators, and explicit
+- One source enumeration per corpus, deterministic generators, and explicit
   checks (chosen).
-* Hand-maintained documentation catalogs.
-* A separate file walk or membership list for each generated output.
-* Curated allowlists that determine which pages are included.
-* No `AGENTS.md` size or chain caps.
-* Pre-commit-only enforcement.
-* Pattern-first abstractions, such as Iterator, Facade, or Template Method,
+- Hand-maintained documentation catalogs.
+- A separate file walk or membership list for each generated output.
+- Curated allowlists that determine which pages are included.
+- No `AGENTS.md` size or chain caps.
+- Pre-commit-only enforcement.
+- Pattern-first abstractions, such as Iterator, Facade, or Template Method,
   rather than straightforward enumeration and scripts.
 
 ## Decision Outcome
@@ -103,37 +103,37 @@ The repository adopts the following documentation-hygiene contracts:
 
 #### Positive
 
-* Generated indexes cannot silently drift from their source enumeration.
-* New, uncurated documentation remains discoverable.
-* `AGENTS.md` stays concise and structured data has a designated home.
-* Local hooks catch problems early, while CI catches skipped hooks.
-* Failures can identify the specific stale path or size violation.
+- Generated indexes cannot silently drift from their source enumeration.
+- New, uncurated documentation remains discoverable.
+- `AGENTS.md` stays concise and structured data has a designated home.
+- Local hooks catch problems early, while CI catches skipped hooks.
+- Failures can identify the specific stale path or size violation.
 
 #### Negative
 
-* Contributors must run the relevant generator when source documentation
+- Contributors must run the relevant generator when source documentation
   changes.
-* Long router content may need to move into ordinary documentation.
-* Pre-commit checks add execution time.
-* `llms-full.txt` can be large and must be treated as generated output.
-* Multiple human- and machine-readable views require tests to keep their links
+- Long router content may need to move into ordinary documentation.
+- Pre-commit checks add execution time.
+- `llms-full.txt` can be large and must be treated as generated output.
+- Multiple human- and machine-readable views require tests to keep their links
   and content aligned.
 
 ### Confirmation
 
 Compliance is confirmed by deterministic scripts and tests, not by convention:
 
-* `scripts/check_agents_md_size.py` checks tracked router files, the root cap,
+- `scripts/check_agents_md_size.py` checks tracked router files, the root cap,
   each non-root file cap, and every root-to-leaf chain. It reports exact paths
   and measured sizes.
-* `scripts/generate_llms_txt.py --check` reports stale `llms.txt` and
+- `scripts/generate_llms_txt.py --check` reports stale `llms.txt` and
   `llms-full.txt` files and exits nonzero without writing.
-* `scripts/check_generated_docs.py` runs registered generated-surface checks;
+- `scripts/check_generated_docs.py` runs registered generated-surface checks;
   CI invokes it in strict mode.
-* Documentation-hygiene tests independently enumerate the source tree to
+- Documentation-hygiene tests independently enumerate the source tree to
   verify page coverage, link resolution, exclusion rules, cap calculations,
   stale detection, and generator/checker wiring.
-* `prek.toml` and the docs CI workflow run the applicable checks.
+- `prek.toml` and the docs CI workflow run the applicable checks.
   CI remains authoritative when a hook is skipped.
 A repository implementation review during this template conversion identified
 items that should be reconciled with these accepted contracts before claiming
@@ -173,9 +173,9 @@ without review.
 `scripts/generate_llms_txt.py` generates both outputs from one `iter_docs()`
 result:
 
-* `docs/llms.txt` is a short, sectioned index with a link and title for each
+- `docs/llms.txt` is a short, sectioned index with a link and title for each
   included page, plus an optional description.
-* `docs/llms-full.txt` concatenates the included pages with a source marker and
+- `docs/llms-full.txt` concatenates the included pages with a source marker and
   a heading for each page. It is for external LLM ingestion, not automatic
   `AGENTS.md` context loading.
 
@@ -220,12 +220,12 @@ ADR 0001's results indexer generates `AGENTS.md`, `INDEX.md`, and `index.json`
 from the single `discover_runs()` enumeration. This ADR constrains that
 integration:
 
-* `AGENTS.md` remains prose navigation; tables and metrics belong in
+- `AGENTS.md` remains prose navigation; tables and metrics belong in
   `INDEX.md`, while canonical run data belongs in `run.json` and the root
   machine catalog in `index.json`.
-* The generated surfaces derive from the same discovered records.
-* `results index --check` detects stale output without writing.
-* The router-size checker includes bench-results routers in the repository's
+- The generated surfaces derive from the same discovered records.
+- `results index --check` detects stale output without writing.
+- The router-size checker includes bench-results routers in the repository's
   root-to-leaf chain calculation.
 
 The bench-results check is phased with ADR 0001 so the docs guard can be
@@ -261,45 +261,45 @@ Rollout proceeds in phases:
 
 ### One enumeration, generated surfaces, and deterministic checks
 
-* Good, because all outputs for a corpus share a single membership source.
-* Good, because new uncurated pages remain visible through the fallback
+- Good, because all outputs for a corpus share a single membership source.
+- Good, because new uncurated pages remain visible through the fallback
   section.
-* Good, because freshness, links, and context budgets can be checked
+- Good, because freshness, links, and context budgets can be checked
   reproducibly.
-* Bad, because each generated surface needs a maintained generator and tests.
+- Bad, because each generated surface needs a maintained generator and tests.
 
 ### Hand-maintained documentation catalogs
 
-* Good, because authors can write descriptions and ordering directly.
-* Bad, because catalogs silently become incomplete as pages are added or moved.
-* Bad, because the source pages and catalog duplicate membership information.
+- Good, because authors can write descriptions and ordering directly.
+- Bad, because catalogs silently become incomplete as pages are added or moved.
+- Bad, because the source pages and catalog duplicate membership information.
 
 ### A separate file walk or membership list for each output
 
-* Good, because each generator can remain locally simple.
-* Bad, because independent enumerations can disagree and drift.
-* Bad, because cross-output consistency requires extra synchronization logic.
+- Good, because each generator can remain locally simple.
+- Bad, because independent enumerations can disagree and drift.
+- Bad, because cross-output consistency requires extra synchronization logic.
 
 ### Curated allowlists that determine membership
 
-* Good, because the intended pages are explicit in one place.
-* Bad, because every new page remains invisible until someone updates the list.
-* Bad, because a curation omission is indistinguishable from an intentional
+- Good, because the intended pages are explicit in one place.
+- Bad, because every new page remains invisible until someone updates the list.
+- Bad, because a curation omission is indistinguishable from an intentional
   exclusion without a separate audit.
 
 ### No `AGENTS.md` size or chain caps
 
-* Good, because authors have no measured content budget to manage.
-* Bad, because the context loader assembles a root-to-leaf chain and may
+- Good, because authors have no measured content budget to manage.
+- Bad, because the context loader assembles a root-to-leaf chain and may
   truncate it even when each individual file looks reasonable.
-* Bad, because silent loss of lower-level instructions is difficult to detect
+- Bad, because silent loss of lower-level instructions is difficult to detect
   in ordinary tests.
 
 ### Pre-commit-only enforcement
 
-* Good, because contributors receive fast local feedback.
-* Bad, because local hooks can be skipped, including with `--no-verify`.
-* Bad, because the repository would have no authoritative check for changes
+- Good, because contributors receive fast local feedback.
+- Bad, because local hooks can be skipped, including with `--no-verify`.
+- Bad, because the repository would have no authoritative check for changes
   made outside the normal local workflow.
 
 ### Pattern-first abstractions
@@ -309,11 +309,11 @@ Facade is a candidate for a stable navigation surface; Template Method is a
 candidate when checks share a fixed algorithm with variable steps. These are
 analogies to consider, not requirements for this policy.
 
-* Good, because a pattern can communicate a useful structure when the code
+- Good, because a pattern can communicate a useful structure when the code
   genuinely has the corresponding responsibilities.
-* Neutral, because a single traversal, router, or check dispatcher may already
+- Neutral, because a single traversal, router, or check dispatcher may already
   provide the needed behavior without a named abstraction.
-* Bad, because imposing a pattern name without a demonstrated need adds
+- Bad, because imposing a pattern name without a demonstrated need adds
   indirection without improving completeness or enforcement.
 
 ## More Information
@@ -324,14 +324,14 @@ rather than membership, and tests that check both page coverage and link
 resolution. The decision adopts those principles, not the reference project's
 specific scripts, hooks, or hosting stack.
 
-* [Documentation router](../AGENTS.md)
-* ADR 0001: Hierarchical bench-results records (removed)
-* ADR 0003: Bench refactoring sprints (removed)
-* [Full ADR template](adr-template-full.myst.md)
-* [Design-pattern reference cheat sheet](https://iretha.github.io/design-patterns/cheat-sheet)
-* [`scripts/generate_llms_txt.py`](../../scripts/generate_llms_txt.py)
-* [`scripts/check_agents_md_size.py`](../../scripts/check_agents_md_size.py)
-* [`scripts/check_generated_docs.py`](../../scripts/check_generated_docs.py)
-* [Documentation-hygiene tests](../../bench/tests/test_docs_hygiene.py)
-* Pre-commit configuration: `prek.toml`
-* Docs hygiene CI workflow: `.github/workflows/docs-hygiene.yml`
+- [Documentation router](../AGENTS.md)
+- ADR 0001: Hierarchical bench-results records (removed)
+- ADR 0003: Bench refactoring sprints (removed)
+- [Full ADR template](adr-template-full.myst.md)
+- [Design-pattern reference cheat sheet](https://iretha.github.io/design-patterns/cheat-sheet)
+- [`scripts/generate_llms_txt.py`](../../scripts/generate_llms_txt.py)
+- [`scripts/check_agents_md_size.py`](../../scripts/check_agents_md_size.py)
+- [`scripts/check_generated_docs.py`](../../scripts/check_generated_docs.py)
+- [Documentation-hygiene tests](../../bench/tests/test_docs_hygiene.py)
+- Pre-commit configuration: `prek.toml`
+- Docs hygiene CI workflow: `.github/workflows/docs-hygiene.yml`

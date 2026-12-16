@@ -8,6 +8,7 @@ keywords:
   - git-toolbelt
 ---
 (git-tooling)=
+
 # Git tooling for repository work
 
 This guide records which installed Git helpers add value to this repository's agent workflow. They are optional conveniences, not dependencies of the project or correctness contracts.

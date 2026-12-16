@@ -9,6 +9,7 @@ keywords:
   - sarif
 ---
 (codeql-commit-scan)=
+
 # Commit-keyed CodeQL on the GitHub mirror
 
 The on-premises repository does not have GitHub Advanced Security. CodeQL runs

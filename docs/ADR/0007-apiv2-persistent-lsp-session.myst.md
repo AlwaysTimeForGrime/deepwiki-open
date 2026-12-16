@@ -87,7 +87,7 @@ Read the JSON against source. No test files.
 
 ### Proposed Solution Outline
 
-```
+```text
 apiv2/
   session.py     # spawn/handshake/shutdown of `pyrefly lsp`; JSON-RPC framing
   documents.py   # open, didChange, didSave bookkeeping per file

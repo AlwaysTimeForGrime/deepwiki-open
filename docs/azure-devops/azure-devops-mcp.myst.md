@@ -8,6 +8,7 @@ keywords:
   - security
 ---
 (azure-devops-mcp)=
+
 # Azure DevOps MCP integration
 
 This repository can mount the community `@ahouben/azure-devops-mcp` server into the current OMP or OpenCode session. It targets the LAN Azure DevOps Server collection over HTTPS; it does not make CI depend on that server.
@@ -142,7 +143,6 @@ The response includes the matching file, path, project, repository, branch/versi
 
 `search_workitem` and `search_wiki` use the same Search service for work-item fields and wiki content; `search_code` is the code-specific tool.
 
-
 ## Agentic run evidence
 
 The validation pipeline maps its existing `System.AccessToken` only to the manifest task, which makes read-only HTTPS requests to the current PR, linked work-item IDs, and run-ID tags through `ADO_HTTPS_COLLECTION_URI`. It rejects HTTP collection URLs and leaves inaccessible metadata unavailable rather than guessing. The token is not available to test code or MCP tools.
@@ -170,6 +170,7 @@ broad host privileges.
 The HTTPS route, authenticated project listing, and MCP handshake were smoke-tested. The full profile's `tools/list` exposes all 44 consolidated tools. A 41-step read-only pass against `2.11.1-onprem.5` covered work, WIQL, backlogs, identity, repositories/tree/files, PRs/threads, pipelines, test plans, and wiki reads with 0 unexpected failures. A follow-up write pass exercised all 18 write-capable tools with disposable artifacts: iterations and capacity, backlog reordering, work-item create/update/child/comments/links/attachments, branch/file/PR/thread/vote/abandon, pipeline create/rename/run/preview/stage-cancel, artifact download, test plan/suite/case creation and steps, and wiki page create/update. Two port defects were found and fixed: `repo_search_commits` targeted the cloud `almsearch` host, and pipeline artifact downloads rejected the on-premises origin; both now use the collection while retaining the cloud allowlist and exact-origin checks. `repo_search_commits` returns zero matches for every tested query because the on-premises commit index is empty or unavailable. Pipeline definition creation was verified in the 2.4.400 baseline and re-verified in this pass; the disposable definition and other write artifacts were removed afterward. The historical narrow pilot recorded plan and suite creation succeeding and Test Case work-item creation returning HTTP 401; that limitation applied to the narrow PAT and has not been re-tested against the broad full PAT. The package is optional developer tooling; ordinary tests require neither this MCP server nor its PAT. CI uses its pipeline-provided `System.AccessToken` only where YAML maps it; test execution does not depend on the MCP credential.
 
 (azure-devops-pr-workflow)=
+
 ## Local PR workflow
 
 For this repository's on-premises PR operations, use the local helper through
@@ -224,7 +225,6 @@ the PR details, then applies the same blocking-policy/SHA checks, merges, and
 syncs `main`. Invoking `ship` explicitly authorizes that merge; it does not
 pause for separate review and it retains the source branch. Use the review-first
 sequence above when inspection is needed.
-
 
 The helper reads `AZURE_USERNAME` and `AZURE_PASSWORD` from the repository
 `.env`, uses NTLM over HTTPS, and validates the server with the local PEM

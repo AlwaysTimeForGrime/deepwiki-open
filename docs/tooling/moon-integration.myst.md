@@ -27,7 +27,7 @@ The `.moon/workspace.yml` file defines the workspace:
 ### Root project (`moon.yml`)
 
 | Task | Description | CI? | Cache? |
-|------|-------------|-----|--------|
+| ------ | ------------- | ----- | -------- |
 | `root:docs` | Documentation contracts (router size, generated docs, MyST build/link) | Yes | No |
 | `api:test-unit` | API unit test suite (pytest, `api/`) | Yes | Yes (7 days) |
 | `bench:test-unit` | Benchmark unit test suite (pytest, `bench/`) | Yes | Yes (7 days) |
@@ -45,7 +45,7 @@ The `.moon/workspace.yml` file defines the workspace:
 ### Docs project (`docs/moon.yml`)
 
 | Task | Description | CI? | Cache? |
-|------|-------------|-----|--------|
+| ------ | ------------- | ----- | -------- |
 | `docs:generate-llms` | Generate `llms.txt` / `llms-full.txt` | Yes | No |
 | `docs:check-agents-size` | AGENTS.md size and chain caps | Yes | No |
 | `docs:check-generated` | Generated docs freshness | Yes | No |
@@ -89,7 +89,7 @@ moon validate-config
 ## Configuration files
 
 | File | Purpose |
-|------|---------|
+| ------ | --------- |
 | `.moon/workspace.yml` | Workspace-level config: projects, experiments, default branch |
 | `moon.yml` | Root project: task definitions, inputs, outputs, cache settings |
 | `docs/moon.yml` | Docs project: documentation check tasks |

@@ -8,6 +8,7 @@ keywords:
   - commits
 ---
 (agent-workflow)=
+
 # Agent workflow
 
 This guide supplements the repository-wide [agent instructions](../../AGENTS.md) and the nearest `AGENTS.md` for the area being changed. See the [human workflow](human-workflow.myst.md) for interactive workstation and pull-request operations.
@@ -83,7 +84,6 @@ accept explicit IDs. Inspect with `status`; `complete --sync-main` is the
 explicit merge action and, after current policies pass, syncs local `main`.
 See the linked guide for its fast-forward preflight and success contract. Do
 not run push, complete, or sync commands unless the task authorizes them.
-
 
 When merge is already authorized and a review pause is unnecessary,
 `moon run root:ado-pr '--' ship` combines PR create/reuse, policy-gated completion,

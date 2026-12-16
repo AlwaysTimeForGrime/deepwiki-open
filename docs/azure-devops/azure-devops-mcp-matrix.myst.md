@@ -9,6 +9,7 @@ keywords:
   - verification
 ---
 (azure-devops-mcp-matrix)=
+
 # Azure DevOps MCP capability matrix
 
 This matrix covers `azure-devops-full` from

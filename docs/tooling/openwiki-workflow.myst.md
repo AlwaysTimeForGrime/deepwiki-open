@@ -8,6 +8,7 @@ keywords:
   - generation
 ---
 (openwiki-workflow)=
+
 # OpenWiki workflow
 
 ## Purpose and ownership

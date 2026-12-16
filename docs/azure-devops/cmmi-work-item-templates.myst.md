@@ -115,7 +115,7 @@ Parenting: create the children, then link with
 
 Work item templates are **team-scoped**; the project-scoped path 404s.
 
-```
+```text
 GET/POST /{collection}/{project}/{team}/_apis/wit/templates?api-version=7.1
 ```
 

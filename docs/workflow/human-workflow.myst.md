@@ -8,6 +8,7 @@ keywords:
   - documentation
 ---
 (human-workflow)=
+
 # Human workflow
 
 This guide covers the normal path from a local change to a validated pull request. The shorter [agent workflow](agent-workflow.myst.md) explains the non-interactive and worktree-safety rules for automated contributors. Repository-specific commands and constraints live in the root [AGENTS.md](../../AGENTS.md).

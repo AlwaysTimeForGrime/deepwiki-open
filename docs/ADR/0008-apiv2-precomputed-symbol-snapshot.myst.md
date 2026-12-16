@@ -12,8 +12,6 @@ label: adr-apiv2-precomputed-symbol-snapshot
 - **Supersedes:** none
 - **Related:** [ADR 0006](0006-apiv2-stateless-pyrefly-adapter.myst.md), [ADR 0007](0007-apiv2-persistent-lsp-session.myst.md)
 
-# apiv2 slice 1: precomputed symbol snapshot
-
 ## Context and Problem Statement
 
 `apiv2/` is a clean slate. The first slice answers one question over our own
@@ -42,14 +40,14 @@ many questions.
 
 ## Decision Drivers
 
-* An answer must be provable from source code. No confidence values, no
+- An answer must be provable from source code. No confidence values, no
   heuristics, no guesses.
-* Absence must be meaningful: no result means no reference exists, not "we could
+- Absence must be meaningful: no result means no reference exists, not "we could
   not tell."
-* Interactive latency for a single question on this repository.
-* Fewest moving parts that still meet the above.
-* Clean slate: `apiv2/` imports nothing from `api/`.
-* No test files; correctness is demonstrated by running queries and reading
+- Interactive latency for a single question on this repository.
+- Fewest moving parts that still meet the above.
+- Clean slate: `apiv2/` imports nothing from `api/`.
+- No test files; correctness is demonstrated by running queries and reading
   output against source.
 
 ## Considered Options
@@ -92,22 +90,22 @@ The accepted design is governed by these invariants:
 
 ### Positive
 
-* Corpus-wide questions become cheap local file reads. Asking "which functions
+- Corpus-wide questions become cheap local file reads. Asking "which functions
   have no callers?" is one snapshot read instead of running pyrefly once per
   symbol.
-* The build cost is explicit and visible: one `pyrefly check --report-scip`
+- The build cost is explicit and visible: one `pyrefly check --report-scip`
   run, about one second on this repository's `api/` and `bench/` modules.
-* Failure is local and visible. If the snapshot build fails, you know
+- Failure is local and visible. If the snapshot build fails, you know
   immediately instead of getting silently wrong answers.
-* The public interface (`apiv2 callers <symbol>`) stays the same regardless of
+- The public interface (`apiv2 callers <symbol>`) stays the same regardless of
   which internal approach we use, so this decision is reversible.
 
 ### Negative
 
-* The snapshot is stale by construction. The moment you edit a file, the
+- The snapshot is stale by construction. The moment you edit a file, the
   snapshot no longer matches the code on disk. The commit guard prevents silent
   wrong answers, but it means you must rebuild after editing.
-* A partial build (engine failure partway through) must be detected, or an
+- A partial build (engine failure partway through) must be detected, or an
   incomplete snapshot looks like "no callers exist." The build verification
   invariant prevents this.
 
@@ -115,17 +113,17 @@ The accepted design is governed by these invariants:
 
 The decision is confirmed by tests and deterministic CLI checks:
 
-* Build tests verify the snapshot is created with a valid commit hash and
+- Build tests verify the snapshot is created with a valid commit hash and
   pyrefly version, that every discovered symbol appears exactly once, and that
   references are engine-emitted locations.
-* Query tests verify that asking about a symbol returns the expected references
+- Query tests verify that asking about a symbol returns the expected references
   from the snapshot, that a stale commit (mismatched with `HEAD`) is rejected
   with a nonzero exit code, and that a partial build (missing symbols) fails
   loudly.
-* Comparison tests verify that snapshot results match live `pyrefly query
+- Comparison tests verify that snapshot results match live `pyrefly query
   call-hierarchy` output on the same repository state for a representative
   sample of symbols.
-* The `apiv2 build` command completes in under five seconds on `api/` and
+- The `apiv2 build` command completes in under five seconds on `api/` and
   `bench/`.
 
 ## Proposed Solution Outline
@@ -181,11 +179,11 @@ the commit does not match, it exits nonzero with a message naming the mismatch.
 
 ### 3. Files
 
-* `apiv2/snapshot.py` — open snapshot, verify commit/pyrefly version, query by
+- `apiv2/snapshot.py` — open snapshot, verify commit/pyrefly version, query by
   symbol
-* `apiv2/harvest.py` — run `pyrefly check --report-scip`, parse SCIP, write
+- `apiv2/harvest.py` — run `pyrefly check --report-scip`, parse SCIP, write
   snapshot
-* `apiv2/cli.py` — `apiv2 build` (build snapshot), `apiv2 callers <symbol>`
+- `apiv2/cli.py` — `apiv2 build` (build snapshot), `apiv2 callers <symbol>`
   (query snapshot)
 
 ## Interface Design
@@ -379,18 +377,16 @@ class SymbolNotFoundError(SnapshotError):
 
 ## Patterns Considered
 
-## Patterns Considered
-
 The design-pattern cheat sheet supplies candidates, not prescriptions:
 
-* **Repository — select.** The snapshot is a queryable store of domain facts
+- **Repository — select.** The snapshot is a queryable store of domain facts
   (symbol definitions and their references). This is the organizing abstraction
   for `apiv2`.
-* **Materialized View — candidate.** The snapshot is derived data with an
+- **Materialized View — candidate.** The snapshot is derived data with an
   explicit source version (commit). The commit guard enforces freshness.
-* **Facade — retain narrowly.** `apiv2.cli` is the stable caller-facing surface
+- **Facade — retain narrowly.** `apiv2.cli` is the stable caller-facing surface
   over snapshot operations.
-* **Cache-aside — reject.** A cache answers "unknown" as "absent." We need
+- **Cache-aside — reject.** A cache answers "unknown" as "absent." We need
   absence to be meaningful, not a cache miss.
 
 ## Pros and Cons of the Options
@@ -440,14 +436,14 @@ For the query step:
 
 ## More Information
 
-* `pyrefly check --report-scip` documentation:
-  https://pyrefly.org/en/docs/scip/
-* `pyrefly query` documentation:
-  https://pyrefly.org/en/docs/query/
-* SCIP format specification: https://github.com/scip-code/scip
-* SCIP-to-LSIF conversion (optional future):
+- `pyrefly check --report-scip` documentation:
+  <https://pyrefly.org/en/docs/scip/>
+- `pyrefly query` documentation:
+  <https://pyrefly.org/en/docs/query/>
+- SCIP format specification: <https://github.com/scip-code/scip>
+- SCIP-to-LSIF conversion (optional future):
   `scip convert --from index.scip --to dump.lsif`
-* [Design-pattern reference cheat sheet](https://iretha.github.io/design-patterns/cheat-sheet)
-* [ADR 0006: apiv2 slice 1: pyrefly as a stateless CLI oracle](0006-apiv2-stateless-pyrefly-adapter.myst.md)
-* [ADR 0007: apiv2 slice 1: one long-lived pyrefly language server](0007-apiv2-persistent-lsp-session.myst.md)
-* [Full ADR template](adr-template-full.myst.md)
+- [Design-pattern reference cheat sheet](https://iretha.github.io/design-patterns/cheat-sheet)
+- [ADR 0006: apiv2 slice 1: pyrefly as a stateless CLI oracle](0006-apiv2-stateless-pyrefly-adapter.myst.md)
+- [ADR 0007: apiv2 slice 1: one long-lived pyrefly language server](0007-apiv2-persistent-lsp-session.myst.md)
+- [Full ADR template](adr-template-full.myst.md)

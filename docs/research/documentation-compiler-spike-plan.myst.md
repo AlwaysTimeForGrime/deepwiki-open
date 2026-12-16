@@ -9,6 +9,7 @@ keywords:
   - "plan"
 ---
 (documentation-compiler-spike-plan)=
+
 # Documentation Compiler/AST Spike Plan
 
 ```{note} Status
@@ -16,11 +17,13 @@ The MyST migration is decided for authored documentation under `docs/` except `d
 ```
 
 (documentation-compiler-spike-plan-objective)=
+
 ## Objective
 
 Determine whether a compiler-backed AST materially improves deterministic documentation checks and human/agent publishing. Choose an authoring format only after testing the semantic requirements against the real corpus.
 
 (documentation-compiler-spike-plan-constraints-and-current-evidence)=
+
 ## Constraints and current evidence
 
 - ADR-0002 governs the experiment: one authoritative document enumeration, deterministic generation and checks, bidirectional link/index validation, and identical local/CI enforcement.
@@ -30,6 +33,7 @@ Determine whether a compiler-backed AST materially improves deterministic docume
 - The installed environment contains many unrelated API dependencies; test the documentation toolchain, not every installed package.
 
 (documentation-compiler-spike-plan-language-neutral-semantic-requirements)=
+
 ## Language-neutral semantic requirements
 
 Before comparing syntax, define the minimum information the compiler must preserve:
@@ -45,6 +49,7 @@ Before comparing syntax, define the minimum information the compiler must preser
 Do not require parser-specific node names or stable identities for every AST node unless an experiment demonstrates that need.
 
 (documentation-compiler-spike-plan-spike-stages)=
+
 ## Spike stages
 
 1. **Inventory actual syntax.** Enumerate the active docs corpus through the ADR-0002 source of truth. Record document types and constructs used, with representative source locations. This inventory defines the compatibility suite.
@@ -54,6 +59,7 @@ Do not require parser-specific node names or stable identities for every AST nod
 5. **Test synthesis separately.** If useful, provide an LLM verified leaf summaries and dependency edges to draft connective explanation. Code validates source references and structural invariants; a human reviews entailment, completeness, and design intent. An LLM is never the CI judge.
 
 (documentation-compiler-spike-plan-deterministic-acceptance-criteria)=
+
 ## Deterministic acceptance criteria
 
 - Every included page parses/builds; unsupported syntax is reported rather than silently discarded.
@@ -64,7 +70,9 @@ Do not require parser-specific node names or stable identities for every AST nod
 - Record tool versions from `uv.lock`; exercise the CI Python version and a second platform if executable/path behavior differs.
 
 (documentation-compiler-spike-plan-decision-gate-and-deliverables)=
+
 ## Decision gate and deliverables
 
 Deliver a corpus feature inventory, fixture set, parser comparison, one end-to-end prototype, and a go/no-go recommendation. Adopt a parser only if it preserves the required semantics, provides useful source diagnostics, and improves checks or projections enough to justify its operational cost. The MyST migration of authored docs outside `docs/scratchpad/` is a separate decided effort and must be completed; this spike neither claims it is complete nor blocks it.
-```
+
+```text

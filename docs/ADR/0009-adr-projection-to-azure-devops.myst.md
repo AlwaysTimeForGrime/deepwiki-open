@@ -94,7 +94,7 @@ the file remains valid.
 
 ### Proposed Solution Outline
 
-```
+```text
 scripts/ado_adr_delete.ps1      # delete by tag (supersede path) — exists
 ```
 

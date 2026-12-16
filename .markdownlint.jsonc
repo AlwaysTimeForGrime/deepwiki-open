@@ -1,0 +1,11 @@
+{
+  // MyST/markdown corpus conventions: long prose lines, frontmatter title +
+  // H1 is the standard page pattern, and bold labels are used inside tab
+  // items. Everything else uses markdownlint defaults.
+  "default": true,
+  "MD004": { "style": "-" },
+  "MD013": false,
+  "MD024": { "siblings_only": true },
+  "MD025": { "front_matter_title": "^\\s*title\\s*[:=]\\s*$" },
+  "MD036": false
+}

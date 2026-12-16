@@ -30,7 +30,7 @@ or it does not.
 
 `pyrefly 1.5.3` is installed and answers both questions directly:
 
-```
+```text
 pyrefly query find-references <file> <line> <column>   # JSON ranges
 pyrefly query call-hierarchy  <file> <line> <column>   # JSON incoming/outgoing
 ```
@@ -89,7 +89,7 @@ Demonstrate on the two cases the previous tool answered wrongly:
 
 ### Proposed Solution Outline
 
-```
+```text
 apiv2/
   resolve.py     # name -> definition position (pyrefly hover / definition query)
   references.py  # position -> references (pyrefly find-references)

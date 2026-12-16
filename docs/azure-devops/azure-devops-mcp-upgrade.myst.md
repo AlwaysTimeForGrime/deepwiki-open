@@ -9,6 +9,7 @@ keywords:
   - maintenance
 ---
 (azure-devops-mcp-upgrade)=
+
 # Azure DevOps MCP on-premises upgrade runbook
 
 This runbook keeps the on-premises fork current without moving published tags

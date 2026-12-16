@@ -14,7 +14,7 @@ CLI.
 ## What the commits do
 
 | commit | change | why |
-|---|---|---|
+| --- | --- | --- |
 | `build(bench): add neo4j and neo4j-graphrag` | two direct dependencies | every graph writer imports the driver; the retrieval harness uses the official retrievers rather than a hand-rolled one |
 | `fix(chunking)!: parse Python with ast…` | CPython `ast` instead of tree-sitter for Python; non-whitespace code points; budget 1400 → 800 | the CST cannot recover decorators or comments reliably, and the old prefix summed bytes rather than code points |
 | `feat(bench): wire graph context and the decider stage` | optional `(path, line) → text` map prepended at embed time; decider becomes a run stage | graph-derived context has to reach the embedding step, and the decider needed a place in the pipeline |
@@ -41,7 +41,7 @@ embedding produced afterwards is computed from that.
 
 The current order is:
 
-```
+```text
 nodes → spans → calls → imports → enrich → external
       → chunks → params → structure → context → embed
 ```
@@ -60,7 +60,7 @@ be re-bound; they are preserved in
 
 Measured after the last rebuild, 2026-12-11:
 
-```
+```text
 Function 1,293 · Class 184 · Variable 904 · Chunk 1,500 · Module 199 · File 190
 CALLS 1,682 · CHUNK_OF 1,775 · CALLS_EXTERNAL 4,261 · SIMILAR_TO 1,780
 CONTAINS 4,436 · INSTANTIATES 455 · DECLARES 332 · IMPORTS 239
@@ -89,7 +89,7 @@ is not assumed, and a differently named mapping is found the same way. It then
 takes the ``INHERITS`` closure of the base and keeps the subclasses that declare
 the guard attribute as a literal.
 
-```
+```text
 (impl:Class)-[:REGISTERED_IN {attribute, value}]->(base:Class)
 (factory:Function)-[:DISPATCHES_TO {attribute, value, method, confidence}]->(impl:Class)
 ```
@@ -126,7 +126,7 @@ It fails closed rather than guessing.
 
 ## Rebuilding
 
-```
+```text
 pyrefly check -c bench/pyrefly.toml --report-scip bench.scip
 uv run --project bench python -m cerberus_bench.reflex.build \
     --root bench --scip bench.scip --write --gds

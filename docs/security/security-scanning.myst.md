@@ -10,6 +10,7 @@ keywords:
   - osv
 ---
 (security-scanning)=
+
 # Security scanning
 
 The repository has two security layers: a fast secret scan in the pre-commit

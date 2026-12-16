@@ -10,6 +10,7 @@ keywords:
 status: "Stale"
 ---
 (agentic-engineering-loop)=
+
 # Agentic engineering loop
 
 This repository treats agentic engineering as an iterative evidence process, not as a sequence of successful-looking tool calls. Agents can propose hypotheses and changes; explicit contracts define acceptance; executable evidence tests the proposed change against those contracts; counterexamples refine the implementation or the contract.
