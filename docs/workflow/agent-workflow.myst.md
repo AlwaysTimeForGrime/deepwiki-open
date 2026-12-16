@@ -61,7 +61,7 @@ Use a Conventional Commit subject `type(scope): summary`. The scope names the af
 git commit -m "docs(agents): clarify verification workflow"
 ```
 
-Never bypass the hook with `--no-verify`. Do not commit, push, merge, or release unless requested. `cz.yaml` holds the version; `cz bump` selects it and creates the version commit and tag. It does not generate changelog notes: run `pwsh.exe -File .\scripts\cliff.ps1` to create `docs/CHANGELOG.myst.md` from Conventional Commits and tags using `cliff.toml`. See the [release procedure](../../README.md#changelog-and-versions) for the exact sequence. A release baseline tag matching `cz.yaml` must exist before the first bump, and a normal bump requires an eligible conventional commit after that tag. `NO_COMMITS_FOUND` means no bump was made; do not use `--allow-no-commit` unless a version-only release was explicitly requested.
+Never bypass the hook with `--no-verify`. Do not commit, push, merge, or release unless requested. `cz.yaml` holds the version; `cz bump` selects it and creates the version commit and tag. It does not generate changelog notes: run `pwsh.exe -File .\scripts\cliff.ps1` to create `docs/CHANGELOG.myst.md` from Conventional Commits and tags using `cliff.toml`. See the [release procedure](human-workflow.myst.md) for the exact sequence. A release baseline tag matching `cz.yaml` must exist before the first bump, and a normal bump requires an eligible conventional commit after that tag. `NO_COMMITS_FOUND` means no bump was made; do not use `--allow-no-commit` unless a version-only release was explicitly requested.
 
 ### Azure DevOps pull request workflow
 

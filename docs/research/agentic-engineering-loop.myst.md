@@ -7,11 +7,12 @@ keywords:
   - evidence
   - deterministic-checks
   - engineering-workflow
-status: "Stale"
 ---
 (agentic-engineering-loop)=
 
 # Agentic engineering loop
+
+**Status:** Stale — content may be outdated; verify details before relying on them.
 
 This repository treats agentic engineering as an iterative evidence process, not as a sequence of successful-looking tool calls. Agents can propose hypotheses and changes; explicit contracts define acceptance; executable evidence tests the proposed change against those contracts; counterexamples refine the implementation or the contract.
 
@@ -80,7 +81,7 @@ Generate from the intended source set, include the authored sources and their ge
 
 ## Related guidance
 
-- [Research philosophy](../../README.md#research-philosophy)
+- [Research philosophy](../../README.md#the-core-idea)
 - [Agent workflow](../workflow/agent-workflow.myst.md)
 - [Documentation compiler/AST plan](documentation-compiler-spike-plan.myst.md)
 - [Documentation-hygiene ADR](../ADR/0002-documentation-hygiene.myst.md)

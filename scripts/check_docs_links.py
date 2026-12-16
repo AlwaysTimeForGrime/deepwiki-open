@@ -64,6 +64,64 @@ def _strip_fragment(refuri: str) -> tuple[str, str | None]:
     return refuri, None
 
 
+_MYST_TARGET_RE = re.compile(r"^\(([^)]+)\)\s*=$")
+_HEADING_RE = re.compile(r"^#{1,6}\s+(.*)$")
+_MD_SUFFIXES = {".md"}
+
+
+def _slugify_heading(text: str) -> str:
+    """GitHub/MyST-style heading slug: lowercase, punctuation stripped, spaces to dashes."""
+    text = re.sub(r"[`*_[\]]", "", text).strip().lower()
+    text = re.sub(r"[^\w\s-]", "", text, flags=re.UNICODE)
+    return re.sub(r"[\s_]+", "-", text).strip("-")
+
+
+def _anchors_for(path: Path) -> set[str]:
+    """Collect linkable anchors: ATX heading slugs (with dedup suffixes) and MyST ``(name)=`` targets."""
+    anchors: set[str] = set()
+    slug_counts: dict[str, int] = {}
+    in_fence = False
+    fence_marker = ""
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return anchors
+    for line in lines:
+        stripped = line.lstrip()
+        if stripped.startswith("```") or stripped.startswith("~~~"):
+            marker = stripped[:3]
+            if not in_fence:
+                in_fence, fence_marker = True, marker
+            elif marker == fence_marker:
+                in_fence = False
+            continue
+        if in_fence:
+            continue
+        target = _MYST_TARGET_RE.match(stripped)
+        if target:
+            anchors.add(target.group(1).strip())
+            continue
+        heading = _HEADING_RE.match(stripped)
+        if heading:
+            slug = _slugify_heading(heading.group(1))
+            if not slug:
+                continue
+            count = slug_counts.get(slug, 0)
+            slug_counts[slug] = count + 1
+            anchors.add(slug if count == 0 else f"{slug}-{count}")
+    return anchors
+
+
+_anchor_cache: dict[Path, set[str]] = {}
+
+
+def _cached_anchors(path: Path) -> set[str]:
+    resolved = path.resolve()
+    if resolved not in _anchor_cache:
+        _anchor_cache[resolved] = _anchors_for(resolved)
+    return _anchor_cache[resolved]
+
+
 def check_links_in_file(file_path: Path) -> list[str]:
     """Parse one file and return a list of human-readable broken-link errors."""
     errors: list[str] = []
@@ -144,12 +202,28 @@ def _markdown_link_errors(file_path: Path) -> list[str]:
 
         for raw in targets:
             refuri = raw[1:-1] if raw.startswith("<") and raw.endswith(">") else raw
-            path_part, _frag = _strip_fragment(refuri)
-            if not path_part or _is_absolute_url(path_part):
+            path_part, frag = _strip_fragment(refuri)
+            if _is_absolute_url(path_part):
+                continue
+            if not path_part:
+                # Intra-page anchor (e.g. [text](#section)); validate against this file.
+                if frag and frag not in _cached_anchors(file_path):
+                    errors.append(
+                        f"{file_path}:{lineno}: broken anchor: #{frag}"
+                    )
                 continue
             target = (base_dir / path_part).resolve()
             if not target.exists():
                 errors.append(f"{file_path}:{lineno}: broken link: {refuri}")
+                continue
+            if (
+                frag
+                and target.suffix in _MD_SUFFIXES
+                and frag not in _cached_anchors(target)
+            ):
+                errors.append(
+                    f"{file_path}:{lineno}: broken anchor: {refuri}"
+                )
     return errors
 
 

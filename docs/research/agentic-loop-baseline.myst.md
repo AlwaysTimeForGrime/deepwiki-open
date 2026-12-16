@@ -6,11 +6,12 @@ keywords:
   - agentic-engineering
   - baseline
   - evidence
-status: "Stale"
 ---
 (ado-agentic-loop-pilot-baseline)=
 
 # Azure DevOps agentic-loop pilot baseline
+
+**Status:** Stale — point-in-time observation; verify details before relying on them.
 
 This is the first end-to-end ADO pilot observation, not a before/after comparison. One successful run establishes a baseline; it does not show that the loop improved engineering outcomes.
 

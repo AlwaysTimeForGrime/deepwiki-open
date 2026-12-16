@@ -84,5 +84,5 @@ statement is narrower: **equal-weight fusion helps only when the dense retriever
 is weak at rank 1, and hurts when it is strong.** Any hybrid claim needs the
 embedder named, which the earlier version of this record did not require.
 
-Graph state after the sweep: `Chunk.embedding` is `voyage-4-large` @1024,
+Graph state after the sweep: `Chunk.embedding` is `voyage-4-large` `@1024`,
 `embedding_model = 'voyage/voyage-4-large'`.

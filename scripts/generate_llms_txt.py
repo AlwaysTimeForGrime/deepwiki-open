@@ -37,7 +37,7 @@ _STATUS_PATTERNS = (
         re.IGNORECASE | re.MULTILINE,
     ),
 )
-_EXCLUDED_STATUS_PREFIXES = ("superseded", "deprecated")
+_EXCLUDED_STATUS_PREFIXES = ("superseded", "deprecated", "stale")
 _LLMS_FALSE_VALUES = {"false", "no", "off", "exclude"}
 
 SECTIONS: list[tuple[str, list[tuple[str, str, str | None]]]] = [
@@ -85,7 +85,7 @@ def _extract_title_and_desc(content: str, fallback_title: str) -> tuple[str, str
                 stripped = next_line.strip()
                 if stripped.startswith(">"):
                     stripped = stripped.lstrip("> ").strip()
-                if stripped and not stripped.startswith(("-", "#", "`", "<!--")):
+                if stripped and not stripped.startswith(("-", "#", "`", "<!--", ":")):
                     desc = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", stripped)
                     break
             break

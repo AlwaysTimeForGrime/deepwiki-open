@@ -95,3 +95,9 @@ package_module_name_map = { "perplexityai" = "perplexity" }
 # never by the bench process itself.
 [tool.deptry.per_rule_ignores]
 DEP001 = ["psutil", "google"]
+
+[tool.pyrefly]
+project-includes = [
+    "**/*.py*",
+    "**/*.ipynb",
+]

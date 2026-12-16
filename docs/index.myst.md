@@ -31,12 +31,10 @@ Archive material under `docs/archive/` and `docs/scratchpad/` is excluded.
 
 ## reference
 
-- [Documentation Links](reference/links.myst.md) - ::::{tab-set}
+- [Documentation Links](reference/links.myst.md)
 
 ## research
 
-- [Agentic engineering loop](research/agentic-engineering-loop.myst.md) - This repository treats agentic engineering as an iterative evidence process, not as a sequence of successful-looking tool calls. Agents can propose hypotheses and changes; explicit contracts define acceptance; executable evidence tests the proposed change against those contracts; counterexamples refine the implementation or the contract.
-- [Azure DevOps agentic-loop pilot baseline](research/agentic-loop-baseline.myst.md) - This is the first end-to-end ADO pilot observation, not a before/after comparison. One successful run establishes a baseline; it does not show that the loop improved engineering outcomes.
 - [Documentation Compiler/AST Spike Plan](research/documentation-compiler-spike-plan.myst.md) - The MyST migration is decided for authored documentation under `docs/` except `docs/scratchpad/`; it is not yet complete. This plan evaluates compiler-backed tooling and does not reopen that migration decision.
 - [Graph pipeline](research/graph-pipeline.myst.md) - The repository now carries its own code graph: a compiler-backed set of nodes and
 - [Python SCIP toolchain recommendation](research/python-scip-toolchain.myst.md) - Use **Pyrefly as the SCIP producer** for the Python investigation workflow. `scip-python` was tested and dropped: its bundled Pyright rejected the configured Python 3.14 version and resolved Python 3.11 standard-library symbols, and the generated index used an unspecified position encoding the consumer cannot read. The experiment now carries a single SCIP arm, so there is no producer-vs-producer comparison left to interpret. This does not prove that Pyrefly's environment resolution or index coverage is complete.

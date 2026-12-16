@@ -111,5 +111,5 @@ Compliance is confirmed by:
 - [Task configuration](https://moonrepo.dev/docs/config/project)
 - [Workspace configuration](https://moonrepo.dev/docs/config/workspace)
 - [ADR 0002: Documentation hygiene](0002-documentation-hygiene.myst.md)
-- [README.md — Moonrepo tasks](../../README.md#moonrepo-tasks)
+- [README.md — Moonrepo tasks](../../README.md#development)
 - [docs/moon-integration.myst.md](../tooling/moon-integration.myst.md)

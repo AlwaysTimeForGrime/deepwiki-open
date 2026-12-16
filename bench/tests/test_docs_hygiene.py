@@ -23,7 +23,7 @@ def load_script(name: str) -> ModuleType:
 
 
 def _is_superseded_doc(path: Path) -> bool:
-    """Match the generator's superseded/deprecated and llms opt-out rules."""
+    """Match the generator's superseded/deprecated/stale and llms opt-out rules."""
     text = path.read_text(encoding="utf-8-sig")
     front = re.match(r"\A---\s*\n(.*?)\n---\s*(?:\n|\Z)", text, re.DOTALL)
     if front:
@@ -37,7 +37,9 @@ def _is_superseded_doc(path: Path) -> bool:
                 return True
             if key == "superseded_by" and value:
                 return True
-            if key == "status" and value.lower().startswith(("superseded", "deprecated")):
+            if key == "status" and value.lower().startswith(
+                ("superseded", "deprecated", "stale")
+            ):
                 return True
     for pattern in (
         r"^\s*(?:>\s*)?(?:[-*]\s*)?\*\*Status:\*\*\s*(.+?)\s*$",
@@ -45,7 +47,7 @@ def _is_superseded_doc(path: Path) -> bool:
     ):
         match = re.search(pattern, text, re.IGNORECASE | re.MULTILINE)
         if match and match.group(1).strip().lower().startswith(
-            ("superseded", "deprecated")
+            ("superseded", "deprecated", "stale")
         ):
             return True
     return False
@@ -151,6 +153,9 @@ def test_superseded_pages_are_excluded(tmp_path: Path) -> None:
     (adr_dir / "deprecated.myst.md").write_text(
         "# Deprecated\n\n- **Status:** Deprecated\n", encoding="utf-8"
     )
+    (adr_dir / "stale.myst.md").write_text(
+        "---\nstatus: Stale\n---\n\n# Stale page\n", encoding="utf-8"
+    )
 
     assert generator.main(["--repo", str(tmp_path)]) == 0
     index = (docs_dir / "llms.txt").read_text(encoding="utf-8")
@@ -162,6 +167,7 @@ def test_superseded_pages_are_excluded(tmp_path: Path) -> None:
         "ADR/body.myst.md",
         "ADR/flag.myst.md",
         "ADR/deprecated.myst.md",
+        "ADR/stale.myst.md",
     ):
         assert f"]({rel})" not in index
         assert f"<!-- source: docs/{rel} -->" not in full
