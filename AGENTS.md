@@ -5,6 +5,11 @@
   - [Available Repository & System Tools](#available-repository-system-tools)
     - [Agent Execution Rules](#agent-execution-rules)
     - [Commit Metadata for Reporting](#commit-metadata-for-reporting)
+  - [Cerberus Monorepo](#cerberus-monorepo)
+    - [Project Structure](#project-structure)
+    - [Why Not a uv Workspace?](#why-not-a-uv-workspace)
+    - [Working with Individual Projects](#working-with-individual-projects)
+    - [moonrepo](#moonrepo)
   - [bench/AGENTS.md](bench/AGENTS.md)
   - [docs/AGENTS.md](docs/AGENTS.md)
   - [inference/AGENTS.md](inference/AGENTS.md)
@@ -62,19 +67,53 @@ The following CLI tools are installed in this environment (note: repo-level conf
 - **Release safety:** `cz bump` changes the version/changelog and creates a Git commit and tag; run it only when explicitly requested and after a release baseline exists.
 - See [the agent workflow](docs/workflow/agent-workflow.myst.md) for the end-to-end agent checklist.
 
-<!-- OPENWIKI:START -->
+## Cerberus Monorepo
 
-## OpenWiki
+Cerberus is a Python monorepo of three independent uv projects that share a repository but **cannot share dependencies** due to conflicting package requirements. Each project maintains its own virtual environment and lockfile.
 
-This repository has a generated `openwiki/` evidence index. It is optional just-in-time context, not required startup reading.
+### Project Structure
 
-- Do not enumerate, preload, or search wikis at task start. Use retrieval when the user asks for it, when unfamiliar architecture or dependency behavior materially affects the task, or when source inspection leaves an important uncertainty. Stop once the question is grounded.
-- When those conditions apply and OpenWiki retrieval tools are available, use `openwiki_search` for just-in-time context and `openwiki_read` for the relevant complete sections. If search returns `workspace_required`, ask which listed workspace to use and retry with its ID.
-- Use `openwiki_list_workspaces` or `openwiki_list_wikis` when workspace membership itself needs to be discovered.
-- If the retrieval tools are unavailable, read `openwiki/quickstart.md` and follow its links to the relevant pages.
-- Treat source code and tests as authoritative. A brief's unknowns and review items are verification gaps, not automatic requirements.
-- Prefer the narrowest quiet validation that proves the changed behavior. Preserve complete failure output.
+| Project | Directory | Purpose | Python |
+|---------|-----------|---------|--------|
+| `cerberus-api` | `api/` | Backend API - smart code analysis and AI-powered documentation generation | 3.14 |
+| `cerberus-bench` | `bench/` | Reusable evaluation bench for codebase intelligence research | 3.14 |
+| `cerberus-inference` | `inference/` | Client for local inference endpoints (rerank, tokenize) | 3.11 (`<3.12`) |
 
-Use the repository's documented maintenance process to refresh generated pages after source changes. Check its configuration and completed runs before relying on automatic updates. Do not hand-edit generated OpenWiki pages unless explicitly asked; prefer updating source code/docs and letting OpenWiki regenerate.
+### Why Not a uv Workspace?
 
-<!-- OPENWIKI:END -->
+uv workspaces require a single shared `uv.lock` and `.venv`, which means all members must use compatible dependency versions. Since `api/`, `bench/`, and `inference/` have **conflicting dependency requirements**, they cannot be combined into a uv workspace. Each project is an independent uv project with its own lockfile and virtual environment.
+
+### Working with Individual Projects
+
+Each subproject is a standalone uv project. Run uv commands with `--project`:
+
+```powershell
+# Sync all projects
+uv sync --project api
+uv sync --project bench
+uv sync --project inference
+
+# Run tests in a specific project
+uv run --project api -m pytest
+uv run --project bench -m pytest
+uv run --project inference -m pytest
+
+# Add a dependency to a specific project
+uv add --project api <package>
+```
+
+Or use the VS Code tasks defined in `cerberus.code-workspace`:
+- `uv sync api` / `uv sync bench` / `uv sync inference`
+- `uv sync all` (syncs all three)
+
+### moonrepo
+
+Moonrepo is configured in `.moon/workspace.yml` and tracks all four projects: `root`, `docs`, `api`, `bench`, `inference`.
+
+Run moon tasks from the repo root:
+```powershell
+moon run api:tests
+moon run bench:tests
+moon run inference:tests
+moon run root:tests   # runs api:tests + bench:tests
+```

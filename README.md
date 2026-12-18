@@ -70,6 +70,24 @@ Moonrepo provides the repository task graph and affected-based CI selection. The
 
 `tests/` contains repository-authored tests. See [tests/pytest.ini](tests/pytest.ini) for suite configuration and [docs/agent-workflow.myst.md](docs/workflow/agent-workflow.myst.md) for the agent workflow.
 
+### VS Code
+
+Open `cerberus.code-workspace` for a multi-root workspace that configures each project with its own Python interpreter (`.venv`) and debugging configurations.
+
+The workspace enables Microsoft's Python Environments extension (`ms-python.vscode-python-envs`, setting `python.useEnvironmentsExtension: true`). Each project has its own `.vscode/settings.json` with `python.defaultInterpreterPath` pointing at its `.venv`, so Test Explorer discovers each project with its own interpreter:
+
+- `api/.vscode/settings.json` — `../tests` (the API test suite lives at the repo root `tests/`)
+- `bench/.vscode/settings.json` — `bench/tests` via `pyproject.toml` `testpaths`
+- `inference/.vscode/settings.json` — `inference/tests`
+
+Do not set a global `python.testing.pytestArgs` at the workspace root; that makes one interpreter collect every project and breaks imports (e.g. `neo4j`, `inference`). The root folder disables pytest discovery; `scripts/` and root tooling are designed to work with any Python 3 and can use the global interpreter.
+
+Individual folder opening is also supported - each subfolder has its own `pyproject.toml` and will use its own `.venv` automatically.
+
+### Devin
+
+Devin reads each subproject's `pyproject.toml` independently. The `deepwiki` MCP server is configured in `.opencode/opencode.json` and works on public repos. For org-level Devin MCP tools (`generate_wiki`, `list_wiki_repos`), use `scripts/devin-mcp-call.ps1` with your `DEVIN_API_KEY`.
+
 ## Status
 
 Cerberus is an evolving research workstream and proof-of-concept, not a finished product or a finalized architecture. Its direction is to build a strict, rebuildable repository IR first, then adapt local intelligence around the developer and escalate deliberately when local evidence or capability runs out. The ambition is broad; the first proving ground is Python.

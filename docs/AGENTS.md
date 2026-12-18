@@ -33,7 +33,6 @@ Read the guidance or plan relevant to your task:
 ### Tooling
 
 - [Moonrepo integration](tooling/moon-integration.myst.md) — moon as task runner and monorepo manager.
-- [OpenWiki workflow](tooling/openwiki-workflow.myst.md) — regenerate the optional OpenWiki code wiki.
 
 ### Reference
 

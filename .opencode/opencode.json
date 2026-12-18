@@ -21,6 +21,15 @@
         "cwd": ".",
         "protocol": "legacy",
         "disabled": false
+      },
+      "devin-mcp": {
+        "type": "remote",
+        "url": "https://mcp.devin.ai/mcp",
+        "enabled": true,
+        "headers": {
+          "Authorization": "Bearer {env:DEVIN_PAT}",
+          "X-Org-Id": "org-512f9d4410d84d27f9b1b57a0b83726a"
+        }
       }
     }
   }

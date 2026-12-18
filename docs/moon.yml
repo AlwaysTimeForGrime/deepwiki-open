@@ -31,8 +31,17 @@ fileGroups:
 
 tasks:
   generate-llms:
-    command: python
+    command: uv
     args:
+      - run
+      - --project
+      - bench
+      - --preview-features
+      - lockfile-format-check
+      - --locked
+      - --extra
+      - test
+      - python
       - scripts/generate_llms_txt.py
     inputs:
       - '@group(docs-contract)'

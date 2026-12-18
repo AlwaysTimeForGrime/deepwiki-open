@@ -3,6 +3,7 @@ projects:
   docs: docs
   api: api
   bench: bench
+  inference: inference
 
 vcs:
   defaultBranch: main

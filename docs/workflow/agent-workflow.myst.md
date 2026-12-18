@@ -41,7 +41,6 @@ Use Codemap when it answers a concrete repository-navigation question; it is not
 - Use the environment named by the relevant instructions: `api/.venv` for API/retrieval work and `bench/.venv` for evaluation work. Prefer the repository's existing `uv` commands; do not globally install project dependencies.
 - For active authored documentation, use `*.myst.md` and follow [the migration plan](../research/documentation-compiler-spike-plan.myst.md). Keep agent-router `AGENTS.md` files as plain Markdown. The migration scope excludes `docs/scratchpad/`.
 - When documentation changes affect generated indexes, run `moon run docs:generate-llms`; do not hand-edit generated output.
-- For the separate repository OpenWiki wiki, follow the [OpenWiki workflow](../tooling/openwiki-workflow.myst.md) for its ADO-side regeneration lifecycle and current GitHub automation boundary.
 
 The root `AGENTS.md` remains plain Markdown and is excluded from the MyST site. Its standard heading-fragment links trigger MyST's advisory about implicit targets; adding MyST-only `(label)=` anchors would make those markers visible to CommonMark readers. Use explicit labels for headings in authored `.myst.md` pages.
 

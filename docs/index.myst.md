@@ -47,7 +47,6 @@ Archive material under `docs/archive/` and `docs/scratchpad/` is excluded.
 ## tooling
 
 - [Moonrepo integration](tooling/moon-integration.myst.md) - This repository uses moonrepo as its task runner and monorepo management tool. Moon orchestrates the documentation hygiene checks, test execution, and PR workflow across the workspace.
-- [OpenWiki workflow](tooling/openwiki-workflow.myst.md)
 
 ## workflow
 

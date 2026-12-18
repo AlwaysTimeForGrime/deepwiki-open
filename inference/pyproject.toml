@@ -2,7 +2,7 @@
 name = "inference"
 version = "0.1.0"
 description = "Client for the local inference endpoints (rerank, tokenize)."
-requires-python = ">=3.12"
+requires-python = ">=3.11,<3.12"
 dependencies = ["httpx>=0.27"]
 
 [project.scripts]

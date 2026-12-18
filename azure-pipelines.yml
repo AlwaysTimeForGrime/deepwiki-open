@@ -94,6 +94,9 @@ steps:
 - script: '"$(uvExe)" sync --project bench --locked --extra test --python 3.13'
   displayName: Install locked documentation dependencies
 
+- script: '"$(uvExe)" sync --project api --locked --extra dev --python 3.13'
+  displayName: Install locked API test dependencies
+
 
 - task: PowerShell@2
   displayName: Run ADO PR helper unit tests
@@ -106,7 +109,7 @@ steps:
       $evidencePath = Join-Path $env:BUILD_ARTIFACTSTAGINGDIRECTORY 'agent-run-evidence'
       New-Item -ItemType Directory -Path $evidencePath -Force | Out-Null
       $report = Join-Path $evidencePath 'ado-pr-tests.xml'
-      & "$(uvExe)" run --no-project --with "pytest==9.2.0" --with "python-dotenv==1.2.4" --python 3.13 python -m pytest tests/test_ado_pr.py --junitxml $report
+      & "$(Build.SourcesDirectory)\api\.venv\Scripts\python.exe" -m pytest tests/test_ado_pr.py --junitxml $report
       $exitCode = $LASTEXITCODE
       $status = if ($exitCode -eq 0) { 'passed' } else { 'failed' }
       Write-Host "##vso[task.setvariable variable=AdoPrTestStatus]$status"

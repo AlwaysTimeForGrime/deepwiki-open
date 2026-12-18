@@ -15,7 +15,8 @@
         "-ProfileName",
         "ado-mcp-full-profile"
       ],
-      "env": {}
+      "env": {},
+      "disabled": true
     }
   }
 }
