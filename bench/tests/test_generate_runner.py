@@ -126,7 +126,7 @@ class FakeGenerator:
         return _answer(prompt)
 
 
-def test_generate_runner_writes_scored_child_run(tmp_path: Path):
+def test_generate_runner_writes_scored_child_run(tmp_path: Path) -> None:
     parent, repo = _parent_run(tmp_path)
     generator = FakeGenerator()
 
@@ -222,7 +222,7 @@ def test_generate_runner_writes_scored_child_run(tmp_path: Path):
     }
 
 
-def test_generate_runner_uses_first_modules_and_is_deterministic(tmp_path: Path):
+def test_generate_runner_uses_first_modules_and_is_deterministic(tmp_path: Path) -> None:
     parent, _ = _parent_run(tmp_path)
     baseline = tmp_path / "baseline.json"
     baseline.write_text(
@@ -288,7 +288,7 @@ def test_generate_runner_uses_first_modules_and_is_deterministic(tmp_path: Path)
     assert second_prompts == first_prompts
 
 
-def test_generate_runner_prices_known_generators(tmp_path: Path):
+def test_generate_runner_prices_known_generators(tmp_path: Path) -> None:
     parent, _ = _parent_run(tmp_path)
 
     class PricedGenerator:

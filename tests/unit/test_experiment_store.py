@@ -10,14 +10,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 import experiment_store
 
 
-def test_schema_statements_are_whole_create_tables():
+def test_schema_statements_are_whole_create_tables() -> None:
     statements = experiment_store.statements()
 
     assert len(statements) >= 12
     assert all(statement.upper().startswith("CREATE TABLE") for statement in statements)
 
 
-def test_validate_accepts_a_minimal_bundle():
+def test_validate_accepts_a_minimal_bundle() -> None:
     bundle = {
         "experiment": {"name": "exp", "git_commit": "abc"},
         "arm": {"name": "arm", "config": {}},
@@ -32,14 +32,14 @@ def test_validate_accepts_a_minimal_bundle():
     assert experiment_store.validate_bundle(bundle) == []
 
 
-def test_validate_reports_missing_sections():
+def test_validate_reports_missing_sections() -> None:
     errors = experiment_store.validate_bundle({"experiment": {"name": "x"}, "queries": []})
 
     assert "arm.name is required" in errors
     assert "queries must be a non-empty list" in errors
 
 
-def test_validate_rejects_bad_judgment_labels():
+def test_validate_rejects_bad_judgment_labels() -> None:
     bundle = {
         "experiment": {"name": "exp"},
         "arm": {"name": "arm"},

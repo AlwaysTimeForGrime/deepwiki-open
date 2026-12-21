@@ -18,6 +18,7 @@ import os
 
 from neo4j import GraphDatabase
 
+# pyrefly: ignore[missing-import]
 from cerberus_bench.providers.live_transports import build_embedding_provider
 
 MODEL = "voyage-4-large"
@@ -38,6 +39,7 @@ def main() -> int:
     with driver.session(database="neo4j") as s:
         rows = [
             dict(r)
+            # pyrefly: ignore[bad-argument-type]
             for r in s.run(f"""
             MATCH (c:Chunk)
             WHERE c.`{args.property}` IS NULL
@@ -63,6 +65,7 @@ def main() -> int:
                 batch = rows[i : i + 200]
                 vecs = vectors[i : i + 200]
                 s.run(
+                    # pyrefly: ignore[bad-argument-type]
                     f"""
                     UNWIND $rows AS row
                     MATCH (c:Chunk {{path: row.path, chunk_index: row.idx}})
@@ -78,6 +81,7 @@ def main() -> int:
                 print(f"  {min(i + 200, len(rows))}/{len(rows)}", flush=True)
 
     with driver.session(database="neo4j") as s:
+        # pyrefly: ignore[bad-argument-type]
         s.run(f"""
             CREATE VECTOR INDEX {args.index} IF NOT EXISTS
             FOR (c:Chunk) ON (c.`{args.property}`)
@@ -88,6 +92,7 @@ def main() -> int:
             "SHOW VECTOR INDEXES YIELD name, state WHERE name = $n RETURN state",
             n=args.index,
         ).single()
+        # pyrefly: ignore[unsupported-operation]
         print(args.index, state["state"])
     driver.close()
     return 0

@@ -7,7 +7,7 @@ from cerberus_bench.evaluators.relationships import (
 )
 
 
-def test_relationship_metrics_score_set_precision_recall_and_f1():
+def test_relationship_metrics_score_set_precision_recall_and_f1() -> None:
     result = relationship_metrics(
         {"A": ["B", "C"], "B": ["C"]},
         {"A": ["B", "D"], "B": ["C"]},
@@ -26,14 +26,14 @@ def test_relationship_metrics_score_set_precision_recall_and_f1():
     }
 
 
-def test_relationship_evaluator_accepts_one_direct_expected_and_generated_mapping():
+def test_relationship_evaluator_accepts_one_direct_expected_and_generated_mapping() -> None:
     result = RelationshipEvaluator().evaluate({"A": ["B"]}, {"A": ["B", "C"]})
 
     assert result.per_query["relationships"]["true_positives"] == 1.0
     assert result.metrics["precision"] == pytest.approx(0.5)
 
 
-def test_relationship_evaluator_handles_cached_mappings_and_empty_expected_set():
+def test_relationship_evaluator_handles_cached_mappings_and_empty_expected_set() -> None:
     result = RelationshipEvaluator().evaluate(
         {"q1": {"A": ["B"]}, "q2": {}},
         {"q1": {"A": ["B"]}, "q2": {"X": ["Y"]}},
@@ -50,7 +50,7 @@ def test_relationship_evaluator_handles_cached_mappings_and_empty_expected_set()
     assert result.per_query["q2"]["recall"] == 1.0
 
 
-def test_operation_summary_counts_status_cache_and_cost_from_plain_mappings():
+def test_operation_summary_counts_status_cache_and_cost_from_plain_mappings() -> None:
     rows = [
         {"status": "ok", "cache_hit": True, "cost_usd": 0.0},
         {"status": "ok", "cache_hit": False, "estimated_cost": 0.12},
@@ -67,7 +67,7 @@ def test_operation_summary_counts_status_cache_and_cost_from_plain_mappings():
     }
 
 
-def test_operational_evaluator_aggregates_runs_and_defines_empty_input():
+def test_operational_evaluator_aggregates_runs_and_defines_empty_input() -> None:
     result = OperationalEvaluator().evaluate(
         [
             {"status": "ok", "cache_hit": True, "cost_usd": 0.0},

@@ -142,6 +142,7 @@ class LiveEmbeddingProvider:
             for batch in _batch_texts(values):
                 kwargs = {"model": self.model, "input": batch}
                 if self.dimensions is not None:
+                    # pyrefly: ignore[bad-assignment]
                     kwargs["dimensions"] = self.dimensions
                 response = client.embeddings.create(**kwargs)
                 self.requests += 1

@@ -13,6 +13,7 @@ after parsing, before deriving anything.
 from __future__ import annotations
 
 
+# pyrefly: ignore[implicit-any-parameter]
 def ref_def_overlap(index) -> tuple[int, int, int]:
     """(definitions, references, references that resolve to a definition)."""
     defs = {
@@ -30,6 +31,7 @@ def ref_def_overlap(index) -> tuple[int, int, int]:
     return len(defs), len(refs), len(refs & defs)
 
 
+# pyrefly: ignore[implicit-any-parameter]
 def require_consistent(index, scip: str) -> None:
     """Refuse to run when references mostly resolve to nothing."""
     defs, refs, overlap = ref_def_overlap(index)

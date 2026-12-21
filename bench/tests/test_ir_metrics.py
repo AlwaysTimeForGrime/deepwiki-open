@@ -3,7 +3,7 @@ import pytest
 from cerberus_bench.ir_metrics import evaluate_ir_metrics
 
 
-def test_evaluate_ir_metrics_aggregate_and_per_query():
+def test_evaluate_ir_metrics_aggregate_and_per_query() -> None:
     qrels = {"q1": {"a": 1, "b": 1}, "q2": {"c": 1}}
     run = {"q1": ["x", "a", "b"], "q2": ["x", "c"]}
 
@@ -20,7 +20,7 @@ def test_evaluate_ir_metrics_aggregate_and_per_query():
     )
 
 
-def test_evaluate_ir_metrics_includes_query_without_results():
+def test_evaluate_ir_metrics_includes_query_without_results() -> None:
     result = evaluate_ir_metrics(
         {"found": {"a": 1}, "missing": {"b": 1}},
         {"found": ["a"]},

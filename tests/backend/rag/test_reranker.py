@@ -17,7 +17,7 @@ class FakeResponse:
     status_code = 200
     headers: dict = {}
 
-    def __init__(self, scores: dict[int, float]):
+    def __init__(self, scores: dict[int, float]) -> None:
         self._scores = scores
 
     def raise_for_status(self) -> None:

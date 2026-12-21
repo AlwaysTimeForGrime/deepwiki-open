@@ -6,7 +6,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-from rich.box import ASCII, ROUNDED
+from rich.box import ASCII, ROUNDED, Box
 from rich.console import Console
 from rich.panel import Panel
 from rich.table import Table
@@ -34,7 +34,7 @@ def error_console(*, plain: bool = False) -> Console:
     )
 
 
-def _box(plain: bool):
+def _box(plain: bool) -> Box:
     return ASCII if plain else ROUNDED
 
 

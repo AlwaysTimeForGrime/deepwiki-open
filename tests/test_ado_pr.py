@@ -247,7 +247,7 @@ class PrResolutionTests(unittest.TestCase):
 
 
     @patch("ado_pr._current_branch", side_effect=AdoError("Run this operation from a topic branch"))
-    def test_omitted_pr_id_on_main_fails_closed(self, _):
+    def test_omitted_pr_id_on_main_fails_closed(self, _) -> None:
         with self.assertRaisesRegex(AdoError, "topic branch"):
             resolve_pr_id(Mock(), "repo-id", None)
 

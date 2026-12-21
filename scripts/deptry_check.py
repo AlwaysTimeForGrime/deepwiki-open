@@ -1,4 +1,4 @@
-"""Run Deptry for the API and bench projects."""
+"""Run Deptry for the bench project."""
 
 from __future__ import annotations
 
@@ -8,7 +8,6 @@ import sys
 from pathlib import Path
 
 PROJECTS = (
-    ("api", "api/pyproject.toml"),
     ("bench", "bench/pyproject.toml"),
 )
 

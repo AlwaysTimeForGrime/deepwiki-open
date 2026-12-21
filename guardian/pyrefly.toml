@@ -1,0 +1,63 @@
+project-includes = ["**/*.py", "**/*.pyi"]
+
+disable-search-path-heuristics = true
+skip-lsp-config-indexing = false
+
+project-excludes = [
+  ".venv",
+  ".venv/**",
+  "**/.venv/**",
+  "**/.venv/**",
+  "**/__pycache__/**",
+  "**/.pytest_cache/**",
+  "**/.ruff_cache/**",
+  "**/build/**",
+  "**/dist/**",
+  "**/out/**",
+  "**/tests/**",
+  "**/results/**",
+  "**/guardian_results/**",
+  "**/typings/**",
+  "**/uv/cache/**",
+  "**/AppData/Local/uv/**",
+
+]
+
+search-path = ["../typings", "src"]
+recursion-overflow-handler = "break-with-placeholder"
+recursion-depth-limit = 25
+infer-param-types-from-docstring = true
+treat-all-caps-as-final = true
+infer-return-types = "checked"
+check-unannotated-defs = true
+infer-with-first-use = true
+skip-interpreter-query = true
+site-package-path = [".venv/Lib/site-packages"]
+python-version = "3.12"
+python-platform = "win32"
+preset = "strict"
+
+
+replace-imports-with-any = [
+  "mlflow.langchain.*",
+  "mpmath.*",
+  "sympy.*",
+  "databricks.*",
+  "hive_metastore.*",
+  "pyiceberg.*",
+  "torch._inductor.*",
+  "IPython.*",
+  "transformers.models.*",
+  "mlflow.*",
+  "torch._dynamo.*",
+  "torch.profiler.*",
+  "torch.onnx.*",
+  "torch.export.*",
+  "torch.distributed.*",
+  "torch.testing.*",
+  "torch.fx.*",
+  "dill.*",
+]
+
+[errors]
+unused-ignore = false

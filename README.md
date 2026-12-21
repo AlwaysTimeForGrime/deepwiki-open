@@ -8,7 +8,7 @@ Cerberus combines complementary evidence:
 
 - **SCIP** provides indexed symbol identities and occurrences.
 - **Concrete syntax (cAST)** grounds symbols and relationships in source constructs and locations.
-- **Language servers and type checkers**, including Pyrefly and BasedPyright in the Python direction, contribute resolved references, type information, and other supported answers.
+- **Language servers and type checkers**, including Pyrefly in the Python direction, contribute resolved references, type information, and other supported answers.
 
 Cerberus joins these into a repository IR with explicit relationship semantics. Its graph is derived state: change the code and rebuild the representation. The graph is for established facts and deriving conclusions from *facts*, eliminating the need for confidence scoring or model-generated guesses. No probabilistic edge is promoted to fact merely because a model considers it likely.
 
@@ -53,12 +53,13 @@ The project makes room for original ideas and methods drawn from published work.
 - `bench/` — benchmark package, graph construction, retrieval experiments, and evaluations.
 - `api/` — API and retrieval components.
 - `inference/` — inference service client and benchmarking tools.
+- `guardian/` — Guardian tool-authorization evaluation harness.
 - `docs/ADR/` — architectural and research decisions.
 - `docs/llms.txt` and `docs/llms-full.txt` — generated documentation indexes.
 
 ## Development
 
-Moonrepo provides the repository task graph and affected-based CI selection. The configured projects are the repository root, `docs/`, `api/`, and `bench/`; Python suites run in their own `uv` environments.
+Moonrepo provides the repository task graph and affected-based CI selection. The configured projects are the repository root, `docs/`, `api/`, `bench/`, `inference/`, and `guardian/`; Python suites run in their own `uv` environments.
 
 - `npm ci` installs the pinned Moon CLI and MyST toolchain; add `node_modules/.bin` to `PATH` or use a globally installed `moon`.
 - `moon run api:test-unit` runs the offline API/repository unit slice.
@@ -79,6 +80,7 @@ The workspace enables Microsoft's Python Environments extension (`ms-python.vsco
 - `api/.vscode/settings.json` — `../tests` (the API test suite lives at the repo root `tests/`)
 - `bench/.vscode/settings.json` — `bench/tests` via `pyproject.toml` `testpaths`
 - `inference/.vscode/settings.json` — `inference/tests`
+- `guardian/.vscode/settings.json` — `guardian/tests` via `pyproject.toml` `testpaths`
 
 Do not set a global `python.testing.pytestArgs` at the workspace root; that makes one interpreter collect every project and breaks imports (e.g. `neo4j`, `inference`). The root folder disables pytest discovery; `scripts/` and root tooling are designed to work with any Python 3 and can use the global interpreter.
 

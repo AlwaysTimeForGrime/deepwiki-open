@@ -14,10 +14,10 @@ class FakeProvider:
     requests = 1
     input_tokens = 42
 
-    def embed_documents(self, texts):
+    def embed_documents(self, texts) -> list[list[float]]:
         return [[float(len(text) % 17 + 1), 1.0, 0.5] for text in texts]
 
-    def embed_queries(self, texts):
+    def embed_queries(self, texts) -> list[list[float]]:
         return [[float(len(text) % 17 + 1), 0.5, 1.0] for text in texts]
 
 
@@ -25,7 +25,7 @@ class FakeReranker:
     requests = 1
     input_tokens = 10
 
-    def rank(self, query, candidates, *, top_k):
+    def rank(self, query, candidates, *, top_k) -> list[int]:
         return list(reversed(range(min(top_k, len(candidates)))))
 
 

@@ -12,17 +12,26 @@ from pathlib import Path
 from typing import Any, ClassVar
 
 import click
+# pyrefly: ignore[missing-import]
 from cerberus_bench.logging_setup import setup_logging
 from rich.panel import Panel
 from rich.text import Text
 
+# pyrefly: ignore[missing-import]
 from cerberus_bench_cli import cli_render
+# pyrefly: ignore[missing-import]
 from cerberus_bench_cli.cli_bootstrap import register_bootstrap_commands
+# pyrefly: ignore[missing-import]
 from cerberus_bench_cli.cli_corpus import register_corpus_commands
+# pyrefly: ignore[missing-import]
 from cerberus_bench_cli.cli_environment import register_environment_commands
+# pyrefly: ignore[missing-import]
 from cerberus_bench_cli.cli_inspect import register_inspect_commands
+# pyrefly: ignore[missing-import]
 from cerberus_bench_cli.cli_questions import register_questions_commands
+# pyrefly: ignore[missing-import]
 from cerberus_bench_cli.cli_experiment import register_experiment_command
+# pyrefly: ignore[missing-import]
 from cerberus_bench_cli.cli_run import register_run_command
 
 FORMATS = ("table", "json", "jsonl", "csv")
@@ -48,6 +57,7 @@ class CliError(click.ClickException):
         # Click declares a class default but reads this override from the instance.
         self.__dict__["exit_code"] = exit_code
 
+    # pyrefly: ignore[missing-override-decorator]
     def show(self, file: Any = None) -> None:
         _ = file  # Click-compatible signature; Rich chooses the error stream.
         plain = "--plain" in sys.argv or "--no-color" in sys.argv
@@ -156,6 +166,7 @@ def _build_settings(
     selected_profile = profile or str(_cfg(raw, "bench.profile", "default"))
     profile_data = _cfg(raw, f"profiles.{selected_profile}", {})
     if not isinstance(profile_data, dict):
+        # pyrefly: ignore[implicit-any-empty-container]
         profile_data = {}
     merged = _deep_merge(raw, profile_data)
     base = config_path.parent.resolve() if config_path.parent != Path("") else Path.cwd()
@@ -284,6 +295,7 @@ def _emit_cli_error_json(code: str, message: str, hint: str | None) -> None:
 # shared command options
 
 
+# pyrefly: ignore[implicit-any-parameter]
 def common_options(func):
     func = click.option("--json", "json_flag", is_flag=True, help="Emit JSON on stdout.")(func)
     func = click.option("--format", "format_value", type=click.Choice(FORMATS), help="Output format.")(func)
@@ -325,6 +337,7 @@ class BenchGroup(click.Group):
         "Explore": ("inspect",),
         "Utility": ("completion",),
     }
+    # pyrefly: ignore[missing-override-decorator]
     def format_commands(self, ctx: click.Context, formatter: click.HelpFormatter) -> None:
         commands = {name: self.get_command(ctx, name) for name in self.list_commands(ctx)}
         seen: set[str] = set()

@@ -18,7 +18,7 @@ def write(tmp_path: Path, payload) -> Path:
     return path
 
 
-def test_eval30_export(tmp_path):
+def test_eval30_export(tmp_path) -> None:
     artifact = write(tmp_path, [{"question": "q", "vector": 2, "rerank": 1}])
 
     bundle = experiment_export.export_eval30(artifact, "exp", "voyage-3", "abc")
@@ -27,7 +27,7 @@ def test_eval30_export(tmp_path):
     assert experiment_store.validate_bundle(bundle) == []
 
 
-def test_chunk_ab_selects_the_arm(tmp_path):
+def test_chunk_ab_selects_the_arm(tmp_path) -> None:
     artifact = write(
         tmp_path,
         [{"query": "q", "vector": 3, "v13": 2, "flash": 1, "rho": 0.8}],
@@ -43,7 +43,7 @@ def test_chunk_ab_selects_the_arm(tmp_path):
     assert experiment_store.validate_bundle(bundle) == []
 
 
-def test_next_run_selects_the_arm(tmp_path):
+def test_next_run_selects_the_arm(tmp_path) -> None:
     artifact = write(
         tmp_path,
         {"calibration": [], "rerank": [{"question": "q", "rank_a": 1, "rank_b": 2, "spearman": 0.5}]},

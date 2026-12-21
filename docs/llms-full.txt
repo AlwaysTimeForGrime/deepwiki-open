@@ -2527,6 +2527,7 @@ Archive material under `docs/archive/` and `docs/scratchpad/` is excluded.
 - [Documentation router](AGENTS.md) - Read the guidance or plan relevant to your task:
 - [Changelog](CHANGELOG.myst.md) - All notable changes to this project will be documented in this file.
 - [Documentation site map](index.myst.md) - This page is auto-generated from the docs/ corpus by
+- [Pyrefly memory-leak patch notes](pyrefly-upstream-patch-memleak.myst.md) - Devin:
 
 ## ADR
 
@@ -2553,12 +2554,25 @@ Archive material under `docs/archive/` and `docs/scratchpad/` is excluded.
 
 - [Documentation Compiler/AST Spike Plan](research/documentation-compiler-spike-plan.myst.md) - The MyST migration is decided for authored documentation under `docs/` except `docs/scratchpad/`; it is not yet complete. This plan evaluates compiler-backed tooling and does not reopen that migration decision.
 - [Graph pipeline](research/graph-pipeline.myst.md) - The repository now carries its own code graph: a compiler-backed set of nodes and
+- [Pyrefly LSP memory accumulation investigation](research/pyrefly-mem-leak.myst.md) - Investigated pyrefly language-server memory growth in the Cerberus multi-root
+- [Pyrefly LSP memory growth — root-cause report](research/pyrefly-memleak-report.myst.md) - Detailed technical writeup of the pyrefly language-server memory growth
 - [Python SCIP toolchain recommendation](research/python-scip-toolchain.myst.md) - Use **Pyrefly as the SCIP producer** for the Python investigation workflow. `scip-python` was tested and dropped: its bundled Pyright rejected the configured Python 3.14 version and resolved Python 3.11 standard-library symbols, and the generated index used an unspecified position encoding the consumer cannot read. The experiment now carries a single SCIP arm, so there is no producer-vs-producer comparison left to interpret. This does not prove that Pyrefly's environment resolution or index coverage is complete.
 
 ## security
 
 - [Commit-keyed CodeQL on the GitHub mirror](security/codeql-commit-scan.myst.md) - The on-premises repository does not have GitHub Advanced Security. CodeQL runs
 - [Security scanning](security/security-scanning.myst.md) - The repository has two security layers: a fast secret scan in the pre-commit
+
+## superpowers › plans
+
+- [Guardian SageMaker Spot Training CLI Implementation Plan](superpowers/plans/2026-12-18-guardian-sagemaker-train.md) - **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+- [Pyrefly Monorepo Project Lifecycle & Live Sidebar Implementation Plan](superpowers/plans/2026-12-18-pyrefly-monorepo-project-sidebar.md) - **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+## superpowers › specs
+
+- [Guardian SageMaker Integration Realignment — Design](superpowers/specs/2026-12-18-guardian-sagemaker-managed-realignment-design.md) - _Date: 2026-12-18_
+- [Guardian SageMaker Spot Training CLI — Design](superpowers/specs/2026-12-18-guardian-sagemaker-train-design.md) - _Date: 2026-12-18_
+- [Pyrefly Monorepo Fork Project Lifecycle & Live Sidebar Design](superpowers/specs/2026-12-18-pyrefly-monorepo-project-sidebar-design.md) - Status: proposed, 2026-12-18
 
 ## tooling
 
@@ -2569,6 +2583,49 @@ Archive material under `docs/archive/` and `docs/scratchpad/` is excluded.
 - [Agent workflow](workflow/agent-workflow.myst.md) - This guide supplements the repository-wide agent instructions and the nearest `AGENTS.md` for the area being changed. See the human workflow for interactive workstation and pull-request operations.
 - [Git tooling for repository work](workflow/git-tooling.myst.md) - This guide records which installed Git helpers add value to this repository's agent workflow. They are optional conveniences, not dependencies of the project or correctness contracts.
 - [Human workflow](workflow/human-workflow.myst.md) - This guide covers the normal path from a local change to a validated pull request. The shorter agent workflow explains the non-interactive and worktree-safety rules for automated contributors. Repository-specific commands and constraints live in the root AGENTS.md.
+
+<!-- source: docs/pyrefly-upstream-patch-memleak.myst.md -->
+# Pyrefly memory-leak patch notes
+
+Devin:
+Server's been idle-stable at 594 MB WS / 825 MB PM — no drift at all. Combined with 7.6 GB free system-wide, that's about as clean a result as this gets.
+
+Final state: patches in C:\\Projects\\pyrefly (uncommitted, git diff ready), release binary running in the extension, research doc updated. Whenever you want to upstream it — issue draft is already in the doc, and the three patches split cleanly into separate PRs.
+
+Clinks:
+now, do you mind telling me, if this was just an unfortunate code path being exercised in pyrefly? due to my configuration? or was this a nuisance everyone felt?
+
+Devin:
+Mostly a real upstream bug — but your configuration determined how hard it hit you. Honest breakdown:
+
+Universal (would affect anyone):
+
+modified = true unconditionally for pythonPath is just wrong upstream code — it should have been set_if_changed like its siblings. Any client that sends pythonPath in a configuration response gets a forced invalidation.
+The ArcId pointer-identity comparison in invalidate_config is also a genuine upstream flaw — config reloads always look "changed" even when value-identical.
+Your-specific amplifier:
+
+The frequency of DidChangeConfiguration events came from python-envs' onDidChangeInterpreter firing on editor focus changes — that's an artifact of your extension stack (Python Environments + Pyrefly's overridePythonPath middleware). Users without python-envs, or with a stable interpreter, would see these events rarely or never.
+The cost per event scaled with your setup: 4 roots × search-path/site-package-path configs × ~400-package site-packages trees meant each spurious invalidation rebuilt a huge loader cache. A single small project would churn too, just cheaply enough not to notice.
+Evidence it's not just you: upstream #2452 described a near-identical setup and was only partially fixed (loader GC, not module eviction); #2970 is an open 100 GB report. Others hit variants of this — but probably fewer people run python-envs + multi-root + heavy deps simultaneously, which is why it presented as your problem rather than a flood of reports.
+
+So: the code path was always broken; your environment was the one exercising it relentlessly. That's also why the fix is upstreamable — the trigger and amplifier are real bugs regardless of who trips them.
+
+Existing issues covering adjacent/umbrella symptoms:
+
+- #2970 — "VS Code Extension uses 100GB of memory" (open) — likely the same umbrella
+- #5385 — "Memory consumption in Pylance integration" (open) — explicitly notes "memory is never clawed back," matches the retention side
+- #2637 — "Garbage collection for orphaned/downgraded module data in LSP" (open) — this is exactly our residual state.modules insert-only issue, filed as a feature request
+- #4209 — "Severe CPU usage caused by repeated file-watcher re-registration" (open) — adjacent churn, different mechanism
+- #2452 — closed; the loaders GC fix (f811110) that addressed only part of the mechanism
+- #4300 — closed refactor that unified invalidate/invalidate_config_and_validate_in_memory
+
+NOT covered — the specific bugs we found appear unreported:
+
+Unconditional modified = true for pythonPath/search_path/lsp_analysis_config in apply_client_configuration
+ArcId pointer-identity comparison making every config reload look changed in invalidate_config
+indexed_configs strong-ref retention of every config ArcId
+The record_body_scope debug_assert crash under -j 4
+So the honest answer: the symptom (memory growth) has open issues, and the module-retention half has #2637 — but nobody has filed the trigger/amplifier bugs, which are the ones your patches actually fix. That makes your issue/PR genuinely valuable: it converts a vague "memory grows" report into a specific, reproducible mechanism with a verified fix. The writeup in pyrefly-memleak-report.myst.md is basically issue-ready as-is.
 
 <!-- source: docs/reference/links.myst.md -->
 ---
@@ -2976,6 +3033,574 @@ or every mid-flight re-entry has to reason about a half-mutated artifact.
    the code they describe. If lexical retrieval is wanted, the field is the
    thing to change, not the fusion weight.
 
+<!-- source: docs/research/pyrefly-mem-leak.myst.md -->
+# Pyrefly LSP memory accumulation investigation
+
+## Summary
+
+Investigated pyrefly language-server memory growth in the Cerberus multi-root
+VS Code workspace (`cerberus.code-workspace`, folders: `bench`, `inference`,
+`guardian`, `scripts`). Two distinct phenomena were found:
+
+1. **Check churn** — repeated full-workspace rechecks triggered by
+   python-envs configuration events. Root-caused and mitigated.
+1. **Session memory accumulation** — each check pass allocates fresh solver
+   state that is never released; RSS climbs 2 → 6–11 GB across repeated
+   runs. CLI checks are bounded (≤400 MiB peak commit per project), so the
+   growth is specific to the LSP session path. Matches upstream issues
+   facebook/pyrefly#2452 and #2970.
+
+Environment: Windows, VS Code multi-root workspace, meta.pyrefly extension
+`1.5.9005` bundling pyrefly `1.6.0-dev.5` (dev build).
+
+## Symptoms
+
+- pyrefly.exe RSS grows to 6–11 GB during editing sessions and never returns
+  to baseline.
+- Growth correlates with *switching the active editor* between folders,
+  including to files already open (no `DidOpen`/`DidChange` events fire —
+  the trigger is environment resolution, not document events).
+- `page_full_retain` toggling did not change peak RSS; freed segments were
+  not the problem — the memory is live solver state.
+
+## Investigation
+
+### Phase 1: churn trigger
+
+Extension log (`meta.pyrefly` output channel) showed repeating cycles:
+
+- `Pyrefly binary selection` → `Client configuration applied` →
+  `DidChangeConfiguration` → `Invalidated config` →
+  `Cleared N dropped configs` → `Prepare to check N files` per folder.
+
+The trigger chain: python-envs emits `onDidChangeEnvironment` on active-file
+changes → pyrefly extension re-runs binary selection and pushes
+`DidChangeConfiguration` → pyrefly server invalidates **all four** project
+configs → full recheck of ~214 files.
+
+Each folder's `.vscode/settings.json` contained `pythonProjects` entries
+that duplicated the auto-registered folder projects, causing
+oscillating/duplicate environment resolution — every focus switch looked
+like an env change.
+
+**Fix:** deleted all four `.vscode/` directories; set
+`skip-lsp-config-indexing = true` in `guardian/pyrefly.toml` (matching the
+other three projects). Result: one binary selection, one populate pass per
+folder, one invalidation, then quiet. Churn eliminated.
+
+### Phase 2: allocator analysis (mimalloc)
+
+pyrefly.exe ships mimalloc `3.3.2` as a statically-linked Rust
+`#[global_allocator]`. An injected mimalloc `3.7.2` (import-table
+redirection of `malloc`/`free`/etc.) was tested with
+`MIMALLOC_SHOW_STATS=1`, `MIMALLOC_VERBOSE=1`, and
+`MIMALLOC_PAGE_FULL_RETAIN=0`.
+
+Exit stats showed:
+
+- Injected 3.7.2 served only ~7.9 MiB — internal Rust allocations bypass
+  the import table entirely; the redirect captures only CRT/thin calls.
+- Bundled 3.3.2 handled ~2.1 GiB peak commit for a ~4-minute session.
+- `page_full_retain=0` works (3.0 GiB purged at exit) but only reclaims
+  *freed* segments — it cannot shrink live working set.
+
+Conclusion: allocator tuning cannot fix memory pyrefly never frees. The
+mimalloc injection was removed from consideration; `MIMALLOC_*` env vars
+already govern the bundled allocator.
+
+### Phase 3: CLI vs LSP contrast (decisive experiment)
+
+`pyrefly check` run per project directory (fresh process each):
+
+| Project   | Files | Peak RSS  | Peak commit | Diagnostics |
+| --------- | ----- | --------- | ----------- | ----------- |
+| bench     | ~145  | 154.5 MiB | 307.2 MiB   | 14 errors   |
+| inference | ~20   | 47.2 MiB  | 86.2 MiB    | 0 errors    |
+| guardian  | ~46   | 171.3 MiB | 398.4 MiB   | 4 errors    |
+| scripts   | ~3+   | 107.9 MiB | 261.1 MiB   | 122 errors  |
+
+All four projects: **≤400 MiB peak commit**. Even keeping all four
+projects' state simultaneously without sharing would predict ~1 GiB, far
+below the observed 1.9 GiB baseline and nowhere near 6–11 GB climbs.
+
+**Conclusion:** the memory growth is LSP-session accumulation across
+repeated check passes — each `Prepare to check N files` cycle builds fresh
+solver/sourcedb state without releasing the previous. The checker core is
+bounded; the leak is in session state management.
+
+## Upstream correlation
+
+- **facebook/pyrefly#2452** — memory grows on every config change involving
+  `search-path`/`site-package-path`; near-identical setup (all four
+  `pyrefly.toml`s define both).
+- **facebook/pyrefly#2970** — open, unresolved 100 GB blowup.
+- **facebook/pyrefly#3088** — overload-resolution leak, fixed in #3089;
+  proof the solver itself can leak on certain code shapes.
+- **facebook/pyrefly#2302/#2174** — earlier LSP memory blowups, fixed in
+  0.52.x.
+
+The dev build `1.6.0-dev.5` does not contain a fix; both primary issues
+remain open upstream.
+
+## Secondary findings
+
+- `guardian/src/guardian/eval.py:426` — `anyio.run(lambda: ...)` produces
+  `bad-argument-type` (`() -> CoroutineType` vs `(Unknown) -> Awaitable`);
+  same TypeVarTuple/callable-inference weakness as the `start_soon` issue
+  (suppressed via `# pyrefly: ignore`).
+- `guardian` check reports `missing-module-attribute` for `transformers`
+  and `sagemaker` — `replace-imports-with-any` covers
+  `transformers.models.*` but not top-level `transformers` or `sagemaker.*`
+  (remote-training-only imports).
+- `scripts` check: 122 errors, dominated by `implicit-any-type-argument`
+  on bare `list[dict]`/`list[list]` under `preset = "strict"`;
+  `missing-import` cluster (`docutils`, `tree_sitter`, `tiktoken`,
+  `adalflow`, `api.*`) because `site-package-path` borrows
+  `inference/.venv` which lacks those deps.
+
+## Mitigations in place
+
+- Deleted per-folder `.vscode/settings.json` (stops python-envs
+  `pythonProjects` churn).
+- `skip-lsp-config-indexing = true` in `guardian/pyrefly.toml`.
+- `MIMALLOC_PAGE_FULL_RETAIN=0` (machine env) — safety net for freed
+  segments.
+- `scripts/` env assignment set explicitly in Python Environments UI.
+
+## Remaining options
+
+- `Restart pyrefly client` when RSS is uncomfortable — memory is entirely
+  session state.
+- `--workspace-indexing-limit` in `pyrefly.lspArguments` to cap per-pass
+  file counts (slows accumulation, doesn't stop it).
+- Fewer workspace folders — largest structural reduction in held state.
+- Upstream report with the CLI-vs-LSP contrast as the headline evidence.
+
+## Reproduction recipe (for upstream report)
+
+1. Multi-root VS Code workspace, ≥2 folders each with `pyrefly.toml`
+   defining `search-path` and `site-package-path`.
+1. `preset = "strict"`, ~200 files total.
+1. Trigger `DidChangeConfiguration` repeatedly (edit a file, or change
+   python environment selection).
+1. Observe log cycle: `Invalidated config` → `Cleared N dropped configs`
+   → `Prepare to check N files` → RSS climbs and never returns.
+1. Control: `pyrefly check` per folder in fresh processes peaks ≤400 MiB.
+
+Title: LSP memory grows on every DidChangeConfiguration: unconditional modified flag + pointer-identity config comparison force full state rebuilds
+
+Body:
+
+Summary
+Every workspace/didChangeConfiguration notification — including ones where no effective setting changed — triggers a full invalidate_config → dirty-find on every module → Require::Everything recheck → complete LoaderFindCache rebuild → commit that briefly holds two full generations of module state. On large multi-root workspaces this produces multi-GB transient peaks that ratchet RSS upward (mimalloc retains freed pages), and repeated cycles show steady memory growth.
+
+Trigger
+Workspaces::apply_client_configuration sets modified = true unconditionally whenever pythonPath is present in the python configuration section (pyrefly/lib/lsp/non_wasm/workspace.rs:595-599). The VS Code extension's overridePythonPath middleware injects pythonPath into every workspace/configuration response, so every DidChangeConfiguration — including spurious ones emitted by python-envs' onDidChangeInterpreter when the interpreter didn't actually change — marks the config modified. The same unconditional pattern exists for search_path (:610), project_excludes (:614), and lsp_analysis_config (:678, :690); sibling settings correctly use set_if_changed (:478, :658-673).
+
+Amplifier
+Transaction::invalidate_config (pyrefly/lib/state/state.rs:3315) clears the ConfigFinder and re-resolves each module's ConfigFile. The change check compares `ArcId<ConfigFile>` with !=, which is pointer identity (crates/pyrefly_util/src/arc_id.rs:47-53). Since a finder reload always produces a fresh ArcId, config2 != old is true for every module even when the reloaded config is value-identical → set_dirty_find on all modules → full recheck. Loaders are keyed by (`ArcId<ConfigFile>`, `Option<SitePackagePath>`) (state.rs:1042), so each cycle also allocates fresh empty LoaderFindCaches (state.rs:2726-2744) that re-accumulate all find_import results; for origin-dependent configs this is O(modules × origins) entries (loader.rs:252-269).
+
+Residual retention
+Server::indexed_configs: `HashSet<ArcId<ConfigFile>>` (server.rs:1265; inserts at :3926/:3937/:3960) holds strong refs to every distinct config pointer ever indexed — never cleaned.
+StateData::modules is insert-only; modules that fall out of config scope after real config changes are never evicted (this is the remaining half of #2452's mechanism — the loader GC landed in f811110, module eviction did not).
+Proposed fixes
+set_if_changed for client_interpreter (and audit the other unconditional modified sites).
+Dedup ConfigFile by value in WorkspaceConfigConfigurer::configure — ConfigFile already derives PartialEq (config.rs:747); reusing the ArcId of a value-equal config makes invalidate_config a no-op for unchanged settings.
+indexed_configs → WeakArcId or key by config source path.
+Extension-side: skip DidChangeConfiguration when onDidChangeInterpreter reports unchanged old/new executables.
+Repro
+Multi-root workspace, several pyrefly.toml projects, VS Code + Pyrefly extension. Watch the pyrefly output channel: each "Invalidated config, prepare to recheck open files" is preceded by a DidChangeConfiguration with empty/unchanged settings; process RSS steps up after each cycle and does not return to baseline.
+
+Patch A — set_if_changed for pythonPath (the trigger fix)
+pyrefly/lib/lsp/non_wasm/workspace.rs, ~line 595:
+
+// before
+if let Some(python_path) = config.python_path {
+self.update_workspace(scope_uri, |workspace, \_| {
+\*modified = true;
+workspace.client_interpreter = Some(PathBuf::from(python_path));
+});
+}
+
+// after
+if let Some(python_path) = config.python_path {
+self.update_workspace(scope_uri, |workspace, \_| {
+set_if_changed(
+&mut workspace.client_interpreter,
+Some(PathBuf::from(python_path)),
+modified,
+);
+});
+}
+client_interpreter is `Option<PathBuf>` and `PathBuf: PartialEq`, so set_if_changed applies directly. With this, the extension's spurious DidChangeConfiguration injects the same interpreter path → modified stays false → no invalidate_config → no recheck. Same one-line pattern works for search_path (:610) and lsp_analysis_config (:678/:690) if those types are PartialEq — worth doing for consistency, but pythonPath is the one your extension always sends.
+
+Patch B — config dedup by value (the amplifier fix)
+This makes invalidate_config a no-op whenever the reloaded config is value-identical, protecting all callers (settings changes, watched config files, CLI incremental).
+
+workspace.rs, in WorkspaceConfigConfigurer::configure, replace line ~190:
+
+// before
+let config = ArcId::new(config);
+
+// after
+let config = self
+.0
+.loaded_configs
+.get_value_equal(&config)
+.unwrap_or_else(|| ArcId::new(config));
+And add to WeakConfigCache (workspace.rs:213):
+
+/// Returns a live config equal to `config` by value, if one exists.
+/// `ConfigFile`'s `PartialEq` ignores derived fields (`source_db`,
+/// `target_configs`, `resolved_configs`), so equality means the resolved
+/// configuration is identical and the existing `ArcId` can be reused —
+/// keeping `ArcId` pointer-identity comparisons in `invalidate_config` stable.
+pub(crate) fn get_value_equal(&self, config: &ConfigFile) -> `Option<ArcId<ConfigFile>>` {
+self.clean_and_get_configs()
+.into_iter()
+.find(|c| c.as_ref() == config)
+}
+Caveat to note in the PR: deduped configs share the ArcId\<RwLock\<…>> interior fields (target_configs, resolved_configs) — consistent because the configs are value-equal anyway, but reviewers will ask.
+
+Patch C — indexed_configs strong-ref leak
+server.rs: change field type to `Mutex<HashSet<WeakArcId<ConfigFile>>>`, add use pyrefly_util::arc_id::WeakArcId;, and replace the three self.indexed_configs.lock().insert(config.dupe()) sites (:3926, :3937, :3960) with a helper:
+
+fn mark_config_indexed(&self, config: `&ArcId<ConfigFile>`) -> bool {
+let mut indexed_configs = self.indexed_configs.lock();
+indexed_configs.retain(|indexed| !indexed.vacant());
+indexed_configs.insert(config.downgrade())
+}
+Extension side — deferred
+The python-environments API's onDidChangeEnvironment payload shape isn't in your tree (no node_modules types), and I'd be guessing at the event fields. Patch A makes it unnecessary for your case; if you want it anyway, run npm install in lsp/ first and I can read the actual .d.ts.
+
+Verify
+cargo build in C:\\Projects\\pyrefly — then run the LSP binary against your workspace and watch for "Invalidated config" lines: after Patch A they should only appear on real setting changes. If you want belt-and-suspenders measurement, the state.modules.len()/indexed_configs.len() logging idea from earlier slots into commit_transaction_inner (~state.rs:5247, right before P::publish).
+
+Patch A is ~6 lines and low-risk — start there, confirm the recheck storm stops, then decide if B/C are worth upstreaming.
+
+## Resolution: local patches verified (2026-12-20)
+
+All three patches were applied to a local checkout of pyrefly
+(`C:\Projects\pyrefly`, upstream `main` as of ~1 hr before patching,
+`1.6.0-dev.5`) and built in release mode. The resulting
+`target/release/pyrefly.exe` was swapped into the extension's
+`bin/pyrefly.exe` (original preserved as `pyrefly.exe.bak`).
+
+### Patches applied
+
+- **Patch A (trigger):** `pyrefly/lib/lsp/non_wasm/workspace.rs` —
+  `set_if_changed` for `client_interpreter` (pythonPath), `search_path`,
+  and both `lsp_analysis_config` sites, replacing unconditional
+  `*modified = true`. Added `PartialEq, Eq` derives to
+  `LspAnalysisConfig` (workspace.rs) and `InlayHintConfig`
+  (`lib/state/lsp.rs`); removed a now-unfulfilled `#[expect(dead_code)]`
+  on `InlayHintConfig::pytest_parameters`.
+- **Patch B (amplifier):** `WeakConfigCache::get_value_equal` added;
+  `WorkspaceConfigConfigurer::configure` reuses the `ArcId` of a
+  value-equal live `ConfigFile` instead of always allocating a fresh one.
+  `ConfigFile`'s derivative `PartialEq` already ignores derived fields
+  (`source_db`, `fallback_source_db`, `module_names`, `target_configs`,
+  `resolved_configs`, `synthesized_preset_reason`,
+  `extended_config_paths`), so equality means the resolved configuration
+  is identical. `skip_lsp_config_indexing` is *not* ignored, so real
+  config changes still invalidate correctly. A regression test,
+  `config::tests::partial_eq_covers_semantic_fields` in
+  `crates/pyrefly_config/src/config.rs`, serializes an exhaustive
+  `ConfigFile`/`ConfigBase` struct literal (no `..Default::default()`,
+  so adding a field is a compile error until it is classified), mutates
+  every serialized leaf — scalar replacement and removal — resolves each
+  variant via `configure_at`, and asserts the configs compare unequal.
+  This codifies the invariant that every analysis-relevant field
+  participates in `PartialEq`, including nested `errors`, `sub-config`,
+  `coverage`, interpreter, and build-system settings.
+- **Patch C (retention):** `Server::indexed_configs` changed from
+  `HashSet<ArcId<ConfigFile>>` to `HashSet<WeakArcId<ConfigFile>>` with a
+  `mark_config_indexed` helper that purges vacant weak refs before
+  inserting `config.downgrade()`.
+
+### Verification
+
+- `cargo check -p pyrefly` clean; `cargo fmt --check` clean;
+  `test.py --no-test --no-tensor-shapes --no-conformance --no-jsonschema
+  --no-extension` clean; all 24 `lsp::non_wasm::workspace` unit tests
+  pass (including the `apply_client_configuration_modified_bit` suite).
+- Debug build crashed in LSP on an unrelated pre-existing
+  `debug_assert!` (`binding/bindings.rs:4465`, "bodies are recorded in
+  source order") — debug-only assertion, compiled out in release; worth a
+  separate upstream report since release CI never sees it.
+- **Release build, same workspace/settings:** fresh server start with
+  `guardian` indexing enabled (`skip-lsp-config-indexing` flipped to
+  `false`, 24 project files + ~414 site-packages entries) peaked at
+  **~800 MB** (594 MiB WS / 825 MiB private). Previous binary on the
+  same restart procedure: ~5 GB minimum, 6–7 GB with indexing.
+- Flipping `guardian/pyrefly.toml` live triggered config invalidation
+  with no memory spike (previously an explosion trigger).
+
+### Interpretation
+
+The dominant cost was never the indexed working set itself — it was the
+repeated `invalidate_config` → dirty-find-all → `LoaderFindCache` rebuild
+→ 2× commit peak cycle, driven by spurious `DidChangeConfiguration`
+events from python-envs. Patch A removes the spurious triggers; Patch B
+makes even genuine reloads cheap when the resolved config is unchanged;
+Patch C stops config-pointer accumulation. Unpatched residuals
+(insert-only `state.modules`, per-origin loader caches on *real* config
+changes) did not manifest in this workload.
+
+### Upstream split (suggested)
+
+1. `set_if_changed` for remaining unconditional `modified` sites —
+   smallest, clearly correct.
+2. Config value-dedup in `WorkspaceConfigConfigurer::configure` —
+   fixes the amplifier for all callers (LSP settings, watched config
+   files, CLI incremental).
+3. `indexed_configs` → `WeakArcId` — hygiene.
+4. Separate issue: `record_body_scope` debug assertion fires under
+   `-j 4` on real-world code (release builds unaffected).
+
+<!-- source: docs/research/pyrefly-memleak-report.myst.md -->
+# Pyrefly LSP memory growth — root-cause report
+
+Detailed technical writeup of the pyrefly language-server memory growth
+investigated in the Cerberus multi-root VS Code workspace. Companion to
+[pyrefly-mem-leak.myst.md](pyrefly-mem-leak.myst.md), which covers the
+investigation timeline; this document focuses on the mechanism, with file
+and line references into the pyrefly checkout at `C:\Projects\pyrefly`
+(upstream `main`, version `1.6.0-dev.5`, patched locally).
+
+## Result
+
+Three patches applied to the local pyrefly checkout reduced the language
+server from **6–11 GB RSS (unusable; 2–3 GB free system-wide)** to
+**~800 MB** on the same workspace with LSP config indexing enabled for the
+real workload (`guardian`: 24 project files, ~414 site-packages entries).
+All checks, formatting, lint, and the `lsp::non_wasm::workspace` unit tests
+pass.
+
+## Architecture context
+
+Pyrefly's LSP server keeps incremental analysis state in `State`
+(`pyrefly/lib/state/state.rs`). Work proceeds in `Transaction`s; a
+committable transaction is the only kind allowed to publish. The relevant
+structures:
+
+- `StateData` (`state.rs:1037`–`1057`) holds `stdlib`, `modules`,
+  `loaders`, `dir_cache`, `memory`, `now`, `generation`, and
+  `import_cycles`.
+- `loaders` is keyed by `(ArcId<ConfigFile>, Option<SitePackagePath>)`
+  (`state.rs:1042`) and maps to `Arc<LoaderFindCache>` — the per-config
+  import-resolution cache.
+- `ModuleData`/`ModuleDataMut` (`state.rs:907`–`964`) hold per-module
+  bindings with copy-on-write `imports`/`deps`/`rdeps`.
+- `Transaction::invalidate_config` (`state.rs:3315`) is the heavy
+  invalidation: it clears the `ConfigFinder` (`state.rs:3322`),
+  re-resolves every module's `ConfigFile`, and marks modules dirty when
+  the config "changed".
+- `commit_transaction` (`state.rs:5090`) → `commit_transaction_inner`
+  (`state.rs:5118`) freezes `ModuleDataMut` into `ModuleData`, takes the
+  state write lock, bumps `generation` when inputs changed, applies the
+  memory overlay, GCs stale loaders keyed by dead `ArcId<ConfigFile>`s,
+  and publishes — briefly holding two generations of module state.
+- `TransactionManager` (`pyrefly/lib/state/transaction_manager.rs`)
+  hands out committable transactions when the commit lock is free, or
+  saved read-only transactions otherwise, so IDE requests never stall
+  behind a recheck.
+
+Identity is the crux: `ArcId<T>` (`crates/pyrefly_util/src/arc_id.rs`)
+implements `PartialEq`/`Hash` by **pointer identity** (`arc_id.rs:47-53`,
+`87-91`), not by value. `WeakArcId<T>` (`arc_id.rs:126`) hashes/compares
+by the same pointer id without keeping the allocation alive, and
+`vacant()` (`arc_id.rs:140`) reports whether the referent is gone.
+
+## The trigger chain
+
+### 1. Client side (VS Code extension)
+
+`lsp/src/extension.ts` in the pyrefly repo:
+
+- `overridePythonPath` (`extension.ts:216`–`235`) is a
+  `workspace/configuration` middleware that injects `pythonPath` into
+  every `python`-section configuration response, using the Python
+  environment API's `getInterpreterPath`. Comment at `extension.ts:204`–`214`
+  explains this exists because VS Code no longer stores `pythonPath` in
+  configuration.
+- `pythonEnv.onDidChangeInterpreter` (`extension.ts:388`–`407`) fires when
+  the Python Environments extension reports an interpreter change. If the
+  server isn't restarted, it sends `workspace/didChangeConfiguration` with
+  **empty settings** (`extension.ts:398`–`400`) — the payload carries no
+  information; the server must re-request configuration to learn anything.
+- A second `onDidChangeConfiguration` handler (`extension.ts:410`–`414`)
+  forwards notifications when `python.pyrefly` settings change.
+
+In the Cerberus workspace, python-envs emitted interpreter-change events
+on editor focus switches (environment re-resolution), producing a
+`DidChangeConfiguration` storm even though nothing effective changed.
+
+### 2. Server side: settings → `modified` flag
+
+`Server::did_change_configuration` (`server.rs:5074`) requests fresh
+configuration from the client and funnels responses through
+`apply_client_settings`-style paths (`server.rs:3338`, `3350`); when
+`modified` comes back true it calls
+`invalidate_config_and_validate_in_memory` (`server.rs:7205`, invoked at
+`server.rs:5095`/`5128`), which queues a recheck whose closure calls
+`Transaction::invalidate_config`.
+
+`Workspaces::apply_client_configuration`
+(`pyrefly/lib/lsp/non_wasm/workspace.rs:598`) parses the `python`
+configuration section and updates per-workspace state. Before the patch,
+three groups of settings set `*modified = true` **unconditionally** when
+present, bypassing the `set_if_changed` helper (`workspace.rs:498`):
+
+- `client_interpreter` from `pythonPath` (~old line 595)
+- `search_path` from `python.extraPaths` (~old line 608)
+- `lsp_analysis_config` from the analysis settings (~old lines 677/690)
+
+`project_excludes` already used `set_if_changed` (`workspace.rs:753`).
+
+Because `overridePythonPath` injects `pythonPath` into **every**
+configuration response, every `DidChangeConfiguration` — including the
+spurious empty-settings ones from `onDidChangeInterpreter` — set
+`modified = true` and forced a full `invalidate_config`.
+
+### 3. The amplifier: pointer-identity config comparison
+
+`Transaction::invalidate_config` (`state.rs:3315`–`3370`):
+
+1. `config_finder.clear()` (`state.rs:3322`) — drops all cached
+   `ConfigFile` resolutions.
+2. For each module handle, `get_config(handle)` re-resolves the config,
+   producing a **fresh `ArcId<ConfigFile>`** every time.
+3. The change check `config2 != *module_data.config.read()`
+   (`state.rs:3329`, `3351`) uses `ArcId`'s pointer-identity `PartialEq`
+   — so a value-identical reload still compares **unequal**.
+4. Every module gets `set_dirty_find` (`state.rs:3344`, `3365`) → full
+   recheck of all open/indexed files.
+
+Worse, `loaders` is keyed by `ArcId<ConfigFile>` (`state.rs:1042`), so
+each invalidation also allocates brand-new empty `LoaderFindCache`s via
+`get_cached_loader` (`state.rs:2726`), which then re-accumulate every
+`find_import` result. For configs with origin-dependent resolution this
+is O(modules × origins) entries per cycle (`loader.rs`).
+
+Net effect per spurious `DidChangeConfiguration`: dirty-find on every
+module → `Require::Everything` recheck → complete loader-cache rebuild →
+commit holding two generations of module state (`commit_transaction_inner`,
+`state.rs:5118`). mimalloc retains the freed peak, so RSS ratchets upward
+and never returns to baseline.
+
+### 4. Residual retention
+
+- `Server::indexed_configs` was `Mutex<HashSet<ArcId<ConfigFile>>>`
+  (now `server.rs:1268` as `HashSet<WeakArcId<ConfigFile>>`), inserted at
+  the three indexing sites — strong refs kept every config pointer ever
+  indexed alive forever.
+- `StateData::modules` is insert-only; modules that fall out of config
+  scope after *real* config changes are never evicted (the unaddressed
+  half of upstream #2452 — the loader GC landed in `f811110`, module
+  eviction did not).
+
+## The patches
+
+### Patch A — `set_if_changed` for unconditional `modified` sites
+
+`workspace.rs`: replaced `*modified = true` with `set_if_changed`
+(`workspace.rs:498`) for `client_interpreter` (~:617), `search_path`
+(:633), and both `lsp_analysis_config` sites (:700, :710). Required
+deriving `PartialEq, Eq` on `LspAnalysisConfig` (`workspace.rs`) and
+`InlayHintConfig` (`lib/state/lsp.rs`); the derive made the
+`#[expect(dead_code)]` on `InlayHintConfig::pytest_parameters` unfulfilled
+and it was removed.
+
+Effect: a `DidChangeConfiguration` carrying an unchanged `pythonPath`
+leaves `modified = false` → no `invalidate_config` → no recheck.
+
+### Patch B — config value-dedup
+
+`ConfigFile` (`crates/pyrefly_config/src/config.rs:748`) already derives
+`PartialEq`/`Eq` via `derivative`, which **ignores** derived fields:
+`source_db` (:925), `fallback_source_db` (:932), `module_names` (:938),
+`target_configs` (:947), `resolved_configs` (:952),
+`synthesized_preset_reason` (:994), `extended_config_paths` (:1001).
+Every user-visible setting — including `skip_lsp_config_indexing` (:968)
+— participates in equality.
+
+Added `WeakConfigCache::get_value_equal` (`workspace.rs:247`), which
+scans `clean_and_get_configs()` (:231) for a live config equal by value
+and returns its existing `ArcId`. `WorkspaceConfigConfigurer::configure`
+(`workspace.rs:~89`, dedup call at :196) now reuses that `ArcId` instead
+of `ArcId::new(config)`.
+
+Effect: `invalidate_config`'s pointer-identity comparison now sees the
+**same** `ArcId` for a value-identical reload → `config2 == old` → no
+`set_dirty_find` → the whole invalidation becomes a no-op. This protects
+all callers: LSP settings, watched config files, CLI incremental.
+
+Caveat for upstream review: deduped configs share interior
+`ArcId<RwLock<…>>` fields (`target_configs`, `resolved_configs`) —
+consistent because the configs are value-equal, but worth noting.
+
+### Patch C — `indexed_configs` → weak refs
+
+`server.rs`: field type changed to
+`Mutex<HashSet<WeakArcId<ConfigFile>>>` (:1268), import added (:253),
+and a `mark_config_indexed` helper (:3920) purges vacant weak refs
+(`retain(|i| !i.vacant())`) before inserting `config.downgrade()`. The
+three call sites — `populate_project_files_if_necessary`
+(`IndexingMode::LazyNonBlockingBackground` :3938,
+`LazyBlocking` :3949) and `populate_project_files_for_configs` (:3972) —
+now go through it.
+
+Effect: `indexed_configs` no longer pins every historical config
+allocation; entries die with their configs.
+
+## Verification
+
+- `cargo check -p pyrefly` — clean.
+- `cargo fmt -- --check` — clean.
+- `test.py --no-test --no-tensor-shapes --no-conformance --no-jsonschema
+  --no-extension` — clean (two pre-existing clippy warnings in
+  `pyrefly_graph`/`pyrefly_build`, unrelated).
+- `cargo test -p pyrefly --lib lsp::non_wasm::workspace` — 24/24 pass,
+  including the `apply_client_configuration_modified_bit` suite covering
+  the modified-flag semantics.
+- **Debug build caveat:** the debug binary panicked in the LSP on a
+  pre-existing `debug_assert!` at `binding/bindings.rs:4465`
+  ("bodies are recorded in source order", inside `record_body_scope`,
+  :4456) while indexing the workspace under `-j 4`. Debug-only
+  assertion, compiled out in release; unrelated to the patches but a
+  genuine upstream bug worth reporting separately — release CI never
+  exercises it.
+- **Release build, live test:** swapped `target/release/pyrefly.exe`
+  into the extension's `bin/pyrefly.exe`. Fresh server start with
+  guardian indexing enabled (`skip-lsp-config-indexing` flipped to
+  `false` in `guardian/pyrefly.toml`): peak **~800 MB** (594 MiB WS /
+  825 MiB private) versus **~5 GB minimum / 6–7 GB with indexing** on
+  the bundled binary under identical settings. A live `pyrefly.toml`
+  edit triggered config invalidation with no memory spike.
+
+## Why this was a general bug, not a config quirk
+
+The unconditional `modified` flag and pointer-identity config comparison
+are upstream code paths exercised by *any* VS Code client that sends
+`pythonPath` — which the extension's own `overridePythonPath` middleware
+guarantees for every `python`-section configuration request. What the
+Cerberus setup contributed was **frequency** (python-envs interpreter
+events on focus change) and **cost per cycle** (4 roots ×
+`search-path`/`site-package-path` configs × large site-packages trees).
+Upstream issues #2452 (closed, partially fixed by `f811110`) and #2970
+(open, 100 GB report) indicate others hit variants of the same mechanism.
+
+## Upstream split (suggested)
+
+1. `set_if_changed` for the remaining unconditional `modified` sites —
+   smallest, clearly correct.
+2. Config value-dedup in `WorkspaceConfigConfigurer::configure` —
+   fixes the amplifier for all callers.
+3. `indexed_configs` → `WeakArcId` — retention hygiene.
+4. Separate issue: `record_body_scope` debug assertion fires under
+   parallel binding on real-world code.
+
 <!-- source: docs/research/python-scip-toolchain.myst.md -->
 # Python SCIP toolchain recommendation
 
@@ -3283,6 +3908,1667 @@ change or before a mirror push:
 
 Biome and Hadolint are worth revisiting if the frontend or container build
 files land here.
+
+<!-- source: docs/superpowers/plans/2026-12-18-guardian-sagemaker-train.md -->
+# Guardian SageMaker Spot Training CLI Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** Add a cost-controlled `guardian-eval train` CLI that exports train-split JSONL, previews the exact AWS payload, confirms explicitly, and runs either a custom `ModelTrainer` Spot job or a managed `SFTTrainer` Spot job with a 30-minute default hard runtime limit.
+
+**Architecture:** New `guardian.training` package handles config, dataset export reuse, read-only preflight, plan/preview, both v3 SageMaker backends, monitoring, and the isolated remote container payload. `cli.py` wires `guardian-eval train`; `ui.py` owns all Rich preview/banner/summary rendering.
+
+**Tech Stack:** Python 3.14 local uv project (`cerberus-guardian`), Typer/Rich/Pydantic Settings, `sagemaker>=3` v3 APIs, `boto3`, `datasets`, `huggingface_hub`, pytest. Remote container: Python 3.12 Hugging Face DLC, `transformers`, `datasets`, `accelerate`, `safetensors`, `huggingface-hub`, `gguf`, pinned `llama.cpp`.
+
+**Spec:** `docs/superpowers/specs/2026-12-18-guardian-sagemaker-train-design.md`
+
+## Global Constraints
+
+- **Spot only:** every backend always sets `Compute(..., enable_managed_spot_training=True)`; no `--no-spot`, no `compute=None`, no on-demand fallback.
+- **Default 30-minute run limit:** `--max-run` default `1800` seconds; `--max-wait` default `max_run + 1800`; require `max_wait > max_run`.
+- **Exact confirmation banner:** `AWS_PREVIEW_BANNER = "HERE IS WHAT IS BEING SENT TO AWS FOR INFERENCE, MAKE SURE YOU DOUBLE CHECK BEFORE HITTING YES"` in bold red before confirmation.
+- **No writes before confirmation:** no HF repo creation, S3 upload, or job creation before yes; `--dry-run` exits without writes.
+- **Keep dependencies:** do not remove `sagemaker>=3` or `optimum>=2.3.1` or narrow SageMaker’s dependency pull. Add `boto3` explicitly via `uv add --project guardian boto3` if imported directly.
+- **uv project conventions:** run with `uv run --project guardian ...`; update `guardian/pyproject.toml` + `guardian/uv.lock` only through uv commands; no root workspace changes.
+- **Data:** training data always comes from the `train` split via `guardian.export.export_training_dataset()`; never export the `validation` split.
+- **Tests:** all unit tests offline (mock boto3/HfApi/MageMaker SDK); run `uv run --project guardian -m pytest guardian/tests -q`. Pylint errors-only must stay clean.
+- **No commits/pushes:** leave all work uncommitted per user instruction.
+- **Do not change** evaluation, `export-sft`, dashboard behavior, or existing `GuardianSettings` defaults.
+
+## Review Focus
+
+- **Secret leakage:** HF token must never appear in preview output, logs, or serialized preview JSON; assert `<redacted>` and absence of raw token.
+- **Decline / non-interactive path:** answering No, or using `--no-input` without `--yes`, must leave AWS/HF write mocks uncalled.
+- **Spot and limit bypass:** both backend builders must be asserted to produce `enable_managed_spot_training is True` and matching stopping conditions; settings must reject `max_wait <= max_run`.
+- **Validation split contamination:** dataset preparation must call `load_training_dataset(dataset, "train")` and `export_training_dataset(..., split="train")`; test asserts validation is never loaded.
+- **SFT backend unsupported options:** `--backend sft-trainer --export-gguf` must fail before preflight/submission; `SFTTrainer` must be called with Spot `Compute`, `TrainingType.FULL`, stopping condition, and no `validation_dataset`.
+
+---
+
+### Task 1: Training config, settings, and naming helpers
+
+**Files:**
+
+- Create: `guardian/src/guardian/training/__init__.py`
+- Create: `guardian/src/guardian/training/config.py`
+- Create: `guardian/tests/test_training_config.py`
+
+**Interfaces:**
+
+- Consumes: `pydantic`, `pydantic_settings`, existing `.env` conventions.
+- Produces:
+  - `class TrainingBackend(str, Enum)`: `MODEL_TRAINER = "model-trainer"`, `SFT_TRAINER = "sft-trainer"`
+  - Constants: `AWS_PREVIEW_BANNER`, `DEFAULT_MAX_RUN_SECONDS = 1800`, `DEFAULT_MAX_WAIT_PADDING_SECONDS = 1800`, `DEFAULT_MAX_ROWS = 5000`, `DEFAULT_SEED = 2026`, `DEFAULT_MAX_SEQ_LENGTH = 1536`, `DEFAULT_INSTANCE_TYPE = "ml.g5.xlarge"`, `DEFAULT_QUANT = "Q4_K_M"`, `SUPPORTED_QUANTS = ("Q4_0", "Q4_K_M", "Q5_K_M", "Q8_0")`.
+  - `class TrainingSettings(BaseSettings)` with `model_config = SettingsConfigDict(env_prefix="GUARDIAN_", env_file=".env", extra="ignore")` and fields/defaults from spec. `hf_token: SecretStr | None = Field(default=None, validation_alias=AliasChoices("HF_TOKEN", "GUARDIAN_HF_TOKEN"))`; CLI-only settings not stored. `model_validator(mode="after")`: resolve `max_wait = max_run + DEFAULT_MAX_WAIT_PADDING_SECONDS` when None; reject `max_wait <= max_run`; reject `output_repo == base_model`; reject `max_seq_length < 128`; reject unknown `quant` when `export_gguf` is True. Field `sagemaker_role_arn: str = ""`.
+  - `merge_training_settings(base: TrainingSettings, overrides: Mapping[str, object | None]) -> TrainingSettings`
+  - `sequence_length_bucket(max_seq_length: int) -> str` returning smallest of `("1K","2K","4K","8K","16K","32K","64K","128K")` that is `>= max_seq_length` (raise `ValueError` above `131072`).
+  - `make_job_name(backend: TrainingBackend, *, now: datetime | None = None, suffix: str | None = None) -> str` returning `guardian-{backend.value}-{YYYYMMDD-HHMMSS}-{6 hex}` (test injects `now`/`suffix`), restricted to alphanumeric and hyphen characters and max 63 chars.
+  - `validate_backend_constraints(settings: TrainingSettings) -> None` raising `ValueError` when `backend is TrainingBackend.SFT_TRAINER and export_gguf`.
+  - `resolve_hf_token(settings: TrainingSettings) -> str` returning token value or raising `ValueError("HF_TOKEN is required...")`.
+
+- [ ] **Step 1: Write failing tests** in `guardian/tests/test_training_config.py`:
+
+```python
+def test_training_defaults_are_cost_controlled():
+    settings = TrainingSettings(_env_file=None)
+    assert settings.backend is TrainingBackend.MODEL_TRAINER
+    assert settings.max_run == 1800
+    assert settings.max_wait == 3600
+    assert settings.max_rows == 5000
+    assert settings.max_seq_length == 1536
+    assert settings.instance_type == "ml.g5.xlarge"
+    assert settings.output_repo == "Janat96/guardian-qwen-latin-sft"
+    assert settings.base_model == "Janat96/guardian-qwen-latin"
+    assert settings.export_gguf is False
+    assert settings.quant == "Q4_K_M"
+
+def test_training_env_and_override(monkeypatch):
+    monkeypatch.setenv("GUARDIAN_MAX_RUN", "600")
+    monkeypatch.setenv("GUARDIAN_SAGEMAKER_ROLE_ARN", "arn:aws:iam::123:role/SageMakerRole")
+    monkeypatch.setenv("HF_TOKEN", "hf_secret")
+    base = TrainingSettings(_env_file=None)
+    merged = merge_training_settings(base, {"epochs": 2, "max_rows": None})
+    assert base.max_run == 600
+    assert base.max_wait == 2400
+    assert base.sagemaker_role_arn.endswith("SageMakerRole")
+    assert resolve_hf_token(base) == "hf_secret"
+    assert merged.epochs == 2
+    assert merged.max_rows == 5000
+
+def test_invalid_max_wait_and_self_overwrite_rejected():
+    with pytest.raises(ValidationError):
+        TrainingSettings(_env_file=None, max_run=1800, max_wait=1800)
+    with pytest.raises(ValidationError):
+        TrainingSettings(_env_file=None, base_model="a/b", output_repo="a/b")
+
+def test_job_name_and_buckets():
+    name = make_job_name(TrainingBackend.MODEL_TRAINER, now=datetime(2026, 12, 18, 1, 2, 3), suffix="abc123")
+    assert name == "guardian-model-trainer-20261218-010203-abc123"
+    assert len(name) <= 63
+    assert sequence_length_bucket(1536) == "2K"
+    assert sequence_length_bucket(1024) == "1K"
+
+def test_sft_backend_rejects_gguf():
+    settings = TrainingSettings(_env_file=None, backend=TrainingBackend.SFT_TRAINER, export_gguf=True)
+    with pytest.raises(ValueError, match="export-gguf"):
+        validate_backend_constraints(settings)
+```
+
+- [ ] **Step 2: Run tests to verify failure**
+
+Run: `uv run --project guardian -m pytest guardian/tests/test_training_config.py -q`
+Expected: FAIL (module/import missing).
+
+- [ ] **Step 3: Implement** `guardian/src/guardian/training/__init__.py` (docstring only) and `config.py` per Interfaces. Use Pydantic `SecretStr`; derive default `max_wait` in `model_validator(mode="after")` and reassign `self.max_wait`; set `hf_token` alias with `AliasChoices`; allow `populate_by_name=True` so tests can pass `hf_token=` if needed.
+
+- [ ] **Step 4: Run tests to verify pass**
+
+Run: `uv run --project guardian -m pytest guardian/tests/test_training_config.py -q`
+Expected: all pass.
+
+---
+
+### Task 2: Preflight, S3 uploads, and HF access helpers
+
+**Files:**
+
+- Create: `guardian/src/guardian/training/preflight.py`
+- Create: `guardian/tests/test_training_preflight.py`
+
+**Interfaces:**
+
+- Consumes: `TrainingSettings`, `resolve_hf_token` from Task 1; `boto3`, `botocore.exceptions.ClientError`, `huggingface_hub.HfApi`.
+- Produces:
+  - `@dataclass(frozen=True) class AwsIdentity: account_id: str; region: str; caller_arn: str; bucket: str`
+  - `resolve_aws_identity(settings: TrainingSettings, session: boto3.Session | None = None) -> AwsIdentity`: create `boto3.Session(region_name=settings.region)`; require region; validate `sagemaker_role_arn` starts `arn:` and contains `:role/` (raise `ValueError`); call `sts.get_caller_identity()`; derive bucket `settings.s3_bucket or f"sagemaker-{region}-{account_id}"`; call `s3.head_bucket(Bucket=bucket)` and raise `ValueError` mentioning `--s3-bucket` / `aws s3 mb` on 404/403.
+  - `validate_hf_access(settings: TrainingSettings, token: str) -> None`: `HfApi(token=token)`; `whoami()`; reject read-only role; `model_info(settings.base_model)`; `dataset_info(settings.dataset)`; map HF errors to `ValueError` with repo names.
+  - `ensure_output_repo(settings: TrainingSettings, token: str) -> None`: `HfApi(token=token).create_repo(settings.output_repo, repo_type="model", exist_ok=True)`.
+  - `upload_dataset(aws: AwsIdentity, dataset_uri: str, local_path: Path, session: boto3.Session | None = None) -> None`: parse `s3://bucket/key`; `upload_file(str(local_path), bucket, key)` using session client.
+- **Never** call `ensure_output_repo`, `upload_dataset`, or any write helper during preflight/planning.
+
+- [ ] **Step 1: Write failing tests** in `guardian/tests/test_training_preflight.py` using fake clients/HfApi classes and `monkeypatch`:
+
+```python
+def test_resolve_aws_identity_derives_bucket(monkeypatch):
+    fake_sts = FakeSts(account="123456789012")
+    fake_s3 = FakeS3(bucket_ok=True)
+    fake_session = FakeSession(region="us-east-1", clients={"sts": fake_sts, "s3": fake_s3})
+    settings = TrainingSettings(_env_file=None, sagemaker_role_arn="arn:aws:iam::123456789012:role/SageMakerRole")
+    ident = resolve_aws_identity(settings, session=fake_session)
+    assert ident.account_id == "123456789012"
+    assert ident.bucket == "sagemaker-us-east-1-123456789012"
+    assert fake_s3.head_calls == ["sagemaker-us-east-1-123456789012"]
+
+def test_resolve_aws_identity_requires_role_and_bucket():
+    with pytest.raises(ValueError, match="role"):
+        resolve_aws_identity(TrainingSettings(_env_file=None), session=fake_session)
+
+def test_validate_hf_access_checks_base_dataset_and_write(monkeypatch):
+    ... # fake HfApi records whoami/model_info/dataset_info; assert all called; read-only role raises
+```
+
+Also test `ensure_output_repo` calls `create_repo(... exist_ok=True)`, `upload_dataset` splits bucket/key and calls `upload_file`, and preflight functions do not create jobs.
+
+- [ ] **Step 2: Run failing tests**
+
+Run: `uv run --project guardian -m pytest guardian/tests/test_training_preflight.py -q`
+Expected: FAIL.
+
+- [ ] **Step 3: Implement** `preflight.py` with injectable `session` parameters and module-level `boto3`/`HfApi` references for monkeypatching. Keep imports of `boto3`/`HfApi` at module level; no network at import time.
+
+- [ ] **Step 4: Run passing tests**
+
+Run: `uv run --project guardian -m pytest guardian/tests/test_training_preflight.py -q`
+Expected: all pass.
+
+---
+
+### Task 3: Dataset preparation, plan, preview model, and UI rendering
+
+**Files:**
+
+- Create: `guardian/src/guardian/training/dataset.py`
+- Create: `guardian/src/guardian/training/plan.py`
+- Modify: `guardian/src/guardian/ui.py`
+- Create: `guardian/tests/test_training_plan.py`
+- Modify: `guardian/tests/test_ui.py`
+
+**Interfaces:**
+
+- Consumes: `export_training_dataset`, `ExportFormat`, `ExportStats`, `load_training_dataset` from `guardian.export`; `AwsIdentity` from Task 2; `TrainingSettings`, `TrainingBackend`, `make_job_name` from Task 1; `image_uris.retrieve`.
+- Produces:
+  - `dataset.py`: `@dataclass(frozen=True) class PreparedDataset: path: Path; stats: ExportStats; sha256: str`; `prepare_training_dataset(settings: TrainingSettings, work_dir: Path) -> PreparedDataset`: call `load_training_dataset(settings.dataset, "train")`, then `export_training_dataset(loaded, output=work_dir / "train.jsonl", fmt=ExportFormat.MESSAGES, split="train", max_rows=settings.max_rows, seed=settings.seed)`; compute sha256 over bytes. (No split option on settings.)
+  - `plan.py`:
+    - `@dataclass(frozen=True) class S3Locations: bucket: str; prefix: str; training_data_uri: str; output_s3_uri: str; checkpoint_s3_uri: str`
+    - `build_s3_locations(aws: AwsIdentity, settings: TrainingSettings, job_name: str) -> S3Locations` producing `s3://{bucket}/{prefix}/{job_name}/datasets/train.jsonl`, `.../output`, `.../checkpoints`.
+    - `@dataclass(frozen=True) class TrainingPreview` fields matching spec payload: `backend`, `job_name`, `region`, `role_arn`, `instance_type`, `instance_count`, `spot`, `max_run_seconds`, `max_wait_seconds`, `base_model`, `dataset`, `dataset_rows`, `approve_count`, `deny_count`, `dataset_sha256`, `training_data_uri`, `output_s3_uri`, `checkpoint_s3_uri`, `output_repo`, `export_gguf`, `quant`, `hyperparameters: Mapping[str, str]`, `environment: Mapping[str, str]`, `training_image: str | None`, `source_files: tuple[str, ...]`, `model_package_group`, `warnings: tuple[str, ...]`; method `to_dict() -> dict[str, object]`.
+    - `resolve_training_image(region: str, instance_type: str) -> str` calling `image_uris.retrieve(framework="huggingface", region=region, version="5.3.0", py_version="py312", instance_type=instance_type, image_scope="training", base_framework_version="pytorch2.9.0")`.
+    - `build_training_preview(settings, aws, job_name, dataset, locations, training_image) -> TrainingPreview`: sets `spot=True`; `environment={"HF_TOKEN": "<redacted>"}`; hyperparameters keys `model_id`, `output_repo`, `epochs`, `learning_rate`, `batch_size`, `max_seq_length`, `completion_only`, `export_gguf`, `quant`, `seed` as strings; warnings include all-rows warning when `max_rows == 0`, SFT backend HF/GGUF limitation when `backend is SFT_TRAINER`, and export-gguf overhead warning when enabled.
+    - `@dataclass(frozen=True) class TrainingPlan: settings; aws; job_name; dataset: PreparedDataset; locations: S3Locations; training_image: str | None; source_dir: Path | None; preview: TrainingPreview`
+    - `build_training_plan(settings, aws, work_dir) -> TrainingPlan`: prepare dataset, make job name, locations, resolve image and set `source_dir = Path(__file__).parent / "remote"` only for `MODEL_TRAINER` (no import from `model_trainer`; keeps task order independent), build preview.
+  - `ui.py` additions:
+    - `render_training_preview(console: Console, preview: TrainingPreview) -> None`: Rich table titled `SageMaker training submission preview`; includes all fields, renders `spot` as `True (enforced)`, humanizes runtime `30m (1,800s)`, masks environment (value already redacted), prints warnings.
+    - `render_training_confirmation_banner(console: Console) -> None`: bold red `Panel(AWS_PREVIEW_BANNER, border_style="bold red", style="bold red")`.
+  - Tests:
+    - dataset: monkeypatch `load_training_dataset` and `export_training_dataset`; assert `load_training_dataset` called with `(dataset, "train")`; export called with `split="train"`, `fmt=ExportFormat.MESSAGES`, `max_rows`, `seed`; sha256 deterministic; invalid/validation not called.
+    - plan: `build_s3_locations` exact URIs; `build_training_preview` has `spot is True`, env redacted, warnings; `resolve_training_image` monkeypatch `image_uris.retrieve` and assert args include version/py_version/base_framework_version.
+    - UI: `render_training_preview` output includes "Spot", "True (enforced)", "30m (1,800s)", S3 URIs, hyperparameters, warnings, and does not contain a raw token; `render_training_confirmation_banner` output contains exact `AWS_PREVIEW_BANNER` phrase.
+
+- [ ] **Step 1: Write failing tests** for dataset/plan/UI with these assertions.
+- [ ] **Step 2: Run failing tests**
+
+Run: `uv run --project guardian -m pytest guardian/tests/test_training_plan.py guardian/tests/test_ui.py -q`
+Expected: FAIL.
+
+- [ ] **Step 3: Implement** `dataset.py`, `plan.py`, and UI additions. Keep `TrainingPreview` independent of boto3 to remain easy to test.
+- [ ] **Step 4: Run passing tests**
+
+Run: `uv run --project guardian -m pytest guardian/tests/test_training_plan.py guardian/tests/test_ui.py -q`
+Expected: all pass.
+
+---
+
+### Task 4: Custom `ModelTrainer` backend
+
+**Files:**
+
+- Create: `guardian/src/guardian/training/model_trainer.py`
+- Create: `guardian/tests/test_training_model_trainer.py`
+
+**Interfaces:**
+
+- Consumes: `TrainingPlan`, `TrainingSettings`; SageMaker v3 imports at module level for monkeypatching:
+  `from sagemaker.train import ModelTrainer`; `from sagemaker.core.training.configs import Compute, InputData, SourceCode`; `from sagemaker.core.shapes import CheckpointConfig, OutputDataConfig, StoppingCondition`; `from sagemaker.core.helper.session_helper import Session`.
+- Produces:
+  - `remote_source_dir() -> Path`: `Path(__file__).parent / "remote"`.
+  - `build_compute(settings) -> Compute`: always `Compute(instance_type=settings.instance_type, instance_count=1, volume_size_in_gb=30, enable_managed_spot_training=True)`.
+  - `build_stopping_condition(settings) -> StoppingCondition`: always `StoppingCondition(max_runtime_in_seconds=settings.max_run, max_wait_time_in_seconds=settings.max_wait)`.
+  - `build_hyperparameters(plan) -> dict[str, str]`: `model_id`, `output_repo`, `epochs`, `learning_rate`, `batch_size`, `max_seq_length`, `completion_only` (`"true"`/`"false"`), `export_gguf`, `quant`, `seed`.
+  - `build_model_trainer(plan: TrainingPlan, hf_token: str) -> ModelTrainer`: constructs `ModelTrainer` with `sagemaker_session=Session(boto_session=boto3.Session(region_name=plan.aws.region))`, `role=settings.sagemaker_role_arn`, `base_job_name=plan.job_name`, `training_image=plan.training_image`, `source_code=SourceCode(source_dir=str(remote_source_dir()), entry_script="entrypoint.py", requirements="requirements.txt")`, `compute=build_compute(settings)`, `stopping_condition=build_stopping_condition(settings)`, `checkpoint_config=CheckpointConfig(s3_uri=plan.locations.checkpoint_s3_uri, local_path="/opt/ml/checkpoints")`, `output_data_config=OutputDataConfig(s3_output_path=plan.locations.output_s3_uri)`, `input_data_config=[InputData(channel_name="train", data_source=plan.locations.training_data_uri)]`, `hyperparameters=build_hyperparameters(plan)`, `environment={"HF_TOKEN": hf_token, "HF_HUB_DISABLE_TELEMETRY": "1"}`.
+  - `submit_model_trainer(plan, hf_token, *, dry_run: bool = False) -> str`: create trainer; call `train(wait=False, logs=False, dry_run=dry_run, on_submit=capture)` where capture stores `getattr(job, "training_job_name", plan.job_name)`; return captured name (or `plan.job_name` when `dry_run=True` returns None).
+- Tests:
+  - `build_compute` result has `enable_managed_spot_training is True`, `instance_type == "ml.g5.xlarge"`, `instance_count == 1`; `build_stopping_condition` has `max_runtime_in_seconds == 1800`, `max_wait_time_in_seconds == 3600` with defaults and custom `max_run=600` -> `2400`.
+  - `build_hyperparameters` exact keys/string values, `completion_only` "true"/"false".
+  - `test_build_model_trainer_always_spot`: monkeypatch `guardian.training.model_trainer.ModelTrainer`, `Session` to fakes; assert kwargs contain compute with spot true, checkpoint config, input channel train, source requirements/entrypoint, environment token; no `validation` channel.
+  - `test_submit_model_trainer_dry_run_does_not_wait`: fake trainer records `train` kwargs; assert `wait is False`, `logs is False`, `dry_run is True`; for dry_run False fake `train` calls `on_submit(FakeJob("job-123"))` and returns `"job-123"`.
+
+- [ ] **Step 1: Write failing tests** with fake classes/monkeypatch.
+- [ ] **Step 2: Run failing tests**
+
+Run: `uv run --project guardian -m pytest guardian/tests/test_training_model_trainer.py -q`
+Expected: FAIL.
+
+- [ ] **Step 3: Implement** `model_trainer.py`; ensure `remote/source_dir` check helper raises if missing (test creates monkeypatch or uses actual remote files after Task 6? For Task 4 test create dummy expected files? Avoid dependency: `remote_source_dir()` just returns path; test doesn't require files existing; later Task 6 adds them; or create minimal files now? Keep path.)
+- [ ] **Step 4: Run passing tests**
+
+Run: `uv run --project guardian -m pytest guardian/tests/test_training_model_trainer.py -q`
+Expected: all pass.
+
+---
+
+### Task 5: Managed `SFTTrainer` backend
+
+**Files:**
+
+- Create: `guardian/src/guardian/training/sft_trainer.py`
+- Create: `guardian/tests/test_training_sft_trainer.py`
+
+**Interfaces:**
+
+- Consumes: `TrainingPlan`, `TrainingSettings`, `sequence_length_bucket`, `validate_backend_constraints`; SageMaker v3:
+  `from sagemaker.train import SFTTrainer`, `from sagemaker.train.common import TrainingType`, `from sagemaker.core.training.configs import Compute`, `from sagemaker.core.shapes import StoppingCondition`.
+- Produces:
+  - `build_sft_trainer(plan: TrainingPlan) -> SFTTrainer`: calls `validate_backend_constraints(plan.settings)`; constructs:
+
+    ```python
+    SFTTrainer(
+        model=settings.base_model,
+        training_type=TrainingType.FULL,
+        model_package_group=settings.model_package_group,
+        compute=Compute(instance_type=settings.instance_type, instance_count=1, enable_managed_spot_training=True),
+        training_dataset=plan.locations.training_data_uri,
+        s3_output_path=plan.locations.output_s3_uri,
+        stopping_condition=StoppingCondition(
+            max_runtime_in_seconds=settings.max_run,
+            max_wait_time_in_seconds=settings.max_wait,
+        ),
+        sequence_length=sequence_length_bucket(settings.max_seq_length),
+        base_job_name=plan.job_name,
+    )
+    ```
+
+    Never pass `validation_dataset`.
+  - `submit_sft_trainer(plan: TrainingPlan, *, dry_run: bool = False) -> str`: build trainer; call `trainer.train(wait=False, dry_run=dry_run, on_submit=capture)` (no `logs` arg); capture job name from `job.training_job_name`; return name or `plan.job_name` for dry run.
+- Tests:
+  - monkeypatch `SFTTrainer`, `Compute`, `StoppingCondition` fakes? To verify actual kwargs, easier use fake `SFTTrainer` class capturing kwargs while using real `Compute`/`StoppingCondition`; assert `training_type is TrainingType.FULL`, `compute.enable_managed_spot_training is True`, stopping fields match, `sequence_length == "2K"` for default 1536, `"validation_dataset" not in kwargs`, `training_dataset` exact URI.
+  - test `sft-trainer` + `export_gguf` raises `ValueError` before instantiation.
+  - test submit passes `wait=False`, `dry_run=True/False`, captures job name; assert `train` called once.
+  - test default settings max_run/wait mapping.
+
+- [ ] **Step 1: Write failing tests.**
+- [ ] **Step 2: Run failing tests**
+
+Run: `uv run --project guardian -m pytest guardian/tests/test_training_sft_trainer.py -q`
+Expected: FAIL.
+
+- [ ] **Step 3: Implement** `sft_trainer.py` with exact constructor fields and no `validation_dataset`.
+- [ ] **Step 4: Run passing tests**
+
+Run: `uv run --project guardian -m pytest guardian/tests/test_training_sft_trainer.py -q`
+Expected: all pass.
+
+---
+
+### Task 6: Remote container entrypoint, pinned requirements, and GGUF handling
+
+**Files:**
+
+- Create: `guardian/src/guardian/training/remote/__init__.py`
+- Create: `guardian/src/guardian/training/remote/entrypoint.py`
+- Create: `guardian/src/guardian/training/remote/requirements.txt`
+- Create: `guardian/src/guardian/training/remote/llama_cpp_commit.txt`
+- Create: `guardian/tests/test_training_remote.py`
+
+**Interfaces:**
+
+- Consumes: container filesystem paths `/opt/ml/input/data/train/train.jsonl`, `/opt/ml/checkpoints`, `/opt/ml/model`; env `HF_TOKEN`; HF base model.
+- Produces in `entrypoint.py` (importable locally without torch/datasets installed by keeping heavy imports inside `main`/functions):
+  - `parse_bool(value: str) -> bool`
+  - `parse_args(argv: list[str] | None = None) -> argparse.Namespace` with args: `--model-id` (required), `--dataset-path` default `/opt/ml/input/data/train/train.jsonl`, `--output-repo` (required), `--epochs` int default 1, `--learning-rate` float default 2e-5, `--batch-size` int default 4, `--max-seq-length` int default 1536, `--completion-only` str default `"true"`, `--export-gguf` str default `"false"`, `--quant` default `"Q4_K_M"`, `--seed` int default 2026, `--checkpoint-dir` default `/opt/ml/checkpoints`, `--model-dir` default `/opt/ml/model`, `--llama-cpp-commit` default read from `llama_cpp_commit.txt`.
+  - `require_vocab_match(tokenizer_length: int, config_vocab_size: int) -> None` raising `ValueError("tokenizer/model vocab mismatch: tokenizer=..., model.config.vocab_size=...")`.
+  - `encode_messages(tokenizer, messages, max_seq_length: int, *, completion_only: bool) -> dict[str, list[int]] | None`: use `tokenizer.apply_chat_template`; for completion-only tokenize prompt (messages except assistant + `add_generation_prompt=True`) and full text; assert full prefix equals prompt; labels = `[-100] * len(prompt_ids) + full_ids[len(prompt_ids):]`; return None if over `max_seq_length`; non-completion-only labels = ids. Returns dict with `input_ids`, `attention_mask`, `labels`.
+  - `find_latest_checkpoint(directory: Path) -> Path | None`: choose highest numeric `checkpoint-<N>` subdir.
+  - `ensure_llama_control_tokens(tokenizer) -> None`: if `"</s>"` in vocab and not in `all_special_tokens`, add it via `add_special_tokens({"additional_special_tokens": [...]})` so llama.cpp conversion sees control metadata; called before saving/conversion.
+  - `main(argv=None) -> None`: lazy imports `datasets`, `transformers`, `trainer`, `huggingface_hub`; load JSONL `messages`; map `encode_messages`; drop overlong; set pad token to eos if missing; load model `torch_dtype=torch.bfloat16`; validate vocab; build `TrainingArguments` (`output_dir=checkpoint_dir`, `num_train_epochs`, `per_device_train_batch_size`, `learning_rate`, `bf16=True`, `logging_steps=10`, `save_strategy="steps"`, `save_steps=50`, `save_total_limit=2`, `report_to=[]`, `remove_unused_columns=False`, `gradient_checkpointing=True`, `seed`); `Trainer` with dynamic pad collator (`label_pad_token_id=-100`, pad to eos); `resume_from_checkpoint=find_latest_checkpoint(...)`; save model/tokenizer to `/opt/ml/model`; call `ensure_llama_control_tokens(tokenizer)`; save tokenizer; upload `/opt/ml/model` safetensors to HF output repo first; if `export_gguf`: clone llama.cpp at pinned commit into temp dir, run `convert_hf_to_gguf.py --outtype f16`, build/use `llama-quantize` (cmake build target if needed), quantize to requested `--quant`, upload file named `guardian-{quant}.gguf` to HF; log counts/metrics; never log `HF_TOKEN`.
+
+  `requirements.txt` exact:
+
+  ```text
+  transformers==5.27.1
+  datasets==5.2.0
+  accelerate==1.16.0
+  huggingface-hub==2.8.0
+  safetensors==0.8.0
+  gguf==0.19.0
+  ```
+
+  `llama_cpp_commit.txt`: `2af3213395dbb57d926a39caea6b22fbde484e5c`
+
+- Tests in `test_training_remote.py`:
+  - parse_bool accepts true/false/1/0; rejects other; parse_args defaults and required args.
+  - vocab mismatch raises with both numbers; match passes.
+  - fake tokenizer class implementing `apply_chat_template` and `__call__`: assert completion-only labels first prompt tokens are `-100`, assistant tail equals ids; overlong returns None; mismatch prefix raises; `completion_only=False` labels equal input ids.
+  - `find_latest_checkpoint` creates `checkpoint-9`, `checkpoint-10`, returns `checkpoint-10`; missing dir None.
+  - ensure_llama_control_tokens fake tokenizer marks `</s>` once.
+  - requirements pin contents exact; `llama_cpp_commit.txt` exact 40-char commit; `remote_source_dir()` files exist (entrypoint, requirements, commit file); `importlib.resources.files("guardian.training.remote").joinpath("requirements.txt").is_file()` is True (confirm Hatch wheel includes them; adjust package data if not).
+  - Importing `entrypoint` in local tests must not import torch/datasets/transformers.
+
+- [ ] **Step 1: Write failing tests.**
+- [ ] **Step 2: Run failing tests**
+
+Run: `uv run --project guardian -m pytest guardian/tests/test_training_remote.py -q`
+Expected: FAIL.
+
+- [ ] **Step 3: Implement** remote files. Keep `entrypoint.py` top-level imports stdlib only; use helper functions and lazy imports in `main`; keep HF token masked in logs.
+- [ ] **Step 4: Run passing tests**
+
+Run: `uv run --project guardian -m pytest guardian/tests/test_training_remote.py -q`
+Expected: all pass.
+
+---
+
+### Task 7: Job monitoring, logs, and completion summary
+
+**Files:**
+
+- Create: `guardian/src/guardian/training/monitor.py`
+- Modify: `guardian/src/guardian/ui.py`
+- Create: `guardian/tests/test_training_monitor.py`
+- Modify: `guardian/tests/test_ui.py`
+
+**Interfaces:**
+
+- Consumes: boto3 Session client `"sagemaker"` and `"logs"`; Rich console; `TrainingPlan`/`TrainingPreview` for summary context optionally.
+- Produces:
+  - `@dataclass(frozen=True) class JobOutcome: job_name: str; status: str; billable_seconds: int; training_seconds: int; failure_reason: str`
+  - `console_job_url(region: str, job_name: str) -> str`: `https://{region}.console.aws.amazon.com/sagemaker/home?region={region}#/jobs/{job_name}`
+  - `describe_job(sagemaker_client, job_name: str) -> JobOutcome`: parse `TrainingJobStatus`, `BillableTimeInSeconds`/`TrainingTimeInSeconds` defaults 0, `FailureReason` default `""`.
+  - `stream_job_logs(session, job_name: str, console: Console, *, poll_interval: float = 10.0, sleep=time.sleep) -> None` (or simpler best-effort: call `logs.filter_log_events(logGroupName="/aws/sagemaker/TrainingJobs", logStreamNamePrefix=job_name)` and print messages; ignore `ResourceNotFoundException`; tests fake logs client).
+  - `wait_for_job(session, job_name: str, console: Console, *, poll_interval: float = 10.0, sleep=time.sleep) -> JobOutcome`: poll `describe_job` until status in `{"Completed", "Failed", "Stopped"}`; print status lines; return final outcome; no infinite loop.
+  - `ui.py`: `render_job_link(console, url: str) -> None`; `render_training_summary(console, outcome: JobOutcome, *, max_run_seconds: int, backend: TrainingBackend, output_repo: str | None = None, quant: str | None = None, model_package_arn: str | None = None) -> None`: table with status, billable seconds/minutes, training seconds, hard max run, backend; prints model package ARN or output repo; if `Completed` and `output_repo`/`quant`, prints exact eval command `uv run --project guardian guardian-eval --model-repo {output_repo}:{quant}`; on Failed/Stopped includes failure reason.
+- Tests:
+  - fake session/client statuses `InProgress` -> `Completed`: `wait_for_job` returns outcome, sleeps once, fields parsed; fake status `Failed` returns failure reason.
+  - describe_job missing billable fields -> 0.
+  - `console_job_url` exact URL.
+  - `stream_job_logs` calls filter with log group `/aws/sagemaker/TrainingJobs` and prints message; missing log group does not raise.
+  - UI summary includes "billable", seconds, max run, eval command for completed custom job, failure reason for failed job.
+
+- [ ] **Step 1: Write failing tests.**
+- [ ] **Step 2: Run failing tests**
+
+Run: `uv run --project guardian -m pytest guardian/tests/test_training_monitor.py guardian/tests/test_ui.py -q`
+Expected: FAIL.
+
+- [ ] **Step 3: Implement** monitor helpers and UI summary; catch `ClientError` on log fetch.
+- [ ] **Step 4: Run passing tests**
+
+Run: `uv run --project guardian -m pytest guardian/tests/test_training_monitor.py guardian/tests/test_ui.py -q`
+Expected: all pass.
+
+---
+
+### Task 8: `guardian-eval train` CLI command, docs, and full verification
+
+**Files:**
+
+- Modify: `guardian/src/guardian/cli.py`
+- Modify: `guardian/tests/test_cli.py` (or create `guardian/tests/test_training_cli.py`)
+- Modify: `guardian/README.md`
+- No removal of `sagemaker`/`optimum` in `guardian/pyproject.toml`; optionally run `uv add --project guardian boto3` if boto3 is imported directly (keep sagemaker/optimum intact).
+
+**Interfaces:**
+
+- Consumes: all Task 1–7 interfaces.
+- Produces: `@app.command("train", context_settings=HELP_CONTEXT, epilog=TRAIN_EPILOG)` `train_command(...)` with exact options/defaults from spec; `TRAIN_EPILOG` examples with `--dry-run`, spot/cost notes, and confirmation warning. CLI behavior:
+  1. `TrainingSettings()` + `merge_training_settings` with CLI overrides; `ValidationError` -> `render_error` + exit 2.
+  2. `validate_backend_constraints`; `resolve_hf_token`; `resolve_aws_identity`; `validate_hf_access`; catch `ValueError`, boto/HF errors -> `render_error` + exit 2.
+  3. Use `tempfile.TemporaryDirectory(prefix="guardian-train-")`; `build_training_plan(settings, aws, Path(tmp))`.
+  4. `render_training_preview(stdout_console, plan.preview)`; `render_training_confirmation_banner(stdout_console)`.
+  5. If `dry_run`: print `[dim]Dry run: no AWS resources were submitted.[/dim]`; exit 0.
+  6. If `yes`: proceed; elif `no_input`: `render_error` "training submission requires --yes with --no-input" + exit 2; else `typer.confirm("Submit this SageMaker training job to AWS?", default=False)`; false -> print `Guardian training cancelled.` and exit 0.
+  7. After yes: if backend `model-trainer`: `ensure_output_repo(settings, token)`; `upload_dataset(aws, plan.locations.training_data_uri, plan.dataset.path)`; `job_name = submit_model_trainer(plan, token)`. If `sft-trainer`: `upload_dataset(...)`; `job_name = submit_sft_trainer(plan)`. (No HF repo creation for sft.)
+  8. Print submitted job name and `console_job_url`; if `wait` is False exit 0. If wait: create `boto3.Session(region_name=aws.region)`; `stream_job_logs(session, job_name, stdout_console)` (best-effort), `outcome = wait_for_job(session, job_name, stdout_console)`; render summary with `max_run_seconds=settings.max_run`; if status != "Completed" exit 2, else exit 0.
+  9. Catch operation errors (`ValueError`, `RuntimeError`, `OSError`, botocore `ClientError`/`BotoCoreError`, HF errors) -> `render_error` exit 2; never print HF token.
+- Tests:
+  - `train -h` includes command options, "Spot", "1800", "30 minutes" or equivalent, `--dry-run`, examples.
+  - `train --dry-run` with monkeypatched preflight/plan: exit 0; output includes `AWS_PREVIEW_BANNER`, `Spot`, `True (enforced)`, S3 URIs, `<redacted>`, and NOT raw token; assert `ensure_output_repo`, `upload_dataset`, `submit_model_trainer`, `submit_sft_trainer` never called.
+  - interactive No (`input="n\n"`): exit 0, output includes "cancelled", no write/submit mocks called; banner/preview still shown.
+  - `--no-input` without `--yes`: exit 2, no writes.
+  - `--yes` custom backend: exit 0; assert export/prepare called with train split, `ensure_output_repo` + `upload_dataset` + `submit_model_trainer` called after confirmation; wait mocked returns `JobOutcome(status="Completed", ...)`; summary includes eval command when `--export-gguf --quant Q4_K_M`.
+  - `--yes --backend sft-trainer`: calls `submit_sft_trainer`, not `ensure_output_repo`; `--export-gguf` fails exit 2 before submission.
+  - defaults/config flags forwarded: `--max-run 600` preview includes `10m (600s)`; `--max-wait 900`; `--max-rows` and `--seed` passed to dataset preparation; no `validation` split load.
+  - `--yes --no-wait`: submit called, wait not called, exit 0.
+  - `--role-arn`/region env settings reach plan; HF token redaction test.
+- README: add **SageMaker Spot training** section with:
+  - command examples (`uv run --project guardian guardian-eval train --dry-run ...`, actual `--yes` example with `--max-run 1800 --export-gguf --quant Q4_K_M`).
+  - explicit warning banner text, spot-only, default 30m/max-wait, max-rows default 5000, both backends and SFT limitations, env vars (`GUARDIAN_SAGEMAKER_ROLE_ARN`, `HF_TOKEN`, `GUARDIAN_MAX_RUN`), data from `train` only, no validation split.
+  - note that `--yes` skips prompt but preview/banner still print.
+
+- [ ] **Step 1: Write failing CLI tests** using `CliRunner`, monkeypatches for `prepare_training_dataset`/`resolve_aws_identity`/`validate_hf_access`/`build_training_plan` as needed; assert all cases above.
+- [ ] **Step 2: Run failing CLI tests**
+
+Run: `uv run --project guardian -m pytest guardian/tests/test_cli.py -q`
+Expected: FAIL.
+
+- [ ] **Step 3: Implement** `train` command and docs; ensure `TRAIN_EPILOG` and help panels use existing style; make sure `without` subcommand root callback unaffected (`ctx.invoked_subcommand`).
+- [ ] **Step 4: Run CLI tests and full suite**
+
+Run: `uv run --project guardian -m pytest guardian/tests -q`
+Expected: all pass (existing + new tests). If `boto3` direct imports added, run `uv add --project guardian boto3` first and confirm `sagemaker`/`optimum` remain in `guardian/pyproject.toml`.
+
+- [ ] **Step 5: Pylint errors-only and docs checks**
+
+Run: `uv run --project guardian python -m pylint guardian/src/guardian guardian/tests --errors-only --score=n`
+Expected: exit 0 / no errors.
+
+Run (with `node_modules/.bin` on PATH if needed): `moon run root:docs`
+Expected: docs build passes. Do not commit.
+
+<!-- source: docs/superpowers/plans/2026-12-18-pyrefly-monorepo-project-sidebar.md -->
+# Pyrefly Monorepo Project Lifecycle & Live Sidebar Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** Make `cerberus.pyrefly-monorepo` self-manage one project-bound Pyrefly server on uv projects via Python Environments, add a live Pyrefly activity-bar sidebar, and remove Pyrefly ownership from `uv-monorepo`.
+
+**Architecture:** Pyrefly owns its own lifecycle and UI. It reads projects/environments/events from `ms-python.vscode-python-envs`, filters to roots containing `uv.lock`, selects the active project from the active Python file, and serializes stop-before-start server swaps. A webview sidebar renders live server, project, and effective-settings state from pure view-state helpers. No runtime dependency on `cerberus.uv-manager-monorepo`.
+
+**Tech Stack:** TypeScript, VS Code Extension API, `@vscode/python-environments`, `vscode-languageclient`, esbuild, Mocha/vscode-test.
+
+**Spec:** `C:\Projects\Cerberus\docs\superpowers\specs\2026-12-18-pyrefly-monorepo-project-sidebar-design.md`
+
+## Global Constraints
+
+- Work in `C:\Projects\pyrefly-extension` (`cerberus.pyrefly-monorepo`) and `C:\Projects\uv-manager-monorepo`.
+- Do not commit or push; leave changes uncommitted for review.
+- No runtime dependency or extension-id checks between Pyrefly and uv-monorepo. Pyrefly must never reference `cerberus.uv-manager-monorepo` or `uvMonorepo.*`.
+- In project mode, at most one Pyrefly server exists; only projects with `uv.lock` are eligible.
+- `pyrefly.lifecycleMode` values: `auto` (default), `project`, `standalone`; legacy `managed` aliases `project`.
+- `auto` selects `project` iff at least one Python Environments project has `uv.lock`; otherwise `standalone`.
+- Setting source precedence in the sidebar: folder > workspace > user > default.
+- Keep standalone behavior and existing tests working. Test fixtures that expect an automatic server use `pyrefly.lifecycleMode: "standalone"`.
+- No new runtime npm dependencies; reuse/adapt pure code from uv-monorepo as source copies.
+
+## Review Focus
+
+1. **Active Python file belongs to a non-uv project while a uv server is running** → stop the server; do not keep the previous uv server alive. Covered in Task 4 tests.
+2. **Rapid project switches (A→B→C before starts finish)** → one serialized lifecycle; every start is preceded by stop; final state is C only. Covered in Task 4 tests.
+3. **`uv.lock` is created/removed while the extension is running** → project eligibility updates; removed lock stops active server. Covered in Task 4 file-watcher test and Task 1 marker tests.
+4. **Active project environment changes (or inactive project environment changes)** → active environment change restarts the server with new interpreter; inactive change does not restart. Covered in Task 4 tests.
+5. **Python Environments unavailable, or workspace has no uv projects** → workspace-folder/interpreter fallback preserves standalone/upstream behavior; explicit `project` mode stays stopped with no uv projects. Covered in Tasks 1 and 3 tests.
+
+---
+
+### Task 1: Pure uv project and selection helpers
+
+**Files:**
+
+- Create: `src/uv-project.ts`
+- Test: `src/test/uv-project.test.ts`
+
+**Interfaces:**
+
+- Consumes: none.
+- Produces:
+
+```ts
+export interface CandidateProject {
+  root: string;
+  name: string;
+  isUvProject: boolean;
+}
+export type ProjectSelectionReason =
+  | "active-project"
+  | "active-not-uv"
+  | "first-uv-project"
+  | "no-projects"
+  | "no-uv-projects";
+export interface ProjectSelection {
+  project?: CandidateProject;
+  reason: ProjectSelectionReason;
+}
+export type ResolvedLifecycleMode = "project" | "standalone";
+
+export function isUvProject(
+  root: string,
+  exists?: (filePath: string) => boolean,
+): boolean;
+export function selectUvProject(
+  projects: readonly CandidateProject[],
+  activeFile: string | undefined,
+  platform?: NodeJS.Platform,
+): ProjectSelection;
+export function resolveLifecycleMode(
+  configured: string | undefined,
+  projects: readonly CandidateProject[],
+): ResolvedLifecycleMode;
+```
+
+Rules:
+
+- `isUvProject(root)` is true iff `path.join(root, "uv.lock")` exists (injectable `exists` for tests).
+- `selectUvProject`: if `activeFile` is inside a candidate (deepest containing root, case-insensitive on win32), return it when `isUvProject`, else `{reason: "active-not-uv"}`. If `activeFile` is outside all candidates/undefined, return first `isUvProject` candidate (`first-uv-project`), else `no-uv-projects` (or `no-projects` when list empty). Sibling prefix paths (`/repo/api` vs `/repo/api2`) must not match.
+- `resolveLifecycleMode`: `standalone` → `standalone`; `project` or `managed` → `project`; `auto`/undefined/unknown → `project` iff any candidate has `isUvProject`, else `standalone`.
+
+- [ ] **Step 1: Write failing tests** in `src/test/uv-project.test.ts` using Mocha `test` + `assert.strictEqual/deepStrictEqual`:
+  - `isUvProject returns true only when uv.lock exists` (test with real temp dir + `uv.lock`, and pyproject-only dir → false).
+  - `selectUvProject follows active file into the deepest project` (projects `[/repo/api, /repo/api2]`, active `/repo/api/src/a.py` → `api`; sibling `/repo/api2/a.py` → `api2`).
+  - `selectUvProject stops for an active non-uv project` (active in non-uv project → `project === undefined`, `reason === "active-not-uv"`).
+  - `selectUvProject falls back to the first uv project when no active file matches`.
+  - `resolveLifecycleMode auto requires a uv project` (`auto` + no uv → `standalone`; `auto` + uv → `project`; `project` + none → `project`; `managed` → `project`; `standalone` → `standalone`).
+- [ ] **Step 2: Run tests and verify failure**
+
+  Run: `npm run check-types`
+  Expected: FAIL with missing module/exports for `../uv-project` before implementation.
+
+- [ ] **Step 3: Implement `src/uv-project.ts`** with the exact exports above; use `path.resolve`, platform-aware case folding, and containment via `path.relative` (empty or non-`..`).
+- [ ] **Step 4: Run verification**
+
+  Run: `npm run check-types && npm run compile`
+  Expected: PASS (both commands exit 0).
+- [ ] **Step 5: Run the extension test label if available**
+
+  Run: `npm run test -- --label single-root` (or `npx vscode-test --label single-root` if npm script forwards args)
+  Expected: existing tests + new pure tests pass; do not commit.
+
+---
+
+### Task 2: Pure environment-to-target helpers
+
+**Files:**
+
+- Create: `src/environment-info.ts`
+- Test: `src/test/environment-info.test.ts`
+
+**Interfaces:**
+
+- Consumes: none.
+- Produces:
+
+```ts
+export interface ApiEnvironmentLike {
+  readonly environmentPath?: {readonly fsPath: string};
+  readonly sysPrefix?: string;
+  readonly execInfo?: {
+    readonly run?: {readonly executable?: string};
+  };
+}
+export interface EnvironmentInfo {
+  pythonPath?: string;
+  venvPath?: string;
+}
+export function venvPythonPath(
+  venvPath: string,
+  platform?: NodeJS.Platform,
+): string;
+export function venvPathFromEnvironment(
+  env: ApiEnvironmentLike | undefined,
+  exists?: (filePath: string) => boolean,
+): string | undefined;
+export function environmentInfoFromApi(
+  env: ApiEnvironmentLike | undefined,
+): EnvironmentInfo;
+```
+
+Rules:
+
+- `venvPythonPath`: `Scripts/python.exe` on win32, `bin/python` elsewhere (use `path.win32`/`path.posix` based on passed platform).
+- `venvPathFromEnvironment`: normalize candidate `environmentPath.fsPath`, `sysPrefix`, `execInfo.run.executable`; return the venv directory containing `pyvenv.cfg`. If an interpreter path is under `<venv>/Scripts` or `<venv>/bin`, return the grandparent. Return undefined for non-venv interpreters.
+- `environmentInfoFromApi`: `venvPath = venvPathFromEnvironment(env)`; `pythonPath = env?.execInfo?.run?.executable ?? (venvPath ? venvPythonPath(venvPath) : undefined)`; return only defined fields.
+
+- [ ] **Step 1: Write failing tests** in `src/test/environment-info.test.ts`:
+  - `venvPythonPath picks Scripts/python.exe on Windows and bin/python elsewhere` (exact string equality).
+  - `venvPathFromEnvironment resolves venv directory, interpreter path, and sysPrefix` using temporary dirs with `pyvenv.cfg`.
+  - `venvPathFromEnvironment rejects a system interpreter` (temp dir with python file but no `pyvenv.cfg` → undefined).
+  - `environmentInfoFromApi derives pythonPath from executable or venv`.
+- [ ] **Step 2: Run and fail**
+
+  Run: `npm run check-types`
+  Expected: FAIL missing `../environment-info`.
+
+- [ ] **Step 3: Implement `src/environment-info.ts`** (adapt the path/candidate logic from `C:\Projects\uv-manager-monorepo\src\envsMap.ts`, no runtime import).
+- [ ] **Step 4: Verify** `npm run check-types && npm run compile` → PASS.
+
+---
+
+### Task 3: Python Environments project/environment bridge
+
+**Files:**
+
+- Modify: `src/python-environment.ts`
+- Modify: `src/test/python-environment.test.ts`
+- Modify: `src/test/helpers.ts` if needed
+
+**Interfaces:**
+
+- Consumes: `environmentInfoFromApi`, `venvPathFromEnvironment` from `src/environment-info.ts`.
+- Produces additions to `PythonEnvironment`:
+
+```ts
+export interface PythonProjectInfo {
+  name: string;
+  root: string;
+}
+// existing: getInterpreterPath(uri?), onDidChangeInterpreter(callback)
+async getProjects(): Promise<PythonProjectInfo[]>;
+async getProjectForUri(uri: vscode.Uri): Promise<PythonProjectInfo | undefined>;
+async getEnvironmentForUri(uri: vscode.Uri): Promise<EnvironmentInfo | undefined>;
+async onDidChangeProjects(callback: () => void): Promise<vscode.Disposable>;
+async onDidChangeEnvironment(callback: () => void): Promise<vscode.Disposable>;
+```
+
+Implementation decisions:
+
+- Extend the internal provider abstraction (`PythonEnvironments.api()` preferred, `PythonExtension` fallback) to expose the five operations.
+- Python Environments provider:
+  - `getProjects`: `api.getPythonProjects().map(p => ({name: p.name, root: p.uri.fsPath}))`.
+  - `getProjectForUri`: `api.getPythonProject(uri)` mapped or undefined.
+  - `getEnvironmentForUri`: `api.getEnvironment(uri)` → `environmentInfoFromApi(env)`.
+  - Events: subscribe `api.onDidChangePythonProjects` and `api.onDidChangeEnvironment` when functions exist; dispose cleanly.
+- `ms-python.python` fallback provider:
+  - projects from `vscode.workspace.workspaceFolders` (`name`, `uri.fsPath`); project for URI via `workspace.getWorkspaceFolder(uri)`.
+  - environment from existing `getActiveEnvironmentPath(uri)` (`path` as `pythonPath`; derive `venvPath` from path via `venvPathFromEnvironment` only if a `pyvenv.cfg` exists at the candidate root; else undefined).
+  - `onDidChangeProjects` via `vscode.workspace.onDidChangeWorkspaceFolders`; `onDidChangeEnvironment` via existing active environment path event.
+- Preserve existing behavior when Python Environments API exports no API or rejects: fall through to legacy provider; log only existing expected messages.
+- Existing `getInterpreterPath` and `onDidChangeInterpreter` continue to work.
+
+- [ ] **Step 1: Add failing tests** to `src/test/python-environment.test.ts` (using existing fake API pattern):
+  - `getProjects and getProjectForUri use Python Environments projects` (fake `getPythonProjects`/`getPythonProject`, assert mapped roots/names and file URI resolves project).
+  - `getEnvironmentForUri maps pythonPath and venvPath from Python Environments` (fake env with `environmentPath`/`execInfo`/`sysPrefix`).
+  - `event helpers subscribe and dispose Python Environments events` (fake events increment/dispose).
+  - `falls back to workspace folders and active environment path without Python Environments API` (existing fallback setup; assert projects from workspace folders and environment python path).
+- [ ] **Step 2: Run and fail**
+
+  Run: `npm run check-types`
+  Expected: FAIL missing methods/exports.
+
+- [ ] **Step 3: Implement bridge changes** in `src/python-environment.ts`; keep provider resolution memoized and dynamic extension-change handling intact.
+- [ ] **Step 4: Verify** `npm run check-types && npm run compile` → PASS.
+
+---
+
+### Task 4: Pyrefly project lifecycle controller
+
+**Files:**
+
+- Create: `src/project-controller.ts`
+- Test: `src/test/project-controller.test.ts`
+- Modify: `src/test/helpers.ts` (fake PythonEnvironment factory)
+
+**Interfaces:**
+
+- Consumes: `PythonEnvironment` project/env/event methods, `selectUvProject`, `isUvProject`, `ProjectSelectionReason`.
+- Produces:
+
+```ts
+export interface PyreflyProjectTarget {
+  root: string;
+  venv?: string;
+  pythonPath?: string;
+}
+export type ProjectServerPhase = "stopped" | "starting" | "running" | "error";
+export interface ProjectServerStatus {
+  phase: ProjectServerPhase;
+  activeRoot?: string;
+  projectName?: string;
+  pythonPath?: string;
+  venvPath?: string;
+  selectionReason?: ProjectSelectionReason;
+  lastError?: string;
+}
+export interface ProjectControllerDeps {
+  pythonEnv: Pick<
+    PythonEnvironment,
+    "getProjects" | "getProjectForUri" | "getEnvironmentForUri" |
+    "onDidChangeProjects" | "onDidChangeEnvironment"
+  >;
+  startServer: (target: PyreflyProjectTarget) => Promise<void>;
+  stopServer: () => Promise<void>;
+  isUvProject?: (root: string) => boolean;
+  getActivePythonFile?: () => string | undefined;
+  debounceMs?: number;
+  log?: (line: string) => void;
+  onDidChange?: () => void;
+}
+export class PyreflyProjectController implements vscode.Disposable {
+  constructor(deps: ProjectControllerDeps);
+  getStatus(): ProjectServerStatus;
+  initialize(): Promise<void>;
+  refresh(): Promise<void>;
+  restart(): Promise<void>;
+  stop(): Promise<void>;
+  dispose(): void;
+}
+```
+
+Rules:
+
+- Default `getActivePythonFile`: active editor document `languageId === "python"` and `uri.scheme === "file"` → `uri.fsPath`, else undefined.
+- `initialize()` subscribes: `pythonEnv.onDidChangeProjects`, `pythonEnv.onDidChangeEnvironment`, `vscode.window.onDidChangeActiveTextEditor` (only Python file changes), workspace folder changes, and a `createFileSystemWatcher("**/{uv.lock,pyproject.toml}")` whose create/change/delete events trigger debounced refresh. Call `refresh()` once at end.
+- All operations serialize through a promise queue. `refresh()` reads projects via `pythonEnv.getProjects()`, maps `isUvProject` (default `isUvProject` from Task 1), selects with Task 1 `selectUvProject`, and:
+  - no selected project → `stopServer()` if running; status stopped with `selectionReason`; clear active root.
+  - selected root equals current running root → keep server, but check environment via `getEnvironmentForUri(Uri.file(root))`; if `pythonPath`/`venvPath` changed, restart (stop then start) with new target.
+  - selected root differs → stop current if running, then resolve env, set phase starting, build `PyreflyProjectTarget` from root/venv/pythonPath, call `startServer`; on success phase running and set active root/name/env; on throw phase error with `lastError`, clear active root, log.
+- `restart()` stops then refreshes selection (starting selected server); `stop()` calls `stopServer`, clears active root/status stopped/selection reason, fires `onDidChange`.
+- Environment-change event: refresh only if changed URI maps to current active root; do not restart for inactive project env changes.
+- Always fire `onDidChange` after state changes; `dispose` disposes listeners/watchers/timers and calls `stopServer` if active (cancellation-safe).
+
+- [ ] **Step 1: Write failing tests** in `src/test/project-controller.test.ts` using fake `pythonEnv` and arrays recording `start`/`stop` calls:
+  - `starts once for the uv project of the active Python file` (fake projects `[guardian(uv), api(uv), docs(not uv)]`, active `/repo/guardian/src/a.py`, env `{venvPath, pythonPath}` → start called once with `{root:"/repo/guardian", venv, pythonPath}`, status phase `running`).
+  - `stops when the active file belongs to a non-uv project` (after start, switch active file to docs; stop called; status stopped; reason `active-not-uv`).
+  - `switches uv projects with stop before start` (active A then B → recorded calls `["start:A","stop:A","start:B"]` or start/stop sequence with stop before second start; status activeRoot B).
+  - `serializes rapid refreshes so only the final project is running` (deferred `startServer` promise; call refresh A/B rapidly; resolve all; assert stop-before-start ordering and final activeRoot B, no two starts without intervening stop).
+  - `restarts only when the active project's environment changes` (fake env change for B while A active → no calls; env change for A → stop then start with new pythonPath).
+  - `records startup errors in status` (startServer rejects; status phase error and `lastError` contains message).
+- [ ] **Step 2: Run and fail** (`npm run check-types`) because `../project-controller` missing.
+- [ ] **Step 3: Implement `src/project-controller.ts`** with a serialized queue, debounce timer, watchers, and the exact interfaces above.
+- [ ] **Step 4: Verify** `npm run check-types && npm run compile` → PASS.
+- [ ] **Step 5: Run extension tests**
+
+  Run: `npm run test -- --label single-root`
+  Expected: existing suite still green; new project-controller tests pass.
+
+---
+
+### Task 5: Pure live view-state helpers
+
+**Files:**
+
+- Create: `src/view-state.ts`
+- Test: `src/test/view-state.test.ts`
+
+**Interfaces:**
+
+- Consumes: `ProjectServerPhase` type from `src/project-controller.ts`.
+- Produces:
+
+```ts
+export type ConfigSource = "default" | "user" | "workspace" | "folder";
+export interface InspectLike {
+  defaultValue?: unknown;
+  globalValue?: unknown;
+  workspaceValue?: unknown;
+  workspaceFolderValue?: unknown;
+}
+export interface SettingsReader {
+  get(key: string): unknown;
+  inspect(key: string): InspectLike | undefined;
+}
+export interface SettingRow {
+  key: string;
+  label: string;
+  value: string;
+  source: ConfigSource;
+}
+export interface ProjectRow {
+  root: string;
+  name: string;
+  isUvProject: boolean;
+  pythonPath?: string;
+  venvPath?: string;
+  status: "active" | "idle" | "skipped";
+}
+export interface ServerView {
+  phase: ProjectServerPhase;
+  root?: string;
+  projectName?: string;
+  pythonPath?: string;
+  venvPath?: string;
+  version?: string;
+  command?: string;
+  args?: string[];
+  lifecycleMode: "project" | "standalone";
+  lastError?: string;
+  selectionReason?: string;
+}
+export interface PyreflyPanelState {
+  server: ServerView;
+  projects: ProjectRow[];
+  settings: SettingRow[];
+}
+export const PYREFLY_SETTING_ROWS: readonly {key: string; label: string}[];
+export function sourceFromInspect(info: InspectLike | undefined): ConfigSource;
+export function formatSettingValue(value: unknown): string;
+export function buildSettingRows(reader: SettingsReader): SettingRow[];
+```
+
+`PYREFLY_SETTING_ROWS` must include exactly these keys/labels:
+
+- `pyrefly.lifecycleMode` — Lifecycle mode
+- `pyrefly.lspPath` — LSP path
+- `pyrefly.pyreflyExecutable` — Executable
+- `pyrefly.lspArguments` — LSP arguments
+- `pyrefly.trace.server` — LSP trace
+- `python.pyrefly.typeCheckingMode` — Type checking mode
+- `python.pyrefly.disableTypeErrors` — Disable type errors
+- `python.pyrefly.disableLanguageServices` — Disable language services
+- `python.pyrefly.disabledLanguageServices` — Disabled services
+- `python.pyrefly.configPath` — Config path
+- `python.pyrefly.referencesCodeLens` — References code lens
+- `python.pyrefly.runnableCodeLens` — Runnable code lens
+- `python.pyrefly.streamDiagnostics` — Stream diagnostics
+- `python.pyrefly.syncNotebooks` — Sync notebooks
+- `python.analysis.diagnosticMode` — Diagnostic mode
+
+Formatting rules: `undefined` → `"unset"`, booleans → `"true"/"false"`, strings → raw string, numbers → `String`, arrays/objects → single-line `JSON.stringify`; `sourceFromInspect` checks folder → workspace → user → default (`workspaceFolderValue !== undefined`, etc.).
+
+- [ ] **Step 1: Write failing tests** `src/test/view-state.test.ts`:
+  - `sourceFromInspect uses folder > workspace > user > default`.
+  - `formatSettingValue renders primitives, arrays, objects, and unset`.
+  - `buildSettingRows returns every declared Pyrefly setting with effective value and source` (fake reader asserting exact key list and one inspected value from folder).
+  - `buildSettingRows reads raw values via reader.get` (e.g. `false`, `["lsp","--indexing-mode","none"]`).
+- [ ] **Step 2: Run and fail** (`npm run check-types`).
+- [ ] **Step 3: Implement `src/view-state.ts`** pure (no `vscode` import).
+- [ ] **Step 4: Verify** `npm run check-types && npm run compile` → PASS.
+
+---
+
+### Task 6: Activity-bar view provider and manifest contributions
+
+**Files:**
+
+- Create: `src/pyrefly-view.ts`
+- Create: `images/pyrefly-activity.svg`
+- Modify: `package.json`
+- Modify: `src/test/packaging.test.ts`
+
+**Interfaces:**
+
+- Consumes: `PyreflyPanelState` from `src/view-state.ts`.
+- Produces:
+
+```ts
+export interface PyreflyPanelActions {
+  restart(): Promise<void>;
+  stop(): Promise<void>;
+  start(): Promise<void>;
+  showLogs(): void;
+}
+export function renderPyreflyHtml(cspSource: string, nonce: string): string;
+export class PyreflyPanelProvider implements vscode.WebviewViewProvider, vscode.Disposable {
+  constructor(
+    private readonly getState: () => Promise<PyreflyPanelState>,
+    private readonly actions: PyreflyPanelActions,
+  );
+  resolveWebviewView(webviewView: vscode.WebviewView): void;
+  refresh(): Promise<void>;
+  dispose(): void;
+}
+```
+
+Implementation:
+
+- `package.json` contributions:
+  - `contributes.viewsContainers.activitybar`: add `{ "id": "pyrefly", "title": "Pyrefly", "icon": "images/pyrefly-activity.svg" }`.
+  - `contributes.views`: add `"pyrefly": [{ "id": "pyrefly.panel", "name": "Pyrefly", "type": "webview" }]`.
+  - `activationEvents`: add `"onView:pyrefly.panel"`.
+  - Create a simple monochrome 24x24 `images/pyrefly-activity.svg`.
+- `renderPyreflyHtml`: HTML with CSP (`default-src 'none'; style-src ${cspSource}; script-src 'nonce-${nonce}'`), inline CSS/JS using nonce. Required DOM IDs/actions: `server-card`, `projects-list`, `settings-list`, `data-action="restart"`, `data-action="stop"`, `data-action="start"`, `data-action="showLogs"`, `data-action="refresh"`, `data-open-setting="<key>"`.
+- On `resolveWebviewView`, store view, set `webview.options = {enableScripts: true}`, set html, handle messages from webview: `ready`/`refresh` → send current state; `restart`/`stop`/`start`/`showLogs` → call action; `openSetting` with `key` → execute `workbench.action.openSettings` with query `@id:${key}`.
+- `refresh()` obtains latest `getState()` with a generation guard (ignore stale async responses) and posts `{type:"state", state}` to all live views; tolerate closed/disposed views.
+- UI content: server phase pill + root/project/interpreter/venv/version/launch command+args/error; projects rows showing uv/skipped/idle/active and interpreter; settings rows with value + source badge and clickable setting link; buttons for restart/stop/start/logs/refresh.
+
+- [ ] **Step 1: Add failing manifest/HTML tests** to `src/test/packaging.test.ts`:
+  - `contributes the Pyrefly activity-bar container and webview view` — `packageJSON.contributes.viewsContainers.activitybar` contains id `pyrefly`; `views.pyrefly[0]` has id `pyrefly.panel` and type `webview`; `activationEvents` includes `onView:pyrefly.panel`.
+  - In a new `src/test/pyrefly-view.test.ts` (or same file): `renderPyreflyHtml includes the live state and action hooks` — assert output contains `id="server-card"`, `id="projects-list"`, `id="settings-list"`, `data-action="restart"`, `data-action="stop"`, `data-action="start"`, `data-action="showLogs"`, `data-action="refresh"`, `data-open-setting="`.
+- [ ] **Step 2: Run and fail** (`npm run check-types` / tests fail missing manifest/view/renderer).
+- [ ] **Step 3: Implement** SVG, `package.json` contributions, and `src/pyrefly-view.ts`. Copy visual card/dot/badge patterns from `C:\Projects\uv-manager-monorepo\src\uvSidebarProvider.ts` (independent file, no runtime import).
+- [ ] **Step 4: Verify** `npm run check-types && npm run compile` → PASS; run targeted tests if harness supports; otherwise `npm run test -- --label single-root` must pass.
+
+---
+
+### Task 7: Wire self-managed lifecycle, settings mode, and sidebar
+
+**Files:**
+
+- Modify: `src/extension.ts`
+- Modify: `package.json` (`pyrefly.lifecycleMode` enum/description)
+- Modify: `src/status-bar.ts` comment only (remove `startProject` wording if stale)
+- Modify: `src/test/startup-settings/workspaces.mjs` (add `pyrefly.lifecycleMode: "standalone"`)
+- Modify: `src/test/fixtures/failed-start/.vscode/settings.json` (add `"pyrefly.lifecycleMode": "standalone"`)
+- Modify: `src/test/packaging.test.ts` (assert lifecycle enum contains auto/project/standalone)
+
+**Interfaces:**
+
+- Consumes: Tasks 1-6.
+- Produces: `PyreflyExtensionApi` with `TestHooks` only (remove `startProject`, `stopProject`, `restartProject`, `getActiveProject`, `isProjectManaged` exports; no uv-monorepo checks). `PyreflyProjectTarget` moves to `src/project-controller.ts`.
+
+Implementation decisions:
+
+- Remove `managedMode`/`activeProject` project-target API and `vscode.extensions.getExtension('cerberus.uv-manager-monorepo')`.
+- Rename existing `startManagedProject`/`stopManagedProject`/`restartManagedProject` internals to `startProjectServer(target: PyreflyProjectTarget)` / `stopProjectServer()`; do not mutate lifecycle/mode state there; start must propagate failure to controller.
+- At activation:
+  - Resolve mode:
+
+    ```ts
+    const configured = vscode.workspace.getConfiguration('pyrefly').get<string>('lifecycleMode', 'auto');
+    const projects = await pythonEnv.getProjects();
+    const lifecycleMode = resolveLifecycleMode(
+      configured,
+      projects.map(p => ({...p, isUvProject: isUvProject(p.root)})),
+    );
+    ```
+
+  - If `standalone`: preserve existing automatic single-window start, interpreter-change restart, and `pyrefly.lspPath`/`pyreflyExecutable`/`pyrefly.lspArguments` restart behavior.
+  - If `project`: do not auto-start standalone client; instantiate `PyreflyProjectController` with `pythonEnv`, `startProjectServer`, `stopProjectServer`, `log: line => outputChannel.appendLine(line)`, and `onDidChange` refreshing the panel + status bar; `await controller.initialize()`.
+  - `package.json` `pyrefly.lifecycleMode` enum `["auto","project","standalone"]`, default `"auto"`; descriptions: auto chooses project when workspace has a uv project else standalone; project runs only for uv projects; standalone is legacy single-window.
+  - On configuration change affecting `pyrefly.lifecycleMode`: log "Reload window to apply lifecycleMode changes", refresh panel; all other config changes (`python.pyrefly.*`, `pyrefly.lspPath|pyreflyExecutable|lspArguments|trace.server`, `python.analysis.*`) notify running client (existing DidChangeConfiguration) and, in project mode, call `controller.restart()` when launch-affecting settings change; refresh panel.
+  - Active editor/environment/project changes drive controller; remove duplicate old interpreter listener work in project mode (keep in standalone).
+- Panel state builder (in `extension.ts` or helper):
+  - `server`: controller status in project mode; in standalone derive phase from client state (`State.Running`/`Starting`/`Stopped`), root = active workspace folder if any, version = `client.initializeResult?.serverInfo?.version`, command/args = `launchSpec`, lifecycleMode.
+  - `projects`: `await pythonEnv.getProjects()` → map `isUvProject`, env via `getEnvironmentForUri(Uri.file(root))`, status active when root matches server root, skipped when !uv, else idle.
+  - `settings`: `buildSettingRows` with reader for `vscode.workspace.getConfiguration(undefined, activeRootUri ?? activeEditorUri)`: `get(key)`, `inspect(key)`.
+  - Register `vscode.window.registerWebviewViewProvider('pyrefly.panel', provider, {webviewOptions:{retainContextWhenHidden:true}})`; push `provider.refresh()` on: active editor changes, config changes, projects/environments events, controller changes, file watcher for `uv.lock`/`pyproject.toml`/`pyrefly.toml`.
+- Infer command (`pyrefly.infer`):
+  - In project mode, if no active uv project root, show error `No active uv project for Pyrefly.`; use active root as cwd. In standalone keep current workspace folder cwd behavior.
+- Clean up activation return object to `{restartIfLaunchSpecChanged, clientState, currentCommand}` (plus any test hooks needed) and remove `isProjectManaged`/`startProject`/... exports.
+- Update test fixtures listed above; verify existing tests still pass.
+
+- [ ] **Step 1: Add/adjust failing tests** first:
+  - In `src/test/packaging.test.ts`: `lifecycle mode exposes auto, project, standalone with default auto` (enum exact, default `auto`).
+  - In `src/test/uv-project.test.ts` (Task 1 already covers `resolveLifecycleMode`; add cases for `configured: "managed"`).
+  - Fixture settings changes are config edits (no dedicated test unless `workspaces.mjs` asserted? packaging test not).
+- [ ] **Step 2: Run and fail** (`npm run check-types` / tests fail packaging enum before manifest edit).
+- [ ] **Step 3: Implement `src/extension.ts` wiring**, manifest config update, fixture edits; preserve existing commands (`pyrefly.restartClient`, `pyrefly.infer`, docstring, code lens, hover) and standalone flow.
+- [ ] **Step 4: Verify** `npm run check-types && npm run compile` → PASS.
+- [ ] **Step 5: Run tests** `npm run test -- --label single-root` and `--label multi-root`; both must pass.
+- [ ] **Step 6: Update README fork section** in `README.md` to describe project mode, Python Environments discovery, `uv.lock` eligibility, activity-bar sidebar, no uv-monorepo dependency, and lifecycle modes.
+- [ ] **Step 7: Verify packaging** `npx vsce package --no-dependencies` (or the existing local VSIX packaging command) produces `pyrefly-monorepo-0.0.1.vsix`; do not commit.
+
+---
+
+### Task 8: Remove Pyrefly ownership and experimental LSP tab from uv-monorepo
+
+**Files:**
+
+- Delete: `src/pyreflyController.ts`, `src/pyreflyTarget.ts`, `src/lspSettings.ts`, `src/lspSchema.ts`, `src/typeCheckers.ts`
+- Delete tests: `src/test/pyreflyTarget.test.ts`, `src/test/lspSchema.test.ts`, `src/test/typeCheckers.test.ts`
+- Modify: `src/extension.ts`, `src/uvSidebarProvider.ts`, `package.json`, `src/test/webviewMarkup.test.ts`, `readme.md`, `docs/architecture.md`, `docs/project-discovery.md`
+- Modify workspace config: `C:\Projects\Cerberus\cerberus.code-workspace` (remove `uvMonorepo.pyrefly.enabled`; add `"pyrefly.lifecycleMode": "project"`; keep other settings)
+
+**Interfaces:**
+
+- Consumes: none from Pyrefly fork.
+- Produces: uv-monorepo compiles without any `pyreflyController` / `LspSettingsService` / `typeCheckers` references; `webviewMarkup.test.ts` asserts no `tab-lsp` / `panel-lsp` UI remains.
+
+Implementation:
+
+- In `src/extension.ts`: remove Pyrefly controller import/construction/`projects.onDidChange` scheduling/`_provider.ensureLspDefaults()`/LSP config listener branches; construct `UvSidebarProvider` with only `(context.extensionUri, projects, scripts)` (or preserve optional arg removed); keep compact Pylint score unaffected.
+- In `src/uvSidebarProvider.ts`: remove `LspSettingsService` import, `_lsp` field, all `Lsp*` message cases, `refreshLsp`/`ensureLspDefaults` methods, LSP tab/panel HTML markup (`id="tab-lsp"`, `id="panel-lsp"`, subpages, LSP CSS/JS block), and `loaded.lsp` handling; ensure remaining tabs work.
+- `package.json`: remove `uvMonorepo.pyrefly.enabled` and `uvMonorepo.pyrefly.extensionId` settings; remove any `uvMonorepo` commands tied to Pyrefly? none; keep `pylint.showScoreInStatusBar` and Pylint score.
+- Update docs: remove Pyrefly controller/lifecycle claims from uv-manager README/architecture/project-discovery; state Pyrefly is owned by its own fork.
+- Update `webviewMarkup.test.ts`: remove obsolete LSP UI hook test (or replace with `does not contribute the retired LSP tab` asserting no `tab-lsp`/`panel-lsp` and no `LspSettingsService`). Keep inline script parse and escaping tests.
+- Workspace config edit: remove `uvMonorepo.pyrefly.enabled`; add `pyrefly.lifecycleMode: "project"`.
+
+- [ ] **Step 1: Add failing/adjusted test** in `src/test/webviewMarkup.test.ts`: assert provider source does not include `data-lsp-page`/`panel-lsp`/`LspSettingsService`; currently fails.
+- [ ] **Step 2: Run unit tests** `npm run test:unit` → FAIL on obsolete test expectation/new assertion.
+- [ ] **Step 3: Remove files and refactor** `src/extension.ts` and `src/uvSidebarProvider.ts`; update package.json and docs/workspace config.
+- [ ] **Step 4: Verify** in `C:\Projects\uv-manager-monorepo`:
+  - `npm run check-types` → PASS
+  - `npm run lint` → PASS
+  - `npm run test:unit` → PASS (all remaining unit tests; confirm deleted tests removed from count)
+  - `npm run package:vsix` → PASS (new VSIX built)
+- [ ] **Step 5: Do not install yet** (Task 9 installs both together).
+
+---
+
+### Task 9: Integration build, install, and manual verification
+
+**Files:**
+
+- Build artifacts: `C:\Projects\pyrefly-extension\pyrefly-monorepo-0.0.1.vsix`, `C:\Projects\uv-manager-monorepo\uv-manager-monorepo-1.4.0.vsix`
+- No source files (only verification), unless failures require returning to owning task.
+
+- [ ] **Step 1: Verify builds and tests**
+  - Pyrefly fork: `npm run check-types`, `npm run compile`, `npx vsce package --no-dependencies` (or existing packaging command) → VSIX exists with updated `dist` and `images/pyrefly-activity.svg`.
+  - uv-monorepo: `npm run check-types`, `npm run lint`, `npm run test:unit`, `npm run package:vsix` → all exit 0.
+- [ ] **Step 2: Verify checkpoints remain safe** (do not overwrite pre-experiment checkpoint at `C:\Projects\_checkpoints\2026-12-18-pre-python-envs-api` or earlier pyrefly checkpoint; old `pyrefly-monorepo-0.0.1.vsix` in checkpoint remains available for rollback).
+- [ ] **Step 3: Install both VSIXs into Devin Next**
+  - `devin-desktop-next.cmd --install-extension C:\Projects\pyrefly-extension\pyrefly-monorepo-0.0.1.vsix --force`
+  - `devin-desktop-next.cmd --install-extension C:\Projects\uv-manager-monorepo\uv-manager-monorepo-1.4.0.vsix --force`
+  - Tell user to reload/restart Devin Next.
+- [ ] **Step 4: Manual smoke checklist**
+  1. Activity bar shows **Pyrefly** icon; view shows server state, project list (guardian/api/bench/inference uv, docs/scripts non-uv), and all settings with source badges.
+  2. Open `guardian/src/guardian/cli.py` → exactly one `pyrefly.exe lsp --indexing-mode none` process, active root `...\guardian`, Python 3.12 `.venv`; view shows Running + active project.
+  3. Open a file in `api` → old process gone/replaced by one rooted at `...\api` with Python 3.14; only one Pyrefly process.
+  4. Open `docs` or `scripts` file → Pyrefly server stops; view shows stopped with active-not-uv reason.
+  5. Change `python.pyrefly.typeCheckingMode` in workspace settings → view updates source/value live without reload; restarting via view uses new launch settings.
+  6. Open Settings action from a row opens VS Code settings filtered to that setting.
+  7. uv-monorepo sidebar no longer has an LSP tab/Pyrefly card; its uv actions and compact Pylint score still work.
+  8. Standalone escape hatch: with `"pyrefly.lifecycleMode": "standalone"`, reload and verify legacy single-window Pyrefly start/restart still works; restore `"project"` afterward.
+
+---
+
+## Self-Review Notes
+
+- Spec coverage: project model from Python Environments, uv-only eligibility, single server lifecycle, activity-bar view, settings source display, uv-monorepo decoupling, and rollback/testing are all mapped to Tasks 1-9.
+- Type consistency: `CandidateProject` (Task 1), `EnvironmentInfo` (Task 2), `PythonProjectInfo` (Task 3), `PyreflyProjectTarget`/`ProjectServerStatus` (Task 4), `PyreflyPanelState` (Task 5), and provider interfaces (Task 6) use consistent field names (`root`, `venvPath`, `pythonPath`, `phase`, `activeRoot`).
+- Review Focus tests are assigned: non-uv stop (Task 4), rapid switches (Task 4), uv.lock watcher/eligibility (Tasks 1/4), active vs inactive env change (Task 4), fallback/no-uv mode (Tasks 1/3).
+- User preference: no commit/push steps; all steps end in verification only.
+
+<!-- source: docs/superpowers/specs/2026-12-18-guardian-sagemaker-managed-realignment-design.md -->
+# Guardian SageMaker Integration Realignment — Design
+
+_Date: 2026-12-18_
+_Status: Approved direction (per user annotations on 2026-12-18)_
+
+## Intent
+
+Make the Guardian SageMaker training integration dependable and supportable by
+following the documented SageMaker Python SDK v3 patterns and examples, rather
+than maintaining a custom interpretation of SDK internals.
+
+The split is explicit:
+
+- `model-trainer` is Guardian's custom training path: arbitrary Hugging Face base
+  models, custom hyperparameters, Spot-only compute, Hugging Face upload, and
+  optional GGUF export.
+- `sft-trainer` is a managed SageMaker SFT path: documented `SFTTrainer` usage
+  only — SageMaker Hub model or model package, optional EULA acceptance,
+  serverless by default or plain `TrainingJobCompute`, SDK `dry_run=True`
+  validation, and SDK job resources for monitoring.
+
+The current `sft-trainer` implementation is brittle because it monkeypatches
+`ModelTrainer.from_recipe`, manually manages model package groups through raw
+boto3 calls, reimplements CloudWatch log polling, and relies on fake SDK
+classes in tests that hide real SDK model resolution and validation behavior.
+
+## Goals
+
+1. Preserve the `model-trainer` custom path and its current safety properties:
+   - arbitrary Hugging Face base model
+   - custom hyperparameters (`epochs`, `lr`, `batch-size`, `max-seq-length`,
+     `completion-only`, `seed`)
+   - Spot-only managed compute with hard runtime/wait limits
+   - Hugging Face output repo upload and optional GGUF export
+   - preview/confirmation/banner safety flow
+2. Rewrite `sft-trainer` using only documented SageMaker Python SDK v3 APIs:
+   - `sagemaker.train.SFTTrainer`
+   - SageMaker Hub model ID or model-package ARN as `model`
+   - `accept_eula` passed explicitly
+   - serverless by default (`compute=None`), or explicit plain
+     `TrainingJobCompute(instance_type=..., instance_count=...)`
+   - `TrainingType.LORA` or `TrainingType.FULL` configurable
+   - `trainer.train(dry_run=True)` validation support
+   - `TrainingJob` SDK resource for status/outcome; SDK trainer log streaming
+   - no `ModelTrainer.from_recipe` monkeypatch
+   - no raw boto3 `describe_model_package_group` / `create_model_package_group`
+   - no custom CloudWatch log-group polling or raw `describe_training_job`
+     wrappers
+   - no Spot claim or Spot workaround for managed SFT
+3. Validate every training argument and surface structured diagnostics:
+   - field/flag name, supplied value (secrets redacted), expected constraint,
+     applicable backend, and concrete fix/flag hint
+   - backend-specific applicability (ignored/unsupported flags reported clearly)
+   - provider/SDK failures preserve actionable context (operation, error code,
+     message, request ID, resource identifiers, region) and root cause
+4. Use real SDK objects and boundary-level stubs in tests:
+   - stop replacing `SFTTrainer`/`ModelTrainer`/`Session` classes wholesale
+   - construct real SageMaker SDK request/config objects so serialization,
+     validation, required parameters, and model resolution run
+   - fake only the HTTP/AWS client boundary (botocore `Stubber` or equivalent;
+     mocked HTTP transport for Hugging Face)
+   - add opt-in local-container smoke test for the custom remote training script
+   - add opt-in live AWS `dry_run=True` smoke test for release checks
+5. Use a SageMaker-supported Python version rather than pinning `sagemaker`:
+   - downgrade Guardian's Python requirement from 3.14 to 3.12 (newest SDK-v3
+     documented support is 3.10–3.12)
+   - keep `sagemaker>=3` unpinned
+   - regenerate the uv lock/environment and run the full suite under 3.12
+6. Do not hardcode or prescribe a single base model:
+   - `base_model` remains user-configurable
+   - `model-trainer` accepts HF repo IDs; `sft-trainer` accepts SageMaker Hub
+     model IDs or model-package ARNs
+   - examples/tests use configurable official Hub models (e.g. public Qwen-family
+     or official JumpStart example IDs), not a Guardian-specific assumption.
+
+## Non-goals
+
+- No DPO, RLVR, RLAIF, MultiTurnRL, CPT, or HyperPod backends in this pass.
+- No model import/registration into SageMaker Hub or creation of a Guardian
+  model package artifact from `model-trainer`.
+- No Spot support for managed SFT. If Spot is mandatory, use `model-trainer`.
+- No pinning of `sagemaker`.
+- No changes to evaluation, export-sft, dashboard, server, or existing
+  non-training Guardian settings unless required by the Python 3.12 change.
+- Do not commit or push.
+
+## Anti-goals
+
+- Tests that pass only because SDK classes are replaced by hand-written fakes.
+- Monkeypatching private SDK internals such as `ModelTrainer.from_recipe`.
+- Claiming Spot support where SageMaker's documented managed trainer API does not
+  expose it.
+- Hiding or discarding provider error details in generic messages.
+- Silently ignoring flags that do not apply to the selected backend.
+- Printing tokens, credentials, or secret values in previews or diagnostics.
+
+## Approaches considered
+
+1. **Patch the existing `sft-trainer` wrapper and keep the monkeypatch.**
+   Rejected: still depends on private internals and fake-SDK tests; the
+   documented SDK path cannot be validated honestly.
+2. **Split the backends along documented SDK boundaries and test at the
+   botocore/HTTP boundary** (chosen).
+   `model-trainer` keeps the custom Spot path; `sft-trainer` becomes a thin
+   configuration/validation layer over documented `SFTTrainer`; validation and
+   diagnostics are shared; tests exercise real SDK objects with boundary stubs.
+3. **Replace all training with raw AWS APIs or invent an internal adapter for
+   every SageMaker call.**
+   Rejected: rewrites and duplicates SDK behavior and increases maintenance
+   surface; the official SDK already supplies the supported contracts.
+
+## Design details
+
+### 1. Backend split and configuration
+
+Keep two backends: `model-trainer` and `sft-trainer`.
+
+New/updated settings and CLI flags (names may be tuned during planning, but
+semantics are fixed):
+
+- `--base-model`: generic, backend-aware model identifier.
+  - `model-trainer`: Hugging Face model/repo ID.
+  - `sft-trainer`: SageMaker Hub model name or model-package ARN.
+  - No Guardian-specific model validation. If the SDK rejects the value, emit a
+    diagnostic with the supplied value and remediation (for example, list
+    supported models via `SFTTrainer.list_supported_models()`).
+- `--compute-mode {serverless,serverful}` (managed SFT only; default
+  `serverless`):
+  - `serverless` → `compute=None`
+  - `serverful` → `TrainingJobCompute(instance_type=settings.instance_type,
+    instance_count=1)`
+  - For `model-trainer`, any non-default explicit value is rejected with a
+    diagnostic; `model-trainer` always uses custom Spot `Compute`.
+- `--sft-training-type {lora,full}` (managed SFT only; default `lora`, matching
+  SDK default). Maps to `TrainingType.LORA` / `TrainingType.FULL`.
+- `--accept-eula/--no-accept-eula` (managed SFT only; default `false`): passed
+  to `SFTTrainer(accept_eula=...)`. Diagnostic tells the user to pass
+  `--accept-eula` if the SDK reports a gated model needs EULA acceptance.
+- Existing `--model-package-group` remains for managed SFT (default
+  `guardian-sft-models`); serverless requires a non-empty group. For serverful
+  SFT it is not used by the documented path, so the preview marks it ignored or
+  validation warns if explicitly provided.
+- `--max-run` / `--max-wait`: mapped to `StoppingCondition` for both backends;
+  existing positive/greater-than validation remains. Help text no longer calls
+  `--max-wait` Spot-only.
+- Existing backend-specific flags (`--export-gguf`, `--quant`,
+  `--completion-only`, custom hyperparameters, `--output-repo`) remain
+  `model-trainer` behavior. Incompatible values for `sft-trainer` produce clear
+  validation errors or preview warnings.
+
+The preview is backend-aware:
+
+- `model-trainer`: existing custom payload, Spot=True, hyperparameters,
+  environment, image/source, HF repo/GGUF info.
+- `sft-trainer`: model source, Hub/package identifier, EULA flag, compute mode
+  (Spot=False), serverless or instance type/count, training type, sequence
+  length bucket, model package group (when applicable), S3 paths, warnings.
+- Applied/ignored argument notes are shown where useful.
+- Secrets remain redacted; exact preview banner and confirmation behavior are
+  preserved.
+
+### 2. Managed `sft-trainer` submission flow
+
+Implement `build_sft_trainer(plan, session)` and `submit_sft_trainer(plan, ...)`
+as a thin layer over real SDK objects:
+
+```python
+trainer = SFTTrainer(
+    model=settings.base_model,
+    training_type=training_type,
+    model_package_group=settings.model_package_group,  # serverless path
+    training_dataset=plan.locations.training_data_uri,
+    s3_output_path=plan.locations.output_s3_uri,
+    compute=compute,  # None (serverless) or TrainingJobCompute
+    stopping_condition=stopping_condition,
+    sequence_length=sequence_length_bucket(settings.max_seq_length),
+    accept_eula=settings.accept_eula,
+    role=settings.sagemaker_role_arn,
+    base_job_name=plan.job_name,
+    sagemaker_session=sdk_session,
+)
+```
+
+- Drop `_enforce_spot_sft_recipe`, `_force_spot_compute`,
+  `resolve_model_package_group_arn`, and all manual model package group API
+  calls.
+- For serverless model package group management, use only SDK resource APIs
+  (`ModelPackageGroup.get` / `.create`) or pass the resolved group/ARN to
+  `SFTTrainer`; never raw boto3 group calls. Group creation is a write and
+  happens only after confirmation (or explicitly in the opt-in live smoke test
+  setup); dry-run must not create resources.
+- Dataset preparation remains the existing train-split export to local JSONL;
+  upload to the plan's S3 input URI after confirmation (as today). For serverless
+  CloudWatch/S3 permissions follow existing preflight; no data format change.
+- `submit_sft_trainer` accepts `dry_run` and calls
+  `trainer.train(wait=False, dry_run=dry_run, on_submit=capture)`.
+  It returns a small result object containing the real trainer, returned
+  `TrainingJob` or `None`, and job name. No job name fabrication when capture is
+  absent except safe fallback to plan job name for display.
+- CLI `--dry-run` remains write-free by default: local validation + read-only
+  preflight + preview/banner, no job submission, no HF repo creation, no S3
+  upload, no model registry mutation. SDK `train(dry_run=True)` validation is
+  wired into `submit_*` and executed:
+  - on real submission after staging/upload, before submitting the job (for
+    both backends where supported), and
+  - directly by the opt-in live smoke test against an existing S3 dataset path.
+  The design note in help/readme explains this distinction so users know how to
+  get full provider dry-run validation.
+- No Spot flag or monkeypatch anywhere in the managed SFT code path.
+
+### 3. SDK monitoring and logs
+
+- Remove hand-written `describe_training_job` parsing and custom CloudWatch
+  log-group queries from the normal SDK paths.
+- Build `JobOutcome` from a real `sagemaker.core.resources.TrainingJob`:
+  fields `training_job_status`, `billable_time_in_seconds`,
+  `training_time_in_seconds`, `failure_reason`,
+  `output_model_package_arn`, `training_job_name`.
+- After submission, monitor via the returned `TrainingJob` / `TrainingJob.get`
+  and `.refresh()` in a bounded poll loop honoring `max_wait`.
+- Delegate log streaming to the SDK (`trainer.stream_logs()` for managed SFT;
+  SDK job wait/log facilities for custom `ModelTrainer`), not custom boto3
+  `filter_log_events` loops. Keep log output best-effort: failures never prevent
+  reaching final job status.
+- Preserve console job URL, summary fields, exit codes on failed/stopped job,
+  and timeout behavior.
+
+### 4. Argument validation and diagnostics
+
+Introduce a shared diagnostic layer used by validators, preflight, backends,
+and CLI error rendering:
+
+- `DiagnosticError` (or equivalent) carries:
+  - `summary`: short user-facing headline
+  - `field` / `flag` (when applicable)
+  - `value` (redacted when secret)
+  - `expected`: constraint or accepted formats/choices
+  - `reason`: underlying cause message
+  - `hints`: actionable remediation commands or next steps
+  - `context`: safe provider details (`operation`, `service`, `error_code`,
+    `request_id`, `http_status`, `region`, `role_arn`, `bucket`, `model`,
+    `model_package_group`, etc.)
+- CLI renders diagnostics in a readable rich output (headline + key fields +
+  hints) instead of raw pydantic/stack gibberish. Existing top-level exception
+  handling maps cleanly to exit code 2.
+- Validation covers every training argument/constraint, including:
+  - types, positivity, ranges, required values, enum choices
+  - ARN/region/S3/prefix/bucket formats
+  - backend-specific applicability and ignored options
+  - model identifier format/source per backend
+  - runtime/wait relationships
+  - secret redaction
+- Provider failure wrapping adds context without losing the original cause:
+  - botocore `ClientError` → code/message/request ID/operation/resource hints
+  - AWS SDK role validation errors → role/region/trust/permission hints
+  - Hugging Face HTTP/API errors → repo/model/dataset/token-role hints
+  - SDK model resolution/EULA/model-group/S3 path errors → specific corrective
+    flags (e.g. `--accept-eula`, `--base-model`, `--model-package-group`,
+    staging explanation)
+- Validation returns structured diagnostics so tests can assert field, value,
+  hints, and redaction directly; preview shows warnings/ignored-argument notes.
+
+### 5. Testing strategy
+
+No test may replace `SFTTrainer`, `ModelTrainer`, `Session`, or top-level SDK
+resource classes with hand-written stand-ins. Tests split into:
+
+1. **Pure unit tests**
+   - settings, backend constraints, sequence bucket, job naming, dataset
+     export/hash, preview rendering, diagnostics formatting/redaction.
+2. **SDK contract tests with botocore boundary stubs**
+   - Inject real `boto3` clients wrapped by botocore `Stubber` (or a thin
+     test session factory returning them) into real SDK `Session`/resource
+     calls; mock HTTP only for external Hugging Face APIs.
+   - Construct real `SFTTrainer`, `ModelTrainer`, `TrainingJob`,
+     `ModelPackageGroup`/config objects so required-parameter validation,
+     model-resolution behavior, request serialization, and errors are actually
+     exercised.
+   - Assert on captured serialized requests: compute/Spot fields for
+     `model-trainer`, no Spot fields for managed SFT, EULA flag, model package
+     config, stopping conditions, datasets/URIs, role, tags, etc.
+   - Preflight STS/S3/role validation tests use real boto3 clients + `Stubber`
+     rather than fake `FakeSession`/`FakeS3` classes.
+   - Job monitoring tests use real `TrainingJob` resource with stubbed
+     `describe_training_job` responses.
+3. **Opt-in local container test**
+   - Marked/skipped unless explicitly enabled (e.g. env var) and Docker is
+     available.
+   - Exercises the custom remote `entrypoint.py` through
+     `ModelTrainer(training_mode=Mode.LOCAL_CONTAINER)` with local fixtures
+     (small model/tokenizer/dataset; no AWS access), validating custom
+     hyperparameters, completion-only behavior, checkpoint/output paths as
+     feasible. Release/dev smoke, not part of default unit run.
+4. **Opt-in live AWS dry-run smoke test**
+   - Skipped unless opt-in env/config provided; uses real AWS credentials,
+     region, role, bucket, and a configurable supported Hub model for managed
+     SFT.
+   - Calls real default session and `SFTTrainer.train(dry_run=True)` plus
+     `ModelTrainer.train(dry_run=True)` where applicable (against an existing
+     S3 dataset fixture) to detect provider/SDK contract drift before paid runs.
+   - Asserts no training job is submitted and never prints secrets.
+
+### 6. Python version alignment
+
+- Change `.python-version` to `3.12`.
+- Change `pyproject.toml` `requires-python` to `>=3.12,<3.13` (newest
+  SageMaker SDK v3 documented support range is 3.10–3.12).
+- Keep `sagemaker>=3` unpinned; do not add a tested-version pin per user
+  preference.
+- Re-lock and sync with uv under Python 3.12; ensure `botocore[crt]` / `awscrt`
+  installs and the full test suite runs under 3.12.
+- Update readme/setup docs where Python 3.14 or old backend limitations are
+  documented.
+
+## User decisions captured
+
+- Keep `model-trainer` as the custom Spot/arbitrary-HF/HF-upload/GGUF path.
+- Rewrite `sft-trainer` to the documented managed path; drop monkeypatch and
+  custom provider wrappers.
+- Managed SFT does not retain Spot or arbitrary-HF guarantees; tradeoff is
+  explicit.
+- Validate each argument and add richer diagnostics for user fixability.
+- Use real SDK objects + botocore boundary mocks, local-container smoke, and
+  opt-in live dry-run smoke.
+- Do not pin `sagemaker`; downgrade Python to a supported version instead.
+- Do not prescribe a fixed base model; allow other base models (e.g. a Qwen
+  model), with backend-appropriate validation.
+
+## What is left to the builder
+
+- Exact module/function decomposition and CLI flag names (semantics above are
+  fixed).
+- Diagnostic data class shape and rich rendering layout.
+- Botocore `Stubber` harness/session factory and fixtures for real SDK object
+  tests, including any minimal refactoring needed to inject sessions/clients.
+- Local-container opt-in test fixture details and live smoke test configuration
+  naming.
+- Rewriting/deleting existing fake-based tests to match the new contract,
+  keeping all unrelated tests green on Python 3.12.
+
+<!-- source: docs/superpowers/specs/2026-12-18-guardian-sagemaker-train-design.md -->
+# Guardian SageMaker Spot Training CLI — Design
+
+_Date: 2026-12-18_
+
+## Intent
+
+Add `guardian-eval train` as a first-class CLI command beside `export-sft` and
+`ui`, turning the existing Guardian workflow into:
+
+`export-sft (train split) -> SageMaker Spot SFT -> HF artifacts -> guardian-eval`
+
+The command must be safe to run from a laptop by default: every submission is
+Spot-only, has a 30-minute default hard runtime limit, shows the exact AWS
+payload before submission, and requires explicit confirmation before any
+billable job is created.
+
+## Goals
+
+- `guardian-eval train` submits SageMaker training jobs using `sagemaker>=3`
+  (v3 APIs only, never removed v2 `HuggingFace` Estimator APIs).
+- Reuse `guardian.export.export_training_dataset()` so training data comes
+  exclusively from the dataset `train` split and retains deterministic,
+  label-balanced subsets, reason-before-decision targets, and invalid-row
+  skipping.
+- Adopt both v3 training paths behind `--backend`:
+  - `model-trainer` (default): `sagemaker.train.ModelTrainer` + custom
+    `entrypoint.py` in an isolated remote payload; supports completion-only
+    loss masking, checkpoint resume, HF upload, and optional GGUF export.
+  - `sft-trainer`: `sagemaker.train.SFTTrainer` managed SFT path using the same
+    exported JSONL training input and SageMaker model package output.
+- Enforce **Spot-only**. No on-demand setting or fallback toggle is exposed.
+- Enforce a configurable hard runtime limit via SageMaker
+  `StoppingCondition`; default `--max-run 1800` seconds (30 minutes).
+- Before submission, display all values sent to AWS, mask secrets, print a
+  bold red shout banner with the exact warning text, and default the
+  confirmation prompt to No. `--yes` skips the prompt but still prints the
+  preview and banner.
+- Keep `sagemaker>=3` and `optimum>=2.3.1` in `guardian/pyproject.toml`; do not
+  remove or narrow existing dependencies. Add explicit `boto3` with
+  `uv add --project guardian boto3` only if needed.
+
+## Non-goals
+
+- No on-demand instances, no serverless training, no HyperPod.
+- No `train-status` / `train-logs` subcommands in this increment (optional
+  helpers from the original sketch remain future work).
+- No changes to evaluation, export-sft behavior, dashboard, or existing
+  `GuardianSettings` defaults.
+- SFTTrainer artifacts stay in SageMaker Model Registry in this increment; it
+  does not publish to HF or export GGUF. `--export-gguf` with
+  `--backend sft-trainer` is rejected before submission.
+- Do not commit or push; leave work uncommitted.
+
+## Cost-control design
+
+- **Spot only:** Both backend builders always pass
+  `Compute(..., enable_managed_spot_training=True)` and never leave
+  `compute=None`. Tests assert the flag is `True` in both backend builders.
+- **Hard runtime cap:** `--max-run SECONDS` defaults to `1800` (30m); mapped to
+  `StoppingCondition(max_runtime_in_seconds=settings.max_run, ...)`. Values
+  must be positive.
+- **Spot wait cap:** `--max-wait SECONDS` defaults to `max_run + 1800`
+  (60m with defaults) and must be strictly greater than `max_run` so managed
+  Spot has time to provision/recover without leaving wait unbounded.
+- **Bounded data work by default:** `--max-rows` defaults to `5000`
+  (deterministic balanced subset via `export_training_dataset`; `0` means all
+  rows and emits a preview warning because it will likely exceed the 30m cap).
+  `--seed` defaults to `2026`.
+- **No mutation before confirmation:** dataset export, plan construction, and
+  read-only preflight happen before confirmation. HF repo creation, S3 upload,
+  and SageMaker job creation happen only after the user confirms or passes
+  `--yes`. `--dry-run` prints the preview and banner and exits without any
+  write/submit calls.
+- **Payload transparency:** `render_training_preview()` prints backend, region,
+  role ARN, instance type/count, Spot flag, max run/wait, base model, dataset
+  split/rows/seed/hash, S3 input/output/checkpoint URIs, HF output repo,
+  hyperparameters, environment, source/image info, and warnings. Secret values
+  render as `<redacted>`; tests assert the token value never appears in output.
+- **Exact confirmation warning:** constant
+  `AWS_PREVIEW_BANNER = "HERE IS WHAT IS BEING SENT TO AWS FOR INFERENCE, MAKE SURE YOU DOUBLE CHECK BEFORE HITTING YES"`
+  is rendered in a bold red panel before the prompt.
+- **Confirmation:** `typer.confirm("Submit this SageMaker training job to AWS?", default=False)`.
+  Declining prints "Guardian training cancelled." and exits 0 without AWS
+  writes. `--no-input` without `--yes` exits with an error. `--yes` still
+  prints the preview and banner.
+- **Post-run reporting:** wait loop reports SageMaker status, billable seconds,
+  training seconds, and failure reason; actual USD is not guessed because Spot
+  prices vary (billable seconds are what AWS charges against the hard limit).
+
+## v3 API choices verified against installed sagemaker 3.33.0
+
+- Use `sagemaker.train.ModelTrainer` and `sagemaker.train.SFTTrainer`.
+- Config imports use non-deprecated paths:
+  `sagemaker.core.training.configs` (`SourceCode`, `Compute`, `InputData`) and
+  `sagemaker.core.shapes` (`StoppingCondition`, `CheckpointConfig`,
+  `OutputDataConfig`). `sagemaker.train.configs` is a deprecation shim.
+- `ModelTrainer.train(wait=False, logs=False, dry_run=..., on_submit=...)`
+  returns/submits a `TrainingJob`; capture job name via `on_submit`/return.
+- `SFTTrainer.train(training_dataset=..., wait=False, dry_run=..., on_submit=...)`
+  has no `logs` argument; use `wait=False` and our own monitor.
+- `SourceCode.requirements` is the path _within_ `source_dir` to
+  `requirements.txt`.
+- Hugging Face DLC image resolution:
+  `image_uris.retrieve(framework="huggingface", region=region, version="5.3.0", py_version="py312", instance_type=instance_type, image_scope="training", base_framework_version="pytorch2.9.0")`.
+
+## CLI surface
+
+`guardian-eval train` options (defaults from `TrainingSettings`, overridable by
+`GUARDIAN_*` env vars and `.env`):
+
+- `--backend` `model-trainer|sft-trainer`, default `model-trainer`
+- `--base-model` default `Janat96/guardian-qwen-latin`
+- `--dataset` default `Janat96/guardian-dataset-english`
+- `--output-repo` default `Janat96/guardian-qwen-latin-sft`
+- `--epochs` default `1`, `--lr` default `2e-5`, `--batch-size` default `4`
+- `--max-seq-length` default `1536`
+- `--completion-only/--no-completion-only` default `True`
+- `--max-rows` default `5000`, `--seed` default `2026`
+- `--instance-type` default `ml.g5.xlarge`
+- `--role-arn` (env `GUARDIAN_SAGEMAKER_ROLE_ARN`)
+- `--region`
+- `--max-run` seconds default `1800`, `--max-wait` seconds default `max_run + 1800`
+- `--s3-bucket`, `--s3-prefix` default `guardian/training`
+- `--wait/--no-wait` default `True`
+- `--export-gguf/--no-export-gguf` default `False`, `--quant` default `Q4_K_M`
+- `--model-package-group` default `guardian-sft-models`
+- `--yes/-y`, `--no-input`, `--dry-run`, `-h/--help`
+
+## Module layout
+
+All under the existing `guardian/src/guardian/` package and uv project:
+
+- `training/config.py`: enums, constants, `TrainingSettings` (env prefix
+  `GUARDIAN_`, `.env`, `HF_TOKEN` alias), `merge_training_settings`,
+  `sequence_length_bucket`, `make_job_name`, `validate_backend_constraints`,
+  `resolve_hf_token`.
+- `training/preflight.py`: `AwsIdentity`, `resolve_aws_identity` (STS, region,
+  role ARN format, bucket default `sagemaker-{region}-{account}`, read-only
+  `head_bucket`), `validate_sagemaker_role` (SDK `resolve_and_validate_role`
+  read-only trust/required-permission validation), `validate_hf_access` (`whoami`, base model/dataset info,
+  write-role check), `ensure_output_repo`, `upload_dataset`.
+- `training/dataset.py`: `PreparedDataset`, `prepare_training_dataset`
+  (always split `train`, messages format; sha256).
+- `training/plan.py`: `TrainingPlan`, `TrainingPreview`, `S3Locations`,
+  `build_s3_locations`, `build_training_plan`, `resolve_training_image`.
+- `ui.py` additions: `render_training_preview`,
+  `render_training_confirmation_banner`, `render_job_link`,
+  `render_training_summary`.
+- `training/model_trainer.py`: custom backend config builders, `ModelTrainer`
+  builder/submit, `remote_source_dir`.
+- `training/sft_trainer.py`: SFTTrainer backend builder/submit and validation.
+- `training/monitor.py`: `JobOutcome`, `console_job_url`, `describe_job`,
+  `wait_for_job`, optional CloudWatch log streaming.
+- `training/remote/entrypoint.py`: self-contained container script; lazy heavy
+  imports; argparse hyperparameters; completion-only encode/mask; vocab-size
+  assertion; checkpoint resume; HF safetensors upload before GGUF conversion;
+  pinned llama.cpp conversion/quantization + legacy `</s>` metadata fix.
+- `training/remote/requirements.txt`: pinned
+  `transformers==5.27.1`, `datasets==5.2.0`, `accelerate==1.16.0`,
+  `huggingface-hub==2.8.0`, `safetensors==0.8.0`, `gguf==0.19.0`.
+- `training/remote/llama_cpp_commit.txt`: `2af3213395dbb57d926a39caea6b22fbde484e5c`.
+- `cli.py`: `train` command wiring using existing Rich/Typer patterns.
+
+## Backend contracts
+
+### Custom `model-trainer`
+
+- Input JSONL uploaded after confirmation to
+  `s3://{bucket}/{prefix}/{job}/datasets/train.jsonl`.
+- `ModelTrainer` receives `SourceCode(source_dir=remote_source_dir(),
+  entry_script="entrypoint.py", requirements="requirements.txt")`,
+  `Compute(instance_type=..., instance_count=1, volume_size_in_gb=30,
+  enable_managed_spot_training=True)`,
+  `StoppingCondition(max_runtime_in_seconds=max_run,
+  max_wait_time_in_seconds=max_wait)`,
+  `CheckpointConfig(s3_uri=..., local_path="/opt/ml/checkpoints")`,
+  `OutputDataConfig(s3_output_path=...)`,
+  `InputData(channel_name="train", data_source=... )`,
+  `hyperparameters` with model/output/epochs/lr/batch/seq/completion/gguf/quant/seed,
+  and `environment={"HF_TOKEN": token, ...}`.
+- Entrypoint validates `len(tokenizer) == model.config.vocab_size`; supports
+  completion-only label masking; checkpoints periodically and resumes; saves
+  `/opt/ml/model`; uploads safetensors to `--output-repo` before optional GGUF
+  conversion; if `--export-gguf`, runs pinned llama.cpp conversion to f16 then
+  quantize, fixes `</s>` special-token metadata, uploads GGUF, and CLI prints
+  `uv run --project guardian guardian-eval --model-repo {output_repo}:{quant}`.
+
+### Managed `sft-trainer`
+
+- Uses same exported JSONL S3 input; constructor:
+  `SFTTrainer(model=base_model, training_type=TrainingType.FULL,
+  model_package_group=..., compute=Compute(..., enable_managed_spot_training=True),
+  training_dataset=uri, s3_output_path=..., stopping_condition=...,
+  sequence_length=sequence_length_bucket(max_seq_length), ...)`.
+- Never passes `validation_dataset` (official validation split stays untouched).
+- Constructor/submit failure due to unsupported model/recipe is surfaced as a
+  clear error before any job is created. Artifacts are reported as SageMaker
+  model package ARN; HF/GGUF export is not part of this backend.
+
+## v3 Feature Checklist
+
+The migration guide checklist is recorded here with explicit scope decisions:
+
+| Feature | Decision |
+| --- | --- |
+| Resource chaining (`ModelTrainer` → `TrainingJob` → `ModelBuilder`) | Train job/TrainingJob capture is in scope; `ModelBuilder` deployment is deferred (Guardian evaluates GGUF via `llama-server`, not SageMaker endpoints). |
+| Local mode (`Mode.LOCAL_CONTAINER`) | Deferred; requires Docker and does not exercise Spot/AWS cost controls. |
+| Distributed (`sagemaker.train.distributed.Distributed`) | Deferred; 0.5B model fits single `ml.g5.xlarge`. |
+| Custom Docker images (`ModelTrainer(training_image=...)`) | Explicit `training_image` is in scope via pinned Hugging Face DLC URI. |
+| Attaching jobs (`trainer.latest_training_job = TrainingJob.get(job_name)`) | Deferred to future `train-status`/`train-logs` helpers; monitor uses boto3 `describe_training_job` by job name. |
+| Local mode / processing / pipelines via `sagemaker.mlops` | Deferred; single training job orchestrated directly by CLI. |
+| Migration mappings (`fit`→`train`, `TrainingInput`→`InputData`, `output_path`→`OutputDataConfig`, `train_instance_type`→`Compute`) | In scope; all v3 code uses `ModelTrainer`/`SFTTrainer` with structured config objects. |
+
+<!-- source: docs/superpowers/specs/2026-12-18-pyrefly-monorepo-project-sidebar-design.md -->
+# Pyrefly Monorepo Fork Project Lifecycle & Live Sidebar Design
+
+Status: proposed, 2026-12-18
+
+## Goal
+
+Evolve the local `cerberus.pyrefly-monorepo` fork into a self-managing, uv-project-aware
+Pyrefly extension with an activity-bar view that displays live server/project/settings state.
+Remove the uv-monorepo fork's ownership of Pyrefly.
+
+## Requirements
+
+- Pyrefly fork uses Python Environments ("Python Envs") projects as the common monorepo
+  project model; it does not inspect or call the uv-monorepo fork.
+- Project mode starts at most one project-bound `pyrefly lsp` server for the active uv
+  project. A uv project is a Python Environments project whose root contains `uv.lock`.
+- Switching to a non-uv project or file stops the server. Switching uv projects stops the old
+  server before starting the new one. The server's `cwd`, `workspaceFolder`, interpreter,
+  `VIRTUAL_ENV`, and `PATH` belong to that project.
+- `pyrefly.lifecycleMode`:
+  - `auto` (default): project mode when any Python Environments project has `uv.lock`,
+    otherwise standalone. Preserves upstream-style single-root workspaces/tests.
+  - `project`: project mode even if no uv project exists (server stays stopped).
+  - `standalone`: existing single-window upstream lifecycle.
+  - Legacy `managed` is accepted as an alias for `project`.
+- Every fork stays independent: no fork references another fork's extension id or settings.
+  Concurrent checkers are allowed; VS Code handles their independent LSP clients.
+- Activity-bar container `pyrefly` with webview view `pyrefly.panel` shows:
+  - server state, active project, root, interpreter/venv, version, launch command/args, error;
+  - project list with uv eligibility, environment, and active/skipped/idle status;
+  - every effective Pyrefly-related setting value and source scope
+    (Default/User/Workspace/Folder);
+  - actions: restart, stop/start, show logs, open setting; live updates.
+- `uv-monorepo` keeps only uv concerns. Its Pyrefly controller, `uvMonorepo.pyrefly.*`
+  settings, and experimental LSP tab are removed.
+
+## Existing assets to adapt (not runtime dependencies)
+
+From `uv-monorepo`:
+
+- `src/envsMap.ts` → pure `environment-info.ts` helpers (`venvPathFromEnvironment`,
+  `venvPythonPath`).
+- `src/pythonEnvs.ts` → pattern for Python Environments API access and change events.
+- `src/pyreflyController.ts` → serialized stop-before-start lifecycle pattern, inverted so
+  Pyrefly owns it.
+- `src/lspSettings.ts` / `src/uvSidebarProvider.ts` → setting-source resolution and
+  sidebar card/dot/badge visual patterns.
+- `scripts/test-unit.mjs` → pattern for pure unit tests where applicable.
+
+## Compatibility
+
+- Existing standalone behavior, `pyrefly.restartClient`, infer command, venv ignore
+  middleware, language client startup, and extension tests remain valid.
+- Existing test fixtures explicitly use `pyrefly.lifecycleMode: "standalone"` (or have no
+  `uv.lock`, so `auto` falls back to standalone).
+- `cerberus.code-workspace` sets `pyrefly.lifecycleMode: "project"` explicitly.
+- No commits or pushes during implementation.
 
 <!-- source: docs/tooling/moon-integration.myst.md -->
 ---

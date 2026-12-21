@@ -21,7 +21,7 @@ def source(text: str) -> SourceFile:
     )
 
 
-def test_decorator_stays_with_its_declaration():
+def test_decorator_stays_with_its_declaration() -> None:
     body = "\n".join(f"    value_{i} = {i}" for i in range(400))
     text = (
         "import functools\n"
@@ -48,7 +48,7 @@ def test_decorator_stays_with_its_declaration():
     assert not any("functools.cache" in chunk.text for chunk in before)
 
 
-def test_standalone_comment_is_not_dropped():
+def test_standalone_comment_is_not_dropped() -> None:
     text = (
         "# explains why this module exists\n"
         "# second line of the header\n"
@@ -63,7 +63,7 @@ def test_standalone_comment_is_not_dropped():
     assert "second line of the header" in whole
 
 
-def test_budget_counts_non_whitespace_code_points():
+def test_budget_counts_non_whitespace_code_points() -> None:
     text = (
         "def padded():\n"
         "\n"
@@ -79,7 +79,7 @@ def test_budget_counts_non_whitespace_code_points():
     assert chunks[0].budget_unit == "non_whitespace_chars"
 
 
-def test_whitespace_does_not_consume_the_budget():
+def test_whitespace_does_not_consume_the_budget() -> None:
     wide = "def wide():\n    value = " + "1 + " * 150 + "1\n"
     narrow = "def narrow():\n    value = 1\n"
 

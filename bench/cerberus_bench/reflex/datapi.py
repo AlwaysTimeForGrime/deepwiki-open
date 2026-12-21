@@ -96,6 +96,7 @@ def scalar_and_nullable(
     return SCALAR.get(t), "NULL" not in types
 
 
+# pyrefly: ignore[implicit-any-parameter]
 def sample_list_element(session, label: str, key: str) -> str | None:
     row = session.run(f"""
         MATCH (n:`{label}`) WHERE size(n.`{key}`) > 0
@@ -104,6 +105,7 @@ def sample_list_element(session, label: str, key: str) -> str | None:
     return row["t"] if row else None
 
 
+# pyrefly: ignore[implicit-any-parameter]
 def read_graph(session):
     node_props: dict[str, dict[str, tuple[str, bool]]] = defaultdict(dict)
     untyped: list[str] = []
@@ -155,6 +157,7 @@ def read_graph(session):
     return node_props, relationships, rel_props, untyped, unmapped
 
 
+# pyrefly: ignore[implicit-any-parameter]
 def build_sdl(node_props, relationships, rel_props) -> str:
     known = set(node_props)
     fields: dict[str, list[str]] = defaultdict(list)

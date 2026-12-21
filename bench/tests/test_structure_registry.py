@@ -49,7 +49,7 @@ def _classes(source: str) -> dict[str, ast.ClassDef]:
     }
 
 
-def test_factory_is_the_method_that_reads_the_registry():
+def test_factory_is_the_method_that_reads_the_registry() -> None:
     found = subclass_registry(_classes(REGISTRY)["Streamer"])
 
     assert found is not None
@@ -60,20 +60,20 @@ def test_factory_is_the_method_that_reads_the_registry():
     assert registry == "_registry"
 
 
-def test_class_without_registration_is_not_a_dispatch_base():
+def test_class_without_registration_is_not_a_dispatch_base() -> None:
     classes = _classes(REGISTRY)
 
     assert subclass_registry(classes["Alpha"]) is None
 
 
-def test_class_literal_reads_only_string_attributes():
+def test_class_literal_reads_only_string_attributes() -> None:
     classes = _classes(REGISTRY)
 
     assert class_literal(classes["Alpha"], "provider") == "alpha"
     assert class_literal(classes["Alpha"], "missing") is None
 
 
-def test_registry_name_is_not_assumed():
+def test_registry_name_is_not_assumed() -> None:
     source = '''
 class Plugin:
     _providers = {}
@@ -96,7 +96,7 @@ class Plugin:
     assert registry == "_providers"
 
 
-def test_registry_read_on_another_object_is_not_the_factory():
+def test_registry_read_on_another_object_is_not_the_factory() -> None:
     source = '''
 class Helper:
     _registry = {}
@@ -119,7 +119,7 @@ class Base:
     assert found is None
 
 
-def test_registry_read_through_cls_is_the_factory():
+def test_registry_read_through_cls_is_the_factory() -> None:
     source = '''
 class Base:
     _registry = {}
@@ -141,7 +141,7 @@ class Base:
     assert registry == "_registry"
 
 
-def test_unconditional_registration_has_no_attribute_guard():
+def test_unconditional_registration_has_no_attribute_guard() -> None:
     source = '''
 class Base:
     _registry = {}

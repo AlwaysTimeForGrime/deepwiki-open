@@ -14,7 +14,7 @@ def _query() -> Query:
     )
 
 
-def test_purity_evaluator_separates_unconditional_top_k_from_first_hit_metrics():
+def test_purity_evaluator_separates_unconditional_top_k_from_first_hit_metrics() -> None:
     query = _query()
     ranked = {
         "q1": (
@@ -39,7 +39,7 @@ def test_purity_evaluator_separates_unconditional_top_k_from_first_hit_metrics()
     assert metadata == PurityRunMetadata(evaluator="purity", query_count=1, k_values=(2,))
 
 
-def test_purity_coverage_unions_target_lines_and_first_hit_is_rank_ordered():
+def test_purity_coverage_unions_target_lines_and_first_hit_is_rank_ordered() -> None:
     query = _query()
     ranked = {
         "q1": (
@@ -56,7 +56,7 @@ def test_purity_coverage_unions_target_lines_and_first_hit_is_rank_ordered():
     assert values["hit_token_purity@2"] == 0.5
 
 
-def test_purity_uses_whitespace_tokens_and_zeroes_conditional_metrics_without_a_hit():
+def test_purity_uses_whitespace_tokens_and_zeroes_conditional_metrics_without_a_hit() -> None:
     query = _query()
     ranked = {
         "q1": (
@@ -77,7 +77,7 @@ def test_purity_uses_whitespace_tokens_and_zeroes_conditional_metrics_without_a_
     }
 
 
-def test_purity_evaluator_is_offline_and_supports_a_custom_tokenizer():
+def test_purity_evaluator_is_offline_and_supports_a_custom_tokenizer() -> None:
     query = _query()
     ranked = {
         "q1": (

@@ -1,0 +1,81 @@
+[project]
+name = "cerberus-guardian"
+version = "0.1.0"
+description = "Evaluation harness for the Guardian tool-authorization model."
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  "anyio>=4.16.0",
+  "boto>=2.49.0",
+  "boto3>=1.45.3",
+  "botocore[crt]>=1.45.3",
+  "datasets>=3",
+  "fastapi>=0.168.3",
+  "httpx>=0.27",
+  "httpx2>=2",
+  "openai>=1.76",
+  "optimum>=2.3.1",
+  "pydantic-settings>=2.16.4",
+  "questionary>=2.1.1",
+  "rich>=13,<15",
+  "shellingham>=1.5.4",
+  "six>=1.17.0",
+  "typer>=0.29.4",
+  "uvicorn>=0.58.0",
+]
+
+[tool.uv]
+link-mode = "copy"
+
+[project.scripts]
+guardian-eval = "guardian.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/guardian"]
+
+[dependency-groups]
+dev = [
+  "pylint>=4.2.0",
+  "pyrefly>=1.5.3",
+  "pytest>=8",
+  "scipy-stubs>=1.18.1.1",
+  "torch",
+  "transformers",
+  "onnxruntime-gpu",
+  "scipy",
+  "huggingface-hub>=2.8.0",
+  "ipython>=9.19.1",
+  "numpy>=2",
+  "scikit-learn>=1.3",
+  "mlflow>=3.18.2",
+  "sagemaker>=3.33.0",
+]
+gpu = [
+  "torch",
+  "transformers",
+  "onnxruntime-gpu",
+  "scipy",
+  "huggingface-hub>=2.8.0",
+  "ipython>=9.19.1",
+  "numpy>=2",
+  "scikit-learn>=1.3",
+  "mlflow>=3.18.2",
+]
+
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+  "live: opt-in live AWS/SageMaker smoke tests (GUARDIAN_LIVE_AWS_TESTS=1)",
+  "local_container: opt-in Docker local-container smoke tests (GUARDIAN_LOCAL_CONTAINER_TESTS=1)",
+]
+
+[tool.pyrefly]
+project-includes = ["**/*.py*", "**/*.ipynb"]
+project-excludes = ["out/**"]
+
+[tool.pylint."messages control"]
+disable = ["typecheck"]

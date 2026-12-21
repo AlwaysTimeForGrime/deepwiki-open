@@ -3,17 +3,17 @@ from __future__ import annotations
 import hashlib
 import io
 import json
-from types import SimpleNamespace as NS
+from types import SimpleNamespace as NS, SimpleNamespace
 
 import pytest
 from cerberus_bench.scip_consumer import SCHEMA_REVISION, Consumer, serve
 
 
-def occurrence(symbol, line, start, end, roles):
+def occurrence(symbol: str, line: int, start: int, end: int, roles: int) -> SimpleNamespace:
     return NS(symbol=symbol, range=[line, start, end], symbol_roles=roles)
 
 
-def document(path, occurrences, encoding=3):
+def document(path: str, occurrences, encoding=3) -> SimpleNamespace:
     return NS(relative_path=path, occurrences=occurrences, position_encoding=encoding)
 
 
@@ -52,7 +52,7 @@ def setup_consumer(tmp_path, docs, encoding=1):
     return consumer, response, index
 
 
-def test_load_preserves_digest_metadata_and_descriptor(tmp_path):
+def test_load_preserves_digest_metadata_and_descriptor(tmp_path) -> None:
     _consumer, response, index = setup_consumer(tmp_path, [document("a.py", [])])
     assert response["status"] == "ok"
     assert response["index_digest"] == hashlib.sha256(index.read_bytes()).hexdigest()
@@ -62,7 +62,7 @@ def test_load_preserves_digest_metadata_and_descriptor(tmp_path):
     assert response["document_count"] == 1
 
 
-def test_reference_lookup_is_exact_and_scoped_for_local_symbols(tmp_path):
+def test_reference_lookup_is_exact_and_scoped_for_local_symbols(tmp_path) -> None:
     local = "local x"
     a = document("a.py", [occurrence(local, 0, 4, 7, 1), occurrence(local, 1, 2, 5, 2)])
     b = document("b.py", [occurrence(local, 0, 4, 7, 1)])
@@ -80,7 +80,7 @@ def test_reference_lookup_is_exact_and_scoped_for_local_symbols(tmp_path):
     assert result["definition"]["native_range"] == [0, 4, 7]
 
 
-def test_nonlocal_references_cross_documents(tmp_path):
+def test_nonlocal_references_cross_documents(tmp_path) -> None:
     symbol = "scip-python python pkg 1.0 pkg/foo()."
     a = document("a.py", [occurrence(symbol, 0, 4, 7, 1)])
     b = document("b.py", [occurrence(symbol, 0, 4, 7, 2)])
@@ -92,7 +92,7 @@ def test_nonlocal_references_cross_documents(tmp_path):
     assert [item["symbol_roles"] for item in result["occurrences"]] == [1, 2]
 
 
-def test_unspecified_document_encoding_requires_override_and_converts_utf16(tmp_path):
+def test_unspecified_document_encoding_requires_override_and_converts_utf16(tmp_path) -> None:
     (tmp_path / "a.py").write_text("def 🚀foo():\n", encoding="utf-8")
     doc = document("a.py", [occurrence("symbol", 0, 6, 9, 1)], encoding=0)
     consumer, _response, _ = setup_consumer(tmp_path, [doc])
@@ -119,7 +119,7 @@ def test_unspecified_document_encoding_requires_override_and_converts_utf16(tmp_
 
 
 @pytest.mark.parametrize("override", [0, 4, True, "utf16", None])
-def test_load_rejects_invalid_position_encoding_override(tmp_path, override):
+def test_load_rejects_invalid_position_encoding_override(tmp_path, override) -> None:
     consumer, _, _ = setup_consumer(tmp_path, [])
     result = consumer.handle(
         {
@@ -133,7 +133,7 @@ def test_load_rejects_invalid_position_encoding_override(tmp_path, override):
     assert result["error"]["code"] == "invalid_position_encoding_override"
 
 
-def test_explicit_document_encoding_wins_over_valid_override(tmp_path):
+def test_explicit_document_encoding_wins_over_valid_override(tmp_path) -> None:
     consumer, _, _ = setup_consumer(
         tmp_path, [document("a.py", [occurrence("symbol", 0, 2, 5, 1)], encoding=2)]
     )
@@ -153,7 +153,7 @@ def test_explicit_document_encoding_wins_over_valid_override(tmp_path):
     assert result["definition"]["position_encoding"] == 2
 
 
-def test_range_conversion_utf16_and_four_values(tmp_path):
+def test_range_conversion_utf16_and_four_values(tmp_path) -> None:
     doc = document("a.py", [occurrence("symbol", 0, 2, 5, 1)], encoding=2)
     consumer, _, _ = setup_consumer(tmp_path, [doc])
     (tmp_path / "a.py").write_text("🚀foo\n", encoding="utf-8")
@@ -175,7 +175,7 @@ def test_range_conversion_utf16_and_four_values(tmp_path):
     assert result["definition"]["native_range"] == [0, 2, 0, 5]
 
 
-def test_definition_ambiguity_and_missing_are_explicit(tmp_path):
+def test_definition_ambiguity_and_missing_are_explicit(tmp_path) -> None:
     doc = document(
         "a.py", [occurrence("one", 0, 4, 7, 1), occurrence("two", 0, 4, 7, 1)]
     )
@@ -194,7 +194,7 @@ def test_definition_ambiguity_and_missing_are_explicit(tmp_path):
     assert absent["error"]["code"] == "missing_document"
 
 
-def test_empty_index_returns_missing_definition_not_a_match(tmp_path):
+def test_empty_index_returns_missing_definition_not_a_match(tmp_path) -> None:
     consumer, response, _ = setup_consumer(tmp_path, [])
     assert response["document_count"] == 0
     assert (
@@ -220,7 +220,7 @@ def test_empty_index_returns_missing_definition_not_a_match(tmp_path):
         r"dir\.\file.py",
     ],
 )
-def test_load_validates_source_document_paths(tmp_path, path):
+def test_load_validates_source_document_paths(tmp_path, path) -> None:
     factory = IndexFactory()
     factory.index = NS(
         metadata=NS(project_root=tmp_path.as_uri(), text_document_encoding=1),
@@ -235,7 +235,7 @@ def test_load_validates_source_document_paths(tmp_path, path):
     assert response["error"]["code"] == "invalid_path"
 
 
-def test_windows_paths_match_canonical_queries_and_local_symbols(tmp_path):
+def test_windows_paths_match_canonical_queries_and_local_symbols(tmp_path) -> None:
     (tmp_path / "pkg").mkdir()
     (tmp_path / "pkg" / "a.py").write_text("def foo():\n  foo()\n", encoding="utf-8")
     (tmp_path / "pkg" / "b.py").write_text("def foo():\n", encoding="utf-8")
@@ -257,7 +257,7 @@ def test_windows_paths_match_canonical_queries_and_local_symbols(tmp_path):
         ]
 
 
-def test_mixed_slash_documents_have_canonical_duplicate_detection(tmp_path):
+def test_mixed_slash_documents_have_canonical_duplicate_detection(tmp_path) -> None:
     (tmp_path / "pkg").mkdir()
     (tmp_path / "pkg" / "a.py").write_text("def foo():\n", encoding="utf-8")
     factory = IndexFactory()
@@ -274,7 +274,7 @@ def test_mixed_slash_documents_have_canonical_duplicate_detection(tmp_path):
     assert response["error"]["code"] == "duplicate_document"
 
 
-def test_jsonl_persistent_protocol_handles_multiple_requests(tmp_path):
+def test_jsonl_persistent_protocol_handles_multiple_requests(tmp_path) -> None:
     symbol = "scip-python python pkg 1 pkg/foo()."
     doc = document("a.py", [occurrence(symbol, 0, 4, 7, 1)])
     consumer, _, _ = setup_consumer(tmp_path, [doc])

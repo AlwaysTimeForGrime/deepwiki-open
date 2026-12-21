@@ -19,7 +19,7 @@ def store(tmp_path, monkeypatch):
     return cache.connect()
 
 
-def test_embedding_roundtrip(store):
+def test_embedding_roundtrip(store) -> None:
     vector = array.array("f", [0.1, 0.2, 0.3])
     cache.put_embedding("text", "model", "document", 3, vector, context="ctx:0", conn=store)
 
@@ -29,7 +29,7 @@ def test_embedding_roundtrip(store):
     assert list(got) == pytest.approx([0.1, 0.2, 0.3])
 
 
-def test_context_and_position_change_the_key(store):
+def test_context_and_position_change_the_key(store) -> None:
     vector = array.array("f", [0.5])
     cache.put_embedding("text", "model", "document", 1, vector, context="doc:0", conn=store)
 
@@ -39,12 +39,12 @@ def test_context_and_position_change_the_key(store):
     )
 
 
-def test_model_and_dimensions_change_the_key():
+def test_model_and_dimensions_change_the_key() -> None:
     assert cache.key_hash("t", "a", "query", 1024) != cache.key_hash("t", "b", "query", 1024)
     assert cache.key_hash("t", "a", "query", 1024) != cache.key_hash("t", "a", "query", 2048)
 
 
-def test_generation_and_judgment_roundtrip(tmp_path, monkeypatch, store):
+def test_generation_and_judgment_roundtrip(tmp_path, monkeypatch, store) -> None:
     monkeypatch.setattr(cache, "DEFAULT_PATH", tmp_path / "cache.sqlite")
 
     cache.put_generation("q", "context", "gpt-6-luna", {"answer": "a"})
@@ -57,7 +57,7 @@ def test_generation_and_judgment_roundtrip(tmp_path, monkeypatch, store):
     }
 
 
-def test_prune_keeps_newest_embeddings(tmp_path, monkeypatch, store):
+def test_prune_keeps_newest_embeddings(tmp_path, monkeypatch, store) -> None:
     monkeypatch.setattr(cache, "DEFAULT_PATH", tmp_path / "cache.sqlite")
     for index in range(3):
         cache.put_embedding(

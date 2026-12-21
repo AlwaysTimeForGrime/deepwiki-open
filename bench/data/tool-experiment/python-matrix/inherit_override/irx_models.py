@@ -1,7 +1,8 @@
 class IrxBase:
-    def irx_run(self):
+    def irx_run(self) -> str:
         return "base"
 
 class IrxChild(IrxBase):
-    def irx_run(self):
+    # pyrefly: ignore[bad-override, missing-override-decorator]
+    def irx_run(self) -> str:
         return "child"

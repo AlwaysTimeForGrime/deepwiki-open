@@ -12,14 +12,12 @@ from deptry_check import PROJECTS, build_commands, main
 
 
 class DeptryCommandTests(unittest.TestCase):
-    def test_covers_api_and_bench(self) -> None:
+    def test_covers_bench(self) -> None:
         commands = build_commands()
 
-        self.assertEqual(len(commands), 2)
-        self.assertIn("api", commands[0])
-        self.assertIn("api/pyproject.toml", commands[0])
-        self.assertIn("bench", commands[1])
-        self.assertIn("bench/pyproject.toml", commands[1])
+        self.assertEqual(len(commands), 1)
+        self.assertIn("bench", commands[0])
+        self.assertIn("bench/pyproject.toml", commands[0])
 
     def test_project_configs_exist(self) -> None:
         root = Path(__file__).resolve().parents[1]

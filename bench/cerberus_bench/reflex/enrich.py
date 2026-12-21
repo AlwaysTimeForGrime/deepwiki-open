@@ -23,17 +23,22 @@ from .paths import REPO
 from .positions import ast_col_to_scip
 
 
+# pyrefly: ignore[implicit-any-parameter]
 def ranges(occ) -> tuple[int, int]:
     r = list(occ.range)
     return (r[0] + 1, r[1])
 
 
+# pyrefly: ignore[missing-attribute]
 def call_positions(tree: ast.AST) -> set[tuple[int, int]]:
     sites: set[tuple[int, int]] = set()
+    # pyrefly: ignore[missing-attribute]
     for node in ast.walk(tree):
+        # pyrefly: ignore[missing-attribute]
         if not isinstance(node, ast.Call):
             continue
         func = node.func
+        # pyrefly: ignore[missing-attribute]
         if isinstance(func, ast.Attribute):
             sites.add((func.end_lineno, func.end_col_offset - len(func.attr)))
         else:
@@ -49,6 +54,7 @@ def main() -> int:
     args = ap.parse_args()
     root = REPO / args.root
 
+    # pyrefly: ignore[missing-attribute]
     index = scip_pb2.Index()
     index.ParseFromString(Path(args.scip).read_bytes())
     require_consistent(index, args.scip)
@@ -81,11 +87,14 @@ def main() -> int:
         path = root / doc.relative_path
         try:
             text = path.read_text(encoding="utf-8", errors="replace")
+            # pyrefly: ignore[missing-attribute]
             tree = ast.parse(text)
         except (OSError, SyntaxError):
             continue
         spans = {}
+        # pyrefly: ignore[missing-attribute]
         for node in ast.walk(tree):
+            # pyrefly: ignore[missing-attribute]
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 for line in range(node.lineno, (node.end_lineno or node.lineno) + 1):
                     spans[line] = node.lineno
@@ -169,6 +178,7 @@ def main() -> int:
     )
     for row in rows[:3]:
         print(
+            # pyrefly: ignore[missing-attribute]
             f"  {row['caller_path'].rsplit('/', 1)[-1]}:{row['call_line']} -> "
             f"{row['class_path'].rsplit('/', 1)[-1]}:{row['class_line']}"
         )
@@ -177,6 +187,7 @@ def main() -> int:
         with driver.session(database="neo4j") as s:
             total = 0
             for i in range(0, len(rows), 500):
+                # pyrefly: ignore[unsupported-operation]
                 total += s.run(
                     """
                     UNWIND $rows AS row
@@ -191,6 +202,7 @@ def main() -> int:
             print("edges written:", total)
             total_inherits = 0
             for i in range(0, len(inherits), 500):
+                # pyrefly: ignore[unsupported-operation]
                 total_inherits += s.run(
                     """
                     UNWIND $rows AS row
@@ -205,6 +217,7 @@ def main() -> int:
             print("inherits written:", total_inherits)
             total_ext = 0
             for i in range(0, len(external_bases), 500):
+                # pyrefly: ignore[unsupported-operation]
                 total_ext += s.run(
                     """
                     UNWIND $rows AS row

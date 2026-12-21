@@ -7,7 +7,7 @@ from cerberus_bench.evaluators.generation import (
 from cerberus_bench.models import MetricResult
 
 
-def test_extracts_citations_and_scores_presence_and_validity_against_plain_records():
+def test_extracts_citations_and_scores_presence_and_validity_against_plain_records() -> None:
     answer = "Uses `Widget` ([src/lib.rs:2-3]) and helper ([src/lib.rs:99])."
     citations = (
         {"file": "src/lib.rs", "start": 2, "end": 3},
@@ -33,7 +33,7 @@ def test_extracts_citations_and_scores_presence_and_validity_against_plain_recor
     }
 
 
-def test_evaluation_reuses_one_shot_context_for_citations_and_symbols():
+def test_evaluation_reuses_one_shot_context_for_citations_and_symbols() -> None:
     result = GenerationEvaluator().evaluate(
         "Widget is defined at src/lib.rs:1",
         expected_symbols=({"name": "Widget"},),
@@ -51,7 +51,7 @@ def test_evaluation_reuses_one_shot_context_for_citations_and_symbols():
     }
 
 
-def test_cited_symbol_coverage_requires_symbol_in_context_and_answer():
+def test_cited_symbol_coverage_requires_symbol_in_context_and_answer() -> None:
     symbols = (
         {"name": "Widget"},
         {"name": "MissingFromContext"},
@@ -72,7 +72,7 @@ def test_cited_symbol_coverage_requires_symbol_in_context_and_answer():
     }
 
 
-def test_unsupported_citations_counts_only_citations_outside_cached_context():
+def test_unsupported_citations_counts_only_citations_outside_cached_context() -> None:
     answer = "[src/lib.rs:2-3] [src/other.rs:1] [src/lib.rs:20]"
     context = {
         "src/lib.rs": {"line_count": 10},
@@ -82,7 +82,7 @@ def test_unsupported_citations_counts_only_citations_outside_cached_context():
     assert unsupported_citation_count(answer, context) == 1
 
 
-def test_generation_aggregate_metrics_are_stable_and_empty_inputs_are_defined():
+def test_generation_aggregate_metrics_are_stable_and_empty_inputs_are_defined() -> None:
     evaluator = GenerationEvaluator()
     rows = [
         {

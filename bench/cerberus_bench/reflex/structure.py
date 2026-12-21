@@ -26,12 +26,15 @@ from .paths import REPO, module_of
 from .positions import ast_col_to_scip
 
 
+# pyrefly: ignore[missing-attribute]
 def _names_self(expr: ast.AST, cls_name: str, receiver: str | None) -> bool:
     """The registry must live on this class, not on any object with the same
     attribute name — `Other._registry` is a different mapping."""
+    # pyrefly: ignore[missing-attribute]
     return isinstance(expr, ast.Name) and expr.id in {cls_name, receiver}
 
 
+# pyrefly: ignore[missing-attribute]
 def subclass_registry(cls: ast.ClassDef) -> tuple[str, int, str, str] | None:
     """Detect the self-registration idiom in a class.
 
@@ -48,35 +51,45 @@ def subclass_registry(cls: ast.ClassDef) -> tuple[str, int, str, str] | None:
     """
     registry = None
     guard = None
+    # pyrefly: ignore[internal-error]
     for node in cls.body:
+        # pyrefly: ignore[missing-attribute]
         if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             continue
         if node.name != "__init_subclass__":
             continue
         cls_arg = node.args.args[0].arg if node.args.args else "cls"
+        # pyrefly: ignore[missing-attribute]
         for inner in ast.walk(node):
             if (
+                # pyrefly: ignore[missing-attribute]
                 isinstance(inner, ast.Call)
-                and isinstance(inner.func, ast.Name)
+                and isinstance(inner.func, ast.Name)  # pyrefly: ignore[missing-attribute]
                 and inner.func.id == "getattr"
                 and len(inner.args) >= 2
-                and isinstance(inner.args[1], ast.Constant)
+                and isinstance(inner.args[1], ast.Constant)  # pyrefly: ignore[missing-attribute]
                 and isinstance(inner.args[1].value, str)
             ):
                 guard = inner.args[1].value
+        # pyrefly: ignore[missing-attribute]
         for inner in ast.walk(node):
+            # pyrefly: ignore[missing-attribute]
             if isinstance(inner, ast.Assign):
                 target, value = inner.targets[0], inner.value
+            # pyrefly: ignore[missing-attribute]
             elif isinstance(inner, ast.AugAssign):
                 target, value = inner.target, inner.value
             else:
                 continue
+            # pyrefly: ignore[missing-attribute]
             if not isinstance(value, ast.Name) or value.id != cls_arg:
                 continue  # not storing the subclass itself
+            # pyrefly: ignore[missing-attribute]
             if not isinstance(target, ast.Subscript):
                 continue
             container = target.value
             if (
+                # pyrefly: ignore[missing-attribute]
                 isinstance(container, ast.Attribute)
                 and _names_self(container.value, cls.name, cls_arg)
             ):
@@ -87,23 +100,25 @@ def subclass_registry(cls: ast.ClassDef) -> tuple[str, int, str, str] | None:
 
     factory = None
     for node in cls.body:
+        # pyrefly: ignore[missing-attribute]
         if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             continue
         if node.name == "__init_subclass__":
             continue  # writes the registry; it does not dispatch through it
         receiver = node.args.args[0].arg if node.args.args else None
+        # pyrefly: ignore[missing-attribute]
         for inner in ast.walk(node):
             reads = (
-                isinstance(inner, ast.Subscript)
-                and isinstance(inner.ctx, ast.Load)
-                and isinstance(inner.value, ast.Attribute)
+                isinstance(inner, ast.Subscript)  # pyrefly: ignore[missing-attribute]
+                and isinstance(inner.ctx, ast.Load)  # pyrefly: ignore[missing-attribute]
+                and isinstance(inner.value, ast.Attribute)  # pyrefly: ignore[missing-attribute]
                 and inner.value.attr == registry
                 and _names_self(inner.value.value, cls.name, receiver)
             ) or (
-                isinstance(inner, ast.Call)
-                and isinstance(inner.func, ast.Attribute)
+                isinstance(inner, ast.Call)  # pyrefly: ignore[missing-attribute]
+                and isinstance(inner.func, ast.Attribute)  # pyrefly: ignore[missing-attribute]
                 and inner.func.attr == "get"
-                and isinstance(inner.func.value, ast.Attribute)
+                and isinstance(inner.func.value, ast.Attribute)  # pyrefly: ignore[missing-attribute]
                 and inner.func.value.attr == registry
                 and _names_self(inner.func.value.value, cls.name, receiver)
             )
@@ -117,19 +132,22 @@ def subclass_registry(cls: ast.ClassDef) -> tuple[str, int, str, str] | None:
     return factory.name, factory.lineno, guard or "", registry
 
 
+# pyrefly: ignore[missing-attribute]
 def class_literal(cls: ast.ClassDef, attribute: str) -> str | None:
     """The string a class body assigns to ``attribute``, if it is a literal."""
     for node in cls.body:
         if (
+            # pyrefly: ignore[missing-attribute]
             isinstance(node, ast.Assign)
-            and isinstance(node.value, ast.Constant)
+            and isinstance(node.value, ast.Constant)  # pyrefly: ignore[missing-attribute]
             and isinstance(node.value.value, str)
-            and any(isinstance(t, ast.Name) and t.id == attribute for t in node.targets)
+            and any(isinstance(t, ast.Name) and t.id == attribute for t in node.targets)  # pyrefly: ignore[missing-attribute]
         ):
             return node.value.value
     return None
 
 
+# pyrefly: ignore[implicit-any-parameter]
 def derive_dispatch(session, root: Path) -> tuple[int, int]:
     """Materialise the self-registration dispatch set.
 
@@ -142,18 +160,22 @@ def derive_dispatch(session, root: Path) -> tuple[int, int]:
     The edge is an over-approximation and says so: the key is a runtime argument,
     so any subclass whose registration guard is satisfied is a candidate.
     """
+    # pyrefly: ignore[missing-attribute]
     trees: dict[Path, ast.AST] = {}
+    # pyrefly: ignore[missing-attribute]
     classes: dict[tuple[str, int], ast.ClassDef] = {}
     bases = []
     for path in sorted(root.rglob("*.py")):
         if any(part in {".venv", "__pycache__", "_build"} for part in path.parts):
             continue
         try:
+            # pyrefly: ignore[missing-attribute]
             tree = ast.parse(path.read_text(encoding="utf-8", errors="replace"))
             trees[path] = tree
         except SyntaxError:
             continue
         for node in tree.body:
+            # pyrefly: ignore[missing-attribute]
             if not isinstance(node, ast.ClassDef):
                 continue
             classes[(path.as_posix(), node.lineno)] = node
@@ -229,12 +251,16 @@ def derive_dispatch(session, root: Path) -> tuple[int, int]:
     return len(rows), len(rows)
 
 
+# pyrefly: ignore[missing-attribute]
 def expr_position(node: ast.AST) -> tuple[int, int] | None:
     """Position of the name a decorator/exception resolves through."""
+    # pyrefly: ignore[missing-attribute]
     if isinstance(node, ast.Call):
         node = node.func
+    # pyrefly: ignore[missing-attribute]
     if isinstance(node, ast.Attribute):
         return node.end_lineno, node.end_col_offset - len(node.attr)
+    # pyrefly: ignore[missing-attribute]
     if isinstance(node, ast.Name):
         return node.lineno, node.col_offset
     return None
@@ -288,6 +314,7 @@ def main() -> int:
     args = ap.parse_args()
     root = (REPO / args.root).resolve()
 
+    # pyrefly: ignore[missing-attribute]
     index = scip_pb2.Index()
     index.ParseFromString(Path(args.scip).read_bytes())
     # A pyrefly index can come out internally inconsistent: definitions under
@@ -351,11 +378,13 @@ def main() -> int:
             return None
         return ("external", name)
 
+    # pyrefly: ignore[implicit-any-empty-container]
     modules, decorates, raises_edges = [], [], []
     for doc in index.documents:
         path = root / doc.relative_path
         try:
             text = path.read_text(encoding="utf-8", errors="replace")
+            # pyrefly: ignore[missing-attribute]
             tree = ast.parse(text)
         except (OSError, SyntaxError):
             continue
@@ -374,13 +403,15 @@ def main() -> int:
             }
         )
 
+        # pyrefly: ignore[missing-attribute]
         for node in ast.walk(tree):
+            # pyrefly: ignore[missing-attribute]
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
                 if not node.decorator_list:
                     continue
                 owner_label = (
                     "Function"
-                    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+                    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))  # pyrefly: ignore[missing-attribute]
                     else "Class"
                 )
                 owner_ok = (abs_path, node.lineno) in (
@@ -411,6 +442,7 @@ def main() -> int:
                         }
                     )
 
+            # pyrefly: ignore[missing-attribute]
             if isinstance(node, ast.Raise) and node.exc is not None:
                 pos = expr_position(node.exc)
                 symbol = (
@@ -423,8 +455,10 @@ def main() -> int:
                     continue
                 enclosing = None
                 line = pos[0] if pos else 0
+                # pyrefly: ignore[missing-attribute]
                 for cand in ast.walk(tree):
                     if (
+                        # pyrefly: ignore[missing-attribute]
                         isinstance(cand, (ast.FunctionDef, ast.AsyncFunctionDef))
                         and cand.lineno <= line <= (cand.end_lineno or cand.lineno)
                         and (enclosing is None or cand.lineno > enclosing.lineno)
@@ -457,8 +491,10 @@ def main() -> int:
         driver.close()
         return 0
 
+    # pyrefly: ignore[implicit-any-type-argument]
     def collapse(rows: list[dict]) -> list[dict]:
         """One edge per (owner, target): repeated raises on one pair keep their sites."""
+        # pyrefly: ignore[implicit-any-type-argument]
         merged: dict[tuple, dict] = {}
         for row in rows:
             key = (row["path"], row["line"], row["target"], row.get("qualified_name"))
@@ -528,7 +564,9 @@ def main() -> int:
             if not rows:
                 continue
             for i in range(0, len(rows), 500):
+                # pyrefly: ignore[unsupported-operation]
                 written += s.run(
+                    # pyrefly: ignore[bad-argument-type]
                     f"""
                     UNWIND $rows AS row
                     MATCH (o:{label} {{path: row.path, line_number: row.line}})
@@ -543,6 +581,7 @@ def main() -> int:
         external_bare = [d for d in external if not d["qualified_name"]]
         for i in range(0, len(external_qn), 500):
             rows = external_qn[i : i + 500]
+            # pyrefly: ignore[unsupported-operation]
             written += s.run(
                 """
                 UNWIND $rows AS row
@@ -559,6 +598,7 @@ def main() -> int:
             ).single()["n"]
         for i in range(0, len(external_bare), 500):
             rows = external_bare[i : i + 500]
+            # pyrefly: ignore[unsupported-operation]
             written += s.run(
                 """
                 UNWIND $rows AS row
@@ -578,6 +618,7 @@ def main() -> int:
         ext_r = [r for r in raise_rows if r["target"][0] != "class"]
         written = 0
         for i in range(0, len(in_repo_r), 500):
+            # pyrefly: ignore[unsupported-operation]
             written += s.run(
                 """
                 UNWIND $rows AS row
@@ -591,6 +632,7 @@ def main() -> int:
             ).single()["n"]
         for i in range(0, len(ext_r), 500):
             rows = ext_r[i : i + 500]
+            # pyrefly: ignore[unsupported-operation]
             written += s.run(
                 """
                 UNWIND $rows AS row
@@ -611,11 +653,13 @@ def main() -> int:
             MATCH ()-[d:DECORATED_BY]->() WITH module_links, module_children, count(d) AS decorates
             MATCH ()-[x:RAISES]->() RETURN module_links, module_children, decorates, count(x) AS raises
         """).single()
+        # pyrefly: ignore[no-matching-overload]
         print(dict(stats))
 
         # Class -> method membership and overrides are graph-wide derivations, not
         # per-root ones: they pair nodes that share a path or an INHERITS chain.
         # Kept here so the structural pass is reproducible from one file.
+        # pyrefly: ignore[unsupported-operation]
         declares = s.run("""
             MATCH (k:Class), (f:Function)
             WHERE f.path = k.path
@@ -633,6 +677,7 @@ def main() -> int:
             SET r.source = 'ast-span'
             RETURN count(r) AS n
         """).single()["n"]
+        # pyrefly: ignore[unsupported-operation]
         overrides = s.run("""
             MATCH (child:Class)-[:INHERITS*1..10]->(ancestor:Class)
             MATCH (child)-[:DECLARES]->(m:Function)

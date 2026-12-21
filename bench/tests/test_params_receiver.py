@@ -20,19 +20,19 @@ def _function(source: str, name: str = "f") -> ast.FunctionDef:
     raise AssertionError(name)
 
 
-def test_receiver_is_stripped_whatever_it_is_called():
+def test_receiver_is_stripped_whatever_it_is_called() -> None:
     fn = _function("class K:\n    def f(subcls, value):\n        pass\n")
 
     assert positional_params(fn, is_method=True) == ["value"]
 
 
-def test_plain_function_keeps_every_parameter():
+def test_plain_function_keeps_every_parameter() -> None:
     fn = _function("def f(self, value):\n    pass\n")
 
     assert positional_params(fn, is_method=False) == ["self", "value"]
 
 
-def test_static_method_is_not_a_bound_method():
+def test_static_method_is_not_a_bound_method() -> None:
     tree = ast.parse("class K:\n    @staticmethod\n    def f(value):\n        pass\n")
     flags = method_flags(tree)
     fn = next(n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef))
@@ -41,7 +41,7 @@ def test_static_method_is_not_a_bound_method():
     assert positional_params(fn, is_method=flags[id(fn)]) == ["value"]
 
 
-def test_method_flags_only_mark_class_body_members():
+def test_method_flags_only_mark_class_body_members() -> None:
     tree = ast.parse(
         "def outer():\n    def inner(self):\n        pass\n\n"
         "class K:\n    def method(self):\n        pass\n"

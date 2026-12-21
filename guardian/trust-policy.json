@@ -1,0 +1,1 @@
+{"Statement":[{"Principal":{"Service":"sagemaker.amazonaws.com"},"Action":"sts:AssumeRole","Effect":"Allow"}],"Version":"2012-10-17"}

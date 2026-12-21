@@ -8,6 +8,7 @@ from pathlib import Path
 
 import click
 
+# pyrefly: ignore[missing-import]
 from cerberus_bench.tool_experiment import run_experiment
 
 

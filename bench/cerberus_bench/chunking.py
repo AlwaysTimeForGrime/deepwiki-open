@@ -32,7 +32,7 @@ class Chunker(Protocol):
 class FixedWindowChunker:
     name = "fixed-window"
 
-    def __init__(self, *, lines_per_chunk: int):
+    def __init__(self, *, lines_per_chunk: int) -> None:
         if lines_per_chunk < 1:
             raise ValueError("lines_per_chunk must be positive")
         self.lines_per_chunk = lines_per_chunk
@@ -76,7 +76,7 @@ class LineWordChunker:
 
     name = "word"
 
-    def __init__(self, *, words_per_chunk: int = 350, overlap: int = 100):
+    def __init__(self, *, words_per_chunk: int = 350, overlap: int = 100) -> None:
         if words_per_chunk < 1:
             raise ValueError("word budget must be positive")
         if overlap < 0 or overlap >= words_per_chunk:
@@ -226,11 +226,13 @@ def _non_whitespace_prefix(src: bytes) -> np.ndarray:
     return np.concatenate((np.zeros(1, dtype=np.int32), np.cumsum(counted, dtype=np.int32)))
 
 
+# pyrefly: ignore[implicit-any-parameter]
 def _first_line(node) -> str:
     text = node.text.decode("utf8", "replace") if node.text else ""
     return text.split("\n", 1)[0].strip()
 
 
+# pyrefly: ignore[implicit-any-parameter]
 def _node_lines(node) -> tuple[int, int]:
     if hasattr(node, "start_line"):
         return node.start_line, node.end_line
@@ -252,7 +254,7 @@ class _AstNode:
                  "start_line", "end_line")
 
     def __init__(self, kind: str, start: int, end: int, src: bytes,
-                 start_line: int = 1, end_line: int = 1):
+                 start_line: int = 1, end_line: int = 1) -> None:
         self.type = kind
         self.start_byte = start
         self.end_byte = end
@@ -293,6 +295,7 @@ def _python_ast_root(text: str) -> _AstNode:
     - decorators, because ``FunctionDef.lineno`` points at ``def`` and would
       otherwise strand ``@app.route`` in the previous chunk.
     """
+    # pyrefly: ignore[missing-attribute]
     tree = ast.parse(text)
     src = text.encode("utf8")
     lines = text.splitlines(keepends=True)
@@ -305,7 +308,9 @@ def _python_ast_root(text: str) -> _AstNode:
     def offset(lineno: int, column: int) -> int:
         return line_starts[lineno - 1] + column
 
+    # pyrefly: ignore[missing-attribute]
     def build(node: ast.AST) -> _AstNode:
+        # pyrefly: ignore[missing-attribute]
         if isinstance(node, ast.Module):
             last_line = max(len(text.splitlines()), 1)
             built = _AstNode("Module", 0, len(src), src, 1, last_line)
@@ -325,16 +330,19 @@ def _python_ast_root(text: str) -> _AstNode:
             # Only used when this node alone exceeds the budget: expose the
             # expression children so an oversized statement can be split,
             # mirroring tree-sitter's recursion.
+            # pyrefly: ignore[missing-attribute]
             for field, value in ast.iter_fields(node):
                 if field == "ctx":
                     continue
                 values = value if isinstance(value, list) else [value]
                 for child in values:
+                    # pyrefly: ignore[missing-attribute]
                     if isinstance(child, ast.AST) and getattr(child, "lineno", None) is not None:
                         built.children.append(build(child))
         else:
             for field in block_fields:
                 for child in getattr(node, field, None) or ():
+                    # pyrefly: ignore[missing-attribute]
                     if isinstance(child, ast.AST):
                         built.children.append(build(child))
         return built
@@ -375,7 +383,7 @@ class CastChunker:
     name = "cast"
 
     def __init__(self, *, budget: int = 800, fallback: Chunker | None = None,
-                 python_ast: bool = True):
+                 python_ast: bool = True) -> None:
         if budget < 1:
             raise ValueError("budget must be positive")
         self.budget = budget
@@ -405,6 +413,7 @@ class CastChunker:
                 return _python_ast_root(text)
             except (SyntaxError, ValueError, tokenize.TokenError):
                 pass
+        # pyrefly: ignore[missing-attribute]
         return _get_parser(language).parse(src).root_node
 
     def _structural_chunks(self, source: SourceFile, language: str) -> list[Chunk]:
@@ -413,6 +422,7 @@ class CastChunker:
         prefix = _non_whitespace_prefix(src)
         sizes: dict[int, int] = {}
 
+        # pyrefly: ignore[implicit-any-parameter]
         def size(node) -> int:
             cached = sizes.get(node.id)
             if cached is None:
@@ -422,6 +432,7 @@ class CastChunker:
 
         definition_types = DEFINITION_NODE_TYPES.get(language, set())
 
+        # pyrefly: ignore[implicit-any-parameter]
         def span(first, last) -> int:
             """Non-whitespace count from the start of one node to the end of another.
 
@@ -431,6 +442,7 @@ class CastChunker:
             """
             return int(prefix[last.end_byte] - prefix[first.start_byte])
 
+        # pyrefly: ignore[implicit-any-type-argument]
         def carry_into(carry: list, merged: list[tuple[list, tuple]], outer: tuple):
             """Attach trailing trivia to the next window, or give it its own."""
             if not carry:
@@ -440,18 +452,24 @@ class CastChunker:
                 return merged
             return [(carry, outer)] + merged
 
+        # pyrefly: ignore[implicit-any-parameter, implicit-any-type-argument]
         def descend(node, ancestors: tuple) -> list[tuple[list, tuple]]:
             """Windows for a node that does not fit on its own."""
             if not node.child_count:
                 return [([node], ancestors)]
             return merge(split(node.children, ancestors + (node,)))
 
+        # pyrefly: ignore[implicit-any-parameter, implicit-any-type-argument]
         def split(nodes, ancestors: tuple):
+            # pyrefly: ignore[implicit-any-type-argument]
             windows: list[tuple[list, tuple]] = []
+            # pyrefly: ignore[implicit-any-type-argument]
             current: list = []
 
+            # pyrefly: ignore[implicit-any-type-argument]
             def flush() -> list:
                 nonlocal current
+                # pyrefly: ignore[implicit-any-type-argument]
                 carry: list = []
                 while current and current[-1].type in TRIVIA_NODE_TYPES:
                     carry.insert(0, current.pop())
@@ -479,8 +497,10 @@ class CastChunker:
                 windows.append((carry, ancestors))
             return windows
 
+        # pyrefly: ignore[implicit-any-type-argument]
         def merge(windows: list[tuple[list, tuple]]) -> list[tuple[list, tuple]]:
             """Bottom-up pass: pack consecutive sibling windows into one chunk."""
+            # pyrefly: ignore[implicit-any-type-argument]
             merged: list[tuple[list, tuple]] = []
             for nodes, ancestors in windows:
                 if merged and span(merged[-1][0][0], nodes[-1]) <= self.budget:

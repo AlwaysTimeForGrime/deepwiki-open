@@ -156,13 +156,16 @@ def validate_definition(
     path = _source_path(root, anchor["path"])
     try:
         source = path.read_text(encoding="utf-8")
+        # pyrefly: ignore[internal-error, missing-attribute]
         tree = ast.parse(source, filename=str(path))
     except (SyntaxError, UnicodeError) as exc:
         raise InvalidGold(f"invalid Python source {path}: {exc}") from exc
     line, column = _position(anchor)
     candidates = [
         node
+        # pyrefly: ignore[missing-attribute]
         for node in ast.walk(tree)
+        # pyrefly: ignore[internal-error, missing-attribute]
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
         and node.lineno == line
     ]
@@ -176,6 +179,7 @@ def validate_definition(
         )
     source_line = source.splitlines()[line - 1]
     node = candidates[0]
+    # pyrefly: ignore[missing-attribute]
     keyword = "class" if isinstance(node, ast.ClassDef) else "def"
     name_offset = source_line.find(node.name, source_line.find(keyword) + len(keyword))
     if name_offset < 0 or column != name_offset + 1:
@@ -245,6 +249,7 @@ def validate_query(root: Path, query: dict[str, Any]) -> None:
         validate_definition(root, edge["callee"])
         validate_anchor(root, edge["site"])
         site = edge["site"]
+        # pyrefly: ignore[missing-attribute]
         tree = ast.parse(_source_path(root, site["path"]).read_text(encoding="utf-8"))
         source_lines = (
             _source_path(root, site["path"]).read_text(encoding="utf-8").splitlines()
@@ -252,6 +257,7 @@ def validate_query(root: Path, query: dict[str, Any]) -> None:
         site_start = (site["line"], site["column"])
         site_end = (site["end_line"], site["end_column"])
         if not any(
+            # pyrefly: ignore[missing-attribute]
             isinstance(node, ast.Call)
             and (
                 node.lineno,
@@ -263,6 +269,7 @@ def validate_query(root: Path, query: dict[str, Any]) -> None:
                 _ast_column(source_lines[node.end_lineno - 1], node.end_col_offset),
             )
             == site_end
+            # pyrefly: ignore[missing-attribute]
             for node in ast.walk(tree)
         ):
             raise InvalidGold(
@@ -962,22 +969,30 @@ def run_ast_grep_control(output: Path) -> dict[str, Any]:
     expected = {"control_annotated": 1, "control_unannotated": 4}
     for symbol, line in expected.items():
         result = adapter({"language": "python", "ast_definition": symbol}, control_root)
+        # pyrefly: ignore[missing-attribute]
         verified = [_source_verify(item, control_root) for item in result.evidence]
+        # pyrefly: ignore[missing-attribute]
         checks[symbol] = result.model_dump()
+        # pyrefly: ignore[missing-attribute]
         if result.status != "available" or not any(
             item.verified is True and item.start_line == line for item in verified
         ):
             fail(
+                # pyrefly: ignore[missing-attribute]
                 f"real ast-grep definition control failed for {symbol}: {result.error or result.raw!r}"
             )
     call = adapter(
         {"language": "python", "pattern": "control_annotated(1)"}, control_root
     )
+    # pyrefly: ignore[missing-attribute]
     verified_calls = [_source_verify(item, control_root) for item in call.evidence]
+    # pyrefly: ignore[missing-attribute]
     checks["known_call"] = call.model_dump()
+    # pyrefly: ignore[missing-attribute]
     if call.status != "available" or not any(
         item.verified is True and item.start_line == 8 for item in verified_calls
     ):
+        # pyrefly: ignore[missing-attribute]
         fail(f"real ast-grep call control failed: {call.error or call.raw!r}")
     report = {"status": "passed", "cpu_limit_percent": 10, "checks": checks}
     (output / "ast-grep-control.json").write_text(
@@ -1056,8 +1071,10 @@ def edge_corroboration(
         records.append(
             {
                 "edge": expected,
+                # pyrefly: ignore[bad-assignment]
                 "supporters": supporters,
                 **roots,
+                # pyrefly: ignore[bad-assignment]
                 "corroborated": len(roots["roots"]) >= 2,
             }
         )

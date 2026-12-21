@@ -230,6 +230,7 @@ def _run_cpu_limited(
             stderr=subprocess.PIPE,
             text=True,
         )
+        # pyrefly: ignore[missing-attribute]
         if not kernel32.AssignProcessToJobObject(job, wintypes.HANDLE(process._handle)):
             error = ctypes.get_last_error()
             process.terminate()
@@ -472,6 +473,7 @@ def default_adapters(
             error="; ".join(r.error or r.status for r in failures) or None,
         )
 
+    # pyrefly: ignore[bad-assignment]
     return {"zoekt": zoekt, "ast-grep": ast, "codemap": codemap, "repowise": repowise}
 
 
@@ -609,6 +611,7 @@ def run_experiment(
                 continue
             invocation_query = {
                 key: value
+                # pyrefly: ignore[internal-error]
                 for key, value in q.items()
                 if key not in {"id", "track", "expected_evidence"}
             }
@@ -630,10 +633,11 @@ def run_experiment(
                 else:
                     try:
                         result = (
+                            # pyrefly: ignore[internal-error]
                             adapters[tool](q, repo)
-                            if tool in adapters
-                            else ToolResult(
-                                tool=tool,
+                            if tool in adapters  # pyrefly: ignore[internal-error]
+                            else ToolResult(  # pyrefly: ignore[internal-error]
+                                tool=tool,  # pyrefly: ignore[internal-error]
                                 status="unavailable",
                                 error="adapter not configured",
                             )
@@ -683,12 +687,17 @@ def run_experiment(
         status_counts: dict[str, int] = {}
         track_counts: dict[str, dict[str, Any]] = {}
         for item in arm_record["queries"]:
+            # pyrefly: ignore[bad-index, not-iterable]
             for result in item["results"]:
+                # pyrefly: ignore[bad-index]
                 status_counts[result["status"]] = (
+                    # pyrefly: ignore[bad-index]
                     status_counts.get(result["status"], 0) + 1
                 )
+            # pyrefly: ignore[bad-index]
             if not item["anchors_valid"]:
                 continue
+            # pyrefly: ignore[bad-index]
             track = str(item["track"])
             counts = track_counts.setdefault(
                 track,
@@ -702,20 +711,29 @@ def run_experiment(
                     "reciprocal_ranks": [],
                 },
             )
+            # pyrefly: ignore[bad-index]
             expected = item["expected_evidence"]
             gold_spans = {
+                # pyrefly: ignore[missing-attribute]
                 (e.get("path"), e.get("start_line"), e.get("end_line"))
+                # pyrefly: ignore[not-iterable]
                 for e in expected
+                # pyrefly: ignore[missing-attribute]
                 if e.get("type") == "span"
             }
             gold_relations = {
+                # pyrefly: ignore[missing-attribute]
                 (e.get("source"), e.get("relation"), e.get("target"))
+                # pyrefly: ignore[not-iterable]
                 for e in expected
+                # pyrefly: ignore[missing-attribute]
                 if e.get("type") == "relation"
             }
             got_spans: list[tuple[str | None, int | None, int | None]] = []
             got_relations: set[tuple[str | None, str | None, str | None]] = set()
+            # pyrefly: ignore[bad-index, not-iterable]
             for result in item["results"]:
+                # pyrefly: ignore[bad-index]
                 for evidence in result["evidence"]:
                     if (
                         evidence.get("path")
@@ -803,6 +821,7 @@ def run_experiment(
                     correct / retrieved if retrieved else 0.0
                 )
             per_track[track] = track_metrics
+        # pyrefly: ignore[unsupported-operation]
         arm_record["metrics"] = {
             "status_counts": status_counts,
             "source_spans": scores(span_hits, span_retrieved, span_expected),
@@ -812,9 +831,11 @@ def run_experiment(
             else 0.0,
             "per_track": per_track,
             "valid_queries": sum(
+                # pyrefly: ignore[bad-index]
                 1 for q in arm_record["queries"] if q["anchors_valid"]
             ),
             "invalid_queries": sum(
+                # pyrefly: ignore[bad-index]
                 1 for q in arm_record["queries"] if not q["anchors_valid"]
             ),
         }
@@ -839,11 +860,11 @@ def run_experiment(
         "index_freshness": {
             "zoekt": "current"
             if any(
-                result.get("freshness") == "current"
+                result.get("freshness") == "current"  # pyrefly: ignore[missing-attribute]
                 for arm in arms
                 for item in arm["queries"]
-                for result in item["results"]
-                if result["tool"] == "zoekt"
+                for result in item["results"]  # pyrefly: ignore[bad-index, not-iterable]
+                if result["tool"] == "zoekt"  # pyrefly: ignore[bad-index]
             )
             else "unavailable"
         },

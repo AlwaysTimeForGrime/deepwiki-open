@@ -12,13 +12,13 @@ def _chunk(file: str, start: int, end: int) -> Chunk:
     return Chunk(text="code", file=file, start_line=start, end_line=end, variant="test")
 
 
-def test_order_by_score_is_descending_and_stable_on_ties():
+def test_order_by_score_is_descending_and_stable_on_ties() -> None:
     results = order_by_score([("a", 0.5), ("b", 0.9), ("c", 0.9)])
 
     assert results == [("b", 0.9), ("c", 0.9), ("a", 0.5)]
 
 
-def test_hit_predicates_use_inclusive_source_spans():
+def test_hit_predicates_use_inclusive_source_spans() -> None:
     query = Query(
         id="q1",
         text="where is alpha",
@@ -31,7 +31,7 @@ def test_hit_predicates_use_inclusive_source_spans():
     assert not first_line_hit(_chunk("src/lib.rs", 3, 3), query)
 
 
-def test_evaluate_ranked_results_returns_recall_and_mrr():
+def test_evaluate_ranked_results_returns_recall_and_mrr() -> None:
     query = Query(
         id="q1",
         text="where is alpha",
@@ -49,7 +49,7 @@ def test_evaluate_ranked_results_returns_recall_and_mrr():
     assert result.metrics["mrr"] == 0.5
 
 
-def test_evaluate_ranked_results_with_first_line_handles_empty_queries():
+def test_evaluate_ranked_results_with_first_line_handles_empty_queries() -> None:
     result = evaluate_ranked_results_with_first_line((), ())
 
     assert result.metrics == {}

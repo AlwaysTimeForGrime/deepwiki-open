@@ -28,7 +28,7 @@ class CacheKey:
 
 
 class FileArtifactStore:
-    def __init__(self, root: str | Path):
+    def __init__(self, root: str | Path) -> None:
         self.root = Path(root)
         self.root.mkdir(parents=True, exist_ok=True)
 
@@ -51,7 +51,7 @@ class FileArtifactStore:
 
 
 class DiskCacheArtifactStore:
-    def __init__(self, root: str | Path):
+    def __init__(self, root: str | Path) -> None:
         self.root = Path(root)
         self.cache = Cache(str(self.root))
 

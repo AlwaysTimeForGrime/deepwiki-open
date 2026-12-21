@@ -33,7 +33,7 @@ class SymbolRecord(dict[str, Any]):
 class RustAstIndex:
     """Index top-level Rust functions, structs, and impl blocks."""
 
-    def __init__(self, source: str | bytes):
+    def __init__(self, source: str | bytes) -> None:
         self.source = source.decode("utf-8", errors="replace") if isinstance(source, bytes) else source
         self.symbols = tuple(self._extract_symbols())
 
@@ -56,6 +56,7 @@ class RustAstIndex:
             if name_node is None:
                 continue
             yield SymbolRecord(
+                # pyrefly: ignore[missing-attribute]
                 name=name_node.text.decode("utf-8", errors="replace"),
                 kind=kind,
                 start_line=node.start_point.row + 1,

@@ -36,7 +36,7 @@ def test_experiment_tools_forwards_paths_and_reports_run(
     output = tmp_path / "out"
     seen: dict[str, object] = {}
 
-    def fake_run(repo_arg, query_arg, output_arg, *, executables, ast_cpu_percent):
+    def fake_run(repo_arg, query_arg, output_arg, *, executables, ast_cpu_percent) -> dict[str, list[int] | str]:
         seen.update(
             repo=repo_arg,
             queries=query_arg,

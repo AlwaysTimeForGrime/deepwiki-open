@@ -8,10 +8,8 @@ default_stages = ["pre-commit"]
 exclude = '''
 (?x)^(
   .*\.bak|
-  api/logs/.*|
   .*/__pycache__/.*|
   uv\.lock|
-  api/poetry\.lock
 )$
 '''
 
@@ -61,12 +59,12 @@ hooks = [
     id = "ruff",
     name = "ruff (lint + autofix)",
     args = ["--fix"],
-    files = '^api/.*\.py$'
+    files = '^(bench|guardian|inference|scripts|tests)/.*\.py$'
   },
   {
     id = "ruff-format",
     name = "ruff (format)",
-    files = '^api/.*\.py$'
+    files = '^(bench|guardian|inference|scripts|tests)/.*\.py$'
   }
 ]
 

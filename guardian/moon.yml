@@ -1,0 +1,70 @@
+language: python
+
+fileGroups:
+  sources:
+    - 'src/**/*.py'
+    - 'src/guardian/resources/**'
+    - 'src/guardian/training/remote/requirements.txt'
+    - 'src/guardian/training/remote/llama_cpp_commit.txt'
+    - 'tests/**/*.py'
+
+tasks:
+  test-unit:
+    command: uv
+    args:
+      - run
+      - --project
+      - guardian
+      - --preview-features
+      - lockfile-format-check
+      - --locked
+      - python
+      - -m
+      - pytest
+      - guardian/tests
+      - -q
+    inputs:
+      - '@group(sources)'
+      - 'pyproject.toml'
+      - 'uv.lock'
+    options:
+      cache: true
+      cacheLifetime: '7 days'
+      runInCI: true
+      runFromWorkspaceRoot: true
+
+  tests:
+    command: noop
+    deps:
+      - test-unit
+    options:
+      cache: false
+      runInCI: true
+      runFromWorkspaceRoot: true
+
+  lint:
+    command: uv
+    args:
+      - run
+      - --project
+      - guardian
+      - --preview-features
+      - lockfile-format-check
+      - --locked
+      - python
+      - -m
+      - pylint
+      - --rcfile=guardian/pyproject.toml
+      - guardian/src/guardian
+      - guardian/tests
+      - --errors-only
+      - --score=n
+    inputs:
+      - '@group(sources)'
+      - 'pyproject.toml'
+      - 'uv.lock'
+    options:
+      cache: true
+      cacheLifetime: '7 days'
+      runInCI: true
+      runFromWorkspaceRoot: true

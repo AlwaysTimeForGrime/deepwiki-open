@@ -21,5 +21,11 @@ project-includes = [
     "**/*.ipynb",
 ]
 
+[tool.pylint."messages control"]
+disable = ["typecheck"]
+
 [dependency-groups]
-dev = ["pytest>=8"]
+dev = [
+    "pyrefly>=1.5.3",
+    "pytest>=8",
+]

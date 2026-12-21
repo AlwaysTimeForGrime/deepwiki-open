@@ -54,6 +54,7 @@ class PurityRunner:
         ranked = _load_ranked(ranked_path)
         token_fn = _tokenizer(tokenizer)
 
+        # pyrefly: ignore[bad-argument-type]
         result, _ = PurityEvaluator(k_values=selected, tokenizer=token_fn).evaluate(
             queries, ranked
         )
@@ -219,6 +220,7 @@ def _load_ranked(path: Path) -> dict[str, list[RankedResult]]:
 
 def _tokenizer(name: str):
     if name == "whitespace":
+        # pyrefly: ignore[implicit-any-lambda]
         return lambda text: text.split()
     import tiktoken
 

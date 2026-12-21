@@ -15,13 +15,15 @@ from . import scip_pb2
 def ast_col_to_scip(line_text: str, byte_col: int, encoding: int) -> int:
     """AST byte column -> SCIP character offset for one source line."""
     if encoding in (
-        scip_pb2.UnspecifiedPositionEncoding,
-        scip_pb2.UTF8CodeUnitOffsetFromLineStart,
+        scip_pb2.UnspecifiedPositionEncoding,  # pyrefly: ignore[missing-attribute]
+        scip_pb2.UTF8CodeUnitOffsetFromLineStart,  # pyrefly: ignore[missing-attribute]
     ):
         return byte_col
     prefix = line_text.encode("utf-8")[:byte_col].decode("utf-8", errors="ignore")
+    # pyrefly: ignore[missing-attribute]
     if encoding == scip_pb2.UTF16CodeUnitOffsetFromLineStart:
         return len(prefix.encode("utf-16-le")) // 2
+    # pyrefly: ignore[missing-attribute]
     if encoding == scip_pb2.UTF32CodeUnitOffsetFromLineStart:
         return len(prefix)
     return byte_col

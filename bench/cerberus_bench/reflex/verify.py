@@ -38,14 +38,18 @@ def module_of(path: Path) -> str:
 
 def imported_modules(source: str, package: str) -> set[str]:
     try:
+        # pyrefly: ignore[missing-attribute]
         tree = ast.parse(source)
     except SyntaxError:
         return set()
     found: set[str] = set()
+    # pyrefly: ignore[missing-attribute]
     for node in ast.walk(tree):
+        # pyrefly: ignore[missing-attribute]
         if isinstance(node, ast.Import):
             for alias in node.names:
                 found.add(alias.name)
+        # pyrefly: ignore[missing-attribute]
         elif isinstance(node, ast.ImportFrom):
             base = node.module or ""
             if node.level:
@@ -60,6 +64,7 @@ def imported_modules(source: str, package: str) -> set[str]:
     return found
 
 
+# pyrefly: ignore[implicit-any-parameter]
 def check_imports(session, cache: dict[Path, set[str]]):
     rows = [
         dict(r)
@@ -91,6 +96,7 @@ def check_imports(session, cache: dict[Path, set[str]]):
     return results
 
 
+# pyrefly: ignore[implicit-any-parameter]
 def check_chunks(session):
     rows = [
         dict(r)
@@ -137,6 +143,7 @@ def main() -> int:
         f"({len(bad_imports) / max(len(imports), 1) * 100:.1f}%)"
     )
     for r in bad_imports[:5]:
+        # pyrefly: ignore[bad-argument-type]
         print(f"   {Path(r['src']).name} -> {Path(r['dst']).name}")
     print(
         f"CHUNK_OF {len(chunks)} edges  not overlapping {len(bad_chunks)} "

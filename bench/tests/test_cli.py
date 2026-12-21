@@ -27,7 +27,7 @@ def _fixture(tmp_path: Path) -> tuple[Path, Path]:
     return repo, questions
 
 
-def test_main_help_lists_commands(capsys):
+def test_main_help_lists_commands(capsys) -> None:
     assert main(["--help"]) == 0
 
     captured = capsys.readouterr()
@@ -52,7 +52,7 @@ def test_cli_exposes_only_retained_commands() -> None:
     }
 
 
-def test_config_path_prints_selected_config(capsys, tmp_path: Path):
+def test_config_path_prints_selected_config(capsys, tmp_path: Path) -> None:
     config_path = tmp_path / "bench.toml"
 
     assert main(["--config", str(config_path), "config", "path"]) == 0
@@ -60,7 +60,7 @@ def test_config_path_prints_selected_config(capsys, tmp_path: Path):
     assert capsys.readouterr().out.strip() == str(config_path)
 
 
-def test_inspect_query_command_remains_available(capsys):
+def test_inspect_query_command_remains_available(capsys) -> None:
     assert main(["inspect", "query", "--help"]) == 0
 
     captured = capsys.readouterr()
@@ -68,7 +68,7 @@ def test_inspect_query_command_remains_available(capsys):
     assert "--top" in captured.out
 
 
-def test_main_scan_emits_json(tmp_path: Path, capsys):
+def test_main_scan_emits_json(tmp_path: Path, capsys) -> None:
     source = tmp_path / "src"
     source.mkdir()
     (source / "lib.rs").write_text("fn alpha() {}\n", encoding="utf-8")
@@ -80,7 +80,7 @@ def test_main_scan_emits_json(tmp_path: Path, capsys):
     assert payload["data"]["files"] == 1
 
 
-def test_main_doctor_failure_returns_one(tmp_path: Path, capsys):
+def test_main_doctor_failure_returns_one(tmp_path: Path, capsys) -> None:
     missing = tmp_path / "missing"
 
     assert main(["--repo", str(missing), "doctor", "--json"]) == 1
@@ -88,7 +88,7 @@ def test_main_doctor_failure_returns_one(tmp_path: Path, capsys):
     assert any(check["status"] == "fail" for check in payload["data"]["checks"])
 
 
-def test_main_validation_failure_returns_two(tmp_path: Path, capsys):
+def test_main_validation_failure_returns_two(tmp_path: Path, capsys) -> None:
     questions = tmp_path / "bad.json"
     questions.write_text(
         json.dumps([{"query": "x", "file": "a.rs", "doc_start": 5, "start": 7, "end": 3}]),

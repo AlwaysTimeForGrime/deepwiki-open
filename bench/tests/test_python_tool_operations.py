@@ -27,7 +27,7 @@ from cerberus_bench.tool_experiment import Evidence, ToolResult, _source_verify
 
 def test_clean_environment_removes_pythonpath_and_disables_user_site(
     tmp_path, monkeypatch
-):
+) -> None:
     monkeypatch.setenv("PYTHONPATH", "untrusted")
     env = _env(tmp_path)
     assert "PYTHONPATH" not in env
@@ -35,18 +35,18 @@ def test_clean_environment_removes_pythonpath_and_disables_user_site(
     assert Path(env["HOME"]) == tmp_path / "home"
 
 
-def test_paths_reject_escape_and_normalize_root_relative(tmp_path):
+def test_paths_reject_escape_and_normalize_root_relative(tmp_path) -> None:
     (tmp_path / "pkg").mkdir()
     assert _path(tmp_path, "pkg\\mod.py") == "pkg/mod.py"
     assert _path(tmp_path, "../outside.py") is None
 
 
-def test_zoekt_native_lines_are_verified_and_deduplicated(tmp_path):
+def test_zoekt_native_lines_are_verified_and_deduplicated(tmp_path) -> None:
     source = tmp_path / "pkg" / "module.py"
     source.parent.mkdir()
     source.write_bytes(b"target()\nother = target\n")
 
-    def match(line, text, offset):
+    def match(line: int, text: bytes, offset: int) -> dict[str, int | list[dict[str, int]] | str]:
         return {
             "LineNumber": line,
             "Line": base64.b64encode(text).decode(),
@@ -69,7 +69,7 @@ def test_zoekt_native_lines_are_verified_and_deduplicated(tmp_path):
     assert _zoekt_evidence(record, tmp_path) == result
 
 
-def test_zoekt_rejects_stale_invalid_and_outside_source(tmp_path):
+def test_zoekt_rejects_stale_invalid_and_outside_source(tmp_path) -> None:
     source = tmp_path / "module.py"
     source.write_bytes(b"target()\n")
     outside = tmp_path.parent / "outside.py"
@@ -98,14 +98,14 @@ def test_zoekt_rejects_stale_invalid_and_outside_source(tmp_path):
     assert _zoekt_evidence(records, tmp_path) == []
 
 
-def test_terminal_identifier_preserves_plain_names_and_uses_qualified_tail():
+def test_terminal_identifier_preserves_plain_names_and_uses_qualified_tail() -> None:
     assert _terminal_identifier("target") == "target"
     assert _terminal_identifier("pkg.module.Target") == "Target"
 
 
 def test_ast_grep_queries_terminal_identifier_and_preserves_symbol(
     tmp_path, monkeypatch
-):
+) -> None:
     from cerberus_bench import python_tool_operations as operations
 
     calls = []
@@ -129,7 +129,7 @@ def test_ast_grep_queries_terminal_identifier_and_preserves_symbol(
     assert result["provenance"]["kind"] == "syntax"
 
 
-def test_zoekt_queries_terminal_identifier_using_existing_index(tmp_path, monkeypatch):
+def test_zoekt_queries_terminal_identifier_using_existing_index(tmp_path, monkeypatch) -> None:
     from cerberus_bench import python_tool_operations as operations
 
     calls = []
@@ -155,7 +155,7 @@ def test_zoekt_queries_terminal_identifier_using_existing_index(tmp_path, monkey
 
 def test_tree_sitter_queries_terminal_identifier_and_preserves_symbol(
     tmp_path, monkeypatch
-):
+) -> None:
     from cerberus_bench import python_tool_operations as operations
 
     calls = []
@@ -187,7 +187,7 @@ def test_tree_sitter_queries_terminal_identifier_and_preserves_symbol(
     assert result["provenance"]["kind"] == "syntax"
 
 
-def test_lsp_location_normalizes_zero_based_utf16_and_path(tmp_path):
+def test_lsp_location_normalizes_zero_based_utf16_and_path(tmp_path) -> None:
     (tmp_path / "mod.py").write_text("x = '😀'; target()\n", encoding="utf-8")
     # The four-character prefix plus space is followed by an emoji (two UTF-16 units).
     # 'target' starts at UTF-16 offset 10.
@@ -207,7 +207,7 @@ def test_lsp_location_normalizes_zero_based_utf16_and_path(tmp_path):
     }
 
 
-def test_nested_lsp_payload_extracts_locations_without_edge_inference(tmp_path):
+def test_nested_lsp_payload_extracts_locations_without_edge_inference(tmp_path) -> None:
     (tmp_path / "a.py").write_text("f()\n", encoding="utf-8")
     raw = {
         "references": [
@@ -230,7 +230,7 @@ def test_nested_lsp_payload_extracts_locations_without_edge_inference(tmp_path):
     assert result["complete"] is False
 
 
-def test_utf16_translation_rejects_split_surrogate_and_invalid_bounds():
+def test_utf16_translation_rejects_split_surrogate_and_invalid_bounds() -> None:
     assert _utf16_column("a😀b", 3) == 3
     try:
         _utf16_column("a😀b", 2)
@@ -246,7 +246,7 @@ def test_utf16_translation_rejects_split_surrogate_and_invalid_bounds():
         raise AssertionError("out-of-range offset must be rejected")
 
 
-def test_result_keeps_unavailability_explicit():
+def test_result_keeps_unavailability_explicit() -> None:
     result = _result(
         "unsupported", "CLI has no persistent query API", raw={"status": "unsupported"}
     )
@@ -258,7 +258,7 @@ def test_result_keeps_unavailability_explicit():
 
 def test_tree_sitter_uses_tooling_interpreter_and_records_versions(
     tmp_path, monkeypatch
-):
+) -> None:
     from cerberus_bench import python_tool_operations as operations
 
     source = tmp_path / "src"
@@ -266,7 +266,7 @@ def test_tree_sitter_uses_tooling_interpreter_and_records_versions(
     tooling = tmp_path / "tooling-python.exe"
     calls = []
 
-    def command(argv, cwd, env, timeout=300):
+    def command(argv, cwd, env, timeout: int=300) -> dict[str, int | str]:
         calls.append((argv, env))
         return {
             "status": "available",
@@ -293,13 +293,13 @@ def test_tree_sitter_uses_tooling_interpreter_and_records_versions(
     assert result["references"] == [{"path": "a.py"}]
 
 
-def test_tree_sitter_without_tooling_interpreter_is_unavailable(tmp_path):
+def test_tree_sitter_without_tooling_interpreter_is_unavailable(tmp_path) -> None:
     result = _tree_sitter(tmp_path, "target", tmp_path, {})
     assert result["status"] == "unavailable"
     assert result["references"] == []
 
 
-def test_lsp_hierarchy_edge_requires_native_ranges_and_source_call(tmp_path):
+def test_lsp_hierarchy_edge_requires_native_ranges_and_source_call(tmp_path) -> None:
     (tmp_path / "callee.py").write_text("def target():\n    pass\n", encoding="utf-8")
     (tmp_path / "caller.py").write_text(
         "def caller():\n    target()\n", encoding="utf-8"
@@ -365,7 +365,7 @@ def test_lsp_hierarchy_edge_requires_native_ranges_and_source_call(tmp_path):
     ]
 
 
-def test_hierarchy_command_failure_reports_native_diagnostic(tmp_path):
+def test_hierarchy_command_failure_reports_native_diagnostic(tmp_path) -> None:
     from cerberus_bench.python_tool_operations import _hierarchy_response
 
     command = {
@@ -378,7 +378,7 @@ def test_hierarchy_command_failure_reports_native_diagnostic(tmp_path):
     assert reason == "the requested symbol is not a function or method"
 
 
-def test_repo_context_caller_metadata_joins_to_verified_call_site(tmp_path):
+def test_repo_context_caller_metadata_joins_to_verified_call_site(tmp_path) -> None:
     (tmp_path / "module.py").write_text(
         "def target():\n    pass\n\ndef caller():\n    return target()\n",
         encoding="utf-8",
@@ -430,7 +430,7 @@ def test_repo_context_caller_metadata_joins_to_verified_call_site(tmp_path):
     ]
 
 
-def test_repo_references_without_reported_completeness_stay_incomplete(tmp_path):
+def test_repo_references_without_reported_completeness_stay_incomplete(tmp_path) -> None:
     references, complete, reason = _repo_references(
         tmp_path, {"references": [{"file": "x.py", "line": 1}]}
     )
@@ -439,7 +439,7 @@ def test_repo_references_without_reported_completeness_stay_incomplete(tmp_path)
     assert "completeness" in reason
 
 
-def test_evidence_paths_are_verified_against_disposable_source_copy(tmp_path):
+def test_evidence_paths_are_verified_against_disposable_source_copy(tmp_path) -> None:
     copy = tmp_path / "analysis"
     copy.mkdir()
     (copy / "module.py").write_text("def target():\n    pass\n", encoding="utf-8")
@@ -448,7 +448,7 @@ def test_evidence_paths_are_verified_against_disposable_source_copy(tmp_path):
     assert checked.path == "module.py"
 
 
-def test_pyrefly_temporary_config_pins_python_and_import_root():
+def test_pyrefly_temporary_config_pins_python_and_import_root() -> None:
     config = _pyrefly_config_text("3.14", Path("C:/bench/.venv/Scripts/python.exe"))
     assert 'python-version = "3.14"' in config
     assert "python-interpreter-path = " in config

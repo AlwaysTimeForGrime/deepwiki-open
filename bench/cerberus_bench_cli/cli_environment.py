@@ -11,6 +11,7 @@ import click
 from rich.table import Table
 from rich.text import Text
 
+# pyrefly: ignore[missing-import]
 from cerberus_bench_cli import cli_render
 
 

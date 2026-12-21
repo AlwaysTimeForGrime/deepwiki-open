@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+# pyrefly: ignore[missing-import]
 from cerberus_bench.cache import CacheKey, DiskCacheArtifactStore
 
 from .base import EmbeddingBatch, RankingOrder

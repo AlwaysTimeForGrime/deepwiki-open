@@ -15,9 +15,13 @@ import json
 import tempfile
 from pathlib import Path
 
+# pyrefly: ignore[missing-import]
 from cerberus_bench.config import RunSpec
+# pyrefly: ignore[missing-import]
 from cerberus_bench.providers.live_transports import build_embedding_provider
+# pyrefly: ignore[missing-import]
 from cerberus_bench.queries import QueryDataset
+# pyrefly: ignore[missing-import]
 from cerberus_bench.runners.retrieval import RetrievalRunner
 
 from .paths import REPO
@@ -36,8 +40,10 @@ def context_map(path: Path | None) -> dict[tuple[str, int], str] | None:
     }
 
 
+# pyrefly: ignore[implicit-any-parameter]
 def recall_at(ranked, queries, k: int) -> dict[str, float]:
     """1 if any retrieved chunk in the top-k overlaps the target span."""
+    # pyrefly: ignore[implicit-any-type-argument]
     by_query: dict[str, list] = {}
     for item in ranked:
         if item.rank <= k:
@@ -90,7 +96,9 @@ def main() -> int:
     }
 
     if args.decider:
+        # pyrefly: ignore[missing-import]
         from cerberus_bench.providers.live_transports import LiveDecisionProvider
+        # pyrefly: ignore[missing-import]
         from cerberus_bench.runners.decider import DeciderRunner
 
         decider = LiveDecisionProvider(provider="perplexity", model=args.decider_model)

@@ -8,7 +8,7 @@ from cerberus_bench.models import CodeSpan, Query
 from cerberus_bench.queries import QueryDataset, QueryRecord
 
 
-def test_query_record_converts_legacy_shape_to_query():
+def test_query_record_converts_legacy_shape_to_query() -> None:
     record = QueryRecord(
         query="Where is the parser configured?",
         file="src/parser.rs",
@@ -27,12 +27,12 @@ def test_query_record_converts_legacy_shape_to_query():
     )
 
 
-def test_query_record_rejects_invalid_legacy_span():
+def test_query_record_rejects_invalid_legacy_span() -> None:
     with pytest.raises(ValidationError):
         QueryRecord(query="bad", file="src/lib.rs", doc_start=0, start=1, end=2)
 
 
-def test_dataset_loads_json_and_exposes_deterministic_queries(tmp_path: Path):
+def test_dataset_loads_json_and_exposes_deterministic_queries(tmp_path: Path) -> None:
     path = tmp_path / "queries.json"
     path.write_text(
         json.dumps(
@@ -62,7 +62,7 @@ def test_dataset_loads_json_and_exposes_deterministic_queries(tmp_path: Path):
     )
 
 
-def test_dataset_digest_is_stable_across_json_formatting(tmp_path: Path):
+def test_dataset_digest_is_stable_across_json_formatting(tmp_path: Path) -> None:
     records = [
         {
             "query": "Where is alpha?",
@@ -81,7 +81,7 @@ def test_dataset_digest_is_stable_across_json_formatting(tmp_path: Path):
     assert len(QueryDataset.load(compact).digest) == 64
 
 
-def test_dataset_audit_returns_matching_record_indexes_in_dataset_order():
+def test_dataset_audit_returns_matching_record_indexes_in_dataset_order() -> None:
     dataset = QueryDataset.from_records(
         [
             {"query": "Explain alpha", "file": "a.py", "doc_start": 1, "start": 1, "end": 1},

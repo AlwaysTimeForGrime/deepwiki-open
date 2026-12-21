@@ -6,6 +6,7 @@ import math
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+# pyrefly: ignore[missing-import]
 from cerberus_bench.report import StageReport
 
 __all__ = ["format_stage_summary", "format_summary", "summary_payload"]

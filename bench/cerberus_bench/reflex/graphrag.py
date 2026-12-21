@@ -26,6 +26,7 @@ from neo4j import GraphDatabase
 from neo4j_graphrag.embeddings.base import Embedder
 from neo4j_graphrag.retrievers import HybridRetriever, VectorRetriever
 
+# pyrefly: ignore[missing-import]
 from cerberus_bench.providers.live_transports import build_embedding_provider
 
 from .stats import bootstrap
@@ -44,7 +45,8 @@ MODELS = {
 class GenAIEmbedder(Embedder):
     """Query embedding through the in-database GenAI plugin."""
 
-    def __init__(self, driver, token: str, model: str, dimensions: int = DIMS):
+    # pyrefly: ignore[implicit-any-parameter]
+    def __init__(self, driver, token: str, model: str, dimensions: int = DIMS) -> None:
         self._driver = driver
         self._token = token
         self._model = model
@@ -68,7 +70,7 @@ class GenAIEmbedder(Embedder):
 class VoyageEmbedder(Embedder):
     """Query embedding via Voyage, matching document vectors written client-side."""
 
-    def __init__(self, model: str, dimensions: int = DIMS):
+    def __init__(self, model: str, dimensions: int = DIMS) -> None:
         self._provider = build_embedding_provider(
             "voyage", model, dimensions=dimensions
         )
@@ -77,12 +79,14 @@ class VoyageEmbedder(Embedder):
         return list(self._provider.embed_queries([text])[0])
 
 
+# pyrefly: ignore[implicit-any-parameter, implicit-any-type-argument]
 def _data(item) -> dict:
     content = item.content
     if isinstance(content, dict):
         return content
     if isinstance(content, str):
         try:
+            # pyrefly: ignore[missing-attribute]
             parsed = ast.literal_eval(content)
             if isinstance(parsed, dict):
                 return parsed
@@ -91,6 +95,7 @@ def _data(item) -> dict:
     return item.metadata or {}
 
 
+# pyrefly: ignore[implicit-any-parameter, implicit-any-type-argument]
 def hit(item, query: dict) -> bool:
     data = _data(item)
     path = str(data.get("path", "")).replace("\\", "/")
@@ -107,7 +112,8 @@ def hit(item, query: dict) -> bool:
     )
 
 
-def hits_at(results_by_query, questions, k) -> list[float]:
+# pyrefly: ignore[implicit-any-parameter]
+def hits_at(results_by_query, questions, k: int) -> list[float]:
     return [
         1.0 if any(hit(item, query) for item in result.items[:k]) else 0.0
         for query, result in zip(questions, results_by_query)
@@ -181,6 +187,7 @@ def main() -> int:
         else None
     )
 
+    # pyrefly: ignore[implicit-any-empty-container]
     vector_results, hybrid_results = [], []
     for i, query in enumerate(questions, 1):
         text = query["query"]

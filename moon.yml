@@ -7,9 +7,8 @@ tasks:
       - docs:check
     inputs:
       - AGENTS.md
-      - '**/AGENTS.md'
+      - "**/AGENTS.md"
       - README.md
-      - api/README.md
       - docs/**/*
       - myst.yml
       - scripts/**/*.py
@@ -102,13 +101,9 @@ tasks:
   audit-vulture:
     command: vulture
     args:
-      - api/chat
-      - api/clients
-      - api/config
-      - api/rag
-      - api/routers
-      - api/schemas
-      - api/services
+      - bench/cerberus_bench
+      - guardian
+      - inference
       - scripts
       - --min-confidence
       - "80"
@@ -176,8 +171,8 @@ tasks:
   tests:
     command: noop
     deps:
-      - api:tests
       - bench:tests
+      - guardian:tests
     options:
       cache: false
       runFromWorkspaceRoot: true
@@ -186,6 +181,7 @@ tasks:
     command: noop
     deps:
       - root:tests
+      - guardian:lint
       - root:docs
       - root:deptry
       - root:typos

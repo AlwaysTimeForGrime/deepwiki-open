@@ -9,8 +9,11 @@ from typing import Any
 
 import click
 
+# pyrefly: ignore[missing-import]
 from cerberus_bench.queries import QueryDataset
+# pyrefly: ignore[missing-import]
 from cerberus_bench.source import SourceLoader
+# pyrefly: ignore[missing-import]
 from cerberus_bench_cli import cli_render
 
 _RUST_KEYWORDS = {

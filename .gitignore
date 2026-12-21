@@ -11,6 +11,7 @@
 /.security/
 
 # Python
+typings/
 __pycache__/
 .pytest_cache/
 *.py[cod]
@@ -60,6 +61,8 @@ docs/bench-results/.artifacts/
 # generated SCIP indexes and local experiment evidence
 *.scip
 /results/
+# relate graph artifacts (regenerable from the SCIP indexes)
+/bench/data/relate/
 
 # MyST build outputs
 _build

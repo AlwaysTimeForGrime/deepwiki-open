@@ -2,8 +2,9 @@
   "name": "cerberus",
   "private": true,
   "devDependencies": {
+    "@moonrepo/cli": "2.6.8",
     "@ninelives/azure-devops-mcp": "2.11.1-onprem.7",
-    "@moonrepo/cli": "2.6.8"
+    "markdownlint-cli2": "0.24.2"
   },
   "dependencies": {
     "mystmd": "^1.15.0"

@@ -36,9 +36,9 @@ TRIVY_SKIP_DIRS = (
     ".security",
     ".worktrees",
     "_build",
-    "api/.venv",
-    "api/logs",
     "bench/.venv",
+    "guardian/.venv",
+    "inference/.venv",
     "certs",
     "node_modules",
 )
@@ -48,9 +48,9 @@ SYFT_EXCLUDES = (
     "./.security/**",
     "./.worktrees/**",
     "./_build/**",
-    "./api/.venv/**",
-    "./api/logs/**",
     "./bench/.venv/**",
+    "./guardian/.venv/**",
+    "./inference/.venv/**",
     "./certs/**",
     "./node_modules/**",
 )

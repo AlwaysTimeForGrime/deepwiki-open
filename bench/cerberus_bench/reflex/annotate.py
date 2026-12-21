@@ -63,6 +63,7 @@ def prompt_sha() -> str:
     return hashlib.sha256(PROMPT.encode("utf-8")).hexdigest()[:16]
 
 
+# pyrefly: ignore[implicit-any-parameter]
 def node_rows(session, prefix: str):
     return [
         dict(r)
@@ -79,6 +80,7 @@ def node_rows(session, prefix: str):
     ]
 
 
+# pyrefly: ignore[implicit-any-parameter]
 def edges(session, prefix: str):
     calls: dict[tuple[str, int], list[str]] = {}
     callers: dict[tuple[str, int], list[str]] = {}
@@ -106,6 +108,7 @@ def edges(session, prefix: str):
     return calls, callers, external
 
 
+# pyrefly: ignore[implicit-any-type-argument]
 def parse_json(text: str) -> dict:
     match = re.search(r"\{.*\}", text, re.DOTALL)
     if not match:
@@ -151,15 +154,18 @@ def main() -> int:
     sources: dict[str, list[str]] = {}
     sha = prompt_sha()
 
+    # pyrefly: ignore[implicit-any-type-argument]
     def annotate(row: dict) -> dict | None:
         path = Path(row["path"])
         if path not in sources:
             try:
+                # pyrefly: ignore[unsupported-operation]
                 sources[path] = path.read_text(
                     encoding="utf-8", errors="replace"
                 ).splitlines()
             except OSError:
                 return None
+        # pyrefly: ignore[bad-index]
         lines = sources[path]
         start, end = row["line"], row["end_line"] or row["line"]
         body = "\n".join(lines[start - 1 : end])

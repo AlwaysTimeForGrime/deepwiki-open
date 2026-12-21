@@ -18,7 +18,7 @@ import sys
 import warnings
 from pathlib import Path
 
-from tree_sitter import Parser
+from tree_sitter import Parser, Node
 
 warnings.filterwarnings("ignore")
 
@@ -32,7 +32,7 @@ def load_parser() -> Parser:
     return Parser(get_language("markdown"))
 
 
-def node_text(node, source: bytes) -> str:
+def node_text(node: Node, source: bytes) -> str:
     return source[node.start_byte : node.end_byte].decode("utf-8", "replace")
 
 
@@ -53,7 +53,7 @@ def extract_claims(text: str, source_name: str = "") -> list[dict]:
     claims: list[dict] = []
     section = ""
 
-    def emit(node, block: str, current_section: str) -> None:
+    def emit(node: Node, block: str, current_section: str) -> None:
         body = node_text(node, source)
         for claim in split_claims(body):
             claims.append(
@@ -67,7 +67,7 @@ def extract_claims(text: str, source_name: str = "") -> list[dict]:
                 }
             )
 
-    def visit(node, current_section: str) -> str:
+    def visit(node: Node, current_section: str) -> str:
         if node.type in ("atx_heading", "setext_heading"):
             heading = node_text(node, source).strip().lstrip("#").strip()
             return heading or current_section

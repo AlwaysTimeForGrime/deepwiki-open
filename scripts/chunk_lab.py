@@ -20,6 +20,7 @@ non-whitespace content the chunks cover.
 
 from __future__ import annotations
 
+from tree_sitter import Node
 import argparse
 import sys
 from itertools import accumulate
@@ -105,7 +106,7 @@ def cast_chunks(src: bytes, budget: int) -> list[dict]:
 
     prefix = [0] + list(accumulate(1 if not chr(b).isspace() else 0 for b in src))
 
-    def size(node) -> int:
+    def size(node: Node) -> int:
         return prefix[node.end_byte] - prefix[node.start_byte]
 
     def merge(windows: list[list]) -> list[list]:
@@ -119,7 +120,7 @@ def cast_chunks(src: bytes, budget: int) -> list[dict]:
             merged.append(list(window))
         return merged
 
-    def split(nodes) -> list[list]:
+    def split(nodes: list[Node]) -> list[list]:
         out: list[list] = []
         cur: list = []
         cur_size = 0

@@ -11,29 +11,26 @@ from __future__ import annotations
 import argparse
 import ast
 import os
+from pathlib import Path
 
 from neo4j import GraphDatabase
 
 from .paths import REPO, module_of
 
 
-def main() -> int:
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--root", required=True, help="project root (bench or api)")
-    ap.add_argument("--write", action="store_true")
-    args = ap.parse_args()
-    root = (REPO / args.root).resolve()
+def find_import_edges(root: Path, files: list[Path]) -> list[dict]:
+    """AST direct imports -> [{src, dst}] absolute posix paths.
 
-    files = [
-        p
-        for p in root.rglob("*.py")
-        if not any(part in {".venv", "__pycache__", "_build"} for part in p.parts)
-    ]
+    ``files`` is the caller's project file set (the Neo4j writer passes every
+    ``*.py`` under ``root``; other consumers may restrict it, e.g. to the
+    documents present in a SCIP index). Pure extraction: no driver.
+    """
     by_module = {module_of(p, root): p for p in files}
 
     rows = []
     for path in files:
         try:
+            # pyrefly: ignore[missing-attribute]
             tree = ast.parse(path.read_text(encoding="utf-8", errors="replace"))
         except SyntaxError:
             continue
@@ -41,10 +38,13 @@ def main() -> int:
         if path.name != "__init__.py":
             package = package.rsplit(".", 1)[0]
         found: set[str] = set()
+        # pyrefly: ignore[missing-attribute]
         for node in ast.walk(tree):
+            # pyrefly: ignore[missing-attribute]
             if isinstance(node, ast.Import):
                 for alias in node.names:
                     found.add(alias.name)
+            # pyrefly: ignore[missing-attribute]
             elif isinstance(node, ast.ImportFrom):
                 base = node.module or ""
                 if node.level:
@@ -63,6 +63,23 @@ def main() -> int:
                 continue
             rows.append({"src": path.as_posix(), "dst": target.as_posix()})
 
+    return rows
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--root", required=True, help="project root (bench or api)")
+    ap.add_argument("--write", action="store_true")
+    args = ap.parse_args()
+    root = (REPO / args.root).resolve()
+
+    files = [
+        p
+        for p in root.rglob("*.py")
+        if not any(part in {".venv", "__pycache__", "_build"} for part in p.parts)
+    ]
+    rows = find_import_edges(root, files)
+
     print(f"files {len(files)}  direct import edges {len(rows)}")
     if not args.write:
         return 0
@@ -77,6 +94,7 @@ def main() -> int:
         ).consume()
         total = 0
         for i in range(0, len(rows), 1000):
+            # pyrefly: ignore[unsupported-operation]
             total += s.run(
                 """
                 UNWIND $rows AS row

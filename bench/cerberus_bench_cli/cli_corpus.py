@@ -11,10 +11,15 @@ from rich.panel import Panel
 from rich.syntax import Syntax
 from rich.text import Text
 
+# pyrefly: ignore[missing-import]
 from cerberus_bench import runio
+# pyrefly: ignore[missing-import]
 from cerberus_bench.chunking import build_chunker
+# pyrefly: ignore[missing-import]
 from cerberus_bench.corpus import build_corpus, discover_files
+# pyrefly: ignore[missing-import]
 from cerberus_bench.source import SourceLoader
+# pyrefly: ignore[missing-import]
 from cerberus_bench_cli import cli_render
 
 

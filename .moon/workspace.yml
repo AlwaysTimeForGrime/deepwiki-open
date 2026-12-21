@@ -1,9 +1,9 @@
 projects:
   root: .
   docs: docs
-  api: api
   bench: bench
   inference: inference
+  guardian: guardian
 
 vcs:
   defaultBranch: main
@@ -11,5 +11,5 @@ vcs:
   # hooks are registered in Git config by `moon run root:install-hooks`
 
 experiments:
-  asyncGraphBuilding: true       # v2.2+: 40-170% faster graph building
-  asyncAffectedTracking: true    # v2.2+: 50-150% faster affected detection
+  asyncGraphBuilding: true # v2.2+: 40-170% faster graph building
+  asyncAffectedTracking: true # v2.2+: 50-150% faster affected detection

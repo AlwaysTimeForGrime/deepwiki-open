@@ -51,6 +51,7 @@ def sha() -> str:
     return hashlib.sha256(PROMPT.encode("utf-8")).hexdigest()[:16]
 
 
+# pyrefly: ignore[implicit-any-type-argument]
 def parse_json(text: str) -> dict:
     match = re.search(r"\{.*\}", text, re.DOTALL)
     if not match:
@@ -122,8 +123,10 @@ def main() -> int:
     client = OpenAI()
     cache: dict[Path, list[str]] = {}
     prompt_sha = sha()
+    # pyrefly: ignore[implicit-any-type-argument]
     verdicts: list[dict] = []
 
+    # pyrefly: ignore[implicit-any-type-argument]
     def judge(kind: str, row: dict) -> dict | None:
         lines = read_lines(Path(row["apath"]), cache)
         start, end = row["aline"], row["aend"] or row["aline"]
@@ -188,6 +191,7 @@ def main() -> int:
 
     jobs = [("CALLS", r) for r in calls] + [("CALLS_EXTERNAL", r) for r in external]
     with ThreadPoolExecutor(max_workers=args.workers) as pool:
+        # pyrefly: ignore[implicit-any-lambda]
         for item in pool.map(lambda job: judge(*job), jobs):
             if item:
                 verdicts.append(item)

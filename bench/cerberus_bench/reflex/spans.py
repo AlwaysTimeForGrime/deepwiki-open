@@ -28,10 +28,13 @@ def main() -> int:
         if any(p in {".venv", "__pycache__", "_build"} for p in path.parts):
             continue
         try:
+            # pyrefly: ignore[missing-attribute]
             tree = ast.parse(path.read_text(encoding="utf-8", errors="replace"))
         except SyntaxError:
             continue
+        # pyrefly: ignore[missing-attribute]
         for node in ast.walk(tree):
+            # pyrefly: ignore[missing-attribute]
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
                 rows.append(
                     {
@@ -52,6 +55,7 @@ def main() -> int:
     with d.session(database="neo4j") as s:
         total = 0
         for i in range(0, len(rows), 1000):
+            # pyrefly: ignore[unsupported-operation]
             total += s.run(
                 """
                 UNWIND $rows AS row
@@ -63,6 +67,7 @@ def main() -> int:
                 rows=rows[i : i + 1000],
             ).single()["n"]
         print("nodes updated:", total)
+        # pyrefly: ignore[unsupported-operation]
         bad = s.run("""
             MATCH (f:Function) WHERE f.end_line <= f.line_number
             RETURN count(f) AS n

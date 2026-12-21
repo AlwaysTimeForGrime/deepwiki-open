@@ -37,9 +37,11 @@ STEPS = [
     ("params", ["--root", "{root}"]),
     ("structure", ["--root", "{root}", "--scip", "{scip}"]),
     ("context", ["--root", "{root}"]),
+    # pyrefly: ignore[implicit-any-empty-container]
     ("embed", []),
     # Deterministic edge checks last: a build that cannot verify its own edges
     # is not done (round 9 ran it as a manual post-step; it belongs here).
+    # pyrefly: ignore[implicit-any-empty-container]
     ("verify", []),
 ]
 
@@ -52,6 +54,7 @@ def run_module(name: str, argv: list[str]) -> None:
         raise SystemExit(f"{name} failed with exit {result.returncode}")
 
 
+# pyrefly: ignore[implicit-any-parameter]
 def run_gds(driver) -> None:
     """Analytics and similarity, as statements rather than a plugin CLI."""
     script = (PACKAGE / "gds.cypher").read_text(encoding="utf-8")

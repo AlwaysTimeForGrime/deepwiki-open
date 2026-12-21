@@ -19,7 +19,7 @@ def chunk(text: str, path: str | None = None) -> SimpleNamespace:
 
 
 class Recorder:
-    def __init__(self, dimensions: int = 2):
+    def __init__(self, dimensions: int = 2) -> None:
         self.calls: list[list[str]] = []
         self.dimensions = dimensions
 

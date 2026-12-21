@@ -16,10 +16,10 @@ class _FakeProvider:
     requests = 1
     input_tokens = 1
 
-    def embed_documents(self, texts):
+    def embed_documents(self, texts) -> list[list[float]]:
         return [[1.0, 0.0] for _ in texts]
 
-    def embed_queries(self, texts):
+    def embed_queries(self, texts) -> list[list[float]]:
         return [[1.0, 0.0] for _ in texts]
 
 

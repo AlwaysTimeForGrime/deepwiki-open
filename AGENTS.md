@@ -69,7 +69,7 @@ The following CLI tools are installed in this environment (note: repo-level conf
 
 ## Cerberus Monorepo
 
-Cerberus is a Python monorepo of three independent uv projects that share a repository but **cannot share dependencies** due to conflicting package requirements. Each project maintains its own virtual environment and lockfile.
+Cerberus is a Python monorepo of four independent uv projects that share a repository but **cannot share dependencies** due to conflicting package requirements. Each project maintains its own virtual environment and lockfile.
 
 ### Project Structure
 
@@ -78,10 +78,11 @@ Cerberus is a Python monorepo of three independent uv projects that share a repo
 | `cerberus-api` | `api/` | Backend API - smart code analysis and AI-powered documentation generation | 3.14 |
 | `cerberus-bench` | `bench/` | Reusable evaluation bench for codebase intelligence research | 3.14 |
 | `cerberus-inference` | `inference/` | Client for local inference endpoints (rerank, tokenize) | 3.11 (`<3.12`) |
+| `cerberus-guardian` | `guardian/` | Evaluation harness for the Guardian tool-authorization model | 3.14 |
 
 ### Why Not a uv Workspace?
 
-uv workspaces require a single shared `uv.lock` and `.venv`, which means all members must use compatible dependency versions. Since `api/`, `bench/`, and `inference/` have **conflicting dependency requirements**, they cannot be combined into a uv workspace. Each project is an independent uv project with its own lockfile and virtual environment.
+uv workspaces require a single shared `uv.lock` and `.venv`, which means all members must use compatible dependency versions. Since `api/`, `bench/`, `inference/`, and `guardian/` have **conflicting dependency requirements**, they cannot be combined into a uv workspace. Each project is an independent uv project with its own lockfile and virtual environment.
 
 ### Working with Individual Projects
 
@@ -92,28 +93,31 @@ Each subproject is a standalone uv project. Run uv commands with `--project`:
 uv sync --project api
 uv sync --project bench
 uv sync --project inference
+uv sync --project guardian
 
 # Run tests in a specific project
 uv run --project api -m pytest
 uv run --project bench -m pytest
 uv run --project inference -m pytest
+uv run --project guardian -m pytest
 
 # Add a dependency to a specific project
 uv add --project api <package>
 ```
 
 Or use the VS Code tasks defined in `cerberus.code-workspace`:
-- `uv sync api` / `uv sync bench` / `uv sync inference`
-- `uv sync all` (syncs all three)
+- `uv sync api` / `uv sync bench` / `uv sync inference` / `uv sync guardian`
+- `uv sync all` (syncs all four)
 
 ### moonrepo
 
-Moonrepo is configured in `.moon/workspace.yml` and tracks all four projects: `root`, `docs`, `api`, `bench`, `inference`.
+Moonrepo is configured in `.moon/workspace.yml` and tracks all projects: `root`, `docs`, `api`, `bench`, `inference`, `guardian`.
 
 Run moon tasks from the repo root:
 ```powershell
 moon run api:tests
 moon run bench:tests
 moon run inference:tests
-moon run root:tests   # runs api:tests + bench:tests
+moon run guardian:tests
+moon run root:tests   # runs api:tests + bench:tests + guardian:tests
 ```

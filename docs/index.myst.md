@@ -11,6 +11,7 @@ Archive material under `docs/archive/` and `docs/scratchpad/` is excluded.
 - [Documentation router](AGENTS.md) - Read the guidance or plan relevant to your task:
 - [Changelog](CHANGELOG.myst.md) - All notable changes to this project will be documented in this file.
 - [Documentation site map](index.myst.md) - This page is auto-generated from the docs/ corpus by
+- [Pyrefly memory-leak patch notes](pyrefly-upstream-patch-memleak.myst.md) - Devin:
 
 ## ADR
 
@@ -37,12 +38,25 @@ Archive material under `docs/archive/` and `docs/scratchpad/` is excluded.
 
 - [Documentation Compiler/AST Spike Plan](research/documentation-compiler-spike-plan.myst.md) - The MyST migration is decided for authored documentation under `docs/` except `docs/scratchpad/`; it is not yet complete. This plan evaluates compiler-backed tooling and does not reopen that migration decision.
 - [Graph pipeline](research/graph-pipeline.myst.md) - The repository now carries its own code graph: a compiler-backed set of nodes and
+- [Pyrefly LSP memory accumulation investigation](research/pyrefly-mem-leak.myst.md) - Investigated pyrefly language-server memory growth in the Cerberus multi-root
+- [Pyrefly LSP memory growth — root-cause report](research/pyrefly-memleak-report.myst.md) - Detailed technical writeup of the pyrefly language-server memory growth
 - [Python SCIP toolchain recommendation](research/python-scip-toolchain.myst.md) - Use **Pyrefly as the SCIP producer** for the Python investigation workflow. `scip-python` was tested and dropped: its bundled Pyright rejected the configured Python 3.14 version and resolved Python 3.11 standard-library symbols, and the generated index used an unspecified position encoding the consumer cannot read. The experiment now carries a single SCIP arm, so there is no producer-vs-producer comparison left to interpret. This does not prove that Pyrefly's environment resolution or index coverage is complete.
 
 ## security
 
 - [Commit-keyed CodeQL on the GitHub mirror](security/codeql-commit-scan.myst.md) - The on-premises repository does not have GitHub Advanced Security. CodeQL runs
 - [Security scanning](security/security-scanning.myst.md) - The repository has two security layers: a fast secret scan in the pre-commit
+
+## superpowers › plans
+
+- [Guardian SageMaker Spot Training CLI Implementation Plan](superpowers/plans/2026-12-18-guardian-sagemaker-train.md) - **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+- [Pyrefly Monorepo Project Lifecycle & Live Sidebar Implementation Plan](superpowers/plans/2026-12-18-pyrefly-monorepo-project-sidebar.md) - **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+## superpowers › specs
+
+- [Guardian SageMaker Integration Realignment — Design](superpowers/specs/2026-12-18-guardian-sagemaker-managed-realignment-design.md) - _Date: 2026-12-18_
+- [Guardian SageMaker Spot Training CLI — Design](superpowers/specs/2026-12-18-guardian-sagemaker-train-design.md) - _Date: 2026-12-18_
+- [Pyrefly Monorepo Fork Project Lifecycle & Live Sidebar Design](superpowers/specs/2026-12-18-pyrefly-monorepo-project-sidebar-design.md) - Status: proposed, 2026-12-18
 
 ## tooling
 

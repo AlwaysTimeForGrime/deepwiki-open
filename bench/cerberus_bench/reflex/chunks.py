@@ -108,6 +108,7 @@ def main() -> int:
         total = 0
         for i in range(0, len(rows), 500):
             batch = rows[i : i + 500]
+            # pyrefly: ignore[unsupported-operation]
             total += s.run(
                 """
                 UNWIND $rows AS row
@@ -127,9 +128,11 @@ def main() -> int:
         # CHUNK_OF is span overlap, so it has to be recomputed after the spans
         # change. Linking here rather than in a separate pass keeps the chunk and
         # its function attribution in one step, which is what context depends on.
+        # pyrefly: ignore[unsupported-operation]
         links = s.run(LINK).single()["links"]
         purity = s.run(PURITY).single()
         print(
+            # pyrefly: ignore[unsupported-operation]
             f"CHUNK_OF {links}  chunks {purity['chunks']}  purity {purity['purity']}%"
         )
     d.close()

@@ -28,7 +28,7 @@ LANGUAGE_BY_SUFFIX = {
 
 
 class SourceLoader:
-    def __init__(self, repository: str | Path):
+    def __init__(self, repository: str | Path) -> None:
         self.repository = Path(repository).resolve()
 
     def load(self, path: str | Path, *, language: str | None = None) -> SourceFile:

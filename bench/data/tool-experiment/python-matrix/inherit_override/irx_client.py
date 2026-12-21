@@ -1,3 +1,4 @@
+# pyrefly: ignore[missing-import]
 from irx_models import IrxBase, IrxChild
 
 def irx_entry(base: IrxBase, child: IrxChild):

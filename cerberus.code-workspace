@@ -1,110 +1,176 @@
 {
     "folders": [
         {
-            "path": "api",
-            "name": "cerberus-api"
-        },
-        {
             "path": "bench",
-            "name": "cerberus-bench"
+            "name": "bench",
+            "defaultEnvManager": "ms-python.python:venv",
+            "defaultPackageManager": "ms-python.python:uv"
         },
         {
             "path": "inference",
-            "name": "cerberus-inference"
+            "name": "inference",
+            "defaultEnvManager": "ms-python.python:venv",
+            "defaultPackageManager": "ms-python.python:uv"
         },
         {
-            "path": "docs",
-            "name": "cerberus-docs"
+            "path": "guardian",
+            "name": "guardian",
+            "defaultEnvManager": "ms-python.python:venv",
+            "defaultPackageManager": "ms-python.python:uv"
         },
         {
             "path": "scripts",
-            "name": "cerberus-scripts"
-        },
-        {
-            "path": ".",
-            "name": "cerberus-root"
+            "name": "scripts",
+            "defaultEnvManager": "ms-python.python:venv",
+            "defaultPackageManager": "ms-python.python:uv"
         }
     ],
     "settings": {
+        "[instructions]": {
+            "editor.insertSpaces": true,
+            "editor.tabSize": 2,
+            "editor.autoIndent": "advanced",
+            "editor.unicodeHighlight.ambiguousCharacters": true,
+            "editor.unicodeHighlight.invisibleCharacters": true,
+            "diffEditor.ignoreTrimWhitespace": false,
+            "editor.wordWrap": "on",
+            "editor.quickSuggestions": {
+                "comments": "off",
+                "strings": "on",
+                "other": "on"
+            },
+            "editor.wordBasedSuggestions": "off"
+        },
+        "[chatagent]": {
+            "editor.insertSpaces": true,
+            "editor.tabSize": 2,
+            "editor.autoIndent": "advanced",
+            "editor.unicodeHighlight.ambiguousCharacters": true,
+            "editor.unicodeHighlight.invisibleCharacters": true,
+            "diffEditor.ignoreTrimWhitespace": false,
+            "editor.wordWrap": "on",
+            "editor.quickSuggestions": {
+                "comments": "on",
+                "strings": "on",
+                "other": "on"
+            },
+            "editor.wordBasedSuggestions": "currentDocument",
+            "editor.suggest.preview": true,
+            "editor.codeActionWidget.includeNearbyQuickFixes": true
+        },
+        "files.exclude": {
+            "**/scripts/**": true,
+            "guardian/.venv/**": true,
+            "bench/.venv/**": true,
+            "inference/.venv/**": true,
+        },
+        "search.exclude": {
+            "**/scripts/**": true,
+            "guardian/.venv/**": true,
+            "bench/.venv/**": true,
+            "inference/.venv/**": true,
+        },
+        "files.watcherExclude": {
+            "**/htmlcov/**": true,
+            "**/.coverage": true,
+            "**/.hypothesis/**": true,
+            "**/dist/**": true,
+            "**/build/**": true,
+            "**/*.moon/**": true,
+            ".moon/**": true,
+            "**/*.egg-info/**": true,
+            "**/guardian_results/**": true,
+            "**/results/**": true,
+            "**/.venv/**": true,
+            "guardian/.venv/**": true,
+            "bench/.venv/**": true,
+            "inference/.venv/**": true,
+            "**/typings/**": true,
+            "**/.pytest_cache/**": true,
+            "**/.mypy_cache/**": true,
+            "**/.ruff_cache/**": true,
+            "**/.cache/**": true,
+            "**/__pycache__/**": true,
+            "**/uv/cache/**": true,
+            "**/AppData/Local/uv/**": true,
+            "typings/**": true,
+            "scripts/**": true,
+            "**/.devin/**": true,
+            ".devin/**": true,
+            ".agents/**": true,
+            ".opencode/**": true,
+            ".github/**": true,
+            ".git/**": true,
+            ".pytest_cache/**": true,
+            ".ruff_cache/**": true,
+            "docs/**": true,
+            "**/node_modules/**": true,
+            "node_modules/**": true,
+            "**/scripts/**": true
+        },
+        // PYTHON SETTINGS
+        "python.experiments.enabled": true,
+        "python.experiments.optInto": [
+            "All"
+        ],
+        "python.languageServer": "Pylance",
+        "python.analysis.languageServerMode": "full",
+        "python.analysis.languageServerBackend": "rust",
+        "python.analysis.diagnosticsSource": "Pylance + Pyrefly",
         "python.useEnvironmentsExtension": true,
-        "python.testing.unittestEnabled": false,
-        "python.testing.pytestEnabled": false,
-        "editor.formatOnSave": true,
-        "[python]": {
-            "editor.defaultFormatter": "charliermarsh.ruff"
-        }
-    },
-    "launch": {
-        "configurations": [
-            {
-                "name": "Python Debugger: Python File (api)",
-                "type": "debugpy",
-                "request": "launch",
-                "program": "${file}",
-                "cwd": "${workspaceFolder:cerberus-api}",
-                "python": "${workspaceFolder:cerberus-api}/.venv/Scripts/python.exe"
-            },
-            {
-                "name": "Python Debugger: Python File (bench)",
-                "type": "debugpy",
-                "request": "launch",
-                "program": "${file}",
-                "cwd": "${workspaceFolder:cerberus-bench}",
-                "python": "${workspaceFolder:cerberus-bench}/.venv/Scripts/python.exe"
-            },
-            {
-                "name": "Python Debugger: Python File (inference)",
-                "type": "debugpy",
-                "request": "launch",
-                "program": "${file}",
-                "cwd": "${workspaceFolder:cerberus-inference}",
-                "python": "${workspaceFolder:cerberus-inference}/.venv/Scripts/python.exe"
-            }
-        ]
-    },
-    "tasks": {
-        "version": "2.0.0",
-        "tasks": [
-            {
-                "label": "uv sync api",
-                "type": "shell",
-                "command": "uv",
-                "args": ["sync", "--project", "api"],
-                "cwd": "${workspaceFolder:cerberus-root}",
-                "group": "build",
-                "problemMatcher": []
-            },
-            {
-                "label": "uv sync bench",
-                "type": "shell",
-                "command": "uv",
-                "args": ["sync", "--project", "bench"],
-                "cwd": "${workspaceFolder:cerberus-root}",
-                "group": "build",
-                "problemMatcher": []
-            },
-            {
-                "label": "uv sync inference",
-                "type": "shell",
-                "command": "uv",
-                "args": ["sync", "--project", "inference"],
-                "cwd": "${workspaceFolder:cerberus-root}",
-                "group": "build",
-                "problemMatcher": []
-            },
-            {
-                "label": "uv sync all",
-                "type": "shell",
-                "command": "pwsh",
-                "args": [
-                    "-NoProfile",
-                    "-Command",
-                    "uv sync --project api; uv sync --project bench; uv sync --project inference"
-                ],
-                "cwd": "${workspaceFolder:cerberus-root}",
-                "group": "build",
-                "problemMatcher": []
-            }
-        ]
+        "python.terminal.activateEnvironment": false,
+        "python.terminal.executeInFileDir": false,
+        "python.terminal.shellIntegration.enabled": false,
+        "python.terminal.launchArgs": [
+            "-NoProfile",
+            "-NoLogo"
+        ],
+        // PYTHON ENVIRONMENTS SETTINGS
+        "python-envs.defaultEnvManager": "ms-python.python:venv",
+        "python-envs.defaultPackageManager": "ms-python.python:uv",
+        "python-envs.pythonProjects": [],
+        // EDITOR SETTINGS
+        "editor.codeLens": true,
+        "editor.aiStats.enabled": true,
+        "editor.allowVariableFonts": true,
+        "editor.autoClosingBrackets": "always",
+        "editor.autoClosingComments": "always",
+        "editor.autoClosingOvertype": "always",
+        "editor.autoIndent": "advanced",
+        "editor.autoIndentOnPaste": true,
+        "editor.autoClosingQuotes": "always",
+        "editor.autoSurround": "brackets",
+        // PYTHON.ANALYSIS SETTINGS
+        "python.analysis.diagnosticMode": "openFilesOnly",
+        "python.analysis.importFormat": "relative",
+        "python.analysis.inlayHints": {
+            "callArgumentNames": "all",
+            "functionReturnTypes": true,
+            "pytestParameters": true,
+            "variableTypes": true,
+        },
+        "python.analysis.showHoverGoToLinks": true,
+        "python.analysis.autoImportCompletions": true,
+        "python.analysis.completeFunctionParens": true,
+        "python.analysis.inlayHintDebounceMs": 150,
+        "python.analysis.addExtraPathsForPythonProjects": true,
+        // PYLINT SETTINGS
+        "pylint.enabled": false,
+        // PYREFLY SETTINGS
+        //"pyrefly.lspPath": "C:\\Users\\ubuntu\\.local\\bin\\pyrefly.exe",
+        "pyrefly.lspArguments": [
+            "lsp",
+            "-j",
+            "4",
+            "--workspace-indexing-limit",
+            "1000"
+        ],
+        "pyrefly.pyreflyExecutable": "bundled",
+        "python.pyrefly.typeCheckingMode": "default",
+        "python.pyrefly.referencesCodeLens": false,
+        "python.pyrefly.streamDiagnostics": false,
+        "python.pyrefly.runnableCodeLens": false,
+        "pyrefly.commentFoldingRanges": false,
+        "pyrefly.trace.server": "off",
     }
 }

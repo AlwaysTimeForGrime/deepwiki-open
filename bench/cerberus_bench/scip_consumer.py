@@ -19,7 +19,7 @@ SCHEMA_REVISION = "27511a87ba3a6a86d29013e38deff480d4d0e919"
 
 
 class ConsumerError(Exception):
-    def __init__(self, code: str, message: str):
+    def __init__(self, code: str, message: str) -> None:
         super().__init__(message)
         self.code = code
 
@@ -50,6 +50,7 @@ def _source_path(root: Path, relative: str) -> Path:
     return path
 
 
+# pyrefly: ignore[implicit-any-parameter]
 def _root_from_metadata(metadata) -> Path:
     uri = urlparse(metadata.project_root)
     if uri.scheme != "file" or uri.netloc not in ("", "localhost"):
@@ -86,6 +87,7 @@ def _position(line: str, offset: int, encoding: int) -> int:
     raise ConsumerError("invalid_range", "SCIP column exceeds source line")
 
 
+# pyrefly: ignore[implicit-any-parameter, implicit-any-type-argument]
 def _range(raw, lines: list[str], encoding: int) -> dict:
     values = list(raw)
     if len(values) == 3:
@@ -125,16 +127,20 @@ def _lines(path: Path, encoding: int) -> list[str]:
 
 
 class Consumer:
-    def __init__(self, index_factory, metadata_to_dict):
+    # pyrefly: ignore[implicit-any-parameter]
+    def __init__(self, index_factory, metadata_to_dict) -> None:
         self.index_factory = index_factory
         self.metadata_to_dict = metadata_to_dict
+        # pyrefly: ignore[implicit-any-attribute]
         self.index = None
         self.provenance = {}
+        # pyrefly: ignore[implicit-any-attribute]
         self.root = None
         self.documents = {}
         self.document_paths = {}
         self.source_lines = {}
 
+    # pyrefly: ignore[implicit-any-type-argument]
     def load(self, request: dict) -> dict:
         override = request.get("position_encoding_override")
         if "position_encoding_override" in request and (
@@ -185,6 +191,7 @@ class Consumer:
             documents,
             document_paths,
         )
+        # pyrefly: ignore[implicit-any-empty-container]
         self.source_lines, self.provenance = {}, provenance
         return {
             "op": "load",
@@ -193,11 +200,14 @@ class Consumer:
             "document_count": len(documents),
         }
 
+    # pyrefly: ignore[implicit-any-parameter, implicit-any-type-argument]
     def occurrence(self, document, occurrence) -> dict:
         name = self.document_paths[id(document)]
         if name not in self.source_lines:
             self.source_lines[name] = _lines(
+                # pyrefly: ignore[bad-argument-type]
                 _source_path(self.root, name),
+                # pyrefly: ignore[missing-attribute]
                 self.index.metadata.text_document_encoding,
             )
         encoding = (
@@ -214,6 +224,7 @@ class Consumer:
             "symbol_roles": occurrence.symbol_roles,
         }
 
+    # pyrefly: ignore[implicit-any-type-argument]
     def references(self, request: dict) -> dict:
         if self.index is None:
             raise ConsumerError(
@@ -270,6 +281,7 @@ class Consumer:
             "occurrences": occurrences,
         }
 
+    # pyrefly: ignore[implicit-any-parameter, implicit-any-type-argument]
     def handle(self, request) -> dict:
         op = request.get("op") if isinstance(request, dict) else None
         try:
@@ -305,6 +317,7 @@ class Consumer:
             }
 
 
+# pyrefly: ignore[implicit-any-parameter]
 def serve(consumer: Consumer, input_stream, output_stream) -> None:
     for line in input_stream:
         try:
@@ -321,6 +334,7 @@ def serve(consumer: Consumer, input_stream, output_stream) -> None:
         output_stream.flush()
 
 
+# pyrefly: ignore[implicit-any-parameter]
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -339,6 +353,7 @@ def main(argv=None) -> int:
     serve(
         Consumer(
             bindings.Index,
+            # pyrefly: ignore[implicit-any-lambda]
             lambda message: MessageToDict(
                 message, preserving_proto_field_name=True, use_integers_for_enums=True
             ),

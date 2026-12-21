@@ -40,7 +40,7 @@ print("not a claim")
 """
 
 
-def test_claims_split_blocks_and_skip_code_and_tables():
+def test_claims_split_blocks_and_skip_code_and_tables() -> None:
     claims = markdown_claims.extract_claims(SAMPLE, "answer.md")
 
     assert [claim["block"] for claim in claims] == [
@@ -56,7 +56,7 @@ def test_claims_split_blocks_and_skip_code_and_tables():
     assert all("|" not in claim["claim"] for claim in claims)
 
 
-def test_headings_are_not_claims():
+def test_headings_are_not_claims() -> None:
     claims = markdown_claims.extract_claims("# Title\n\nA short claim.")
 
     assert len(claims) == 1

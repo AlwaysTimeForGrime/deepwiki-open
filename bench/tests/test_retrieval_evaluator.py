@@ -6,7 +6,7 @@ def _chunk(file: str, start: int, end: int) -> Chunk:
     return Chunk(text="code", file=file, start_line=start, end_line=end, variant="test")
 
 
-def test_retrieval_evaluator_scores_existing_ranked_results_and_reports_run_metadata():
+def test_retrieval_evaluator_scores_existing_ranked_results_and_reports_run_metadata() -> None:
     query = Query(
         id="q1",
         text="where is alpha",
@@ -30,7 +30,7 @@ def test_retrieval_evaluator_scores_existing_ranked_results_and_reports_run_meta
     )
 
 
-def test_retrieval_evaluator_is_offline_and_does_not_need_a_provider():
+def test_retrieval_evaluator_is_offline_and_does_not_need_a_provider() -> None:
     query = Query(
         id="q1",
         text="where is alpha",

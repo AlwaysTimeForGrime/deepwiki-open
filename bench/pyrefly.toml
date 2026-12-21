@@ -1,2 +1,64 @@
+project-includes = ["**/*.py", "**/*.pyi"]
+
+disable-search-path-heuristics = true
+skip-lsp-config-indexing = true
+
+project-excludes = [
+  ".venv",
+  ".venv/**",
+  "**/.venv/**",
+  "**/.venv/**",
+  "**/__pycache__/**",
+  "**/.pytest_cache/**",
+  "**/.ruff_cache/**",
+  "**/build/**",
+  "**/dist/**",
+  "**/out/**",
+  "**/tests/**",
+  "**/results/**",
+  "**/guardian_results/**",
+  "**/typings/**",
+  "**/uv/cache/**",
+  "**/AppData/Local/uv/**",
+]
+
+search-path = ["../typings", "cerberus_bench"]
+recursion-overflow-handler = "break-with-placeholder"
+recursion-depth-limit = 25
+infer-param-types-from-docstring = true
+treat-all-caps-as-final = true
+infer-return-types = "checked"
+check-unannotated-defs = true
+infer-with-first-use = true
+skip-interpreter-query = true
 site-package-path = [".venv/Lib/site-packages"]
-python-interpreter-path = ".venv/Scripts/python.exe"
+python-version = "3.14"
+python-platform = "win32"
+preset = "strict"
+
+replace-imports-with-any = [
+  "mlflow.langchain.*",
+  "mpmath.*",
+  "sympy.*",
+  "databricks.*",
+  "hive_metastore.*",
+  "pyiceberg.*",
+  "numpy.*",
+  "google.*",
+  "IPython.*",
+  "transformers.models.*",
+  "mlflow.*",
+  "jedi.*",
+  "torch._inductor.*",
+  "torch._dynamo.*",
+  "torch.profiler.*",
+  "torch.onnx.*",
+  "torch.export.*",
+  "torch.distributed.*",
+  "torch.testing.*",
+  "torch.fx.*",
+  "dill.*",
+]
+
+[errors]
+unused-ignore = false

@@ -32,7 +32,7 @@ def uri_to_path(uri: str) -> Path | None:
 
 
 class Lsp:
-    def __init__(self, cwd: Path):
+    def __init__(self, cwd: Path) -> None:
         self.proc = subprocess.Popen(
             ["pyrefly", "lsp"],
             cwd=cwd,
@@ -43,18 +43,24 @@ class Lsp:
         self.next_id = 0
         threading.Thread(target=self._drain_err, daemon=True).start()
 
-    def _drain_err(self):
+    def _drain_err(self) -> None:
+        # pyrefly: ignore[not-iterable]
         for _ in self.proc.stderr:
             pass
 
-    def _write(self, payload: dict):
+    # pyrefly: ignore[implicit-any-type-argument]
+    def _write(self, payload: dict) -> None:
         body = json.dumps(payload).encode()
+        # pyrefly: ignore[missing-attribute]
         self.proc.stdin.write(b"Content-Length: %d\r\n\r\n" % len(body) + body)
+        # pyrefly: ignore[missing-attribute]
         self.proc.stdin.flush()
 
+    # pyrefly: ignore[implicit-any-type-argument]
     def _read(self) -> dict:
         length = None
         while True:
+            # pyrefly: ignore[missing-attribute]
             line = self.proc.stdout.readline()
             if not line:
                 raise EOFError("lsp closed")
@@ -63,8 +69,10 @@ class Lsp:
                 break
             if line.lower().startswith(b"content-length:"):
                 length = int(line.split(b":")[1])
+        # pyrefly: ignore[missing-attribute]
         return json.loads(self.proc.stdout.read(length))
 
+    # pyrefly: ignore[implicit-any-type-argument]
     def request(self, method: str, params: dict):
         self.next_id += 1
         rid = self.next_id
@@ -81,11 +89,13 @@ class Lsp:
                     raise RuntimeError(msg["error"])
                 return msg.get("result")
 
-    def notify(self, method: str, params: dict):
+    # pyrefly: ignore[implicit-any-type-argument]
+    def notify(self, method: str, params: dict) -> None:
         self._write({"jsonrpc": "2.0", "method": method, "params": params})
 
-    def close(self):
+    def close(self) -> None:
         try:
+            # pyrefly: ignore[bad-argument-type]
             self.request("shutdown", None)
             self.notify("exit", {})
         except Exception:  # noqa: BLE001, S110 - LSP may already be dead; shutdown is best effort
@@ -252,6 +262,7 @@ def main() -> int:
             ).consume()
         written = 0
         for i in range(0, len(edges), 500):
+            # pyrefly: ignore[unsupported-operation]
             written += s.run(
                 """
                 UNWIND $rows AS row

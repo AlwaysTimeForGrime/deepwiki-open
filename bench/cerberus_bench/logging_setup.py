@@ -13,6 +13,7 @@ from loguru import logger
 class InterceptHandler(logging.Handler):
     """Route stdlib logging into loguru."""
 
+    # pyrefly: ignore[missing-override-decorator]
     def emit(self, record: logging.LogRecord) -> None:
         try:
             level = logger.level(record.levelname).name

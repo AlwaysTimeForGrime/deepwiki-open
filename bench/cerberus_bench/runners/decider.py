@@ -198,6 +198,7 @@ class DeciderRunner:
                 decisions_out=decisions_out,
             )
             metric_result = metric_helpers.evaluate_ranked_results_with_first_line(
+                # pyrefly: ignore[bad-argument-type]
                 bundle.queries, ranked, k_values=selected_k
             )
             metrics = metric_result.metrics

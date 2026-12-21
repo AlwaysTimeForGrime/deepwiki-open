@@ -5,8 +5,10 @@ import sys
 from pathlib import Path
 
 
-def test_installed_cli_entrypoint_reports_version():
+def test_installed_cli_entrypoint_reports_version() -> None:
     env = os.environ.copy()
+    for key in [k for k in env if k.startswith("MIMALLOC_")]:
+        del env[key]
     env["PATH"] = str(Path(sys.executable).parent) + os.pathsep + env.get("PATH", "")
     executable = shutil.which("cerberus-bench", path=env["PATH"])
     assert executable is not None
@@ -24,7 +26,7 @@ def test_installed_cli_entrypoint_reports_version():
     assert result.stderr == ""
 
 
-def test_legacy_module_entrypoint_reports_version():
+def test_legacy_module_entrypoint_reports_version() -> None:
     result = subprocess.run(
         [sys.executable, "-m", "cerberus_bench.cli", "--version"],
         capture_output=True,

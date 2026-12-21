@@ -3,7 +3,10 @@ extend-exclude = [
   ".security/**",
   "docs/CHANGELOG.myst.md",
   "docs/llms-full.txt",
+  "guardian/*.jsonl",
+  "guardian/**/*.jsonl",
   "openwiki/**",
+  "bench/timings.json",
 ]
 
 [default.extend-words]

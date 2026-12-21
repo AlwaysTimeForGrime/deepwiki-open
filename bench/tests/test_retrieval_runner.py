@@ -9,10 +9,10 @@ class FakeProvider:
     requests = 1
     input_tokens = 42
 
-    def embed_documents(self, texts):
+    def embed_documents(self, texts) -> list[list[float]]:
         return [[float(len(text) % 17 + 1), 1.0, 0.5] for text in texts]
 
-    def embed_queries(self, texts):
+    def embed_queries(self, texts) -> list[list[float]]:
         return [[float(len(text) % 17 + 1), 0.5, 1.0] for text in texts]
 
 
@@ -20,22 +20,22 @@ class GroupProvider:
     requests = 1
     input_tokens = 10
 
-    def __init__(self):
+    def __init__(self) -> None:
         self.groups = []
 
     @staticmethod
     def _vector(text: str) -> list[float]:
         return [1.0, 0.0] if "zeta" in text or "where is zeta" in text else [0.0, 1.0]
 
-    def embed_document_groups(self, groups):
+    def embed_document_groups(self, groups) -> list[list[float]]:
         self.groups = [list(group) for group in groups]
         return [self._vector(text) for group in groups for text in group]
 
-    def embed_queries(self, texts):
+    def embed_queries(self, texts) -> list[list[float]]:
         return [self._vector(text) for text in texts]
 
 
-def test_grouped_embeddings_are_mapped_back_to_chunk_order(tmp_path: Path):
+def test_grouped_embeddings_are_mapped_back_to_chunk_order(tmp_path: Path) -> None:
     repo = tmp_path / "repo"
     repo.mkdir()
     (repo / "z.rs").write_text("/// Z target.\nfn zeta() {}\n", encoding="utf-8")
@@ -77,7 +77,7 @@ def test_grouped_embeddings_are_mapped_back_to_chunk_order(tmp_path: Path):
     assert top.chunk.file == "z.rs"
 
 
-def test_retrieval_runner_writes_manifest_and_artifacts(tmp_path: Path):
+def test_retrieval_runner_writes_manifest_and_artifacts(tmp_path: Path) -> None:
     repo = tmp_path / "repo"
     repo.mkdir()
     (repo / "lib.rs").write_text("/// Alpha.\nfn alpha() {}\n", encoding="utf-8")

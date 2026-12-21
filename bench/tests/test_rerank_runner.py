@@ -13,10 +13,10 @@ class FakeEmbeddingProvider:
     requests = 1
     input_tokens = 42
 
-    def embed_documents(self, texts):
+    def embed_documents(self, texts) -> list[list[float]]:
         return [[float(len(text) % 17 + 1), 1.0, 0.5] for text in texts]
 
-    def embed_queries(self, texts):
+    def embed_queries(self, texts) -> list[list[float]]:
         return [[float(len(text) % 17 + 1), 0.5, 1.0] for text in texts]
 
 
@@ -27,7 +27,7 @@ class ReversingReranker:
     def __init__(self) -> None:
         self.calls: list[tuple[str, list[str], int]] = []
 
-    def rank(self, query, candidates, *, top_k):
+    def rank(self, query, candidates, *, top_k) -> list[int]:
         self.calls.append((query, list(candidates), top_k))
         return list(reversed(range(len(candidates))))
 
@@ -119,7 +119,7 @@ def _write_parent(tmp_path: Path) -> Path:
     return run_dir
 
 
-def test_rerank_runner_writes_child_run(tmp_path: Path):
+def test_rerank_runner_writes_child_run(tmp_path: Path) -> None:
     parent_dir = _write_parent(tmp_path)
     reranker = ReversingReranker()
 
@@ -205,7 +205,7 @@ def test_rerank_runner_writes_child_run(tmp_path: Path):
 
 
 @pytest.mark.parametrize("kind", ["directory", "file"])
-def test_rerank_runner_supports_baseline(tmp_path: Path, kind: str):
+def test_rerank_runner_supports_baseline(tmp_path: Path, kind: str) -> None:
     parent_dir = _write_parent(tmp_path)
     baseline_dir = tmp_path / "baseline"
     baseline_dir.mkdir()
@@ -245,7 +245,7 @@ def test_rerank_runner_supports_baseline(tmp_path: Path, kind: str):
         [0, 1, 2],
     ],
 )
-def test_rerank_runner_rejects_invalid_indices(tmp_path: Path, order):
+def test_rerank_runner_rejects_invalid_indices(tmp_path: Path, order) -> None:
     parent_dir = _write_parent(tmp_path)
     out_dir = tmp_path / "rerank-runs"
 
@@ -258,13 +258,13 @@ def test_rerank_runner_rejects_invalid_indices(tmp_path: Path, order):
     assert manifest["errors"][0]["code"] == "validation_error"
 
 
-def test_rerank_runner_requires_injected_reranker(tmp_path: Path):
+def test_rerank_runner_requires_injected_reranker(tmp_path: Path) -> None:
     parent_dir = _write_parent(tmp_path)
     with pytest.raises(ValueError):
         RerankRunner().run(parent_dir, out_dir=tmp_path / "rerank-runs")
 
 
-def test_rerank_runner_accepts_retrieval_runner_parent(tmp_path: Path):
+def test_rerank_runner_accepts_retrieval_runner_parent(tmp_path: Path) -> None:
     repo = tmp_path / "repo"
     repo.mkdir()
     (repo / "lib.rs").write_text("/// Alpha.\nfn alpha() {}\n", encoding="utf-8")

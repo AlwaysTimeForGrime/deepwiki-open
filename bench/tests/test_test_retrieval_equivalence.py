@@ -27,7 +27,7 @@ def reference_rank(source_path: str, source_text: str, candidates: list[str]) ->
     return [path for _, path in sorted(scores, key=lambda item: (-item[0], item[1]))]
 
 
-def test_ranking_matches_frozen_reference():
+def test_ranking_matches_frozen_reference() -> None:
     rng = random.Random(20261129)
     vocabulary = ['agent', 'cursor', 'thread', 'stream', 'guardian', 'delta', 'render', 'socket']
     for _ in range(30):

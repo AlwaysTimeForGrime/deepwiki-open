@@ -1,0 +1,5 @@
+# Generated training/evaluation artifacts
+*.jsonl
+guardian-results/
+results/
+out/

@@ -28,15 +28,19 @@ from .positions import ast_col_to_scip
 ROOT = REPO / "bench"  # overridden by --root
 
 
+# pyrefly: ignore[implicit-any-parameter]
 def ranges(occ) -> tuple[int, int, int]:
     r = list(occ.range)
     return (r[0] + 1, r[1], r[2]) if len(r) == 3 else (r[0] + 1, r[1], r[3])
 
 
+# pyrefly: ignore[missing-attribute]
 def enclosing(tree: ast.AST) -> dict[int, tuple[str, int]]:
     """line -> (function name, def line) for every function definition."""
     spans: dict[int, tuple[str, int]] = {}
+    # pyrefly: ignore[missing-attribute]
     for node in ast.walk(tree):
+        # pyrefly: ignore[missing-attribute]
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             end = getattr(node, "end_lineno", node.lineno) or node.lineno
             for line in range(node.lineno, end + 1):
@@ -44,6 +48,7 @@ def enclosing(tree: ast.AST) -> dict[int, tuple[str, int]]:
     return spans
 
 
+# pyrefly: ignore[missing-attribute]
 def call_sites(tree: ast.AST) -> set[tuple[int, int]]:
     """(line, column) of the callee's *name*, matching SCIP's occurrence.
 
@@ -51,9 +56,12 @@ def call_sites(tree: ast.AST) -> set[tuple[int, int]]:
     start of the whole expression lands on the ``self`` parameter instead.
     """
     sites: set[tuple[int, int]] = set()
+    # pyrefly: ignore[missing-attribute]
     for node in ast.walk(tree):
+        # pyrefly: ignore[missing-attribute]
         if isinstance(node, ast.Call):
             func = node.func
+            # pyrefly: ignore[missing-attribute]
             if isinstance(func, ast.Attribute):
                 sites.add((func.end_lineno, func.end_col_offset - len(func.attr)))
             else:
@@ -79,8 +87,10 @@ def main() -> int:
     ap.add_argument("--write", action="store_true")
     args = ap.parse_args()
     if args.root:
+        # pyrefly: ignore[bad-assignment]
         ROOT = args.root if args.root.is_absolute() else REPO / args.root
 
+    # pyrefly: ignore[missing-attribute]
     index = scip_pb2.Index()
     index.ParseFromString(args.scip.read_bytes())
     require_consistent(index, str(args.scip))
@@ -102,6 +112,7 @@ def main() -> int:
         path = ROOT / rel
         try:
             text = path.read_text(encoding="utf-8")
+            # pyrefly: ignore[missing-attribute]
             tree = ast.parse(text)
         except (OSError, SyntaxError):
             continue
@@ -164,6 +175,7 @@ def main() -> int:
     with d.session(database="neo4j") as s:
         for i in range(0, len(rows), 1000):
             chunk = rows[i : i + 1000]
+            # pyrefly: ignore[unsupported-operation]
             total += s.run(cypher, rows=chunk).single()["written"]
             print(f"  wrote {total}/{len(rows)}")
     print("done:", total)

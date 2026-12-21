@@ -16,6 +16,7 @@ from .paths import REPO
 
 
 def positional_params(
+    # pyrefly: ignore[missing-attribute]
     node: ast.FunctionDef | ast.AsyncFunctionDef, is_method: bool
 ) -> list[str]:
     """Parameters the caller supplies, without the implicit receiver.
@@ -35,16 +36,21 @@ def positional_params(
     return names
 
 
+# pyrefly: ignore[missing-attribute]
 def method_flags(tree: ast.AST) -> dict[int, bool]:
     """id(FunctionDef) -> whether it is a bound method (not static)."""
     flags: dict[int, bool] = {}
+    # pyrefly: ignore[missing-attribute]
     for cls in ast.walk(tree):
+        # pyrefly: ignore[missing-attribute]
         if not isinstance(cls, ast.ClassDef):
             continue
         for member in cls.body:
+            # pyrefly: ignore[missing-attribute]
             if not isinstance(member, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 continue
             static = any(
+                # pyrefly: ignore[missing-attribute]
                 isinstance(dec, ast.Name) and dec.id == "staticmethod"
                 for dec in member.decorator_list
             )
@@ -52,17 +58,21 @@ def method_flags(tree: ast.AST) -> dict[int, bool]:
     return flags
 
 
+# pyrefly: ignore[implicit-any-type-argument]
 def rows_for(root: Path) -> list[dict]:
     rows = []
     for path in sorted(root.rglob("*.py")):
         if any(p in {".venv", "__pycache__", "_build"} for p in path.parts):
             continue
         try:
+            # pyrefly: ignore[missing-attribute]
             tree = ast.parse(path.read_text(encoding="utf-8", errors="replace"))
         except SyntaxError:
             continue
         methods = method_flags(tree)
+        # pyrefly: ignore[missing-attribute]
         for node in ast.walk(tree):
+            # pyrefly: ignore[missing-attribute]
             if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 continue
             names = positional_params(node, methods.get(id(node), False))
@@ -93,6 +103,7 @@ def main() -> int:
     with driver.session(database="neo4j") as s:
         total = 0
         for i in range(0, len(rows), 1000):
+            # pyrefly: ignore[unsupported-operation]
             total += s.run(
                 """
                 UNWIND $rows AS row

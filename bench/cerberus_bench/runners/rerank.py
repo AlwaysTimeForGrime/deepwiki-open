@@ -87,6 +87,7 @@ class RerankRunner:
         try:
             ranked = _rerank(parent, reranker, top_k=top_k)
             metric_result = metric_helpers.evaluate_ranked_results_with_first_line(
+                # pyrefly: ignore[bad-argument-type]
                 parent.queries, ranked, k_values=DEFAULT_K_VALUES
             )
             metrics = metric_result.metrics
