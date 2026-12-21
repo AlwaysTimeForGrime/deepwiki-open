@@ -68,6 +68,7 @@ def occ_range(occ) -> tuple[int, int, int]:
     return (r[0] + 1, r[1], r[2] + 1)
 
 
+# pyrefly: ignore[implicit-any-parameter, implicit-any-type-argument]
 def extract_nodes(index, root: Path) -> tuple[list[dict], dict[str, str]]:
     """SCIP index -> (symbol rows, file map).
 

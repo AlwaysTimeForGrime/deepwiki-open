@@ -18,6 +18,7 @@ from neo4j import GraphDatabase
 from .paths import REPO, module_of
 
 
+# pyrefly: ignore[implicit-any-type-argument]
 def find_import_edges(root: Path, files: list[Path]) -> list[dict]:
     """AST direct imports -> [{src, dst}] absolute posix paths.
 

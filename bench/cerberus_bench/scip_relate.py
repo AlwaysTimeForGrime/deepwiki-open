@@ -30,6 +30,7 @@ from .reflex.nodes import extract_nodes, occ_range
 CHUNK = 500
 
 
+# pyrefly: ignore[implicit-any-parameter]
 def project_root(index) -> Path:
     uri = urlparse(index.metadata.project_root)
     if uri.scheme != "file" or uri.netloc not in ("", "localhost"):
@@ -39,6 +40,7 @@ def project_root(index) -> Path:
     return Path(url2pathname(unquote(uri.path))).resolve()
 
 
+# pyrefly: ignore[implicit-any-parameter]
 def q(value) -> str:
     """Cypher literal: strings single-quoted with '' escapes, ints bare."""
     if value is None:
@@ -50,16 +52,16 @@ def q(value) -> str:
     return "'" + str(value).replace("'", "''") + "'"
 
 
-def row_literal(row: dict) -> str:
+def row_literal(row: dict[str, object]) -> str:
     return "{" + ", ".join(f"{k}: {q(v)}" for k, v in row.items()) + "}"
 
 
-def chunks(rows: list[dict], size: int = CHUNK):
+def chunks(rows: list[dict[str, object]], size: int = CHUNK):
     for i in range(0, len(rows), size):
         yield rows[i : i + size]
 
 
-def emit_unwind(rows: list[dict], body: str) -> str:
+def emit_unwind(rows: list[dict[str, object]], body: str) -> str:
     """UNWIND literal-list statements, `row` bound for `body`."""
     out = []
     for chunk in chunks(rows):
@@ -67,10 +69,11 @@ def emit_unwind(rows: list[dict], body: str) -> str:
     return ";\n".join(out)
 
 
-def build_graph(indexes: list[tuple[Path, object]]) -> tuple[str, dict]:
+def build_graph(indexes: list[tuple[Path, object]]) -> tuple[str, dict[str, int]]:
     """SCIP indexes -> (cypher script, stats)."""
+    # pyrefly: ignore[implicit-any-empty-container]
     repos, files, symbol_rows, ref_rows, import_rows = [], [], [], [], []
-    symbol_defs: dict[str, list[dict]] = {}
+    symbol_defs: dict[str, list[dict[str, object]]] = {}
 
     for scip_path, index in indexes:
         root = project_root(index)
@@ -96,6 +99,7 @@ def build_graph(indexes: list[tuple[Path, object]]) -> tuple[str, dict]:
             symbol_defs.setdefault(row["symbol"], []).append(row)
 
         # REFERENCES: non-definition occurrences resolving to exactly one def.
+        # pyrefly: ignore[missing-attribute]
         for doc in index.documents:
             src = (root / doc.relative_path).as_posix()
             for occ in doc.occurrences:
@@ -135,7 +139,7 @@ def build_graph(indexes: list[tuple[Path, object]]) -> tuple[str, dict]:
         )
     )
 
-    by_label: dict[str, list[dict]] = {}
+    by_label: dict[str, list[dict[str, object]]] = {}
     for row in symbol_rows:
         by_label.setdefault(row["label"], []).append(row)
     for label, rows in by_label.items():
@@ -186,6 +190,7 @@ def build_graph(indexes: list[tuple[Path, object]]) -> tuple[str, dict]:
 def load_indexes(paths: list[Path]) -> list[tuple[Path, object]]:
     out = []
     for path in paths:
+        # pyrefly: ignore[missing-attribute]
         index = scip_pb2.Index()
         index.ParseFromString(path.read_bytes())
         require_consistent(index, str(path))

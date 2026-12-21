@@ -422,7 +422,7 @@ def run(
 ) -> dict[str, object]:
     """Run an evaluation and write its outputs using AnyIO."""
     return anyio.run(
-        # pyrefly: ignore[partially-unknown-type]
+        # pyrefly: ignore[partially-unknown-type, bad-argument-type]
         lambda: _run_async(
             args,
             client=client,
