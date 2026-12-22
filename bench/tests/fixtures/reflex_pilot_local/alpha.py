@@ -10,3 +10,7 @@ def caller_one(x):
 
 def caller_two():
     return caller_one(1)
+
+
+def describe_helper():
+    return helper

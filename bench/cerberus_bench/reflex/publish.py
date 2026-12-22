@@ -161,8 +161,30 @@ def read_view(db: Any) -> GraphView:
 # --- normalization -----------------------------------------------------------
 
 
+def _canon_value(value: Any) -> tuple[Any, ...]:
+    """Type-tagged property value with deterministic total ordering."""
+    if value is None:
+        return ("null",)
+    if isinstance(value, bool):
+        return ("bool", value)
+    if isinstance(value, int):
+        return ("int", value)
+    if isinstance(value, float):
+        return ("float", repr(value))
+    if isinstance(value, str):
+        return ("str", value)
+    if isinstance(value, Mapping):
+        return (
+            "map",
+            tuple(sorted((str(key), _canon_value(item)) for key, item in value.items())),
+        )
+    if isinstance(value, (list, tuple)):
+        return ("sequence", tuple(_canon_value(item) for item in value))
+    return (type(value).__name__, repr(value))
+
+
 def _canon_props(props: Mapping[str, Any]) -> tuple[tuple[str, Any], ...]:
-    return tuple(sorted((k, v) for k, v in props.items() if v is not None))
+    return tuple(sorted((k, _canon_value(v)) for k, v in props.items() if v is not None))
 
 
 def normalize_view(view: GraphView) -> Normalized:

@@ -50,6 +50,8 @@ ALPHA_OCCS = [
     (0, f"{P}beta/helper().", [7, 28, 34]),
     (0, f"{P}alpha/caller_one().(x)", [7, 35, 36]),
     (0, f"{P}alpha/caller_one().", [11, 11, 21]),
+    (1, f"{P}alpha/describe_helper().", [14, 4, 19]),
+    (0, f"{P}beta/helper().", [15, 11, 17]),
 ]
 BETA_OCCS = [
     (1, f"{P}beta/__init__:", [0, 0, 0]),
@@ -65,6 +67,10 @@ GAMMA_OCCS = [
     (0, f"{P}beta/__init__:", [2, 5, 9]),
     (0, f"{P}beta/Base#", [2, 17, 21]),
     (0, f"{P}beta/Base#", [6, 11, 15]),
+    (1, f"{P}gamma/Derived#", [9, 6, 13]),
+    (0, f"{P}beta/Base#", [9, 14, 18]),
+    (1, f"{P}gamma/error_type().", [13, 4, 14]),
+    (0, VALUE_ERROR, [14, 11, 21]),
 ]
 
 # (symbol, [(target_symbol, is_implementation), ...]) per document.
@@ -74,6 +80,7 @@ ALPHA_SYMS: list[SymSpec] = [
     (f"{P}alpha/caller_one().", []),
     (f"{P}alpha/caller_one().(x)", []),
     (f"{P}alpha/caller_two().", []),
+    (f"{P}alpha/describe_helper().", []),
 ]
 BETA_SYMS: list[SymSpec] = [
     (f"{P}beta/__init__:", []),
@@ -84,6 +91,8 @@ BETA_SYMS: list[SymSpec] = [
 GAMMA_SYMS: list[SymSpec] = [
     (f"{P}gamma/__init__:", []),
     (f"{P}gamma/make_base().", []),
+    (f"{P}gamma/Derived#", [(f"{P}beta/Base#", True)]),
+    (f"{P}gamma/error_type().", []),
 ]
 
 
@@ -242,12 +251,19 @@ def test_enrich_edges_and_external_class() -> None:
     assert nodes[inst[0].end].props["name"] == "Base"
 
     inherits = [e for e in edges.values() if e.type == "INHERITS"]
-    assert len(inherits) == 1
-    assert inherits[0].props == {"source": "scip-enrich"}
-    assert nodes[inherits[0].start].props["name"] == "Base"
-    ext = nodes[inherits[0].end]
-    assert "ExternalClass" in ext.labels
+    assert len(inherits) == 2
+    assert all(edge.props == {"source": "scip-enrich"} for edge in inherits)
+    external = next(
+        edge for edge in inherits if "ExternalClass" in nodes[edge.end].labels
+    )
+    assert nodes[external.start].props["name"] == "Base"
+    ext = nodes[external.end]
     assert ext.props == {"name": "ValueError"}
+    internal = next(
+        edge for edge in inherits if "ExternalClass" not in nodes[edge.end].labels
+    )
+    assert nodes[internal.start].props["name"] == "Derived"
+    assert nodes[internal.end].props["name"] == "Base"
 
 
 def test_imports_and_params_facts() -> None:

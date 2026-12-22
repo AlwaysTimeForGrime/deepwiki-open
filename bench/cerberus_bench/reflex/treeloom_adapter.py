@@ -194,6 +194,7 @@ class TreeloomAdapter:
 
     def normalize(self, artifact: AnalyzerArtifact, snapshot: SourceSnapshot) -> EvidenceBatch:
         """Project a captured artifact without invoking Treeloom."""
+        started = time.perf_counter()
         if artifact.analyzer != self.analyzer:
             raise ValueError(f"cannot normalize {artifact.analyzer!r} with the Treeloom adapter")
         if artifact.source_fingerprint != snapshot.source_fingerprint:
@@ -293,10 +294,26 @@ class TreeloomAdapter:
                 "raw_edge_count": len(raw_edges),
             }
         )
+        relation_counts: dict[str, int] = {}
+        granularity_counts: dict[str, int] = {}
+        for item in claims:
+            relation_counts[item.relation] = relation_counts.get(item.relation, 0) + 1
+            granularity_counts[item.granularity] = granularity_counts.get(item.granularity, 0) + 1
+        measurements = {
+            "projection_seconds": time.perf_counter() - started,
+            "added_facts": {
+                "total": len(claims),
+                "by_relation": dict(sorted(relation_counts.items())),
+                "by_granularity": dict(sorted(granularity_counts.items())),
+            },
+        }
         return EvidenceBatch(
             artifact_identity=artifact.artifact_id,
+            source_fingerprint=artifact.source_fingerprint,
             endpoints=tuple(sorted(endpoints, key=lambda endpoint: endpoint.id)),
             claims=tuple(sorted(claims, key=lambda claim: claim.id)),
             coverage=dict(artifact.coverage),
             diagnostics=diagnostics,
+            base_revision=artifact.base_revision,
+            measurements=measurements,
         )

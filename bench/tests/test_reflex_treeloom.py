@@ -14,9 +14,13 @@ from cerberus_bench.reflex.analyzers import (
     apply_evidence,
     bind_evidence,
 )
-from cerberus_bench.reflex.publish import normalize_view
+from cerberus_bench.reflex import pipeline
+from cerberus_bench.reflex.lsp_script import ScriptedLsp
+from cerberus_bench.reflex.publish import normalize_view, publish_view
+from cerberus_bench.reflex.relate_session import connect
 from cerberus_bench.reflex.treeloom_adapter import TreeloomAdapter
 from cerberus_bench.reflex.view import GraphView, Node, UpsertEdge, UpsertNode, file_key, repo_key, symbol_key
+from test_reflex_pilot_local import FIXTURE as PILOT_FIXTURE, make_index
 
 FIXTURE = Path(__file__).parent / "fixtures" / "reflex_analyzer"
 FLOW = FIXTURE / "flow.py"
@@ -248,3 +252,94 @@ def test_apply_evidence_is_idempotent_and_preserves_base_facts() -> None:
         if node.props["relation"] == "DEF_USE" and "xé" in node.props["payload"]
     ]
     assert explanations
+
+
+def test_bind_evidence_accepts_a_real_pipeline_stamped_revision(tmp_path: Path) -> None:
+    """The operator path must not depend on a hand-built revision node."""
+    root = PILOT_FIXTURE.resolve()
+    scip = tmp_path / "index.scip"
+    scip.write_bytes(make_index(root).SerializeToString())
+    lsp = tmp_path / "lsp.json"
+    lsp.write_text(json.dumps({"functions": {}}), encoding="utf-8")
+    rebuilt, _timings = pipeline.rebuild(
+        root,
+        scip,
+        lambda: ScriptedLsp(lsp),
+        parallel=False,
+    )
+    stamped, revision = pipeline.stamp_revision(rebuilt, root)
+    pilot_snapshot = SourceSnapshot.from_root(root, project="reflex-pilot-local")
+    pilot_request = AnalyzerRequest(
+        snapshot=pilot_snapshot,
+        capabilities=("call-candidates", "control-flow", "def-use"),
+        execution_budget_seconds=10.0,
+    )
+
+    adapter = TreeloomAdapter()
+    artifact = adapter.capture(pilot_request)
+    batch = adapter.normalize(artifact, pilot_snapshot)
+    bound = bind_evidence(stamped, revision, pilot_snapshot, batch)
+    enriched = apply_evidence(stamped, revision, bound)
+
+    assert bound.revision == revision
+    assert any("ReflexEvidence" in node.labels for node in enriched.nodes().values())
+
+
+def test_binding_retains_artifact_source_and_revision_provenance() -> None:
+    adapter = TreeloomAdapter()
+    view, revision = base_view()
+    artifact = replace(adapter.capture(request()), base_revision=revision)
+    batch = adapter.normalize(artifact, snapshot())
+
+    assert batch.source_fingerprint == artifact.source_fingerprint
+    assert batch.base_revision == revision
+    assert bind_evidence(view, revision, snapshot(), batch).revision == revision
+    with pytest.raises(ValueError, match="artifact source fingerprint"):
+        bind_evidence(view, revision, snapshot(), replace(batch, source_fingerprint="wrong"))
+    with pytest.raises(ValueError, match="artifact base revision"):
+        bind_evidence(
+            view,
+            revision,
+            snapshot(),
+            replace(batch, base_revision="expected-revision"),
+        )
+
+
+def test_published_evidence_query_explains_def_use_and_projection_is_measured(tmp_path: Path) -> None:
+    adapter = TreeloomAdapter()
+    batch = adapter.normalize(adapter.capture(request()), snapshot())
+
+    assert batch.measurements["projection_seconds"] >= 0
+    assert batch.measurements["added_facts"]["total"] == len(batch.claims)
+    assert batch.measurements["added_facts"]["by_relation"]["DEF_USE"] > 0
+    assert batch.measurements["added_facts"]["by_granularity"]["statement"] > 0
+
+    view, revision = base_view()
+    bound = bind_evidence(view, revision, snapshot(), batch)
+    enriched = apply_evidence(view, revision, bound)
+    target = tmp_path / "enriched.rl"
+    publish_view(enriched, target)
+
+    with connect(target) as db:
+        rows = [
+            dict(row)
+            for row in db.execute(
+                """
+                MATCH (e:ReflexEvidence)-[r:EVIDENCE_ENDPOINT]->(f:Function)
+                WHERE e.producer = $producer AND e.relation = $relation
+                RETURN e.id AS evidence_id, e.granularity AS granularity,
+                       e.payload AS payload, r.role AS role, f.name AS function_name
+                """,
+                {"producer": "treeloom", "relation": "DEF_USE"},
+            )
+        ]
+
+    assert rows
+    local_use = next(row for row in rows if "xé" in row["payload"])
+    payload = json.loads(local_use["payload"])
+    assert local_use["role"] == "owner"
+    assert local_use["function_name"] == "outer"
+    assert payload["endpoints"]["subject"]["span"]["path"] == "flow.py"
+    assert payload["endpoints"]["object"]["span"]["path"] == "flow.py"
+    assert payload["endpoints"]["subject"]["binding"]["status"] == "unresolved"
+    assert all(row["evidence_id"].startswith("treeloom:def_use:") for row in rows)

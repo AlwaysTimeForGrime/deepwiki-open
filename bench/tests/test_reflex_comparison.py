@@ -12,6 +12,8 @@ from cerberus_bench.reflex.comparison import (
     canonical_rows,
     compare_rebuilds,
     coverage_report,
+    pinned_comparison_inputs,
+    portable_normalized_view,
     source_manifest,
 )
 from cerberus_bench.reflex.lsp_script import ScriptedLsp
@@ -52,6 +54,56 @@ def test_source_manifest_is_explicit_stable_and_content_bound(tmp_path: Path) ->
     beta = altered / "beta.py"
     beta.write_text(beta.read_text(encoding="utf-8") + "\n", encoding="utf-8")
     assert source_manifest(altered) != manifest
+
+
+def test_pinned_repository_workload_has_saved_inputs_and_relate_baseline(tmp_path: Path) -> None:
+    workload = Path(__file__).parent / "fixtures" / "reflex_comparison_workload"
+    manifest_path = workload / "manifest.json"
+    scip_template = workload / "index.scip"
+    lsp_input = workload / "lsp.json"
+    baseline_path = workload / "base-graph.normalized.json"
+    for path in (manifest_path, scip_template, lsp_input, baseline_path):
+        assert path.is_file(), path
+
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    assert manifest == list(source_manifest(FIXTURE.resolve()))
+    inputs = pinned_comparison_inputs(workload, FIXTURE.resolve(), tmp_path)
+    assert inputs.scip.is_file()
+    assert inputs.lsp_script.is_file()
+    assert inputs.manifest == tuple(manifest)
+
+    report = compare_rebuilds(inputs)
+    baseline = json.loads(baseline_path.read_text(encoding="utf-8"))
+    assert report["equal_content"] is True
+    assert report["equal_coverage"] is True
+
+    def strings(value):
+        if isinstance(value, str):
+            yield value
+        elif isinstance(value, list):
+            for item in value:
+                yield from strings(item)
+        elif isinstance(value, dict):
+            for item in value.values():
+                yield from strings(item)
+
+    typeshed_paths = [
+        item
+        for item in strings(baseline)
+        if "/typeshed/" in item or item.startswith("<typeshed>/")
+    ]
+    assert typeshed_paths
+    assert all(item.startswith("<typeshed>/") for item in typeshed_paths)
+    assert FIXTURE.resolve().as_posix() not in json.dumps(baseline)
+
+    view, _timings = pipeline.rebuild(
+        FIXTURE.resolve(),
+        inputs.scip,
+        lambda: ScriptedLsp(inputs.lsp_script),
+        parallel=False,
+    )
+    stamped, _revision = pipeline.stamp_revision(view, FIXTURE.resolve())
+    assert portable_normalized_view(stamped, FIXTURE.resolve()) == baseline
 
 
 def test_canonical_rows_exclude_engine_ids_and_preserve_duplicate_counts() -> None:
@@ -96,6 +148,56 @@ def test_canonical_rows_exclude_engine_ids_and_preserve_duplicate_counts() -> No
     assert canonical_rows(relate_rows) == canonical_rows(ocg_rows)
     assert len(canonical_rows(ocg_rows)) == 2
     assert len(set(canonical_rows(ocg_rows))) == 1  # duplicates survive canonical sorting
+
+
+def test_canonical_rows_total_order_distinguishes_null_bool_and_integer() -> None:
+    rows = canonical_rows([
+        {"value": None},
+        {"value": 0},
+        {"value": False},
+        {"value": 1},
+        {"value": True},
+        {"value": "0"},
+    ])
+
+    assert len(rows) == 6
+    assert len(set(rows)) == 6
+    assert canonical_rows([{"value": True}]) != canonical_rows([{"value": 1}])
+    assert canonical_rows([{"value": False}]) != canonical_rows([{"value": 0}])
+
+
+def test_canonical_rows_treats_label_collections_as_unordered() -> None:
+    first = canonical_rows([{"labels": ["Class", "ReflexNode"], "name": "x"}])
+    second = canonical_rows([{"labels": ["ReflexNode", "Class"], "name": "x"}])
+
+    assert first == second
+
+
+def test_canonical_rows_compares_relationship_endpoints_without_engine_ids() -> None:
+    relate_rows = [
+        {
+            "start": {"id": 10, "labels": ["Function"], "properties": {"name": "f", "path": "p.py", "line_number": 1}},
+            "edge": {"id": 20, "start_node_id": 10, "end_node_id": 11, "type": "CALLS", "properties": {"line_number": 2}},
+            "end": {"id": 11, "labels": ["Function"], "properties": {"name": "g", "path": "p.py", "line_number": 3}},
+        }
+    ]
+    renumbered = [
+        {
+            "start": {"id": 910, "labels": ["Function"], "properties": {"name": "f", "path": "p.py", "line_number": 1}},
+            "edge": {"id": 920, "start_node_id": 910, "end_node_id": 911, "type": "CALLS", "properties": {"line_number": 2}},
+            "end": {"id": 911, "labels": ["Function"], "properties": {"name": "g", "path": "p.py", "line_number": 3}},
+        }
+    ]
+    reversed_endpoints = [
+        {
+            "start": {"id": 910, "labels": ["Function"], "properties": {"name": "f", "path": "p.py", "line_number": 1}},
+            "edge": {"id": 920, "start_node_id": 911, "end_node_id": 910, "type": "CALLS", "properties": {"line_number": 2}},
+            "end": {"id": 911, "labels": ["Function"], "properties": {"name": "g", "path": "p.py", "line_number": 3}},
+        }
+    ]
+
+    assert canonical_rows(relate_rows) == canonical_rows(renumbered)
+    assert canonical_rows(relate_rows) != canonical_rows(reversed_endpoints)
 
 
 def test_matching_inputs_rebuild_twice_with_same_content_coverage_and_timings(tmp_path: Path) -> None:

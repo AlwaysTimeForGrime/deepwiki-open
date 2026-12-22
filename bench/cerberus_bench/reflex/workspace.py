@@ -15,9 +15,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Iterable, Mapping
 
-import psutil
-
 from .comparison import canonical_rows
+from .memory_probe import measure_isolated
 from .publish import read_view, write_view
 from .relate_session import connect
 from .view import Edge, GraphView, Node, NodeKey, node_key_of
@@ -266,13 +265,14 @@ def reflex_read_query_families(root: Path) -> tuple[ReadQueryFamily, ...]:
         ReadQueryFamily(
             "reference-lookup",
             """
-            MATCH (a:Function)-[r:CALLS_EXTERNAL]->(e:ExternalFunction)
-            WHERE a.path STARTS WITH $prefix
-            WITH a, e, r.line_number AS call_line, r.call_col AS call_col,
-                 collect(DISTINCT r.source) AS sources
+            MATCH (a:Function)-[r]->(target)
+            WHERE type(r) IN ['REFERENCES', 'REFERENCES_EXTERNAL']
+              AND a.path STARTS WITH $prefix
             RETURN a.path AS apath, a.line_number AS aline, a.end_line AS aend,
-                   a.name AS aname, e.qualified_name AS callee,
-                   call_line, call_col, sources
+                   a.name AS aname, type(r) AS relation,
+                   coalesce(target.qualified_name, target.name) AS target,
+                   r.line_number AS reference_line, r.call_col AS reference_col,
+                   r.source AS source
             """,
             {"prefix": prefix},
         ),
@@ -365,10 +365,6 @@ def reflex_read_query_families(root: Path) -> tuple[ReadQueryFamily, ...]:
     )
 
 
-def _rss_bytes() -> int:
-    return int(psutil.Process().memory_info().rss)
-
-
 def _family_report(outcomes: Mapping[str, QueryOutcome]) -> dict[str, Any]:
     per_engine = {}
     for engine, outcome in outcomes.items():
@@ -380,6 +376,7 @@ def _family_report(outcomes: Mapping[str, QueryOutcome]) -> dict[str, Any]:
         }
     equal = False
     row_count = 0
+    relations: list[str] = []
     if outcomes and all(outcome.diagnostic is None for outcome in outcomes.values()):
         canonical = {
             engine: canonical_rows(outcome.rows) for engine, outcome in outcomes.items()
@@ -387,7 +384,20 @@ def _family_report(outcomes: Mapping[str, QueryOutcome]) -> dict[str, Any]:
         values = list(canonical.values())
         equal = all(value == values[0] for value in values)
         row_count = len(values[0])
-    return {**per_engine, "equal": equal, "row_count": row_count}
+        first = next(iter(outcomes.values()))
+        relations = sorted(
+            {str(row["relation"]) for row in first.rows if "relation" in row}
+        )
+    vacuous = bool(outcomes) and all(
+        outcome.diagnostic is None and not outcome.rows for outcome in outcomes.values()
+    )
+    return {
+        **per_engine,
+        "equal": equal,
+        "row_count": row_count,
+        "vacuous": vacuous,
+        "relations": relations,
+    }
 
 
 EDGE_LOOKUP_FAMILY = "edge-element-id-lookup"
@@ -444,7 +454,6 @@ def evaluate_read_parity(
     snapshots: dict[str, GraphView] = {}
 
     for engine in engines:
-        process_peak = _rss_bytes()
         workspace = WorkspaceFactory().open(engine)
         seed_started = time.perf_counter()
         seed_diagnostic = None
@@ -453,7 +462,6 @@ def evaluate_read_parity(
         except Exception as exc:
             seed_diagnostic = f"{type(exc).__name__}: {exc}"
         seed_seconds = time.perf_counter() - seed_started
-        process_peak = max(process_peak, _rss_bytes())
 
         query_seconds = 0.0
         query_timings: dict[str, float] = {}
@@ -473,7 +481,6 @@ def evaluate_read_parity(
                 raw_outcomes[family.name][engine] = outcome
                 query_timings[family.name] = outcome.elapsed_seconds
                 query_seconds += outcome.elapsed_seconds
-                process_peak = max(process_peak, _rss_bytes())
             edge_probe = _edge_lookup_probe(workspace, engine)
             raw_outcomes[EDGE_LOOKUP_FAMILY][engine] = edge_probe
             query_timings[EDGE_LOOKUP_FAMILY] = edge_probe.elapsed_seconds
@@ -495,15 +502,22 @@ def evaluate_read_parity(
             except Exception as exc:
                 snapshot_diagnostic = f"{type(exc).__name__}: {exc}"
         snapshot_seconds = time.perf_counter() - snapshot_started
-        process_peak = max(process_peak, _rss_bytes())
         workspace.close()
+        memory = measure_isolated(
+            {
+                "operation": "read",
+                "engine": engine,
+                "view": view,
+                "families": family_list,
+            }
+        )
         engine_reports[engine] = {
             "engine": engine,
+            **memory,
             "seed_seconds": seed_seconds,
             "query_seconds": query_seconds,
             "query_timings": query_timings,
             "snapshot_seconds": snapshot_seconds,
-            "peak_rss_bytes": process_peak,
             "seed_diagnostic": seed_diagnostic,
             "snapshot_diagnostic": snapshot_diagnostic,
         }

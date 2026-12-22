@@ -12,7 +12,9 @@ from cerberus_bench.reflex.callshape import CALLSHAPE_UPDATE, shape_rows
 from cerberus_bench.reflex.lsp_script import ScriptedLsp
 from cerberus_bench.reflex.publish import read_view, write_view
 from cerberus_bench.reflex.relate_session import connect
-from cerberus_bench.reflex.view import GraphView
+from cerberus_bench.reflex import workspace_write
+from cerberus_bench.reflex.view import GraphView, UpsertNode
+from cerberus_bench.reflex.workspace import OcgWorkspace
 from cerberus_bench.reflex.workspace_write import evaluate_write_segment
 from test_reflex_pilot_local import FIXTURE, make_index
 
@@ -79,6 +81,10 @@ def test_callshape_write_segment_matches_relate_and_publishes_verified_graph(tmp
         )
         assert abs(outcome["end_to_end_seconds"] - expected_path) < 0.005
         assert outcome["peak_rss_bytes"] > 0
+        assert outcome["memory_measurement"] == "isolated-subprocess"
+        assert outcome["baseline_peak_rss_bytes"] > 0
+        assert outcome["peak_rss_delta_bytes"] >= 0
+        assert [row["caller_line"] for row in outcome["unmatched_input_rows"]] == [6]
         assert Path(outcome["publish_path"]).is_file()
 
 
@@ -99,3 +105,65 @@ def test_workspace_error_prevents_publication(tmp_path: Path) -> None:
     assert report["engines"]["ocg"]["diagnostic"] is not None
     assert "elementid" in report["engines"]["ocg"]["diagnostic"].lower()
     assert not target.exists() or not list(target.glob("*.rl"))
+
+
+def test_snapshot_mismatch_prevents_publication(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    view, root = pre_callshape_view(tmp_path)
+    rows = shape_rows(root)
+    original_snapshot = OcgWorkspace.snapshot
+
+    def divergent_snapshot(workspace: OcgWorkspace) -> GraphView:
+        return original_snapshot(workspace).apply(
+            UpsertNode(
+                ("PublicationDivergence", "ocg-only"),
+                frozenset({"PublicationDivergence"}),
+                {"id": "ocg-only"},
+            )
+        )
+
+    monkeypatch.setattr(OcgWorkspace, "snapshot", divergent_snapshot)
+    target = tmp_path / "snapshot-blocked"
+    report = evaluate_write_segment(
+        view,
+        "callshape",
+        CALLSHAPE_UPDATE,
+        {"rows": rows},
+        directory=target,
+    )
+
+    assert report["verified"] is False
+    assert report["snapshot_equal"] is False
+    assert report["published"] is False
+    assert report["prevention_reason"] == "engine snapshots differ"
+    assert not target.exists() or not list(target.glob("*.rl"))
+
+
+def test_post_publish_mismatch_is_not_finalized(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    view, root = pre_callshape_view(tmp_path)
+    rows = shape_rows(root)
+    real_publish = workspace_write.publish_view
+
+    def corrupting_publish(published_view: GraphView, target: Path) -> None:
+        real_publish(published_view, target)
+        if "ocg" in target.name:
+            with connect(target) as db:
+                db.execute(
+                    "CREATE (:File {path: 'post-publish-divergence.py', "
+                    "name: 'post-publish-divergence.py', relative_path: 'post-publish-divergence.py', "
+                    "language: 'python', is_dependency: false})"
+                ).consume()
+
+    monkeypatch.setattr(workspace_write, "publish_view", corrupting_publish)
+    target = tmp_path / "post-publish-blocked"
+    report = evaluate_write_segment(
+        view,
+        "callshape",
+        CALLSHAPE_UPDATE,
+        {"rows": rows},
+        directory=target,
+    )
+
+    assert report["published"] is False
+    assert report["published_equal"] is False
+    assert report["prevention_reason"] == "published snapshots differ"
+    assert not list(target.glob("*.rl"))

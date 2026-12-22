@@ -113,6 +113,9 @@ def test_read_parity_report_compares_actual_reflex_query_families(rebuilt_view, 
         assert measurements["snapshot_seconds"] >= 0
         assert measurements["query_seconds"] >= 0
         assert measurements["peak_rss_bytes"] > 0
+        assert measurements["memory_measurement"] == "isolated-subprocess"
+        assert measurements["baseline_peak_rss_bytes"] > 0
+        assert measurements["peak_rss_delta_bytes"] >= 0
     assert report["snapshot_equal"] is True
 
     families = report["families"]
@@ -142,6 +145,14 @@ def test_read_parity_report_compares_actual_reflex_query_families(rebuilt_view, 
         assert families[name]["ocg"]["status"] == "pass"
         assert families[name]["equal"] is True
     assert families["caller-lookup"]["row_count"] > 0
+    assert families["reference-lookup"]["row_count"] > 0
+    assert families["inheritance-traversal"]["row_count"] > 0
+    assert families["reference-lookup"]["vacuous"] is False
+    assert families["inheritance-traversal"]["vacuous"] is False
+    assert set(families["reference-lookup"]["relations"]) >= {
+        "REFERENCES",
+        "REFERENCES_EXTERNAL",
+    }
     assert families["containment-read"]["row_count"] > 0
     assert families["unwind-parameter-map"]["row_count"] == 2
     assert families["edge-element-id-lookup"]["relate"]["status"] == "pass"

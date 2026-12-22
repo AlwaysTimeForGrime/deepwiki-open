@@ -37,17 +37,46 @@ def revision_of(view: GraphView) -> tuple[NodeKey, Node]:
     return revisions[0]
 
 
-def source_fingerprint(view: GraphView) -> str:
-    digest = hashlib.sha256()
-    paths = sorted(
-        n.props["path"]
-        for n in view.nodes().values()
-        if "File" in n.labels and n.props.get("path", "").endswith(".py")
+def manifest_fingerprint(entries: list[dict[str, Any]]) -> str:
+    """Fingerprint root-relative source manifest entries portably."""
+    canonical = sorted(
+        (
+            {
+                "path": str(entry["path"]).replace("\\", "/"),
+                "sha256": entry["sha256"],
+                "bytes": int(entry["bytes"]),
+            }
+            for entry in entries
+        ),
+        key=lambda entry: entry["path"],
     )
-    for path in paths:
-        digest.update(json.dumps(path).encode())
-        digest.update(hashlib.sha256(Path(path).read_bytes()).digest())
-    return digest.hexdigest()
+    payload = json.dumps(
+        canonical,
+        sort_keys=True,
+        ensure_ascii=False,
+        separators=(",", ":"),
+        allow_nan=False,
+    )
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+def source_fingerprint(view: GraphView) -> str:
+    entries = []
+    for node in view.nodes().values():
+        if "File" not in node.labels or not node.props.get("path", "").endswith(".py"):
+            continue
+        relative = node.props.get("relative_path")
+        if not relative:
+            raise ValueError("cannot fingerprint a File node without relative_path")
+        payload = Path(node.props["path"]).read_bytes()
+        entries.append(
+            {
+                "path": str(relative),
+                "sha256": hashlib.sha256(payload).hexdigest(),
+                "bytes": len(payload),
+            }
+        )
+    return manifest_fingerprint(entries)
 
 
 def _require_revision(view: GraphView, artifact: dict[str, Any]) -> NodeKey:

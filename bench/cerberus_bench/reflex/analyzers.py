@@ -199,14 +199,19 @@ class EvidenceClaim:
 @dataclass(frozen=True)
 class EvidenceBatch:
     artifact_identity: str
+    source_fingerprint: str
     endpoints: tuple[EndpointRef, ...]
     claims: tuple[EvidenceClaim, ...]
     coverage: Mapping[str, Any]
     diagnostics: Mapping[str, Any]
+    base_revision: str | None = None
+    measurements: Mapping[str, Any] = field(default_factory=dict)
 
     def canonical(self) -> tuple[Any, ...]:
         return (
             self.artifact_identity,
+            self.source_fingerprint,
+            self.base_revision,
             tuple(sorted((item.id, item.kind, item.name, item.qualified_path, item.owner, stable_json(item.span.to_dict() if item.span else None)) for item in self.endpoints)),
             tuple(sorted((item.id, stable_json(item.semantic_dict())) for item in self.claims)),
             stable_json(dict(self.coverage)),
@@ -286,6 +291,10 @@ def bind_evidence(
         raise ValueError(f"evidence revision {revision!r} does not match base revision {actual!r}")
     if revision_node.props.get("source_fingerprint") != source.source_fingerprint:
         raise ValueError("source fingerprint mismatch between evidence artifact and base revision")
+    if batch.source_fingerprint != source.source_fingerprint:
+        raise ValueError("artifact source fingerprint does not match the binding source manifest")
+    if batch.base_revision is not None and batch.base_revision != revision:
+        raise ValueError("artifact base revision does not match the binding revision")
     return BoundEvidence(
         batch=batch,
         revision=revision,

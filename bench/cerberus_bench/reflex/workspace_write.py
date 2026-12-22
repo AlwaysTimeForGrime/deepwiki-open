@@ -12,16 +12,11 @@ import time
 from pathlib import Path
 from typing import Any, Mapping
 
-import psutil
-
+from .memory_probe import measure_isolated
 from .publish import normalize_view, publish_view, read_view
 from .relate_session import connect
 from .view import GraphView
 from .workspace import WorkspaceFactory
-
-
-def _rss_bytes() -> int:
-    return int(psutil.Process().memory_info().rss)
 
 
 def _written_count(rows: tuple[dict[str, Any], ...]) -> int:
@@ -32,6 +27,33 @@ def _written_count(rows: tuple[dict[str, Any], ...]) -> int:
         if isinstance(value, int):
             total += value
     return total
+
+
+def _unmatched_callshape_rows(
+    snapshot: GraphView, rows: Any
+) -> list[dict[str, Any]]:
+    """Input rows for which callshape's MATCH found no target edge."""
+    functions = {}
+    for key, node in snapshot.nodes().items():
+        if "Function" in node.labels:
+            functions[(node.props.get("path"), int(node.props.get("line_number") or 0))] = key
+    unmatched = []
+    for row in rows or ():
+        caller = functions.get((row.get("path"), int(row.get("caller_line") or 0)))
+        matched = False
+        if caller is not None:
+            for edge in snapshot.edges().values():
+                if edge.start != caller or edge.type not in {"CALLS", "CALLS_EXTERNAL"}:
+                    continue
+                if (
+                    int(edge.props.get("line_number") or 0) == int(row.get("call_line") or 0)
+                    and int(edge.props.get("call_col") or 0) == int(row.get("call_col") or 0)
+                ):
+                    matched = True
+                    break
+        if not matched:
+            unmatched.append(dict(row))
+    return unmatched
 
 
 def evaluate_write_segment(
@@ -54,7 +76,6 @@ def evaluate_write_segment(
     snapshots: dict[str, GraphView] = {}
 
     for engine in engines:
-        peak = _rss_bytes()
         open_started = time.perf_counter()
         workspace = WorkspaceFactory().open(engine)
         open_seconds = time.perf_counter() - open_started
@@ -65,7 +86,6 @@ def evaluate_write_segment(
         except Exception as exc:
             diagnostic = f"seed: {type(exc).__name__}: {exc}"
         seed_seconds = time.perf_counter() - seed_started
-        peak = max(peak, _rss_bytes())
 
         execute_seconds = 0.0
         snapshot_seconds = 0.0
@@ -84,9 +104,23 @@ def evaluate_write_segment(
                     diagnostic = f"snapshot: {type(exc).__name__}: {exc}"
                 snapshot_seconds = time.perf_counter() - snapshot_started
         workspace.close()
-        peak = max(peak, _rss_bytes())
+        memory = measure_isolated(
+            {
+                "operation": "write",
+                "engine": engine,
+                "view": view,
+                "query": query,
+                "params": dict(params),
+            }
+        )
+        unmatched_rows: list[dict[str, Any]] = []
+        if diagnostic is None and segment == "callshape" and engine in snapshots:
+            unmatched_rows = _unmatched_callshape_rows(
+                snapshots[engine], params.get("rows", [])
+            )
         executions[engine] = {
             "diagnostic": diagnostic,
+            **memory,
             "open_seconds": open_seconds,
             "seed_seconds": seed_seconds,
             "execute_seconds": execute_seconds,
@@ -95,7 +129,7 @@ def evaluate_write_segment(
             "written_count": written_count,
             "publish_path": None,
             "publish_error": None,
-            "peak_rss_bytes": peak,
+            "unmatched_input_rows": unmatched_rows,
         }
 
     successful = {
@@ -121,26 +155,29 @@ def evaluate_write_segment(
     if verified and directory is not None:
         directory.mkdir(parents=True, exist_ok=True)
         published_views = {}
+        staging_paths: dict[str, Path] = {}
+        final_paths: dict[str, Path] = {}
         for engine in engines:
             target = directory / f"{segment}-{engine}.rl"
+            staging = directory / f".{segment}-{engine}.staging.rl"
+            final_paths[engine] = target
             started = time.perf_counter()
             try:
-                publish_view(successful[engine], target)
-                with connect(target) as db:
+                publish_view(successful[engine], staging)
+                with connect(staging) as db:
                     published_views[engine] = read_view(db)
-                executions[engine]["publish_path"] = target.as_posix()
+                staging_paths[engine] = staging
             except Exception as exc:
                 executions[engine]["publish_error"] = f"{type(exc).__name__}: {exc}"
             executions[engine]["publish_seconds"] = time.perf_counter() - started
-            executions[engine]["peak_rss_bytes"] = max(
-                executions[engine]["peak_rss_bytes"], _rss_bytes()
-            )
-        published = all(
-            executions[engine]["publish_error"] is None
-            and executions[engine]["publish_path"] is not None
-            for engine in engines
-        )
-        if published:
+
+        publication_errors = [
+            engine for engine in engines if executions[engine]["publish_error"] is not None
+        ]
+        if publication_errors:
+            prevention_reason = "publication error in " + ", ".join(publication_errors)
+            verified = False
+        else:
             normalized_published = [normalize_view(published_views[engine]) for engine in engines]
             published_equal = all(
                 item == normalized_published[0] for item in normalized_published
@@ -148,6 +185,17 @@ def evaluate_write_segment(
                 normalize_view(published_views[engine]) == normalize_view(successful[engine])
                 for engine in engines
             )
+            if published_equal:
+                for engine in engines:
+                    staging_paths[engine].replace(final_paths[engine])
+                    executions[engine]["publish_path"] = final_paths[engine].as_posix()
+                published = True
+            else:
+                prevention_reason = "published snapshots differ"
+                verified = False
+        for staging in staging_paths.values():
+            if staging.exists():
+                staging.unlink()
 
     engine_reports = {}
     for engine in engines:
