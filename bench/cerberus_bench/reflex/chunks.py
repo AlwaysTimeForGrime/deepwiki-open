@@ -12,6 +12,8 @@ from __future__ import annotations
 import argparse
 import os
 
+from typing import Any
+
 from neo4j import GraphDatabase
 
 from ..chunking import CastChunker
@@ -30,26 +32,97 @@ MERGE (c)-[r:CHUNK_OF]->(f) SET r.overlap_lines = overlap
 RETURN count(r) AS links
 """
 
-# `purity` is coverage, not single-function purity: overlap_lines is summed over
-# every CHUNK_OF edge and capped at the chunk's line count, so a chunk tiled by
-# two functions still scores 1.0. Renaming the property would break consumers;
-# the semantics are documented here and in schema.md.
-PURITY = """
-MATCH (c:Chunk) OPTIONAL MATCH (c)-[r:CHUNK_OF]->(:Function)
-WITH c, (c.end_line - c.start_line + 1) AS lines, coalesce(sum(r.overlap_lines), 0) AS in_fn
-WITH c, lines, CASE WHEN in_fn > lines THEN lines ELSE in_fn END AS counted
-SET c.function_lines = counted, c.purity = toFloat(counted) / lines,
-    c.budget_unit = 'non_whitespace_chars'
-RETURN count(c) AS chunks, round(avg(c.purity) * 100) AS purity
-"""
+# `purity` is coverage, not single-function purity: a line counts once no
+# matter how many Function spans cover it. Nested definitions (a method inside
+# a class, a closure inside a function) overlap, so summing per-edge
+# overlap_lines double-counts — the union of clipped line intervals is the
+# only correct aggregate. Computed in Python by `score_coverage` below.
 
 
-def main() -> int:
+def union_lines(intervals: list[tuple[int, int]]) -> int:
+    """Total distinct lines covered by ``intervals`` (inclusive, 1-based).
+
+    Args:
+        intervals: ``(start, end)`` line pairs, possibly overlapping or
+            unsorted; empty or inverted pairs contribute nothing.
+
+    Returns:
+        Count of distinct covered lines.
+    """
+    total = 0
+    cur_start = cur_end = 0
+    open_interval = False
+    for start, end in sorted(intervals):
+        if end < start:
+            continue
+        if not open_interval or start > cur_end + 1:
+            if open_interval:
+                total += cur_end - cur_start + 1
+            cur_start, cur_end = start, end
+            open_interval = True
+        else:
+            cur_end = max(cur_end, end)
+    if open_interval:
+        total += cur_end - cur_start + 1
+    return total
+
+
+def score_coverage(
+    chunks: list[dict], edges: list[dict]  # pyrefly: ignore[implicit-any-type-argument]
+) -> list[dict]:  # pyrefly: ignore[implicit-any-type-argument]
+    """Compute ``function_lines``/``purity`` per chunk from CHUNK_OF spans.
+
+    Each edge contributes the intersection of the chunk's line range with the
+    function's ``[line_number, end_line]`` range; the per-chunk score is the
+    union of those intersections divided by the chunk's line count.
+
+    Args:
+        chunks: Dicts with ``path``, ``index``, ``start``, ``end``.
+        edges: Dicts with ``path``, ``index`` (chunk key) and ``fl``, ``fe``
+            (function first/last lines).
+
+    Returns:
+        One dict per chunk with ``path``, ``index``, ``function_lines``,
+        ``purity``.
+    """
+    by_chunk: dict[tuple[str, int], list[tuple[int, int]]] = {}
+    chunk_lines: dict[tuple[str, int], int] = {}
+    for c in chunks:
+        key = (c["path"], c["index"])
+        chunk_lines[key] = c["end"] - c["start"] + 1
+        by_chunk.setdefault(key, [])
+    spans: dict[tuple[str, int], tuple[int, int]] = {
+        (c["path"], c["index"]): (c["start"], c["end"]) for c in chunks
+    }
+    for e in edges:
+        key = (e["path"], e["index"])
+        if key not in spans:
+            continue
+        cs, ce = spans[key]
+        fend = e["fe"] or e["fl"]
+        lo, hi = max(cs, e["fl"]), min(ce, fend)
+        if lo <= hi:
+            by_chunk[key].append((lo, hi))
+    out = []
+    for key, lines in chunk_lines.items():
+        covered = union_lines(by_chunk[key])
+        out.append(
+            {
+                "path": key[0],
+                "index": key[1],
+                "function_lines": covered,
+                "purity": covered / lines if lines else 0.0,
+            }
+        )
+    return out
+
+
+def main(argv: list[str] | None = None, *, graph_driver: Any = None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--root", default="bench")
     ap.add_argument("--budget", type=int, default=800)
     ap.add_argument("--write", action="store_true")
-    args = ap.parse_args()
+    args = ap.parse_args(argv)
     root = REPO / args.root
     chunker = CastChunker(budget=args.budget)
 
@@ -57,7 +130,7 @@ def main() -> int:
     files = 0
     paths = set()
     for path in sorted(root.rglob("*.py")):
-        if any(p in {".venv", "__pycache__", "_build"} for p in path.parts):
+        if any(p in {".venv", "__pycache__", "_build", "data"} for p in path.parts):
             continue
         text = path.read_text(encoding="utf-8", errors="replace")
         src = SourceFile(
@@ -85,7 +158,7 @@ def main() -> int:
     if not args.write:
         return 0
 
-    d = GraphDatabase.driver(
+    d = graph_driver if graph_driver is not None else GraphDatabase.driver(
         os.environ["NEO4J_URI"],
         auth=(os.environ["NEO4J_USERNAME"], os.environ["NEO4J_PASSWORD"]),
     )
@@ -125,17 +198,86 @@ def main() -> int:
             ).single()["n"]
         print("chunks written:", total)
 
+        # Reconcile chunk keys: MERGE upserts ordinals 0..n but never removes
+        # the tail, so a file rechunked from 8 chunks to 2 would leave chunks
+        # 2-7 in the graph — still embeddable and retrievable with stale text.
+        # Delete this root's Chunk nodes absent from this run, scoped to files
+        # actually rechunked (``paths``) so an unreadable file keeps its chunks.
+        fresh_keys = {f"{r['path']}#{r['index']}" for r in rows}
+        s.run(
+            """
+            MATCH (c:Chunk)
+            WHERE c.path STARTS WITH $root
+              AND c.path IN $files
+              AND NOT (c.path + '#' + toString(c.chunk_index)) IN $keys
+            DETACH DELETE c
+            """,
+            root=root.as_posix() + "/",
+            files=sorted(paths),
+            keys=sorted(fresh_keys),
+        ).consume()
+
         # CHUNK_OF is span overlap, so it has to be recomputed after the spans
         # change. Linking here rather than in a separate pass keeps the chunk and
         # its function attribution in one step, which is what context depends on.
+        # Delete this root's prior links first — MERGE alone would keep edges
+        # for spans that no longer overlap.
+        s.run(
+            """
+            MATCH (c:Chunk)-[r:CHUNK_OF]->()
+            WHERE c.path STARTS WITH $root
+            DELETE r
+            """,
+            root=root.as_posix() + "/",
+        ).consume()
         # pyrefly: ignore[unsupported-operation]
         links = s.run(LINK).single()["links"]
-        purity = s.run(PURITY).single()
-        print(
+
+        # Coverage is a union of clipped spans, not a sum of per-edge overlaps:
+        # nested definitions would otherwise be counted twice. Fetch the
+        # chunk spans and CHUNK_OF endpoints, score in Python, write back.
+        chunk_rows = [
+            dict(r)
+            for r in s.run(
+                """
+                MATCH (c:Chunk)
+                RETURN c.path AS path, c.chunk_index AS index,
+                       c.start_line AS start, c.end_line AS end
+                """
+            )
+        ]
+        edge_rows = [
+            dict(r)
+            for r in s.run(
+                """
+                MATCH (c:Chunk)-[:CHUNK_OF]->(f:Function)
+                RETURN c.path AS path, c.chunk_index AS index,
+                       f.line_number AS fl, f.end_line AS fe
+                """
+            )
+        ]
+        scored = score_coverage(chunk_rows, edge_rows)
+        for i in range(0, len(scored), 500):
             # pyrefly: ignore[unsupported-operation]
-            f"CHUNK_OF {links}  chunks {purity['chunks']}  purity {purity['purity']}%"
+            s.run(
+                """
+                UNWIND $rows AS row
+                MATCH (c:Chunk {path: row.path, chunk_index: row.index})
+                SET c.function_lines = row.function_lines,
+                    c.purity = row.purity,
+                    c.budget_unit = 'non_whitespace_chars'
+                """,
+                rows=scored[i : i + 500],
+            ).consume()
+        avg_purity = (
+            sum(r["purity"] for r in scored) / len(scored) if scored else 0.0
         )
-    d.close()
+        print(
+            f"CHUNK_OF {links}  chunks {len(scored)}  "
+            f"purity {round(avg_purity * 100)}%"
+        )
+    if graph_driver is None:
+        d.close()
     return 0
 
 

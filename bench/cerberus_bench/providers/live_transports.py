@@ -7,7 +7,9 @@ creates SDK clients itself.
 
 from __future__ import annotations
 
+import base64
 import os
+from array import array
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal, Protocol
@@ -103,6 +105,8 @@ class LiveEmbeddingProvider:
         return self._embed(texts, input_type="query")
 
     def embed_document_groups(self, groups: Sequence[Sequence[str]]) -> list[list[float]]:
+        if self.provider == "pplx":
+            return self._embed_pplx_groups(groups)
         if self.provider != "voyage-context":
             return self._embed([text for group in groups for text in group], input_type="document")
 
@@ -190,7 +194,72 @@ class LiveEmbeddingProvider:
                 vectors.extend([[float(value) for value in vector] for vector in response.embeddings])
             return vectors
 
+        if self.provider == "pplx":
+            return self._embed_pplx(values, input_type=input_type)
+
         raise ProviderResponseError(f"unsupported embedding provider: {self.provider}")
+
+    def _pplx_client(self):
+        self._require_key("PERPLEXITY_API_KEY")
+        from perplexity import Perplexity
+
+        return Perplexity()
+
+    @staticmethod
+    def _decode_pplx_embedding(encoded: str) -> list[float]:
+        # pplx-embed returns base64 int8 by default; cosine is scale-invariant
+        # so the raw quantized values are fine as floats.
+        raw = base64.b64decode(encoded)
+        return [float(v) for v in array("b", raw)]
+
+    def _embed_pplx(self, values: Sequence[str], *, input_type: str) -> list[list[float]]:
+        client = self._pplx_client()
+        vectors: list[list[float]] = []
+        for batch in _batch_texts(values):
+            kwargs: dict[str, Any] = {
+                "model": self.model,
+                "input": list(batch),
+                "input_type": input_type,
+            }
+            if self.dimensions is not None:
+                kwargs["dimensions"] = self.dimensions
+            response = client.embeddings.create(**kwargs)
+            self.requests += 1
+            self.input_tokens += int(getattr(response.usage, "total_tokens", 0) or 0)
+            data = response.data or []
+            for item in sorted(data, key=lambda d: d.index or 0):
+                if item.embedding:
+                    vectors.append(self._decode_pplx_embedding(item.embedding))
+        return vectors
+
+    def _embed_pplx_groups(self, groups: Sequence[Sequence[str]]) -> list[list[float]]:
+        # pplx-embed-v2-context takes pre-chunked documents: each inner list is
+        # one document's chunks and returns one contextual embedding per chunk.
+        client = self._pplx_client()
+        vectors: list[list[float]] = []
+        prepared = [
+            sub_group
+            for group in groups
+            for sub_group in _split_context_group(group)
+        ]
+        for batch in _batch_groups(prepared):
+            response = client.embeddings.create(
+                model=self.model,
+                input=[list(group) for group in batch],
+                input_type="document",
+            )
+            self.requests += 1
+            self.input_tokens += int(getattr(response.usage, "total_tokens", 0) or 0)
+            data = response.data or []
+            for item in sorted(data, key=lambda d: d.index or 0):
+                sub = item.data or []
+                chunks = sorted(sub, key=lambda d: d.index or 0)
+                vectors.extend(
+                    self._decode_pplx_embedding(c.embedding)
+                    for c in chunks
+                    if c.embedding
+                )
+        return vectors
 
     @staticmethod
     def _require_key(name: str) -> None:
@@ -453,6 +522,6 @@ def build_embedding_provider(
     *,
     dimensions: int | None = None,
 ) -> LiveEmbeddingProvider:
-    if provider not in {"openai", "voyage", "voyage-context"}:
+    if provider not in {"openai", "voyage", "voyage-context", "pplx"}:
         raise ValueError(f"unsupported provider: {provider}")
     return LiveEmbeddingProvider(provider, model, dimensions=dimensions)

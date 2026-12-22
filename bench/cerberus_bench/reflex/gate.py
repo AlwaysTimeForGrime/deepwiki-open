@@ -29,6 +29,18 @@ from .stats import bootstrap
 
 
 def context_map(path: Path | None) -> dict[tuple[str, int], str] | None:
+    """Load a context-map JSON file into a ``(file, line) -> text`` lookup.
+
+    The payload may be either a bare mapping of ``file -> {line -> text}`` or a
+    wrapper object containing a top-level ``files`` key with that same shape.
+
+    Args:
+        path: Path to the context-map JSON file, or ``None`` to disable context.
+
+    Returns:
+        A dictionary keyed by ``(filename, line_number)`` tuples mapping to the
+        context text for that line, or ``None`` when no path is given.
+    """
     if path is None:
         return None
     payload = json.loads(path.read_text(encoding="utf-8"))
@@ -42,7 +54,21 @@ def context_map(path: Path | None) -> dict[tuple[str, int], str] | None:
 
 # pyrefly: ignore[implicit-any-parameter]
 def recall_at(ranked, queries, k: int) -> dict[str, float]:
-    """1 if any retrieved chunk in the top-k overlaps the target span."""
+    """Compute per-query recall@k over ranked retrieval results.
+
+    A query scores 1.0 when at least one retrieved chunk in the top-k overlaps
+    the query's target line span in the same file; otherwise it scores 0.0.
+
+    Args:
+        ranked: Iterable of ranked result items, each exposing ``query_id``,
+            ``rank``, and ``chunk`` (with ``file``, ``start_line``, ``end_line``).
+        queries: Iterable of query objects exposing ``id`` and ``target``
+            (with ``file``, ``start_line``, ``end_line``).
+        k: Cutoff rank for recall.
+
+    Returns:
+        Mapping of ``query_id`` to a 0.0/1.0 recall score.
+    """
     # pyrefly: ignore[implicit-any-type-argument]
     by_query: dict[str, list] = {}
     for item in ranked:
@@ -62,6 +88,11 @@ def recall_at(ranked, queries, k: int) -> dict[str, float]:
 
 
 def main() -> int:
+    """Run the paired retrieval gate and report the bootstrap result.
+
+    Returns:
+        Process exit code (``0`` on success).
+    """
     ap = argparse.ArgumentParser()
     ap.add_argument("--repo", default=str(REPO))
     ap.add_argument("--questions", required=True)
@@ -96,6 +127,8 @@ def main() -> int:
     }
 
     if args.decider:
+        # Decider arm: compare raw retrieval (with context) against
+        # retrieval followed by a Decider rerank/filter pass.
         # pyrefly: ignore[missing-import]
         from cerberus_bench.providers.live_transports import LiveDecisionProvider
         # pyrefly: ignore[missing-import]
@@ -135,6 +168,7 @@ def main() -> int:
             raise SystemExit("--context or --decider is required for a paired gate")
         label_without, label_with = "without", "with"
         scores = {}
+        # Run both arms in isolated workspaces so outputs never collide.
         for label, cmap in maps.items():
             with tempfile.TemporaryDirectory(prefix="reflex-gate-") as workspace:
                 spec = RunSpec(
@@ -152,6 +186,8 @@ def main() -> int:
                 result = RetrievalRunner().run(spec, provider, context_map=cmap)
                 scores[label] = recall_at(result.ranked, dataset.queries, args.k)
 
+    # Paired analysis: per-query differences keep the comparison on the same
+    # questions, which is what makes the bootstrap interval meaningful.
     ids = sorted(scores["without"])
     diffs = [scores["with"][q] - scores["without"][q] for q in ids]
     mean_without = sum(scores["without"][q] for q in ids) / len(ids)

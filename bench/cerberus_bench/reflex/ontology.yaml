@@ -1,0 +1,307 @@
+# Cerberus reflex graph ontology — Ontology Graph Spec 1.1.0 shape.
+# Stored into the .rl store via:  CALL db.ontology.set($ontology)
+# (requires RELATE_PREVIEW=ontology). Documentation of intent lives in
+# schema.md "Predicate semantics"; this file is the machine-readable copy.
+# Multi-type endpoints are noted in descriptions — the spec's from/to
+# takes a single node type, so the primary endpoint is declared and the
+# alternates documented.
+schema: https://neo4j.com/docs/ontology-graph-spec/1.1.0/schema.json
+id: cerberus-reflex
+version: "1"
+description: >-
+  Compiler-derived code graph for the Cerberus bench project. Node identity
+  comes from the pyrefly SCIP index; edges are static-resolution facts with
+  provenance. Annotations (purpose/role) are model-proposed and gated.
+nodes:
+  Repository:
+    label: Repository
+    description: The indexed repository root.
+    properties:
+      path: { type: STRING, key: true }
+      name: { type: STRING }
+      is_dependency: { type: BOOLEAN }
+  File:
+    label: File
+    description: A source file in the repository.
+    properties:
+      path: { type: STRING, key: true }
+      relative_path: { type: STRING }
+      name: { type: STRING }
+      language: { type: STRING }
+      is_dependency: { type: BOOLEAN }
+  Function:
+    label: Function
+    description: >-
+      A function or method definition. Identity is
+      (name, path, line_number, occurrence_index) from SCIP.
+    properties:
+      name: { type: STRING }
+      path: { type: STRING }
+      line_number: { type: INTEGER }
+      occurrence_index: { type: INTEGER }
+      end_line: { type: INTEGER }
+      signature: { type: STRING }
+      docstring: { type: STRING }
+      params: { type: STRING }
+      arity: { type: INTEGER }
+      pagerank: { type: FLOAT, description: "GDS, neo4j backend only" }
+      louvain: { type: INTEGER, description: "GDS community id, neo4j only" }
+      node2vec: { type: STRING, description: "GDS embedding, neo4j only" }
+      graphEmbedding: { type: STRING, description: "GDS FastRP, neo4j only" }
+      reflex_role: { type: STRING, description: "round annotation, gated" }
+      reflex_purpose: { type: STRING, description: "round annotation, gated" }
+  Class:
+    label: Class
+    description: A class definition; identity as for Function.
+    properties:
+      name: { type: STRING }
+      path: { type: STRING }
+      line_number: { type: INTEGER }
+      occurrence_index: { type: INTEGER }
+      end_line: { type: INTEGER }
+  Variable:
+    label: Variable
+    description: A module- or class-level variable definition.
+    properties:
+      name: { type: STRING }
+      path: { type: STRING }
+      line_number: { type: INTEGER }
+      occurrence_index: { type: INTEGER }
+  Chunk:
+    label: Chunk
+    description: >-
+      A budget-bounded source slice; CHUNK_OF links it to covered symbols.
+      Carries the voyage-4-large embedding used for vector retrieval.
+    properties:
+      path: { type: STRING }
+      chunk_index: { type: INTEGER }
+      start_line: { type: INTEGER }
+      end_line: { type: INTEGER }
+      text: { type: STRING }
+      context: { type: STRING }
+      purity: { type: FLOAT }
+      embedding_model: { type: STRING }
+  ExternalFunction:
+    label: ExternalFunction
+    description: >-
+      A call target outside the repository (stdlib/site-packages), resolved
+      by pyrefly LSP call hierarchy.
+    properties:
+      qualified_name: { type: STRING, key: true }
+      name: { type: STRING }
+      module: { type: STRING }
+  ExternalClass:
+    label: ExternalClass
+    description: >-
+      An exception or base class outside the repository. Keyed on short name
+      only — qualified-name merge is a known limitation (schema.md).
+    properties:
+      name: { type: STRING, key: true }
+  Module:
+    label: Module
+    description: >-
+      A dotted module/package name derived from file position under its
+      import root; package modules own their submodules.
+    properties:
+      name: { type: STRING, key: true }
+      is_package: { type: BOOLEAN }
+      importable: { type: BOOLEAN }
+relationships:
+  CONTAINS:
+    type: CONTAINS
+    description: >-
+      Physical or package containment. Repository->File; File->symbol or
+      Chunk; Module->File or Module (transitive over nesting).
+    from: { node: File }
+    to: { node: Function }
+    properties:
+      source: { type: STRING }
+  IMPORTS:
+    type: IMPORTS
+    description: Direct import edge between files; not dependency closure.
+    from: { node: File }
+    to: { node: File }
+    properties:
+      source: { type: STRING }
+  CALLS:
+    type: CALLS
+    description: >-
+      Static call edge, SCIP-resolved to a unique in-repo definition.
+      Properties: line_number, source, resolution_tier, confidence_label.
+    from: { node: Function }
+    to: { node: Function }
+    properties:
+      line_number: { type: INTEGER }
+      source: { type: STRING }
+      resolution_tier: { type: INTEGER }
+      confidence_label: { type: STRING }
+  CALLS_EXTERNAL:
+    type: CALLS_EXTERNAL
+    description: >-
+      Call edge escaping the repository to an ExternalFunction. Parallel edges
+      per source may exist for one call site; one dependency is the tuple
+      (caller, callee, line_number, call_col) — group by it and collect source
+      values rather than counting edges. Divergent targets at one site are
+      distinct candidates, not duplicates.
+    from: { node: Function }
+    to: { node: ExternalFunction }
+    properties:
+      line_number: { type: INTEGER }
+      call_col: { type: INTEGER }
+      source: { type: STRING }
+  INSTANTIATES:
+    type: INSTANTIATES
+    description: Construction site; source may be Function or Class.
+    from: { node: Function }
+    to: { node: Class }
+    properties:
+      line_number: { type: INTEGER }
+      source: { type: STRING }
+  INHERITS:
+    type: INHERITS
+    description: Class inheritance; target may be Class or ExternalClass.
+    from: { node: Class }
+    to: { node: Class }
+    properties:
+      source: { type: STRING }
+  DECLARES:
+    type: DECLARES
+    description: Structural membership — a Class declares a Function method.
+    from: { node: Class }
+    to: { node: Function }
+    properties:
+      source: { type: STRING }
+  DECORATED_BY:
+    type: DECORATED_BY
+    description: >-
+      Function/Class decorated by Function, Class, or ExternalFunction.
+      Properties: count, lines.
+    from: { node: Function }
+    to: { node: Function }
+    properties:
+      count: { type: INTEGER }
+      lines: { type: STRING }
+  RAISES:
+    type: RAISES
+    description: >-
+      Function raises Class or ExternalClass. One edge per (function,
+      exception) pair with count and lines.
+    from: { node: Function }
+    to: { node: Class }
+    properties:
+      count: { type: INTEGER }
+      lines: { type: STRING }
+  OVERRIDES:
+    type: OVERRIDES
+    description: >-
+      Function overrides an inherited declaration (name shadowing along
+      INHERITS; sig_compatible annotates Liskov compatibility). Target is
+      Function for internal ancestors or ExternalFunction for external
+      ones — spec declares the primary type only.
+    from: { node: Function }
+    to: { node: Function }
+    properties:
+      source: { type: STRING }
+  CHUNK_OF:
+    type: CHUNK_OF
+    description: >-
+      Span-overlap attribution of a Chunk to a Function, Class, or Variable.
+      Verification flags: reflex_verified, reflex_method, reflex_iter.
+    from: { node: Chunk }
+    to: { node: Function }
+    properties:
+      overlap_lines: { type: INTEGER }
+      reflex_verified: { type: BOOLEAN }
+      reflex_method: { type: STRING }
+      reflex_iter: { type: INTEGER }
+  REGISTERED_IN:
+    type: REGISTERED_IN
+    description: >-
+      Self-registration: a Class registers itself into another Class's
+      registry. confidence may be over-approximation.
+    from: { node: Class }
+    to: { node: Class }
+    properties:
+      attribute: { type: STRING }
+      confidence: { type: STRING }
+  DISPATCHES_TO:
+    type: DISPATCHES_TO
+    description: >-
+      Registry lookup: a Function dispatches to a registered Class.
+      Over-approximation — the lookup key is a runtime argument.
+    from: { node: Function }
+    to: { node: Class }
+    properties:
+      attribute: { type: STRING }
+      method: { type: STRING }
+      confidence: { type: STRING }
+  SIMILAR_TO:
+    type: SIMILAR_TO
+    description: >-
+      Undirected embedding similarity between Functions (GDS
+      nodeSimilarity). Computed measurement, not a code fact.
+    from: { node: Function }
+    to: { node: Function }
+    properties:
+      score: { type: FLOAT }
+  REFERENCES:
+    type: REFERENCES
+    description: >-
+      Non-call symbol use inside a function body (read, write, annotation,
+      base-class mention), SCIP-resolved to a unique in-repo definition.
+      Call sites are excluded — CALLS owns those. Properties: line_number,
+      call_col, source, resolution_tier, confidence_label.
+    from: { node: Function }
+    to: { node: Function }
+    properties:
+      line_number: { type: INTEGER }
+      call_col: { type: INTEGER }
+      source: { type: STRING }
+      resolution_tier: { type: INTEGER }
+      confidence_label: { type: STRING }
+  CALLS_RUNTIME:
+    type: CALLS_RUNTIME
+    description: >-
+      Runtime-observed call edge from a sys.monitoring trace of a real run
+      (pytest or script). Tier-4 evidence: sees dynamic dispatch static
+      analysis cannot, blind to unexecuted code. MERGE-keyed on
+      (line_number, call_col, callee_name); `hits` counts observations.
+    from: { node: Function }
+    to: { node: Function }
+    properties:
+      line_number: { type: INTEGER }
+      call_col: { type: INTEGER }
+      callee_name: { type: STRING }
+      hits: { type: INTEGER }
+      source: { type: STRING }
+  EVAL_TYPE:
+    type: EVAL_TYPE
+    description: >-
+      CPG-style type edge: a Function's `->` return annotation (or an
+      external's `returns` stub prop) names a Class or ExternalClass.
+      Name-resolved with same-file preference; ambiguous names skipped.
+    from: { node: Function }
+    to: { node: Class }
+    properties:
+      via: { type: STRING }
+      annotation: { type: STRING }
+      type_role:
+        type: STRING
+        description: >-
+          What the named type is to the annotation: `direct` (the annotation
+          is the type), `union` (member of `X | Y` / Optional / Union), or
+          `type_arg` (element/parameter type inside a generic — `list[Foo]`
+          does not mean the function returns a `Foo`).
+      resolution_tier: { type: INTEGER }
+  REFERENCES_EXTERNAL:
+    type: REFERENCES_EXTERNAL
+    description: >-
+      Non-call use of an external symbol (type mention, constant, callback
+      reference) resolved through the SCIP symbol's dist/module envelope to
+      an ExternalFunction or ExternalClass node.
+    from: { node: Function }
+    to: { node: ExternalFunction }
+    properties:
+      line_number: { type: INTEGER }
+      call_col: { type: INTEGER }
+      source: { type: STRING }

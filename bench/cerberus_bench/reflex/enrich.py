@@ -1,8 +1,10 @@
 """Round 4: structural edges the CALLS join drops — construction.
 
-`Foo(...)` resolves to a class definition, which the CALLS writer discards
+``Foo(...)`` resolves to a class definition, which the CALLS writer discards
 because the callee is not a Function. This adds INSTANTIATES edges with the same
-compiler-derived join, so the class graph stops being orphans.
+compiler-derived join, so the class graph stops being orphans. It also derives
+INHERITS edges from SCIP ``is_implementation`` relationships, including stub
+``ExternalClass`` nodes for bases that live outside the indexed tree.
 
     python -m cerberus_bench.reflex.enrich --root bench --write
 """
@@ -13,10 +15,12 @@ import argparse
 import ast
 import os
 from pathlib import Path
+from typing import Any
 
 from neo4j import GraphDatabase
 
 from . import scip_pb2
+from .calls import call_sites, enclosing
 from .indexcheck import require_consistent
 from .nodes import name_of as parent_name_of
 from .paths import REPO
@@ -25,40 +29,33 @@ from .positions import ast_col_to_scip
 
 # pyrefly: ignore[implicit-any-parameter]
 def ranges(occ) -> tuple[int, int]:
+    """Convert a SCIP occurrence range to a 1-based ``(line, col)`` pair.
+
+    SCIP ranges are 0-based lines with 1-based inclusive end columns; the
+    Neo4j graph stores 1-based line numbers, so the start line is shifted by
+    one.
+
+    Args:
+        occ: A SCIP ``Occurrence`` protobuf with a populated ``range``.
+
+    Returns:
+        The 1-based ``(start_line, start_col)`` of the occurrence.
+    """
     r = list(occ.range)
     return (r[0] + 1, r[1])
 
 
-# pyrefly: ignore[missing-attribute]
-def call_positions(tree: ast.AST) -> set[tuple[int, int]]:
-    sites: set[tuple[int, int]] = set()
-    # pyrefly: ignore[missing-attribute]
-    for node in ast.walk(tree):
-        # pyrefly: ignore[missing-attribute]
-        if not isinstance(node, ast.Call):
-            continue
-        func = node.func
-        # pyrefly: ignore[missing-attribute]
-        if isinstance(func, ast.Attribute):
-            sites.add((func.end_lineno, func.end_col_offset - len(func.attr)))
-        else:
-            sites.add((func.lineno, func.col_offset))
-    return sites
+def enrich_rows(
+    index: Any, root: Path, classes: set[tuple[str, int]]
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
+    """Derive INSTANTIATES/INHERITS/external-base rows from a SCIP index.
 
-
-def main() -> int:
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--root", required=True)
-    ap.add_argument("--scip", required=True)
-    ap.add_argument("--write", action="store_true")
-    args = ap.parse_args()
-    root = REPO / args.root
-
-    # pyrefly: ignore[missing-attribute]
-    index = scip_pb2.Index()
-    index.ParseFromString(Path(args.scip).read_bytes())
-    require_consistent(index, args.scip)
-
+    ``classes`` is the set of ``(path, line_number)`` pairs that have a
+    ``Class`` node — the caller's graph read (Neo4j query or view scan).
+    Returns ``(instantiate_rows, inherits_rows, external_base_rows)``.
+    """
+    # Map every defined symbol to its (relative path, 1-based line) so
+    # references can be resolved to concrete definitions.
     defs: dict[str, tuple[str, int]] = {}
     for doc in index.documents:
         for occ in doc.occurrences:
@@ -66,23 +63,7 @@ def main() -> int:
                 line, _ = ranges(occ)
                 defs[occ.symbol] = (doc.relative_path, line)
 
-    driver = GraphDatabase.driver(
-        os.environ["NEO4J_URI"],
-        auth=(os.environ["NEO4J_USERNAME"], os.environ["NEO4J_PASSWORD"]),
-    )
-    with driver.session(database="neo4j") as s:
-        classes = {
-            (r["path"], r["line"])
-            for r in s.run(
-                """
-                MATCH (k:Class) WHERE k.path STARTS WITH $prefix
-                RETURN k.path AS path, k.line_number AS line
-            """,
-                prefix=root.as_posix() + "/",
-            )
-        }
-
-    rows = []
+    rows: list[dict[str, Any]] = []
     for doc in index.documents:
         path = root / doc.relative_path
         try:
@@ -91,15 +72,13 @@ def main() -> int:
             tree = ast.parse(text)
         except (OSError, SyntaxError):
             continue
-        spans = {}
-        # pyrefly: ignore[missing-attribute]
-        for node in ast.walk(tree):
-            # pyrefly: ignore[missing-attribute]
-            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                for line in range(node.lineno, (node.end_lineno or node.lineno) + 1):
-                    spans[line] = node.lineno
         lines = text.splitlines()
         enc = doc.position_encoding
+        # Resolve each position to its enclosing Function's def line so a
+        # call site can be attributed to the function whose body evaluates it.
+        owner = enclosing(tree, lines, enc)
+        # Convert AST call positions to SCIP columns for this document's
+        # encoding so they can be compared directly against occurrences.
         sites = {
             (
                 line,
@@ -107,7 +86,7 @@ def main() -> int:
                 if line <= len(lines)
                 else col,
             )
-            for line, col in call_positions(tree)
+            for line, col in call_sites(tree)
         }
         for occ in doc.occurrences:
             if occ.symbol_roles & 1:
@@ -115,9 +94,10 @@ def main() -> int:
             line, col = ranges(occ)
             if (line, col) not in sites:
                 continue
-            caller = spans.get(line)
-            if caller is None:
+            resolved = owner(line, col)
+            if resolved is None:
                 continue
+            caller = resolved[1]
             target = defs.get(occ.symbol)
             if target is None:
                 continue
@@ -135,8 +115,8 @@ def main() -> int:
                 }
             )
 
-    inherits = []
-    external_bases = []
+    inherits: list[dict[str, Any]] = []
+    external_bases: list[dict[str, Any]] = []
     for doc in index.documents:
         for sym in doc.symbols:
             base = defs.get(sym.symbol)
@@ -172,6 +152,96 @@ def main() -> int:
                         }
                     )
 
+    return rows, inherits, external_bases
+
+
+# Module-level so the graph-view stage and tests share the write shape.
+INSTANTIATES_DELETE = """
+MATCH (f:Function)-[r:INSTANTIATES]->()
+WHERE r.source = 'scip-enrich'
+  AND f.path STARTS WITH $root
+DELETE r
+"""
+
+INSTANTIATES_MERGE = """
+UNWIND $rows AS row
+MATCH (f:Function {path: row.caller_path, line_number: row.caller_line})
+MATCH (k:Class {path: row.class_path, line_number: row.class_line})
+MERGE (f)-[r:INSTANTIATES]->(k)
+SET r.source = 'scip-enrich'
+"""
+
+INHERITS_DELETE = """
+MATCH (child:Class)-[r:INHERITS]->()
+WHERE r.source = 'scip-enrich'
+  AND child.path STARTS WITH $root
+DELETE r
+"""
+
+INHERITS_MERGE = """
+UNWIND $rows AS row
+MATCH (child:Class {path: row.child_path, line_number: row.child_line})
+MATCH (parent:Class {path: row.parent_path, line_number: row.parent_line})
+MERGE (child)-[r:INHERITS]->(parent)
+SET r.source = 'scip-enrich'
+"""
+
+EXTERNAL_BASES_MERGE = """
+UNWIND $rows AS row
+MATCH (child:Class {path: row.child_path, line_number: row.child_line})
+MERGE (ext:ExternalClass {name: row.parent_name})
+MERGE (child)-[r:INHERITS]->(ext)
+SET r.source = 'scip-enrich'
+"""
+
+
+def main() -> int:
+    """Extract INSTANTIATES and INHERITS edges and optionally write them.
+
+    Returns:
+        Process exit code (``0`` on success).
+    """
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--root", required=True)
+    ap.add_argument("--scip", required=True)
+    ap.add_argument("--write", action="store_true")
+    ap.add_argument(
+        "--db",
+        type=Path,
+        default=None,
+        help="embedded relate .rl target; default is the NEO4J_* driver",
+    )
+    args = ap.parse_args()
+    root = (REPO / args.root).resolve()
+
+    # pyrefly: ignore[missing-attribute]
+    index = scip_pb2.Index()
+    index.ParseFromString(Path(args.scip).read_bytes())
+    require_consistent(index, args.scip)
+
+    if args.db:
+        from .relate_session import connect
+
+        driver = connect(args.db)
+    else:
+        driver = GraphDatabase.driver(
+            os.environ["NEO4J_URI"],
+            auth=(os.environ["NEO4J_USERNAME"], os.environ["NEO4J_PASSWORD"]),
+        )
+    with driver.session(database="neo4j") as s:
+        classes = {
+            (r["path"], r["line"])
+            for r in s.run(
+                """
+                MATCH (k:Class) WHERE k.path STARTS WITH $prefix
+                RETURN k.path AS path, k.line_number AS line
+            """,
+                prefix=root.as_posix() + "/",
+            )
+        }
+
+    rows, inherits, external_bases = enrich_rows(index, root, classes)
+
     print(
         f"INSTANTIATES candidates: {len(rows)}   INHERITS candidates: {len(inherits)}   "
         f"external bases: {len(external_bases)}"
@@ -183,53 +253,24 @@ def main() -> int:
             f"{row['class_path'].rsplit('/', 1)[-1]}:{row['class_line']}"
         )
 
-    if args.write and rows:
-        with driver.session(database="neo4j") as s:
-            total = 0
-            for i in range(0, len(rows), 500):
-                # pyrefly: ignore[unsupported-operation]
-                total += s.run(
-                    """
-                    UNWIND $rows AS row
-                    MATCH (f:Function {path: row.caller_path, line_number: row.caller_line})
-                    MATCH (k:Class {path: row.class_path, line_number: row.class_line})
-                    MERGE (f)-[r:INSTANTIATES {line_number: row.call_line}]->(k)
-                    SET r.source = 'pyrefly-scip+ast'
-                    RETURN count(r) AS n
-                """,
-                    rows=rows[i : i + 500],
-                ).single()["n"]
-            print("edges written:", total)
-            total_inherits = 0
-            for i in range(0, len(inherits), 500):
-                # pyrefly: ignore[unsupported-operation]
-                total_inherits += s.run(
-                    """
-                    UNWIND $rows AS row
-                    MATCH (child:Class {path: row.child_path, line_number: row.child_line})
-                    MATCH (parent:Class {path: row.parent_path, line_number: row.parent_line})
-                    MERGE (child)-[r:INHERITS]->(parent)
-                    SET r.source = 'pyrefly-scip'
-                    RETURN count(r) AS n
-                """,
-                    rows=inherits[i : i + 500],
-                ).single()["n"]
-            print("inherits written:", total_inherits)
-            total_ext = 0
-            for i in range(0, len(external_bases), 500):
-                # pyrefly: ignore[unsupported-operation]
-                total_ext += s.run(
-                    """
-                    UNWIND $rows AS row
-                    MATCH (child:Class {path: row.child_path, line_number: row.child_line})
-                    MERGE (parent:ExternalClass {name: row.parent_name})
-                    MERGE (child)-[r:INHERITS]->(parent)
-                    SET r.source = 'pyrefly-scip'
-                    RETURN count(r) AS n
-                """,
-                    rows=external_bases[i : i + 500],
-                ).single()["n"]
-            print("external inherits written:", total_ext)
+    if args.write:
+        if rows:
+            with driver.session(database="neo4j") as s:
+                # Delete stale edges first so re-runs are idempotent, then
+                # match the enclosing Function by path/line and the Class by
+                # path/line and MERGE the edge.
+                s.run(INSTANTIATES_DELETE, root=root.as_posix() + "/").consume()
+                s.run(INSTANTIATES_MERGE, rows=rows).consume()
+
+        if inherits:
+            with driver.session(database="neo4j") as s:
+                s.run(INHERITS_DELETE, root=root.as_posix() + "/").consume()
+                s.run(INHERITS_MERGE, rows=inherits).consume()
+
+        if external_bases:
+            with driver.session(database="neo4j") as s:
+                s.run(EXTERNAL_BASES_MERGE, rows=external_bases).consume()
+
     driver.close()
     return 0
 

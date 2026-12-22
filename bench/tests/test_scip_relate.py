@@ -35,7 +35,10 @@ def test_build_graph_inference_index() -> None:
     assert "MERGE (r:Repository" in script
     assert "MERGE (f:File" in script
     assert ":CONTAINS]->(n)" in script
-    assert ":REFERENCES" in script or stats["references"] == 0
+    # FILE_REFERENCES is File-scoped (reflex's REFERENCES is Function-scoped);
+    # the source endpoint must be a File node.
+    assert ":FILE_REFERENCES" in script or stats["references"] == 0
+    assert "(f:File {path: row.src})" in script or stats["references"] == 0
     assert ":IMPORTS" in script or stats["imports"] == 0
     # every emitted statement is terminated before the next begins
     assert "';\n'" not in script

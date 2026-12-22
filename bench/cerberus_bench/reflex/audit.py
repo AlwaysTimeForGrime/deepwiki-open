@@ -100,15 +100,19 @@ def main() -> int:
                 prefix=REPO.as_posix() + "/",
             )
         ]
+        # One dependency = (caller, callee, line, col); parallel edges differ
+        # only by source, so group them and keep the sources as evidence.
         external = [
             dict(r)
             for r in s.run(
                 """
             MATCH (a:Function)-[r:CALLS_EXTERNAL]->(e:ExternalFunction)
             WHERE a.path STARTS WITH $prefix
+            WITH a, e, r.line_number AS call_line, r.call_col AS call_col,
+                 collect(DISTINCT r.source) AS sources
             RETURN a.path AS apath, a.line_number AS aline, a.end_line AS aend,
                    a.name AS aname, e.qualified_name AS callee,
-                   r.line_number AS call_line
+                   call_line, call_col, sources
         """,
                 prefix=REPO.as_posix() + "/",
             )
@@ -118,7 +122,11 @@ def main() -> int:
     random.shuffle(calls)
     random.shuffle(external)
     calls, external = calls[: args.calls], external[: args.external]
-    print(f"sampled calls={len(calls)} external={len(external)}")
+    dual = sum(1 for r in external if len(r.get("sources") or []) > 1)
+    print(
+        f"sampled calls={len(calls)} external={len(external)}"
+        f" (dual-source {dual})"
+    )
 
     client = OpenAI()
     cache: dict[Path, list[str]] = {}
@@ -182,6 +190,8 @@ def main() -> int:
             "bpath": row.get("bpath"),
             "bline": row.get("bline"),
             "call_line": row["call_line"],
+            "call_col": row.get("call_col"),
+            "sources": row.get("sources"),
             "verdict": verdict,
             "reason": (payload.get("reason") or "")[:160],
             "iter": args.iter,
@@ -232,6 +242,7 @@ def main() -> int:
                 MATCH (a:Function {path: row.apath, line_number: row.aline})
                 OPTIONAL MATCH (a)-[r:CALLS_EXTERNAL]->(e:ExternalFunction {qualified_name: row.callee})
                 WHERE row.kind = 'CALLS_EXTERNAL' AND r.line_number = row.call_line
+                  AND r.call_col = row.call_col
                 SET r.reflex_audit = row.verdict, r.reflex_audit_reason = row.reason,
                     r.reflex_iter = row.iter, r.reflex_model = row.model
             """,

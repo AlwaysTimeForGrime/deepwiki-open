@@ -86,3 +86,44 @@ not a writer — `--write` there only controls whether flagged edges are stamped
 `build.py --gds` additionally runs `gds.cypher`. Getting the order wrong fails
 silently: `nodes` after `spans` collapses every `end_line`, and `context` before
 `chunks` produces an empty context. Both are recorded in round 9.
+
+## Local Relate rebuild
+
+Run from `bench/` with the bench environment. The local path uses the embedded
+Relate dependency from the `test` extra. It constructs and verifies a fresh
+base graph and publishes a complete `.rl` snapshot.
+
+```powershell
+uv run --extra test python -m cerberus_bench.reflex.build --root bench --target base.rl --write
+```
+
+Provide `--scip index.scip --lsp-script lsp.json` to replay captured inputs.
+Use `--parallel` for the shared-input batch after the SCIP seed, and
+`--measure base-times.json` to save stage and wall-clock timings.
+
+The base graph is ready for traversal as soon as that command completes.
+Capture and publish runtime evidence against that revision separately.
+
+```powershell
+uv run --extra test python -m cerberus_bench.reflex.evidence capture --base base.rl --out trace.json -- pytest tests -x -q
+uv run --extra test python -m cerberus_bench.reflex.evidence apply --base base.rl --trace trace.json --target runtime.rl
+```
+
+Add `--signatures` to capture runtime signatures and rerun the arity audit
+when they are applied. `--signatures` also works without a traced workload.
+Artifacts bind to the published revision. A completed but partial workload or
+an unmatched trace endpoint leaves an unresolved diagnostic. A saved model
+proposal can be applied with `evidence apply --proposal proposal.json`. Use an
+envelope containing `revision`, an `evidence` map keyed by evidence ID, and the
+structured `proposal` from [DESIGN.md](DESIGN.md#on-the-use-of-llms). Endpoints
+can be qualified names, unambiguous names, or graph identity arrays. A null
+proposal or an `ABSTAIN` verdict leaves the graph unchanged.
+
+Embedding and query-time reranking are optional. Indexing and querying each
+report their elapsed time. The local semantic query scores the stored vectors
+with exact cosine similarity.
+
+```powershell
+uv run --extra test python -m cerberus_bench.reflex.retrieval index --base runtime.rl --target semantic.rl --provider voyage --model voyage-4-large
+uv run --extra test python -m cerberus_bench.reflex.retrieval query --base semantic.rl --rerank rerank-3 "Where does the graph get published?"
+```

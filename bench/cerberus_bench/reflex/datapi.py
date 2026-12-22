@@ -23,6 +23,8 @@ from pathlib import Path
 
 from neo4j import GraphDatabase
 
+#: Maps Neo4j ``valueType`` names to GraphQL scalar names. ``LIST`` is resolved
+#: separately because the SDL type is built from the element type.
 SCALAR = {
     "INTEGER": "Int",
     "FLOAT": "Float",
@@ -31,6 +33,8 @@ SCALAR = {
     "LIST": None,  # handled by list element type below
 }
 
+#: Overrides for relationship field names whose natural plural differs from
+#: ``label.lower() + "s"`` in the console's convention.
 PLURAL = {
     "Function": "functions",
     "Class": "classes",
@@ -49,22 +53,53 @@ SKIP = {"graphEmbedding", "node2vec", "embedding"}
 
 
 def camel(name: str) -> str:
+    """Convert a ``SCREAMING_SNAKE_CASE`` relationship type to camelCase.
+
+    Args:
+        name: The Neo4j relationship type, e.g. ``CALLS_FUNCTION``.
+
+    Returns:
+        The lower-camelCase field name, e.g. ``callsFunction``.
+    """
     parts = name.lower().split("_")
     return parts[0] + "".join(p.capitalize() for p in parts[1:])
 
 
 def pascal(name: str) -> str:
+    """Convert a ``SCREAMING_SNAKE_CASE`` relationship type to PascalCase.
+
+    Args:
+        name: The Neo4j relationship type, e.g. ``CALLS_FUNCTION``.
+
+    Returns:
+        The PascalCase name, e.g. ``CallsFunction``.
+    """
     return "".join(p.capitalize() for p in name.lower().split("_"))
 
 
 def plural(label: str) -> str:
+    """Return the plural form of a node label for incoming relationship fields.
+
+    Args:
+        label: The Neo4j node label, e.g. ``Function``.
+
+    Returns:
+        The plural form, e.g. ``functions``.
+    """
     if label in PLURAL:
         return PLURAL[label]
     return label.lower() + "s"
 
 
 def pascal_plural(label: str) -> str:
-    """`Functions` — the target half of an outgoing relationship field name."""
+    """`Functions` — the target half of an outgoing relationship field name.
+
+    Args:
+        label: The Neo4j node label of the relationship target.
+
+    Returns:
+        The PascalCase plural label, e.g. ``Functions``.
+    """
     p = plural(label)
     return p[:1].upper() + p[1:]
 
@@ -76,6 +111,14 @@ def scalar_and_nullable(
 
     `elem` is the sampled element type for lists: Neo4j reports `LIST<NOTHING>`
     for an empty list, which says nothing about what the list holds.
+
+    Args:
+        types: Distinct ``valueType`` results collected for the property.
+        elem: Sampled element ``valueType`` for ``LIST<NOTHING>`` cases.
+
+    Returns:
+        A tuple of the GraphQL type string (``None`` when unmapped) and a
+        boolean that is ``True`` when no sampled value was ``NULL``.
     """
     base = [t.replace(" NOT NULL", "") for t in types if t != "NULL"]
     if not base:
@@ -98,6 +141,17 @@ def scalar_and_nullable(
 
 # pyrefly: ignore[implicit-any-parameter]
 def sample_list_element(session, label: str, key: str) -> str | None:
+    """Sample the element ``valueType`` of a non-empty list property.
+
+    Args:
+        session: An open Neo4j driver session.
+        label: The node label owning the property.
+        key: The property key.
+
+    Returns:
+        The ``valueType`` of the first element, or ``None`` if every list on
+        the label is empty.
+    """
     row = session.run(f"""
         MATCH (n:`{label}`) WHERE size(n.`{key}`) > 0
         RETURN valueType(n.`{key}`[0]) AS t LIMIT 1
@@ -107,6 +161,18 @@ def sample_list_element(session, label: str, key: str) -> str | None:
 
 # pyrefly: ignore[implicit-any-parameter]
 def read_graph(session):
+    """Read node properties, relationships, and relationship properties.
+
+    Args:
+        session: An open Neo4j driver session.
+
+    Returns:
+        A tuple of ``(node_props, relationships, rel_props, untyped,
+        unmapped)`` where ``node_props`` and ``rel_props`` map label/type and
+        property key to ``(graphql_type, is_nonnull)`` pairs, ``relationships``
+        is a list of relationship summary records, and ``untyped`` /
+        ``unmapped`` collect properties that could not be typed.
+    """
     node_props: dict[str, dict[str, tuple[str, bool]]] = defaultdict(dict)
     untyped: list[str] = []
     unmapped: list[str] = []
@@ -159,6 +225,19 @@ def read_graph(session):
 
 # pyrefly: ignore[implicit-any-parameter]
 def build_sdl(node_props, relationships, rel_props) -> str:
+    """Assemble the Data API SDL document from the collected graph data.
+
+    Args:
+        node_props: Mapping of node label to property ``(type, nonnull)``
+            pairs.
+        relationships: Relationship summary records with ``rel``,
+            ``from_label``, ``to_label`` and ``n`` keys.
+        rel_props: Mapping of relationship type to property ``(type,
+            nonnull)`` pairs.
+
+    Returns:
+        The complete SDL text, ready to paste into the Aura console.
+    """
     known = set(node_props)
     fields: dict[str, list[str]] = defaultdict(list)
 
@@ -211,6 +290,11 @@ def build_sdl(node_props, relationships, rel_props) -> str:
 
 
 def main() -> int:
+    """Parse ``--out``/``--print`` args, read the live graph, and write the SDL.
+
+    Returns:
+        Process exit code (``0`` on success).
+    """
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", required=True)
     ap.add_argument("--print", dest="show", action="store_true")

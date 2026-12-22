@@ -17,19 +17,35 @@ import ast
 import os
 import re
 from pathlib import Path
+from typing import Any
 
 from neo4j import GraphDatabase
 
 from . import scip_pb2
 from .indexcheck import require_consistent
 from .paths import REPO, module_of
-from .positions import ast_col_to_scip
+from .positions import ast_col_to_scip, callee_token_pos
 
 
 # pyrefly: ignore[missing-attribute]
 def _names_self(expr: ast.AST, cls_name: str, receiver: str | None) -> bool:
-    """The registry must live on this class, not on any object with the same
-    attribute name — `Other._registry` is a different mapping."""
+    """Check whether an expression refers to the class being defined.
+
+    The registry must live on this class, not on any object with the same
+    attribute name — ``Other._registry`` is a different mapping.
+
+    Args:
+        expr: The AST expression to test (typically the value of an
+            ``ast.Attribute`` or ``ast.Subscript``).
+        cls_name: The name of the enclosing class, as it appears in source.
+        receiver: The name of the method's first parameter (``self``/``cls``
+            by convention, but any name is accepted). ``None`` for plain
+            functions, which have no implicit receiver.
+
+    Returns:
+        ``True`` when ``expr`` is a ``Name`` node referencing either the
+        class name or the method receiver.
+    """
     # pyrefly: ignore[missing-attribute]
     return isinstance(expr, ast.Name) and expr.id in {cls_name, receiver}
 
@@ -48,6 +64,15 @@ def subclass_registry(cls: ast.ClassDef) -> tuple[str, int, str, str] | None:
     mapping. A different name for the mapping is found just as well as
     ``_registry``; a different registration mechanism is not this shape and is
     simply not matched.
+
+    Args:
+        cls: The ``ast.ClassDef`` node to inspect.
+
+    Returns:
+        A tuple of ``(factory_name, factory_lineno, guard_attribute,
+        registry_attribute)`` when the idiom is found, otherwise ``None``.
+        ``guard_attribute`` is the empty string when no ``getattr`` guard is
+        present in ``__init_subclass__``.
     """
     registry = None
     guard = None
@@ -58,9 +83,14 @@ def subclass_registry(cls: ast.ClassDef) -> tuple[str, int, str, str] | None:
             continue
         if node.name != "__init_subclass__":
             continue
+        # The receiver name is whatever the first parameter is called; it is
+        # not assumed to be ``cls``.
         cls_arg = node.args.args[0].arg if node.args.args else "cls"
         # pyrefly: ignore[missing-attribute]
         for inner in ast.walk(node):
+            # Look for the registration guard: ``getattr(cls, "<attr>", ...)``
+            # whose second argument is a string literal naming the attribute
+            # that must be set on each subclass.
             if (
                 # pyrefly: ignore[missing-attribute]
                 isinstance(inner, ast.Call)
@@ -73,6 +103,9 @@ def subclass_registry(cls: ast.ClassDef) -> tuple[str, int, str, str] | None:
                 guard = inner.args[1].value
         # pyrefly: ignore[missing-attribute]
         for inner in ast.walk(node):
+            # Find ``cls._registry[...] = cls`` — an assignment whose value is
+            # the receiver itself and whose target subscripts an attribute on
+            # the class. The attribute name becomes the registry name.
             # pyrefly: ignore[missing-attribute]
             if isinstance(inner, ast.Assign):
                 target, value = inner.targets[0], inner.value
@@ -108,6 +141,8 @@ def subclass_registry(cls: ast.ClassDef) -> tuple[str, int, str, str] | None:
         receiver = node.args.args[0].arg if node.args.args else None
         # pyrefly: ignore[missing-attribute]
         for inner in ast.walk(node):
+            # A factory reads the registry either by subscripting it
+            # (``cls._registry[key]``) or by calling ``.get`` on it.
             reads = (
                 isinstance(inner, ast.Subscript)  # pyrefly: ignore[missing-attribute]
                 and isinstance(inner.ctx, ast.Load)  # pyrefly: ignore[missing-attribute]
@@ -134,7 +169,16 @@ def subclass_registry(cls: ast.ClassDef) -> tuple[str, int, str, str] | None:
 
 # pyrefly: ignore[missing-attribute]
 def class_literal(cls: ast.ClassDef, attribute: str) -> str | None:
-    """The string a class body assigns to ``attribute``, if it is a literal."""
+    """Return the string literal a class body assigns to ``attribute``.
+
+    Args:
+        cls: The ``ast.ClassDef`` node to inspect.
+        attribute: The name of the class-level attribute to look up.
+
+    Returns:
+        The assigned string value when a simple ``attribute = "..."``
+        assignment exists in the class body, otherwise ``None``.
+    """
     for node in cls.body:
         if (
             # pyrefly: ignore[missing-attribute]
@@ -159,6 +203,17 @@ def derive_dispatch(session, root: Path) -> tuple[int, int]:
 
     The edge is an over-approximation and says so: the key is a runtime argument,
     so any subclass whose registration guard is satisfied is a candidate.
+
+    Args:
+        session: An open Neo4j driver session used to query ``INHERITS``
+            edges and write ``REGISTERED_IN`` / ``DISPATCHES_TO`` edges.
+        root: Directory tree scanned for ``*.py`` files; virtualenvs,
+            ``__pycache__``, and ``_build`` directories are skipped.
+
+    Returns:
+        A ``(edges_written, edges_written)`` tuple — both counts are the
+        number of dispatch rows materialised (the second count is kept for
+        symmetry with callers that report candidate vs. written counts).
     """
     # pyrefly: ignore[missing-attribute]
     trees: dict[Path, ast.AST] = {}
@@ -166,7 +221,7 @@ def derive_dispatch(session, root: Path) -> tuple[int, int]:
     classes: dict[tuple[str, int], ast.ClassDef] = {}
     bases = []
     for path in sorted(root.rglob("*.py")):
-        if any(part in {".venv", "__pycache__", "_build"} for part in path.parts):
+        if any(part in {".venv", "__pycache__", "_build", "data"} for part in path.parts):
             continue
         try:
             # pyrefly: ignore[missing-attribute]
@@ -198,6 +253,8 @@ def derive_dispatch(session, root: Path) -> tuple[int, int]:
 
     rows = []
     for path, line, name, factory, factory_line, attribute, registry in bases:
+        # Find every class that (transitively) inherits from this base; each
+        # one is potentially reachable through the factory.
         impls = [
             dict(r)
             for r in session.run(
@@ -231,6 +288,9 @@ def derive_dispatch(session, root: Path) -> tuple[int, int]:
             )
 
     if rows:
+        # Write two edge types per row: REGISTERED_IN links the subclass to
+        # the base that registered it, and DISPATCHES_TO links the factory
+        # method to each subclass it can return.
         session.run(
             """
             UNWIND $rows AS row
@@ -253,23 +313,41 @@ def derive_dispatch(session, root: Path) -> tuple[int, int]:
 
 # pyrefly: ignore[missing-attribute]
 def expr_position(node: ast.AST) -> tuple[int, int] | None:
-    """Position of the name a decorator/exception resolves through."""
-    # pyrefly: ignore[missing-attribute]
-    if isinstance(node, ast.Call):
-        node = node.func
-    # pyrefly: ignore[missing-attribute]
-    if isinstance(node, ast.Attribute):
-        return node.end_lineno, node.end_col_offset - len(node.attr)
-    # pyrefly: ignore[missing-attribute]
-    if isinstance(node, ast.Name):
-        return node.lineno, node.col_offset
-    return None
+    """Return the source position of the name a decorator/exception resolves through.
+
+    For a call like ``@dec(...)`` or ``raise ValueError(...)`` the position of
+    the callee (``dec`` / ``ValueError``) is returned, matching where SCIP
+    places the resolved symbol. For dotted names (``@mod.deco``) the position
+    of the attribute token is returned.
+
+    Args:
+        node: The AST expression to locate — typically a decorator expression
+            or the exception expression of a ``raise`` statement.
+
+    Returns:
+        A ``(line, col)`` tuple in AST coordinates (1-based line, byte-column),
+        or ``None`` when the expression has no resolvable name.
+    """
+    return callee_token_pos(node)
 
 
 def scip_key(
     pos: tuple[int, int], lines: list[str], encoding: int
 ) -> tuple[int, int]:
-    """AST (line, byte-col) -> the (line, char) key used in ``refs``."""
+    """Convert an AST position into the ``(line, char)`` key used in ``refs``.
+
+    AST columns are UTF-8 byte offsets; SCIP occurrence positions are counted
+    in the document's declared ``position_encoding``. This bridges the two so
+    AST-derived positions can be looked up in SCIP-derived reference maps.
+
+    Args:
+        pos: A ``(line, col)`` tuple where ``col`` is a UTF-8 byte offset.
+        lines: The source file's lines, used to decode the byte prefix.
+        encoding: The SCIP ``PositionEncoding`` enum value for the document.
+
+    Returns:
+        A ``(line, col)`` tuple with ``col`` expressed in SCIP character units.
+    """
     line, col = pos
     if line <= len(lines):
         col = ast_col_to_scip(lines[line - 1], col, encoding)
@@ -277,6 +355,19 @@ def scip_key(
 
 
 def name_of(symbol: str) -> str:
+    """Extract the bare name from a SCIP symbol string.
+
+    Strips trailing ``.``/``#`` markers, descriptor suffixes like ``(+1)``,
+    and takes the final path segment after ``/`` or ``#``, unwrapping
+    backtick-quoted names.
+
+    Args:
+        symbol: A raw SCIP symbol descriptor.
+
+    Returns:
+        The unqualified name, or the original symbol when parsing yields
+        nothing.
+    """
     s = symbol.rstrip(".#")
     s = re.sub(r"\.\(\$?[^)]*\)", "", s)
     s = re.sub(r"\((?:\+\d+)?\)\.?$", "", s)
@@ -288,10 +379,18 @@ def name_of(symbol: str) -> str:
 
 
 def qualified_name_of(symbol: str) -> str | None:
-    """`<module>.<name>` from a SCIP symbol, matching ExternalFunction.qualified_name.
+    """Return ``<module>.<name>`` from a SCIP symbol.
 
-    The module segment is backticked when it contains `/` or `-`, so it has to be
+    Matches the ``ExternalFunction.qualified_name`` convention: the module
+    segment is backticked when it contains ``/`` or ``-``, so it has to be
     matched as a unit rather than split on separators.
+
+    Args:
+        symbol: A raw SCIP symbol descriptor.
+
+    Returns:
+        The dotted ``module.name`` string, or ``None`` when the symbol does
+        not have the expected ``...<module>/<name>`` shape.
     """
     s = symbol.rstrip(".#")
     s = re.sub(r"\([^)]*\)\.?$", "", s)
@@ -306,12 +405,12 @@ def qualified_name_of(symbol: str) -> str | None:
     return f"{module}.{name}"
 
 
-def main() -> int:
+def main(argv: list[str] | None = None, *, graph_driver: Any = None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--root", required=True)
     ap.add_argument("--scip", required=True)
     ap.add_argument("--write", action="store_true")
-    args = ap.parse_args()
+    args = ap.parse_args(argv)
     root = (REPO / args.root).resolve()
 
     # pyrefly: ignore[missing-attribute]
@@ -336,7 +435,7 @@ def main() -> int:
                 local[(r[0] + 1, r[1])] = occ.symbol
         refs[doc.relative_path] = local
 
-    driver = GraphDatabase.driver(
+    driver = graph_driver if graph_driver is not None else GraphDatabase.driver(
         os.environ["NEO4J_URI"],
         auth=(os.environ["NEO4J_USERNAME"], os.environ["NEO4J_PASSWORD"]),
     )
@@ -488,7 +587,8 @@ def main() -> int:
             f"  owners missing from graph: {len(set(unknown))}  e.g. {sorted(set(unknown))[:3]}"
         )
     if not args.write:
-        driver.close()
+        if graph_driver is None:
+            driver.close()
         return 0
 
     # pyrefly: ignore[implicit-any-type-argument]
@@ -515,6 +615,35 @@ def main() -> int:
     raise_rows = collapse(raises_edges)
 
     with driver.session(database="neo4j") as s:
+        # DECORATED_BY/RAISES are fully re-derived below; delete this root's
+        # prior edges (owner path is the file containing the def) so changed
+        # resolutions leave nothing stale. Scoped — other roots keep theirs.
+        s.run(
+            """
+            MATCH (o)-[r:DECORATED_BY]->()
+            WHERE o.path STARTS WITH $root AND (o:Function OR o:Class)
+            DELETE r
+            """,
+            root=root.as_posix() + "/",
+        ).consume()
+        s.run(
+            """
+            MATCH (f:Function)-[r:RAISES]->()
+            WHERE f.path STARTS WITH $root
+            DELETE r
+            """,
+            root=root.as_posix() + "/",
+        ).consume()
+        # Module->File CONTAINS is re-derived from this root's files; scope
+        # the delete by the file endpoint's path.
+        s.run(
+            """
+            MATCH (m:Module)-[r:CONTAINS]->(f:File)
+            WHERE f.path STARTS WITH $root
+            DELETE r
+            """,
+            root=root.as_posix() + "/",
+        ).consume()
         s.run(
             """
             UNWIND $rows AS row
@@ -654,11 +783,17 @@ def main() -> int:
             MATCH ()-[x:RAISES]->() RETURN module_links, module_children, decorates, count(x) AS raises
         """).single()
         # pyrefly: ignore[no-matching-overload]
-        print(dict(stats))
+        print(dict(stats) if stats is not None else "No combined structure counts")
 
         # Class -> method membership and overrides are graph-wide derivations, not
         # per-root ones: they pair nodes that share a path or an INHERITS chain.
         # Kept here so the structural pass is reproducible from one file.
+        # DECLARES/OVERRIDES are full graph-wide recomputes (they pair nodes
+        # that already exist, regardless of which root wrote them), so the
+        # prior sets are cleared before re-deriving — otherwise a moved or
+        # renamed member leaves its old edge behind.
+        s.run("MATCH ()-[r:DECLARES]->() DELETE r").consume()
+        s.run("MATCH ()-[r:OVERRIDES]->() DELETE r").consume()
         # pyrefly: ignore[unsupported-operation]
         declares = s.run("""
             MATCH (k:Class), (f:Function)
@@ -677,20 +812,40 @@ def main() -> int:
             SET r.source = 'ast-span'
             RETURN count(r) AS n
         """).single()["n"]
+        # OVERRIDES is name-shadowing along an INHERITS chain — signature is
+        # not part of the relation (a subclass may widen/narrow freely).
+        # `sig_compatible` records whether params/arity also match, as a
+        # Liskov-style annotation rather than a filter.
         # pyrefly: ignore[unsupported-operation]
         overrides = s.run("""
             MATCH (child:Class)-[:INHERITS*1..10]->(ancestor:Class)
             MATCH (child)-[:DECLARES]->(m:Function)
             MATCH (ancestor)-[:DECLARES]->(p:Function)
-            WHERE m.name = p.name AND m.arity = p.arity AND m.params = p.params
+            WHERE m.name = p.name
             MERGE (m)-[r:OVERRIDES]->(p)
-            SET r.source = 'inherits+declares+signature'
+            SET r.source = 'inherits+declares+signature',
+                r.sig_compatible = (m.arity = p.arity AND m.params = p.params)
             RETURN count(r) AS n
         """).single()["n"]
-        print(f"  declares {declares}  overrides {overrides}")
+        # External ancestors: the parent's methods live as ExternalFunction
+        # nodes named <external-class-qn>.<method>; match by qualified_name.
+        # pyrefly: ignore[unsupported-operation]
+        overrides_ext = s.run("""
+            MATCH (child:Class)-[:INHERITS]->(e:ExternalClass)
+            WHERE e.qualified_name IS NOT NULL
+            MATCH (child)-[:DECLARES]->(m:Function)
+            MATCH (x:ExternalFunction)
+            WHERE x.qualified_name = e.qualified_name + '.' + m.name
+            MERGE (m)-[r:OVERRIDES]->(x)
+            SET r.source = 'inherits+external-signature',
+                r.sig_compatible = coalesce(x.arity, -1) = coalesce(m.arity, -2)
+            RETURN count(r) AS n
+        """).single()["n"]
+        print(f"  declares {declares}  overrides {overrides} + {overrides_ext} external")
         registers, dispatches = derive_dispatch(s, root)
         print(f"  registered_in {registers}  dispatches_to {dispatches}")
-    driver.close()
+    if graph_driver is None:
+        driver.close()
     return 0
 
 

@@ -32,7 +32,7 @@ Recovery: compute the index's identity set and delete nodes outside it.
 index carrying two project identities, so no reference resolved:
 
 | invocation | refs ∩ defs | refs with ` python bench . ` |
-|---|---|---|
+| --- | --- | --- |
 | `Push-Location bench` | 294 / 4,648 | 2,945 |
 | process cwd = `bench/` | 3,309 / 4,151 | 0 |
 

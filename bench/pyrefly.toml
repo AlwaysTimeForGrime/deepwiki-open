@@ -15,6 +15,7 @@ project-excludes = [
   "**/dist/**",
   "**/out/**",
   "**/tests/**",
+  "**/data/**",
   "**/results/**",
   "**/guardian_results/**",
   "**/typings/**",

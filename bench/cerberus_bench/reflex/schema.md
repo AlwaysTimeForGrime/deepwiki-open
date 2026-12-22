@@ -131,12 +131,79 @@ Class    (name, path)          RANGE
 Function (lang) / Class (lang) RANGE
 ```
 
+## Predicate semantics
+
+Each relationship type is a typed predicate with a declared contract. Domain
+and range are enforced by the writers' `MATCH`/`MERGE` patterns; the table below
+is the declaration of what they *may* produce. `transitivity`/`symmetry` are
+listed only where they carry meaning — every type here is directional and
+non-transitive except `CONTAINS` (transitive over `Module`/`File` nesting).
+
+| Predicate | Domain → Range | Provenance (`source`) | Tier |
+|---|---|---|---|
+| `CONTAINS` | Repository→File; File→Function\|Class\|Variable\|Chunk; Module→File\|Module; Class\|Function→Function\|Class (def-in-def) | structural + ast | 0–1 |
+| `IMPORTS` | File→File (direct only, not closure) | ast-imports | 1 |
+| `CALLS` | Function→Function | pyrefly-scip+ast | 1 |
+| `CALLS_EXTERNAL` | Function→ExternalFunction | pyrefly-scip-external / pyrefly-lsp-call-hierarchy | 1–2 |
+| `REFERENCES` | Function→Function\|Class\|Variable | pyrefly-scip+ast | 1 |
+| `REFERENCES_EXTERNAL` | Function→ExternalFunction\|ExternalClass | pyrefly-scip-external | 1 |
+| `INSTANTIATES` | Function\|Class→Class | pyrefly-scip+ast | 1 |
+| `INHERITS` | Class→Class\|ExternalClass | pyrefly-scip | 1 |
+| `DECLARES` | Class→Function (methods only; closures excluded) | ast-span | 1 |
+| `DECORATED_BY` | Function\|Class→Function\|Class\|ExternalFunction | pyrefly-scip+ast | 1 |
+| `RAISES` | Function→Class\|ExternalClass | pyrefly-scip+ast | 1 |
+| `OVERRIDES` | Function→Function | ast-span + signature match | 1 |
+| `CHUNK_OF` | Chunk→Function\|Class\|Variable | cAST span overlap | 1 |
+| `REGISTERED_IN` | Class→Class (self-registration) | ast+inherits | 2 |
+| `DISPATCHES_TO` | Function→Class (registry lookup) | ast+inherits | 2 |
+| `SIMILAR_TO` | Function—Function (undirected, GDS nodeSimilarity) | gds | 3 |
+| `CALLS_RUNTIME` | Function→Function | sys.monitoring trace | 4 |
+| `EVAL_TYPE` | Function\|ExternalFunction\|ExternalClass→Class\|ExternalClass | return-annotation | 1 |
+
+Provenance tiers: **0** structural containment, **1** static resolution
+(SCIP/AST), **2** heuristic or cross-boundary resolution (LSP, registry
+patterns — `confidence` may be `over-approximation`), **3** computed similarity
+(not a fact about the code; a measurement), **4** runtime evidence
+(`runtime_sig` import introspection, `trace` sys.monitoring call edges —
+ground truth for what executed, blind to what didn't).
+
+The same contract is stored in the relate database's ontology
+(`reflex/ontology.yaml` → `db.ontology.set`), so agents querying the graph can
+read permitted domain/range before writing Cypher.
+
+`EVAL_TYPE` edges carry `type_role`: `direct` (the annotation *is* the type),
+`union` (member of `X | Y` / `Optional` / `Union`), or `type_arg` (element or
+parameter type inside a generic — `-> list[Foo]` does not mean the function
+returns a `Foo`). Query `type_role = 'direct'` when the claim is "returns T".
+
 ## Invariants
 
 - Node identity is compiler-derived: the SCIP definition decides
   `(name, path, line_number, occurrence_index)`. Nothing is name-matched.
 - `CALLS` endpoints are in-repo only; anything without a definition is
   `CALLS_EXTERNAL` or absent.
+- `CALLS_EXTERNAL` may store **two parallel edges for one call site** — one
+  per writer (`pyrefly-scip-external`, `pyrefly-lsp-call-hierarchy`). `source`
+  is part of the edge identity, so both observations survive independently;
+  they still describe ONE dependency. The dedup key for "one dependency" is
+  the full tuple **(caller, callee, line_number, call_col)** — grouping by
+  position alone would collapse distinct calls on the same line, and if the
+  two writers resolve different targets at the same site both candidates
+  stay visible for review. Counting or blast-radius queries group by that
+  tuple and collect the sources as evidence:
+
+  ```cypher
+  MATCH (f:Function)-[r:CALLS_EXTERNAL]->(e:ExternalFunction)
+  WITH f, e, r.line_number AS line, r.call_col AS col,
+       collect(DISTINCT r.source) AS sources
+  RETURN f.name AS caller, e.qualified_name AS callee, line, col, sources
+  ```
+- `REFERENCES`/`REFERENCES_EXTERNAL` cover non-call occurrences only — call
+  sites belong to `CALLS`/`CALLS_EXTERNAL`. Module- and class-level
+  occurrences are out of scope (IMPORTS/DECLARES/INHERITS own those). The
+  separate `scip_relate.py` loader emits `FILE_REFERENCES` instead —
+  file-scoped and inclusive of call sites — so the predicate name never
+  means two things.
 - `IMPORTS` is direct import, not dependency closure.
 - `CHUNK_OF` is span overlap, not sole attribution (24% of chunks cover more
   than one function at budget 800).

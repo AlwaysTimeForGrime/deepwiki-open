@@ -2,7 +2,7 @@
 
 Sibling of ``reflex`` with a different engine: the same SCIP inputs and a
 schema subset (Repository / File / Function / Class / Variable nodes,
-CONTAINS, REFERENCES, IMPORTS edges) emitted as Cypher for the ``relate``
+CONTAINS, FILE_REFERENCES, IMPORTS edges) emitted as Cypher for the ``relate``
 CLI. Extraction reuses the reflex writers' pure functions; nothing here
 touches Neo4j.
 
@@ -32,6 +32,24 @@ CHUNK = 500
 
 # pyrefly: ignore[implicit-any-parameter]
 def project_root(index) -> Path:
+    """Resolve the filesystem root recorded in a SCIP index's metadata.
+
+    The SCIP ``project_root`` field is a URI (typically ``file://``). This
+    function validates that it is a local file URI — rejecting remote schemes
+    such as ``http`` or ``s3`` and non-local netlocs — then decodes percent
+    escapes and converts the path to a platform-native, resolved ``Path``.
+
+    Args:
+        index: A parsed ``scip_pb2.Index`` message whose
+            ``metadata.project_root`` field holds the URI to decode.
+
+    Returns:
+        The resolved absolute ``Path`` of the project root.
+
+    Raises:
+        SystemExit: If ``project_root`` is not a ``file://`` URI pointing at a
+            local host.
+    """
     uri = urlparse(index.metadata.project_root)
     if uri.scheme != "file" or uri.netloc not in ("", "localhost"):
         raise SystemExit(
@@ -42,27 +60,80 @@ def project_root(index) -> Path:
 
 # pyrefly: ignore[implicit-any-parameter]
 def q(value) -> str:
-    """Cypher literal: strings single-quoted with '' escapes, ints bare."""
+    """Render a Python value as a Cypher literal.
+
+    Cypher uses single-quoted strings with ``''`` as the escape for a literal
+    quote, and bare numbers. ``None`` maps to ``null`` and booleans map to
+    ``true``/``false``.
+
+    Args:
+        value: The value to serialize; may be ``None``, ``bool``, ``int``,
+            ``float``, ``str``, or a ``list``/``tuple``/``dict`` of those.
+
+    Returns:
+        A string containing the Cypher representation of ``value``.
+    """
     if value is None:
         return "null"
     if isinstance(value, bool):
         return "true" if value else "false"
     if isinstance(value, (int, float)):
         return str(value)
+    if isinstance(value, (list, tuple)):
+        return "[" + ", ".join(q(v) for v in value) + "]"
+    if isinstance(value, dict):
+        return (
+            "{"
+            + ", ".join(f"{k}: {q(v)}" for k, v in value.items())
+            + "}"
+        )
     return "'" + str(value).replace("'", "''") + "'"
 
 
 def row_literal(row: dict[str, object]) -> str:
+    """Serialize a single row dict as a Cypher map literal.
+
+    Produces a string of the form ``{key: value, ...}`` where each value is
+    rendered via :func:`q`, suitable for embedding in an ``UNWIND`` list.
+
+    Args:
+        row: A mapping of Cypher property names to Python values.
+
+    Returns:
+        A Cypher map literal string for the row.
+    """
     return "{" + ", ".join(f"{k}: {q(v)}" for k, v in row.items()) + "}"
 
 
 def chunks(rows: list[dict[str, object]], size: int = CHUNK):
+    """Yield successive ``size``-length slices of ``rows``.
+
+    Args:
+        rows: The list of row dicts to split.
+        size: Maximum number of rows per yielded chunk.
+
+    Yields:
+        Lists of at most ``size`` row dicts, in order.
+    """
     for i in range(0, len(rows), size):
         yield rows[i : i + size]
 
 
 def emit_unwind(rows: list[dict[str, object]], body: str) -> str:
-    """UNWIND literal-list statements, `row` bound for `body`."""
+    """Emit ``UNWIND`` statements over literal row lists.
+
+    Large row sets are split into chunks of :data:`CHUNK` so the generated
+    Cypher stays within parser limits. Each chunk becomes one
+    ``UNWIND [{...}, {...}] AS row`` statement followed by ``body``, with
+    ``row`` bound to each map literal.
+
+    Args:
+        rows: Row dicts to bind as ``row`` in the generated statements.
+        body: Cypher statement(s) to run once per row; may reference ``row``.
+
+    Returns:
+        A string of Cypher statements separated by ``;``.
+    """
     out = []
     for chunk in chunks(rows):
         out.append(f"UNWIND [{', '.join(row_literal(r) for r in chunk)}] AS row\n{body}")
@@ -70,7 +141,28 @@ def emit_unwind(rows: list[dict[str, object]], body: str) -> str:
 
 
 def build_graph(indexes: list[tuple[Path, object]]) -> tuple[str, dict[str, int]]:
-    """SCIP indexes -> (cypher script, stats)."""
+    """Build a Cypher script and statistics from parsed SCIP indexes.
+
+    For each ``(path, index)`` pair this function:
+
+    1. Resolves the project root and extracts node rows (Repository, File,
+       Function, Class, Variable) via the reflex extraction helpers.
+    2. Records non-definition occurrences that resolve to exactly one
+       definition as REFERENCES edges.
+    3. Resolves AST-level import edges among indexed Python files as
+       IMPORTS edges.
+    4. Emits ``MERGE``-based Cypher for files, symbol nodes, REFERENCES, and
+       IMPORTS.
+
+    Args:
+        indexes: List of ``(scip_path, parsed_index)`` tuples produced by
+            :func:`load_indexes`.
+
+    Returns:
+        A ``(script, stats)`` tuple where ``script`` is the full Cypher text
+        and ``stats`` maps entity names (``repos``, ``files``, ``symbols``,
+        ``references``, ``imports``, ``symbol_defs``) to their counts.
+    """
     # pyrefly: ignore[implicit-any-empty-container]
     repos, files, symbol_rows, ref_rows, import_rows = [], [], [], [], []
     symbol_defs: dict[str, list[dict[str, object]]] = {}
@@ -98,7 +190,11 @@ def build_graph(indexes: list[tuple[Path, object]]) -> tuple[str, dict[str, int]
             symbol_rows.append(row)
             symbol_defs.setdefault(row["symbol"], []).append(row)
 
-        # REFERENCES: non-definition occurrences resolving to exactly one def.
+        # FILE_REFERENCES: non-definition occurrences resolving to exactly
+        # one def. Named distinctly from reflex's REFERENCES on purpose:
+        # this edge is File-scoped and includes call sites, while reflex's
+        # REFERENCES is Function-scoped and excludes them — same predicate
+        # name would mean different things on the two loaders.
         # pyrefly: ignore[missing-attribute]
         for doc in index.documents:
             src = (root / doc.relative_path).as_posix()
@@ -162,7 +258,7 @@ def build_graph(indexes: list[tuple[Path, object]]) -> tuple[str, dict[str, int]
             """MATCH (f:File {path: row.src})
                MATCH (n {name: row.name, path: row.path,
                          line_number: row.tline, occurrence_index: row.occ})
-               MERGE (f)-[r:REFERENCES {line_number: row.line, column: row.col}]->(n)""",
+               MERGE (f)-[r:FILE_REFERENCES {line_number: row.line, column: row.col}]->(n)""",
         )
     )
 
@@ -188,6 +284,22 @@ def build_graph(indexes: list[tuple[Path, object]]) -> tuple[str, dict[str, int]
 
 
 def load_indexes(paths: list[Path]) -> list[tuple[Path, object]]:
+    """Parse and validate SCIP index files from disk.
+
+    Each file is read as bytes, parsed into a ``scip_pb2.Index`` protobuf,
+    and checked for internal consistency via
+    :func:`cerberus_bench.reflex.indexcheck.require_consistent`.
+
+    Args:
+        paths: Filesystem paths to ``.scip`` index files.
+
+    Returns:
+        A list of ``(path, index)`` tuples in the same order as ``paths``.
+
+    Raises:
+        SystemExit: Propagated from ``require_consistent`` when an index's
+            references mostly fail to resolve to definitions.
+    """
     out = []
     for path in paths:
         # pyrefly: ignore[missing-attribute]
@@ -199,6 +311,20 @@ def load_indexes(paths: list[Path]) -> list[tuple[Path, object]]:
 
 
 def main() -> int:
+    """Command-line entry point for the SCIP-to-Relate loader.
+
+    Parses arguments, loads the requested SCIP indexes, builds the Cypher
+    graph script, prints summary statistics, and either writes the script to
+    a file (``--out``), pipes it into ``relate query`` (``--write``), or —
+    with neither flag — prints a dry-run notice.
+
+    Args:
+        None (reads ``sys.argv``).
+
+    Returns:
+        Process exit code: ``0`` on success or dry run, otherwise the exit
+        code returned by the ``relate`` subprocess.
+    """
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--scip", type=Path, action="append", required=True)
     ap.add_argument(
