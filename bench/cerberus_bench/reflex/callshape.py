@@ -31,6 +31,18 @@ from .positions import callee_token_pos
 
 ROOT = REPO / "bench"  # overridden by --root
 
+CALLSHAPE_UPDATE = """
+UNWIND $rows AS row
+MATCH (f:Function {path: row.path, line_number: row.caller_line})
+MATCH (f)-[r]->()
+WHERE type(r) IN ['CALLS', 'CALLS_EXTERNAL']
+    AND r.line_number = row.call_line AND r.call_col = row.call_col
+SET r.arg_count = row.arg_count, r.kw_count = row.kw_count,
+    r.kw_names = row.kw_names,
+    r.star_args = row.star_args, r.receiver_kind = row.receiver_kind
+RETURN count(r) AS n
+"""
+
 
 # pyrefly: ignore[missing-attribute]
 def receiver_kind(func: ast.expr) -> str:
@@ -112,20 +124,10 @@ def call_shapes(tree: ast.AST) -> dict[tuple[int, int], dict[str, object]]:
     return shapes
 
 
-def main(argv: list[str] | None = None, *, graph_driver: Any = None) -> int:
-    """Walk the tree, compute call shapes, and stamp them on CALLS edges."""
-    global ROOT
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--root", type=Path, default=None)
-    ap.add_argument("--write", action="store_true")
-    args = ap.parse_args(argv)
-    if args.root:
-        # pyrefly: ignore[bad-assignment]
-        ROOT = args.root if args.root.is_absolute() else REPO / args.root
-
-    # caller def line per source line, same convention as calls.py
+def shape_rows(root: Path) -> list[dict[str, Any]]:
+    """Compute the rows consumed by ``CALLSHAPE_UPDATE`` for one root."""
     rows = []
-    for py in sorted(ROOT.rglob("*.py")):
+    for py in sorted(root.rglob("*.py")):
         if any(p in {".venv", "__pycache__", "_build", "data"} for p in py.parts):
             continue
         try:
@@ -159,6 +161,21 @@ def main(argv: list[str] | None = None, *, graph_driver: Any = None) -> int:
                     **shape,
                 }
             )
+    return rows
+
+
+def main(argv: list[str] | None = None, *, graph_driver: Any = None) -> int:
+    """Walk the tree, compute call shapes, and stamp them on CALLS edges."""
+    global ROOT
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--root", type=Path, default=None)
+    ap.add_argument("--write", action="store_true")
+    args = ap.parse_args(argv)
+    if args.root:
+        # pyrefly: ignore[bad-assignment]
+        ROOT = args.root if args.root.is_absolute() else REPO / args.root
+
+    rows = shape_rows(ROOT)
     print(f"call sites with shapes: {len(rows)}")
     if not args.write:
         return 0
@@ -172,17 +189,7 @@ def main(argv: list[str] | None = None, *, graph_driver: Any = None) -> int:
         for i in range(0, len(rows), 500):
             # pyrefly: ignore[unsupported-operation]
             stamped += s.run(
-                """
-                UNWIND $rows AS row
-                MATCH (f:Function {path: row.path, line_number: row.caller_line})
-                MATCH (f)-[r]->()
-                WHERE type(r) IN ['CALLS', 'CALLS_EXTERNAL']
-                    AND r.line_number = row.call_line AND r.call_col = row.call_col
-                SET r.arg_count = row.arg_count, r.kw_count = row.kw_count,
-                    r.kw_names = row.kw_names,
-                    r.star_args = row.star_args, r.receiver_kind = row.receiver_kind
-                RETURN count(r) AS n
-            """,
+                CALLSHAPE_UPDATE,
                 rows=rows[i : i + 500],
             ).single()["n"]
     print("edges stamped:", stamped)
