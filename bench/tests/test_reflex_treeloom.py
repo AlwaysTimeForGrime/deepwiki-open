@@ -1,0 +1,250 @@
+"""Treeloom analyzer capture, replay, binding, and evidence application."""
+
+from __future__ import annotations
+
+import json
+from dataclasses import replace
+from pathlib import Path
+
+import pytest
+
+from cerberus_bench.reflex.analyzers import (
+    AnalyzerRequest,
+    SourceSnapshot,
+    apply_evidence,
+    bind_evidence,
+)
+from cerberus_bench.reflex.publish import normalize_view
+from cerberus_bench.reflex.treeloom_adapter import TreeloomAdapter
+from cerberus_bench.reflex.view import GraphView, Node, UpsertEdge, UpsertNode, file_key, repo_key, symbol_key
+
+FIXTURE = Path(__file__).parent / "fixtures" / "reflex_analyzer"
+FLOW = FIXTURE / "flow.py"
+
+
+def snapshot() -> SourceSnapshot:
+    return SourceSnapshot.from_root(FIXTURE, project="reflex-analyzer-fixture")
+
+
+def request() -> AnalyzerRequest:
+    return AnalyzerRequest(
+        snapshot=snapshot(),
+        capabilities=("call-candidates", "control-flow", "def-use"),
+        producer_config={"layers": ("cfg", "calls", "dfg")},
+        execution_budget_seconds=10.0,
+    )
+
+
+def function_rows() -> list[tuple[str, int]]:
+    rows = []
+    for index, line in enumerate(FLOW.read_text(encoding="utf-8").splitlines(), start=1):
+        stripped = line.strip()
+        if stripped.startswith("def "):
+            rows.append((stripped.removeprefix("def ").split("(", 1)[0], index))
+    return rows
+
+
+def base_view() -> tuple[GraphView, str]:
+    root = FIXTURE.resolve()
+    source = snapshot()
+    nodes = {
+        repo_key(root.as_posix()): Node(
+            frozenset({"Repository"}),
+            {"path": root.as_posix(), "name": root.name, "is_dependency": False},
+        )
+    }
+    ops = []
+    for item in source.files:
+        absolute = (root / item.path).as_posix()
+        key = file_key(absolute)
+        nodes[key] = Node(
+            frozenset({"File"}),
+            {
+                "path": absolute,
+                "name": Path(item.path).name,
+                "relative_path": item.path,
+                "language": "python",
+                "is_dependency": False,
+            },
+        )
+    rows = sorted(function_rows(), key=lambda item: (item[1], item[0]))
+    rel = "flow.py"
+    absolute = (root / rel).as_posix()
+    function_keys = {}
+    for occ, (name, line) in enumerate(rows, start=1):
+        key = symbol_key("Function", name, absolute, line, occ)
+        function_keys[(name, line)] = key
+        ops.append(
+            UpsertNode(
+                key,
+                frozenset({"Function"}),
+                {
+                    "name": name,
+                    "path": absolute,
+                    "relative_path": rel,
+                    "line_number": line,
+                    "end_line": line + 1,
+                    "occurrence_index": occ,
+                    "lang": "python",
+                    "is_dependency": False,
+                },
+            )
+        )
+    ops.append(
+        UpsertEdge(
+            ("CALLS", function_keys[("outer", 5)], function_keys[("helper", 1)], 10, 11, "fixture"),
+            "CALLS",
+            function_keys[("outer", 5)],
+            function_keys[("helper", 1)],
+            {"line_number": 10, "call_col": 11, "source": "fixture"},
+        )
+    )
+    fingerprint = source.source_fingerprint
+    revision = "test-revision-" + fingerprint[:16]
+    ops.append(
+        UpsertNode(
+            ("ReflexRevision", revision),
+            frozenset({"ReflexRevision"}),
+            {
+                "revision": revision,
+                "root": root.as_posix(),
+                "source_fingerprint": fingerprint,
+                "runtime_status": "pending",
+            },
+        )
+    )
+    return GraphView.from_records(nodes, {}).apply(*ops), revision
+
+
+def claim(batch, relation, detail=None):
+    return next(
+        claim
+        for claim in batch.claims
+        if claim.relation == relation and (detail is None or claim.detail == detail)
+    )
+
+
+def test_capture_is_source_bound_portable_and_reports_partial_coverage() -> None:
+    artifact = TreeloomAdapter().capture(request())
+
+    assert artifact.analyzer == "treeloom"
+    assert artifact.analyzer_version == "0.9.0"
+    assert artifact.source_fingerprint == snapshot().source_fingerprint
+    assert artifact.outcome == "partial"
+    assert artifact.coverage["attempted"] == ["bad.py", "flow.py"]
+    assert artifact.coverage["analyzed"] == ["flow.py"]
+    assert artifact.coverage["failed"] == ["bad.py"]
+    assert artifact.coverage["skipped"] == []
+    assert artifact.environment_fingerprint != artifact.config_fingerprint
+    assert artifact.raw_payload_digest
+    serialized = json.dumps(artifact.raw_payload, sort_keys=True)
+    assert str(FIXTURE.resolve()) not in serialized
+    assert "flow.py" in serialized
+
+
+def test_saved_artifact_replays_without_treeloom_and_projects_source_spans(monkeypatch) -> None:
+    adapter = TreeloomAdapter()
+    artifact = adapter.capture(request())
+    replay = type(artifact).from_dict(json.loads(json.dumps(artifact.to_dict())))
+
+    def explode(*args, **kwargs):  # pragma: no cover - must never be called
+        raise AssertionError("replay invoked upstream Treeloom")
+
+    monkeypatch.setattr("cerberus_bench.reflex.treeloom_adapter.CPGBuilder", explode)
+    batch = adapter.normalize(replay, snapshot())
+    assert adapter.normalize(artifact, snapshot()).canonical() == batch.canonical()
+
+    kinds = {item.relation for item in batch.claims}
+    assert {"CALL_CANDIDATE", "CONTROL_FLOW", "DEF_USE"} <= kinds
+    assert claim(batch, "CONTROL_FLOW", "branches_to")
+    assert tuple(item.id for item in batch.claims) == tuple(sorted(item.id for item in batch.claims))
+
+    multiline_call = next(
+        endpoint
+        for endpoint in batch.endpoints
+        if endpoint.kind == "call" and endpoint.name == "helper" and endpoint.span and endpoint.span.end_line == 12
+    )
+    assert multiline_call.span.start_line == 10
+    assert multiline_call.span.end_byte > multiline_call.span.start_byte
+
+    source_bytes = FLOW.read_bytes()
+    variable = next(endpoint for endpoint in batch.endpoints if endpoint.kind == "variable" and endpoint.name == "xé")
+    assert source_bytes[variable.span.start_byte : variable.span.end_byte] == "xé".encode()
+    outer = next(endpoint for endpoint in batch.endpoints if endpoint.kind == "function" and endpoint.name == "outer")
+    assert variable.owner == outer.id
+    assert batch.diagnostics["missing_positions"] == 0
+    assert batch.coverage["analyzed"] == ["flow.py"]
+
+
+def test_normalization_is_independent_of_vendor_iteration_order() -> None:
+    adapter = TreeloomAdapter()
+    artifact = adapter.capture(request())
+    reordered = json.loads(json.dumps(artifact.to_dict()))
+    reordered["raw_payload"]["nodes"] = list(reversed(reordered["raw_payload"]["nodes"]))
+    reordered["raw_payload"]["edges"] = list(reversed(reordered["raw_payload"]["edges"]))
+    first = adapter.normalize(artifact, snapshot()).canonical()
+    second = adapter.normalize(type(artifact).from_dict(reordered), snapshot()).canonical()
+    assert first == second
+
+
+def test_bind_evidence_matches_declarations_and_preserves_unresolved_and_ambiguous() -> None:
+    adapter = TreeloomAdapter()
+    batch = adapter.normalize(adapter.capture(request()), snapshot())
+    view, revision = base_view()
+
+    bound = bind_evidence(view, revision, snapshot(), batch)
+
+    endpoints = {endpoint.id: endpoint for endpoint in batch.endpoints}
+    helper = next(item for item in endpoints.values() if item.kind == "function" and item.name == "helper")
+    call = next(item for item in endpoints.values() if item.kind == "call")
+    assert bound.bindings[helper.id].status == "matched"
+    assert bound.bindings[helper.id].node_key is not None
+    assert bound.bindings[call.id].status == "unresolved"
+
+    same = next(item for item in endpoints.values() if item.kind == "function" and item.name == "same")
+    imprecise = replace(same, id="treeloom:imprecise-same", span=None)
+    rebound_batch = replace(batch, endpoints=tuple(list(batch.endpoints) + [imprecise]))
+    rebound = bind_evidence(view, revision, snapshot(), rebound_batch)
+    assert rebound.bindings[imprecise.id].status == "ambiguous"
+    assert len(rebound.bindings[imprecise.id].candidates) == 2
+
+    wrong = replace(snapshot(), source_fingerprint="wrong")
+    with pytest.raises(ValueError, match="source fingerprint"):
+        bind_evidence(view, revision, wrong, batch)
+    with pytest.raises(ValueError, match="revision"):
+        bind_evidence(view, "other-revision", snapshot(), batch)
+
+
+def test_apply_evidence_is_idempotent_and_preserves_base_facts() -> None:
+    adapter = TreeloomAdapter()
+    batch = adapter.normalize(adapter.capture(request()), snapshot())
+    view, revision = base_view()
+    before_edges = {
+        key: edge for key, edge in view.edges().items() if not edge.type.startswith("EVIDENCE")
+    }
+    bound = bind_evidence(view, revision, snapshot(), batch)
+
+    enriched = apply_evidence(view, revision, bound)
+    twice = apply_evidence(enriched, revision, bind_evidence(enriched, revision, snapshot(), batch))
+
+    assert normalize_view(twice) == normalize_view(enriched)
+    assert before_edges
+    for key, edge in before_edges.items():
+        assert enriched.edges()[key] == edge
+    evidence_nodes = [node for node in enriched.nodes().values() if "ReflexEvidence" in node.labels]
+    assert evidence_nodes
+    assert all(node.props["producer"] == "treeloom" for node in evidence_nodes)
+    assert all(node.props["revision"] == revision for node in evidence_nodes)
+    assert not any("broken" in node.props.get("name", "") for node in enriched.nodes().values())
+    endpoint_edges = [edge for edge in enriched.edges().values() if edge.type == "EVIDENCE_ENDPOINT"]
+    assert endpoint_edges
+    assert {edge.props["role"] for edge in endpoint_edges} >= {"subject", "object", "owner"}
+
+    payload = json.loads(evidence_nodes[0].props["payload"])
+    assert payload["raw_ref"]
+    explanations = [
+        node
+        for node in evidence_nodes
+        if node.props["relation"] == "DEF_USE" and "xé" in node.props["payload"]
+    ]
+    assert explanations
