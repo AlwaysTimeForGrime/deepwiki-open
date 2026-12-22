@@ -1,0 +1,138 @@
+"""Comparison-input and canonical-equality tests for analyzer/workspace evaluation."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import relate
+
+from cerberus_bench.reflex.comparison import (
+    ComparisonInputs,
+    canonical_rows,
+    compare_rebuilds,
+    coverage_report,
+    source_manifest,
+)
+from cerberus_bench.reflex.lsp_script import ScriptedLsp
+from cerberus_bench.reflex.relate_session import connect
+from cerberus_bench.reflex import pipeline, publish
+from test_reflex_pilot_local import FIXTURE, make_index
+
+
+def _write_inputs(tmp_path: Path):
+    root = FIXTURE.resolve()
+    scip = tmp_path / "index.scip"
+    scip.write_bytes(make_index(root).SerializeToString())
+    lsp = tmp_path / "lsp.json"
+    lsp.write_text(json.dumps({"functions": {}}), encoding="utf-8")
+    base = tmp_path / "base.rl"
+    inputs = ComparisonInputs(
+        root=root,
+        manifest=source_manifest(root),
+        scip=scip,
+        lsp_script=lsp,
+        base=base,
+    )
+    return inputs
+
+
+def test_source_manifest_is_explicit_stable_and_content_bound(tmp_path: Path) -> None:
+    root = FIXTURE.resolve()
+    manifest = source_manifest(root)
+    assert manifest == source_manifest(root)
+    assert tuple(row["path"] for row in manifest) == ("alpha.py", "beta.py", "gamma.py")
+    assert all(row["sha256"] and row["bytes"] > 0 for row in manifest)
+
+    altered = tmp_path / "root"
+    altered.mkdir()
+    for row in manifest:
+        (altered / row["path"]).write_bytes((root / row["path"]).read_bytes())
+    assert source_manifest(altered) == manifest
+    beta = altered / "beta.py"
+    beta.write_text(beta.read_text(encoding="utf-8") + "\n", encoding="utf-8")
+    assert source_manifest(altered) != manifest
+
+
+def test_canonical_rows_exclude_engine_ids_and_preserve_duplicate_counts() -> None:
+    db = relate.connect(":memory:")
+    try:
+        db.execute("CREATE (f:Function {name:'f', path:'p.py', line_number:1, occurrence_index:0})").consume()
+        db.execute("CREATE (g:Function {name:'g', path:'p.py', line_number:2, occurrence_index:0})").consume()
+        db.execute(
+            "MATCH (a:Function {name:'f'}), (b:Function {name:'g'}) "
+            "CREATE (a)-[:CALLS {line_number:3, source:'one'}]->(b), "
+            "(a)-[:CALLS {line_number:3, source:'one'}]->(b)"
+        ).consume()
+        relate_rows = list(
+            db.execute(
+                "MATCH (a)-[r:CALLS]->(b) RETURN a AS node, r AS edge, "
+                "elementId(a) AS engine_id, r.source AS source"
+            )
+        )
+    finally:
+        db.close()
+
+    ocg_rows = [
+        {
+            "node": {
+                "id": 900 + index,
+                "labels": ["Function"],
+                "properties": {"name": "f", "path": "p.py", "line_number": 1, "occurrence_index": 0},
+            },
+            "edge": {
+                "id": 800 + index,
+                "start_node_id": 900 + index,
+                "end_node_id": 42,
+                "type": "CALLS",
+                "properties": {"line_number": 3, "source": "one"},
+            },
+            "engine_id": f"ocg-{index}",
+            "source": "one",
+        }
+        for index in range(2)
+    ]
+
+    assert canonical_rows(relate_rows) == canonical_rows(ocg_rows)
+    assert len(canonical_rows(ocg_rows)) == 2
+    assert len(set(canonical_rows(ocg_rows))) == 1  # duplicates survive canonical sorting
+
+
+def test_matching_inputs_rebuild_twice_with_same_content_coverage_and_timings(tmp_path: Path) -> None:
+    inputs = _write_inputs(tmp_path)
+
+    report = compare_rebuilds(inputs)
+
+    assert report["equal_content"] is True
+    assert report["equal_coverage"] is True
+    assert report["first"]["revision"] == report["second"]["revision"]
+    for side in ("first", "second"):
+        assert report[side]["workspace_seconds"] > 0
+        assert report[side]["publication_seconds"] is None
+        assert report[side]["wall_seconds"] > report[side]["workspace_seconds"]
+        assert report[side]["stage_timings"]["verify"] > 0
+        assert report[side]["coverage"]["edge_types"]["CALLS"] == 3
+    assert inputs.scip.is_file() and inputs.lsp_script.is_file()
+    assert not inputs.base.exists()  # comparison is side-effect free unless publication is requested
+
+
+def test_comparison_can_publish_baseline_once_with_separate_publication_time(tmp_path: Path) -> None:
+    inputs = _write_inputs(tmp_path)
+
+    report = compare_rebuilds(inputs, publish_first=True)
+
+    assert inputs.base.is_file()
+    assert report["first"]["publication_seconds"] is not None
+    assert report["second"]["publication_seconds"] is None
+    with connect(inputs.base) as db:
+        published = publish.read_view(db)
+    rebuilt, _ = pipeline.rebuild(
+        inputs.root,
+        inputs.scip,
+        lambda: ScriptedLsp(inputs.lsp_script),
+        parallel=False,
+    )
+    stamped, revision = pipeline.stamp_revision(rebuilt, inputs.root)
+    assert revision == report["first"]["revision"]
+    assert publish.normalize_view(published) == publish.normalize_view(stamped)
+    assert coverage_report(published) == report["first"]["coverage"]
