@@ -65,6 +65,7 @@ class TreeloomAdapter:
         for item in request.snapshot.files:
             if item.path in attempted:
                 builder.add_source(item.content, item.path, "python")
+        raw: dict[str, Any]
         try:
             graph = builder.build()
             raw = json.loads(to_json(graph))
@@ -317,3 +318,6 @@ class TreeloomAdapter:
             base_revision=artifact.base_revision,
             measurements=measurements,
         )
+
+
+__all__ = ["TreeloomAdapter"]

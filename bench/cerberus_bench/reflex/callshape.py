@@ -24,8 +24,8 @@ import os
 from pathlib import Path
 from typing import Any
 
-from neo4j import GraphDatabase
-
+from ._neo4j import GraphDriver, open_driver, single_int
+from ._sources import iter_python_files, parse_python_ast
 from .paths import REPO
 from .positions import callee_token_pos
 
@@ -127,14 +127,9 @@ def call_shapes(tree: ast.AST) -> dict[tuple[int, int], dict[str, object]]:
 def shape_rows(root: Path) -> list[dict[str, Any]]:
     """Compute the rows consumed by ``CALLSHAPE_UPDATE`` for one root."""
     rows = []
-    for py in sorted(root.rglob("*.py")):
-        if any(p in {".venv", "__pycache__", "_build", "data"} for p in py.parts):
-            continue
-        try:
-            text = py.read_text(encoding="utf-8")
-            # pyrefly: ignore[missing-attribute]
-            tree = ast.parse(text)
-        except (OSError, SyntaxError):
+    for py in iter_python_files(root):
+        tree = parse_python_ast(py)
+        if tree is None:
             continue
         spans: dict[int, int] = {}
         # pyrefly: ignore[missing-attribute]
@@ -164,7 +159,7 @@ def shape_rows(root: Path) -> list[dict[str, Any]]:
     return rows
 
 
-def main(argv: list[str] | None = None, *, graph_driver: Any = None) -> int:
+def main(argv: list[str] | None = None, *, graph_driver: GraphDriver | None = None) -> int:
     """Walk the tree, compute call shapes, and stamp them on CALLS edges."""
     global ROOT
     ap = argparse.ArgumentParser()
@@ -180,21 +175,17 @@ def main(argv: list[str] | None = None, *, graph_driver: Any = None) -> int:
     if not args.write:
         return 0
 
-    d = graph_driver if graph_driver is not None else GraphDatabase.driver(
-        os.environ["NEO4J_URI"],
-        auth=(os.environ["NEO4J_USERNAME"], os.environ["NEO4J_PASSWORD"]),
-    )
-    stamped = 0
-    with d.session(database="neo4j") as s:
-        for i in range(0, len(rows), 500):
-            # pyrefly: ignore[unsupported-operation]
-            stamped += s.run(
-                CALLSHAPE_UPDATE,
-                rows=rows[i : i + 500],
-            ).single()["n"]
-    print("edges stamped:", stamped)
-    if graph_driver is None:
-        d.close()
+    with open_driver(graph_driver) as d:
+        stamped = 0
+        with d.session(database="neo4j") as s:
+            for i in range(0, len(rows), 500):
+                stamped += single_int(
+                    s.run(
+                        CALLSHAPE_UPDATE,
+                        rows=rows[i : i + 500],
+                    )
+                )
+        print("edges stamped:", stamped)
     return 0
 
 

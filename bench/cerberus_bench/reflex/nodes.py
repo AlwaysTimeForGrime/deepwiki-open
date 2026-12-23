@@ -13,11 +13,8 @@ import os
 import re
 from pathlib import Path
 
-from neo4j import GraphDatabase
-
 from .indexcheck import require_consistent
 from .paths import REPO
-from .scipgen import validate_index
 
 # `label_of` classifies from the SCIP symbol grammar, which only distinguishes
 # these three for Python definitions; pyrefly emits UnspecifiedKind for the rest.
@@ -90,7 +87,7 @@ def occ_range(occ) -> tuple[int, int, int]:
     single-line span.
 
     Args:
-        occ: A SCIP occurrence protobuf message.
+        occ: A decoded SCIP occurrence record.
 
     Returns:
         Tuple of (line, column, end_line), all 1-based.
@@ -110,7 +107,7 @@ def extract_nodes(index, root: Path) -> tuple[list[dict], dict[str, str]]:
     same-position symbols via an occurrence index.
 
     Args:
-        index: A parsed SCIP :class:`Index` protobuf.
+        index: A decoded SCIP domain index.
         root: Project root directory used to resolve relative paths to
             absolute posix paths.
 
@@ -171,7 +168,9 @@ def main() -> int:
     # cleanly with zero documents, and a valid index of the wrong project
     # parses with plenty — either would make reconciliation treat every live
     # definition as stale.
-    index = validate_index(args.scip, root, None)
+    from .adapters.scip.decode import PyreflyScipDecoder
+
+    index = PyreflyScipDecoder().decode(args.scip, expected_root=root)
     require_consistent(index, str(args.scip))
 
     rows, files = extract_nodes(index, root)
@@ -182,6 +181,8 @@ def main() -> int:
     print("files:", len(files))
     if not args.write:
         return 0
+
+    from neo4j import GraphDatabase
 
     d = GraphDatabase.driver(
         os.environ["NEO4J_URI"],

@@ -1,0 +1,218 @@
+"""Capture and reconcile optional runtime evidence for a published revision."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import sys
+from collections.abc import Mapping, Sequence
+from pathlib import Path
+from typing import Any
+
+from ...app.pipeline.working_graph import GraphView
+from ...ports.graph.reader import GraphReader
+from ...ports.runtime.probe import RuntimeProbe
+from .binding import (
+    _record,
+    _require_revision,
+    evidence_record,
+    require_revision,
+    require_stamped,
+    revision_of,
+    working_copy,
+)
+from .proposals import apply_proposal
+from .signatures import apply_signatures, audit_arity
+from .trace import apply_trace
+
+
+def manifest_fingerprint(entries: list[dict[str, Any]]) -> str:
+    """Fingerprint root-relative source manifest entries portably."""
+    canonical = sorted(
+        (
+            {
+                "path": str(entry["path"]).replace("\\", "/"),
+                "sha256": entry["sha256"],
+                "bytes": int(entry["bytes"]),
+            }
+            for entry in entries
+        ),
+        key=lambda entry: entry["path"],
+    )
+    payload = json.dumps(
+        canonical,
+        sort_keys=True,
+        ensure_ascii=False,
+        separators=(",", ":"),
+        allow_nan=False,
+    )
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+def indexed_python_files(view: GraphReader) -> list[tuple[str, str | None]]:
+    """Select the Python files that belong to the graph's indexed source set."""
+    return sorted(
+        (
+            (node.props["path"], node.props.get("relative_path"))
+            for node in view.nodes().values()
+            if "File" in node.labels
+            and node.props.get("path", "").endswith(".py")
+        ),
+        key=lambda item: item[0],
+    )
+
+
+def source_fingerprints(view: GraphReader) -> tuple[str | None, str]:
+    """Read each source once for portable manifests and legacy stamps."""
+    entries = []
+    legacy = hashlib.sha256()
+    portable = True
+    for path, relative in indexed_python_files(view):
+        payload = Path(path).read_bytes()
+        digest = hashlib.sha256(payload)
+        legacy.update(json.dumps(path).encode("utf-8"))
+        legacy.update(digest.digest())
+        if not relative:
+            portable = False
+            continue
+        entries.append(
+            {
+                "path": relative,
+                "sha256": digest.hexdigest(),
+                "bytes": len(payload),
+            }
+        )
+    return (manifest_fingerprint(entries) if portable else None), legacy.hexdigest()
+
+
+_source_fingerprints = source_fingerprints
+
+
+def source_fingerprint(view: GraphReader) -> str:
+    portable, _legacy = source_fingerprints(view)
+    if portable is None:
+        raise ValueError("cannot fingerprint a File node without relative_path")
+    return portable
+
+
+def _trace_capture(
+    runtime_probe: Any, root: Path, workload: Sequence[str]
+) -> tuple[list[dict[str, Any]], int]:
+    for name in ("capture_trace", "capture"):
+        capture = getattr(runtime_probe, name, None)
+        if callable(capture):
+            return capture(root, list(workload))
+    raise TypeError("runtime probe does not provide trace capture")
+
+
+def _signature_probe(
+    runtime_probe: Any, python: str, names: Sequence[str]
+) -> Mapping[str, Mapping[str, Any]]:
+    for name in ("resolve_signatures", "probe_signatures", "worker_resolve"):
+        resolve = getattr(runtime_probe, name, None)
+        if callable(resolve):
+            return resolve(python, list(names))
+    raise TypeError("runtime probe does not provide signature resolution")
+
+
+def capture_artifact(
+    view: GraphReader,
+    *,
+    workload: Sequence[str] | None = None,
+    signatures: bool = False,
+    python: str = sys.executable,
+    runtime_probe: RuntimeProbe | None = None,
+    runtime_capture: RuntimeProbe | None = None,
+) -> dict[str, Any]:
+    """Capture trace and/or signatures after validating source fingerprints."""
+    require_stamped(view)
+    _key, revision = revision_of(view)
+    if revision.props.get("revision") != view.base_revision().revision:
+        raise ValueError("published revision node does not match the base revision")
+    before = source_fingerprints(view)
+    expected = revision.props.get("source_fingerprint")
+    if not isinstance(expected, str) or expected not in before:
+        raise ValueError("source files differ from the published revision")
+    workload_list = list(workload or [])
+    if not workload_list and not signatures:
+        raise ValueError("capture requires a workload after -- or --signatures")
+    artifact: dict[str, Any] = {"revision": revision.props["revision"]}
+    probe = runtime_probe if runtime_probe is not None else runtime_capture
+    if workload_list:
+        if probe is None:
+            raise ValueError("trace capture requires a runtime probe")
+        rows, code = _trace_capture(probe, Path(revision.props["root"]), workload_list)
+        artifact.update(rows=rows, workload=workload_list, exit_code=code)
+    if signatures:
+        names = sorted(
+            {
+                node.props["qualified_name"]
+                for node in view.nodes().values()
+                if node.labels & {"ExternalClass", "ExternalFunction"}
+                and node.props.get("qualified_name")
+            }
+        )
+        if names:
+            if probe is None:
+                raise ValueError("signature capture requires a runtime probe")
+            found = _signature_probe(probe, python, names)
+        else:
+            found = {}
+        artifact["signatures"] = {
+            name: found.get(name, {"runtime_status": "unresolved"})
+            for name in names
+        }
+    try:
+        after = source_fingerprints(view)
+    except OSError as exc:
+        raise ValueError("source changed during runtime capture") from exc
+    if after != before:
+        raise ValueError("source changed during runtime capture")
+    return artifact
+
+
+capture = capture_artifact
+
+
+def apply_evidence(
+    view: GraphReader,
+    *,
+    trace_artifact: Mapping[str, Any] | None = None,
+    proposal_artifact: Mapping[str, Any] | None = None,
+    apply_signatures_fn: Any = None,
+) -> GraphView:
+    """Apply a runtime trace/signatures artifact and optional proposal."""
+    working = working_copy(view)
+    if trace_artifact is not None:
+        if "rows" in trace_artifact:
+            working = apply_trace(working, trace_artifact)
+        if "signatures" in trace_artifact:
+            if apply_signatures_fn is None:
+                working = apply_signatures(working, trace_artifact)
+            else:
+                working = apply_signatures_fn(working, trace_artifact)
+        if "rows" not in trace_artifact and "signatures" not in trace_artifact:
+            raise ValueError("runtime artifact has neither rows nor signatures")
+    if proposal_artifact is not None:
+        working = apply_proposal(working, proposal_artifact)
+    return working
+
+
+__all__ = [
+    "apply_evidence",
+    "apply_proposal",
+    "apply_signatures",
+    "apply_trace",
+    "audit_arity",
+    "capture",
+    "capture_artifact",
+    "evidence_record",
+    "indexed_python_files",
+    "manifest_fingerprint",
+    "require_revision",
+    "require_stamped",
+    "revision_of",
+    "source_fingerprint",
+    "source_fingerprints",
+    "working_copy",
+]

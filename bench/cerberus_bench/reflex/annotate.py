@@ -151,7 +151,7 @@ def main() -> int:
         rows = rows[: args.limit]
 
     client = OpenAI()
-    sources: dict[str, list[str]] = {}
+    sources: dict[Path, list[str]] = {}
     sha = prompt_sha()
 
     # pyrefly: ignore[implicit-any-type-argument]
@@ -159,13 +159,11 @@ def main() -> int:
         path = Path(row["path"])
         if path not in sources:
             try:
-                # pyrefly: ignore[unsupported-operation]
                 sources[path] = path.read_text(
                     encoding="utf-8", errors="replace"
                 ).splitlines()
             except OSError:
                 return None
-        # pyrefly: ignore[bad-index]
         lines = sources[path]
         start, end = row["line"], row["end_line"] or row["line"]
         body = "\n".join(lines[start - 1 : end])

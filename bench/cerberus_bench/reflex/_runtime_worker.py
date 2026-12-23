@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import sys
+from contextlib import redirect_stdout
 from pathlib import Path
 
 # This file lives in <repo>/bench/cerberus_bench/reflex/ — put bench/ on the
@@ -33,7 +34,8 @@ def main() -> int:
             continue
         try:
             qn = json.loads(line)["qn"]
-            result = {"qn": qn, **probe(qn)}
+            with redirect_stdout(sys.stderr):
+                result = {"qn": qn, **probe(qn)}
         except Exception as exc:  # a bad request must not kill the worker
             result = {"qn": line, "runtime_status": f"worker-error: {exc}"}
         out.write(json.dumps(result) + "\n")

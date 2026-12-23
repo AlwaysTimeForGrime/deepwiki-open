@@ -7,8 +7,6 @@ project:
     - "docs/archive/**"
     - "docs/scratchpad/**"
     - "results/**"
-    # Timestamped reflex experiment records are evidence artifacts, not site pages.
-    - "bench/cerberus_bench/reflex/rounds/**"
     # The root agent router is CommonMark, not published site content.
     - "AGENTS.md"
     # OpenWiki owns its generated pages and metadata/routing lifecycle.

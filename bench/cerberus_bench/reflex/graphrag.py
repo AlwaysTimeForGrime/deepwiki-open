@@ -213,9 +213,7 @@ def main() -> int:
     ap.add_argument("--questions", required=True)
     ap.add_argument("--top-k", type=int, default=30)
     ap.add_argument("--embedder", choices=sorted(MODELS), default="voyage")
-    ap.add_argument(
-        "--index", default=VECTOR_INDEX, help="vector index to read"
-    )
+    ap.add_argument("--index", default=VECTOR_INDEX, help="vector index to read")
     ap.add_argument("--save-hits", default=None, help="write per-question hits as JSON")
     ap.add_argument(
         "--rerank",
@@ -235,21 +233,20 @@ def main() -> int:
 
     model, provider, prop = MODELS[args.embedder]
     index = args.index or VECTOR_INDEX
-    token = (
-        os.environ[args.token_env or "OPENAI_API_KEY"]
-        if provider == "openai"
-        else ""
-    )
     questions = json.loads(Path(args.questions).read_text(encoding="utf-8"))
     driver = GraphDatabase.driver(
         os.environ["NEO4J_URI"],
         auth=(os.environ["NEO4J_USERNAME"], os.environ["NEO4J_PASSWORD"]),
     )
-    embedder = (
-        GenAIEmbedder(driver, token, model)
-        if provider == "openai"
-        else ProviderEmbedder(provider, model)
+    indexes, _, _ = driver.execute_query(
+        "SHOW VECTOR INDEXES YIELD name, labelsOrTypes, properties "
+        "WHERE name = $index RETURN labelsOrTypes, properties",
+        index=index,
+        database_="neo4j",
     )
+    if not any(row["labelsOrTypes"] == ["Chunk"] and row["properties"] == [prop] for row in indexes):
+        driver.close()
+        raise SystemExit(f"index {index} must index Chunk.{prop} for --embedder {args.embedder}")
 
     # A vector index is only valid for the model that produced its vectors.
     # Two generations coexisted while the models were compared; reading an index
@@ -259,14 +256,20 @@ def main() -> int:
         f"RETURN DISTINCT c.{prop}_model AS m",
         database_="neo4j",
     )
-    models = sorted(r["m"] for r in stored)
+    models = sorted((r["m"] for r in stored), key=str)
     expected = f"{provider}/{model}"
     if models and models != [expected]:
+        driver.close()
         raise SystemExit(
             f"index {index} holds {models}, but --embedder {args.embedder} would "
             f"query it with {expected}. Re-embed, or pass the matching --embedder."
         )
 
+    embedder = (
+        GenAIEmbedder(driver, os.environ[args.token_env or "OPENAI_API_KEY"], model)
+        if provider == "openai"
+        else ProviderEmbedder(provider, model)
+    )
     vector = VectorRetriever(
         driver, index, embedder=embedder, return_properties=RETURN_PROPERTIES
     )

@@ -18,8 +18,12 @@ from cerberus_bench.reflex import pipeline
 from cerberus_bench.reflex.lsp_script import ScriptedLsp
 from cerberus_bench.reflex.publish import normalize_view, publish_view
 from cerberus_bench.reflex.relate_session import connect
+from cerberus_bench.reflex.model.scip.index import ScipDocument
 from cerberus_bench.reflex.treeloom_adapter import TreeloomAdapter
-from cerberus_bench.reflex.view import GraphView, Node, UpsertEdge, UpsertNode, file_key, repo_key, symbol_key
+from cerberus_bench.reflex.app.pipeline.working_graph import GraphView
+from cerberus_bench.reflex.model.graph.changes import UpsertEdge, UpsertNode
+from cerberus_bench.reflex.model.graph.records import Node, file_key, repo_key, symbol_key
+from support.scip import write_index
 from test_reflex_pilot_local import FIXTURE as PILOT_FIXTURE, make_index
 
 FIXTURE = Path(__file__).parent / "fixtures" / "reflex_analyzer"
@@ -256,19 +260,31 @@ def test_apply_evidence_is_idempotent_and_preserves_base_facts() -> None:
 
 def test_bind_evidence_accepts_a_real_pipeline_stamped_revision(tmp_path: Path) -> None:
     """The operator path must not depend on a hand-built revision node."""
-    root = PILOT_FIXTURE.resolve()
+    root = tmp_path / "source"
+    root.mkdir()
+    for source in PILOT_FIXTURE.glob("*.py"):
+        (root / source.name).write_bytes(source.read_bytes())
+    (root / "test_indexed.py").write_text("def test_example():\n    return True\n", encoding="utf-8")
+    (root / "generated.py").write_text("# Excluded by SCIP\n", encoding="utf-8")
     scip = tmp_path / "index.scip"
-    scip.write_bytes(make_index(root).SerializeToString())
+    index = make_index(root)
+    index = replace(
+        index,
+        documents=index.documents
+        + (ScipDocument(relative_path="test_indexed.py"),),
+    )
+    write_index(scip, index)
     lsp = tmp_path / "lsp.json"
     lsp.write_text(json.dumps({"functions": {}}), encoding="utf-8")
     rebuilt, _timings = pipeline.rebuild(
         root,
-        scip,
+        index,
         lambda: ScriptedLsp(lsp),
         parallel=False,
     )
     stamped, revision = pipeline.stamp_revision(rebuilt, root)
-    pilot_snapshot = SourceSnapshot.from_root(root, project="reflex-pilot-local")
+    pilot_snapshot = SourceSnapshot.from_indexed_view(stamped, project="reflex-pilot-local")
+    assert {file.path for file in pilot_snapshot.files} == {"alpha.py", "beta.py", "gamma.py", "test_indexed.py"}
     pilot_request = AnalyzerRequest(
         snapshot=pilot_snapshot,
         capabilities=("call-candidates", "control-flow", "def-use"),

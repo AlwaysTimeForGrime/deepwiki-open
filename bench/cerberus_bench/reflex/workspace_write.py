@@ -10,12 +10,14 @@ from __future__ import annotations
 
 import time
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Any, Mapping
+from uuid import uuid4
 
 from .memory_probe import measure_isolated
 from .publish import normalize_view, publish_view, read_view
 from .relate_session import connect
-from .view import GraphView
+from .app.pipeline.working_graph import GraphView
 from .workspace import WorkspaceFactory
 
 
@@ -33,27 +35,64 @@ def _unmatched_callshape_rows(
     snapshot: GraphView, rows: Any
 ) -> list[dict[str, Any]]:
     """Input rows for which callshape's MATCH found no target edge."""
-    functions = {}
-    for key, node in snapshot.nodes().items():
-        if "Function" in node.labels:
-            functions[(node.props.get("path"), int(node.props.get("line_number") or 0))] = key
-    unmatched = []
-    for row in rows or ():
-        caller = functions.get((row.get("path"), int(row.get("caller_line") or 0)))
-        matched = False
-        if caller is not None:
-            for edge in snapshot.edges().values():
-                if edge.start != caller or edge.type not in {"CALLS", "CALLS_EXTERNAL"}:
-                    continue
-                if (
-                    int(edge.props.get("line_number") or 0) == int(row.get("call_line") or 0)
-                    and int(edge.props.get("call_col") or 0) == int(row.get("call_col") or 0)
-                ):
-                    matched = True
-                    break
-        if not matched:
-            unmatched.append(dict(row))
-    return unmatched
+    nodes, edges = snapshot.materialize()
+    sites = set()
+    for edge in edges.values():
+        caller = nodes[edge.start]
+        if "Function" not in caller.labels or edge.type not in {"CALLS", "CALLS_EXTERNAL"}:
+            continue
+        location = (
+            caller.props.get("path"), caller.props.get("line_number"),
+            edge.props.get("line_number"), edge.props.get("call_col"),
+        )
+        if isinstance(location[0], str) and all(type(value) in (int, float) for value in location[1:]):
+            sites.add(location)
+    return [
+        dict(row) for row in rows or ()
+        if not isinstance(row.get("path"), str)
+        or any(type(row.get(key)) not in (int, float) for key in ("caller_line", "call_line", "call_col"))
+        or (row["path"], row["caller_line"], row["call_line"], row["call_col"]) not in sites
+    ]
+
+
+def _publish_verified_run(
+    snapshots: Mapping[str, GraphView], executions: dict[str, dict[str, Any]],
+    directory: Path, segment: str,
+) -> tuple[bool, str | None]:
+    """Validate staged files and expose the entire result in one directory rename."""
+    try:
+        directory.mkdir(parents=True, exist_ok=True)
+        with TemporaryDirectory(prefix=".reflex-write-", dir=directory) as temporary:
+            staged = Path(temporary) / "snapshots"
+            staged.mkdir()
+            names = {engine: f"{segment}-{engine}.rl" for engine in snapshots}
+            for engine, view in snapshots.items():
+                started = time.perf_counter()
+                try:
+                    target = staged / names[engine]
+                    publish_view(view, target)
+                    with connect(target) as db:
+                        recovered = read_view(db)
+                    if normalize_view(recovered) != normalize_view(view):
+                        return False, "published snapshots differ"
+                except Exception as exc:
+                    executions[engine]["publish_error"] = f"{type(exc).__name__}: {exc}"
+                    return False, f"publication error in {engine}"
+                finally:
+                    executions[engine]["publish_seconds"] = time.perf_counter() - started
+
+            target = directory / f"{segment}-{uuid4().hex}"
+            started = time.perf_counter()
+            staged.rename(target)
+            finalize_seconds = time.perf_counter() - started
+            for engine, name in names.items():
+                executions[engine]["publish_seconds"] += finalize_seconds
+                executions[engine]["publish_path"] = (target / name).as_posix()
+    except OSError as exc:
+        for engine in snapshots:
+            executions[engine]["publish_error"] = f"{type(exc).__name__}: {exc}"
+        return False, "publication finalization failed"
+    return True, None
 
 
 def evaluate_write_segment(
@@ -70,7 +109,12 @@ def evaluate_write_segment(
     The per-engine end-to-end timing includes workspace creation and seeding
     (import), Cypher execution, snapshot recovery (export), and publication
     through Relate when the cross-engine verification succeeds.
+    Published files share a unique run subdirectory of ``directory``.
     """
+    if directory is not None and (
+        segment in {"", ".", ".."} or any(separator in segment for separator in ("/", "\\", ":"))
+    ):
+        raise ValueError("segment must be a single output name")
     evaluation_started = time.perf_counter()
     executions: dict[str, dict[str, Any]] = {}
     snapshots: dict[str, GraphView] = {}
@@ -138,7 +182,7 @@ def evaluate_write_segment(
         if executions[engine]["diagnostic"] is None and engine in snapshots
     }
     snapshot_equal = False
-    if len(successful) == len(engines):
+    if successful and len(successful) == len(engines):
         normalized = [normalize_view(successful[engine]) for engine in engines]
         snapshot_equal = all(item == normalized[0] for item in normalized)
 
@@ -153,49 +197,8 @@ def evaluate_write_segment(
     published = False
     published_equal = False
     if verified and directory is not None:
-        directory.mkdir(parents=True, exist_ok=True)
-        published_views = {}
-        staging_paths: dict[str, Path] = {}
-        final_paths: dict[str, Path] = {}
-        for engine in engines:
-            target = directory / f"{segment}-{engine}.rl"
-            staging = directory / f".{segment}-{engine}.staging.rl"
-            final_paths[engine] = target
-            started = time.perf_counter()
-            try:
-                publish_view(successful[engine], staging)
-                with connect(staging) as db:
-                    published_views[engine] = read_view(db)
-                staging_paths[engine] = staging
-            except Exception as exc:
-                executions[engine]["publish_error"] = f"{type(exc).__name__}: {exc}"
-            executions[engine]["publish_seconds"] = time.perf_counter() - started
-
-        publication_errors = [
-            engine for engine in engines if executions[engine]["publish_error"] is not None
-        ]
-        if publication_errors:
-            prevention_reason = "publication error in " + ", ".join(publication_errors)
-            verified = False
-        else:
-            normalized_published = [normalize_view(published_views[engine]) for engine in engines]
-            published_equal = all(
-                item == normalized_published[0] for item in normalized_published
-            ) and all(
-                normalize_view(published_views[engine]) == normalize_view(successful[engine])
-                for engine in engines
-            )
-            if published_equal:
-                for engine in engines:
-                    staging_paths[engine].replace(final_paths[engine])
-                    executions[engine]["publish_path"] = final_paths[engine].as_posix()
-                published = True
-            else:
-                prevention_reason = "published snapshots differ"
-                verified = False
-        for staging in staging_paths.values():
-            if staging.exists():
-                staging.unlink()
+        published_equal, prevention_reason = _publish_verified_run(successful, executions, directory, segment)
+        published = verified = prevention_reason is None
 
     engine_reports = {}
     for engine in engines:
@@ -218,3 +221,6 @@ def evaluate_write_segment(
         "engines": engine_reports,
         "evaluation_wall_seconds": time.perf_counter() - evaluation_started,
     }
+
+
+__all__ = ["evaluate_write_segment"]

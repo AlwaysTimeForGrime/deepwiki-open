@@ -20,20 +20,23 @@ ExternalFunction targets — classes and variables are out of scope here.
 from __future__ import annotations
 
 import argparse
-import ast
 import os
-import re
-from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
 from neo4j import GraphDatabase
 
-from . import scip_pb2
-from .calls import call_sites, enclosing, ranges
-from .indexcheck import canonical_symbol, require_consistent
+from ._external_scip import (
+    LOCAL,
+    PARAM_REF,
+    SCIP_PREFIX,
+    external_call_rows,
+    qualified_name,
+)
+from .adapters.scip.decode import PyreflyScipDecoder
+from .indexcheck import require_consistent
+from .model.scip.index import ScipIndex
 from .paths import REPO
-from .positions import ast_col_to_scip
 
 
 # ``source`` is part of the merge identity: the LSP writer observes the same
@@ -51,124 +54,31 @@ MERGE (f)-[r:CALLS_EXTERNAL {line_number: row.call_line,
 RETURN count(r) AS n
 """
 
-PARAM_REF = re.compile(r"\.\(\$?[^)]*\)$")
-LOCAL = re.compile(r"^local \d+$")
-SCIP_PREFIX = "scip-python"
 
-
-def qualified_name(symbol: str) -> tuple[str, str, str] | None:
-    """Map a SCIP symbol to ``(qualified_name, short_name, module)``.
-
-    Returns ``None`` for non-callable descriptors (classes ``#``, variables
-    ``.``, modules ``:``, locals, unknowns).
-
-    Args:
-        symbol: Raw SCIP symbol string.
-
-    Returns:
-        ``(qualified_name, name, module)`` or ``None``.
-    """
-    if not symbol.startswith(SCIP_PREFIX + " "):
-        return None
-    # scip-python python <dist> <version> <module>/<descriptor>
-    parts = symbol.split(" ", 4)
-    if len(parts) < 5:
-        return None
-    tail = parts[4]
-    if "/" not in tail:
-        return None
-    module_raw, rest = tail.split("/", 1)
-    module = module_raw.strip("`").replace("/", ".")
-    if not rest.endswith("()."):
-        return None  # not a callable descriptor
-    body = rest[: -len("().")]
-    # body is dotted-ish with '#' separators: Class#method or plain func
-    qual = body.replace("#", ".")
-    name = qual.rsplit(".", 1)[-1]
-    if not name or name == "_":
-        return None
-    return f"{module}.{qual}", name, module
-
-
-def main(argv: list[str] | None = None, *, graph_driver: Any = None) -> int:
+def main(
+    argv: list[str] | None = None,
+    *,
+    graph_driver: Any = None,
+    scip_index: ScipIndex | None = None,
+) -> int:
     """Extract external call sites from SCIP and optionally persist them."""
     ap = argparse.ArgumentParser()
-    ap.add_argument("--scip", type=Path, required=True)
+    ap.add_argument("--scip", type=Path, default=None)
     ap.add_argument("--root", type=Path, default=None)
     ap.add_argument("--write", action="store_true")
     args = ap.parse_args(argv)
     root = (REPO / (args.root or "bench")).resolve()
 
-    # pyrefly: ignore[missing-attribute]
-    index = scip_pb2.Index()
-    index.ParseFromString(args.scip.read_bytes())
-    require_consistent(index, str(args.scip))
+    index = scip_index
+    if index is None:
+        if args.scip is None:
+            ap.error("--scip is required without a decoded index")
+        index = PyreflyScipDecoder().decode(args.scip)
+    require_consistent(index, str(args.scip or "<scip-index>"))
 
-    # In-index definitions, to distinguish external from unresolvable.
-    defs: defaultdict[str, int] = defaultdict(int)
-    for doc in index.documents:
-        for occ in doc.occurrences:
-            if occ.symbol_roles & 1:
-                defs[canonical_symbol(occ.symbol)] += 1
-
-    nodes: dict[str, dict[str, str]] = {}
-    edges = []
-    skipped_ambiguous = skipped_local = skipped_noncall = 0
-
-    for doc in index.documents:
-        rel = doc.relative_path
-        path = root / rel
-        try:
-            text = path.read_text(encoding="utf-8")
-            # pyrefly: ignore[missing-attribute]
-            tree = ast.parse(text)
-        except (OSError, SyntaxError):
-            continue
-        lines = text.splitlines()
-        enc = doc.position_encoding
-        owner = enclosing(tree, lines, enc)
-        sites = {
-            (
-                line,
-                ast_col_to_scip(lines[line - 1], col, enc)
-                if line <= len(lines)
-                else col,
-            )
-            for line, col in call_sites(tree)
-        }
-        for occ in doc.occurrences:
-            if occ.symbol_roles & 1:
-                continue
-            sym = occ.symbol
-            if LOCAL.match(sym) or "__unknown__" in sym or PARAM_REF.search(sym):
-                continue
-            line, col, _ = ranges(occ)
-            if (line, col) not in sites:
-                continue
-            caller = owner(line, col)
-            if not caller:
-                continue
-            ndefs = defs.get(canonical_symbol(sym), 0)
-            if ndefs > 0:
-                if ndefs > 1:
-                    skipped_ambiguous += 1
-                continue  # resolves in-repo -> calls.py territory
-            qn = qualified_name(sym)
-            if qn is None:
-                skipped_noncall += 1
-                continue
-            qual, name, module = qn
-            nodes[qual] = {"qualified_name": qual, "name": name, "module": module}
-            edges.append(
-                {
-                    "path": str(path.as_posix()),
-                    "line": caller[1],
-                    "caller_name": caller[0],
-                    "call_line": line,
-                    "call_col": col,
-                    "detail": qual,
-                }
-            )
+    nodes, edges, skipped_ambiguous, skipped_noncall = external_call_rows(
+        index, root
+    )
 
     print(
         f"external symbols {len(nodes)}  call sites {len(edges)}  "

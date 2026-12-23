@@ -27,9 +27,18 @@ from cerberus_bench.reflex import enrich as enrich_mod
 from cerberus_bench.reflex import imports as imports_mod
 from cerberus_bench.reflex import params as params_mod
 from cerberus_bench.reflex import pilot, publish, spans as spans_mod
-from cerberus_bench.reflex import scip_pb2
 from cerberus_bench.reflex.lsp_script import ScriptedLsp
-from cerberus_bench.reflex.view import GraphView
+from cerberus_bench.reflex.model.scip.index import (
+    UTF32_CODE_UNIT_OFFSET_FROM_LINE_START,
+    ScipDocument,
+    ScipIndex,
+    ScipMetadata,
+    ScipOccurrence,
+    ScipRelationship,
+    ScipSymbolInfo,
+)
+from cerberus_bench.reflex.app.pipeline.seed import seed_view
+from cerberus_bench.reflex.app.pipeline.working_graph import GraphView
 
 FIXTURE = Path(__file__).parent / "fixtures" / "reflex_pilot_local"
 P = "scip-python python . . "
@@ -96,34 +105,51 @@ GAMMA_SYMS: list[SymSpec] = [
 ]
 
 
-def make_index(root: Path) -> scip_pb2.Index:
-    index = scip_pb2.Index()
-    index.metadata.project_root = root.as_uri()
+def make_index(root: Path) -> ScipIndex:
+    documents = []
     for rel, occs, syms in (
         ("alpha.py", ALPHA_OCCS, ALPHA_SYMS),
         ("beta.py", BETA_OCCS, BETA_SYMS),
         ("gamma.py", GAMMA_OCCS, GAMMA_SYMS),
     ):
-        doc = index.documents.add(language="python", relative_path=rel)
-        doc.position_encoding = 3
-        for roles, symbol, rng in occs:
-            occ = doc.occurrences.add()
-            occ.symbol = symbol
-            occ.symbol_roles = roles
-            occ.range.extend(rng)
-        for sym, rels in syms:
-            s = doc.symbols.add()
-            s.symbol = sym
-            for target, is_impl in rels:
-                r = s.relationships.add()
-                r.symbol = target
-                r.is_implementation = is_impl
-    return index
+        occurrences = tuple(
+            ScipOccurrence(
+                symbol=symbol,
+                symbol_roles=roles,
+                range=tuple(rng),
+            )
+            for roles, symbol, rng in occs
+        )
+        symbols = tuple(
+            ScipSymbolInfo(
+                symbol=sym,
+                relationships=tuple(
+                    ScipRelationship(
+                        symbol=target, is_implementation=is_impl
+                    )
+                    for target, is_impl in rels
+                ),
+            )
+            for sym, rels in syms
+        )
+        documents.append(
+            ScipDocument(
+                relative_path=rel,
+                language="python",
+                position_encoding=UTF32_CODE_UNIT_OFFSET_FROM_LINE_START,
+                occurrences=occurrences,
+                symbols=symbols,
+            )
+        )
+    return ScipIndex(
+        metadata=ScipMetadata(project_root=root.as_uri()),
+        documents=tuple(documents),
+    )
 
 
-def seed_and_index() -> tuple[GraphView, scip_pb2.Index]:
+def seed_and_index() -> tuple[GraphView, ScipIndex]:
     index = make_index(FIXTURE)
-    return GraphView.seed_scip(index, FIXTURE), index
+    return seed_view(index, FIXTURE), index
 
 
 def _chunks(rows: list[dict[str, Any]], n: int = 1000):
@@ -132,7 +158,7 @@ def _chunks(rows: list[dict[str, Any]], n: int = 1000):
 
 
 def reference_graph(
-    view: GraphView, index: scip_pb2.Index, target: Path
+    view: GraphView, index: ScipIndex, target: Path
 ):
     """Seed -> legacy spans/calls/enrich/imports/params writes on Relate."""
     publish.publish_view(view, target)
@@ -156,13 +182,15 @@ def reference_graph(
         )
     }
     irows, inherits, ext = enrich_mod.enrich_rows(index, FIXTURE, classes)
+    # Deletes run unconditionally under --write (slice 15), merges only
+    # when there are replacement rows.
+    db.execute(
+        enrich_mod.INSTANTIATES_DELETE, {"root": root_prefix}
+    ).consume()
+    db.execute(enrich_mod.INHERITS_DELETE, {"root": root_prefix}).consume()
     if irows:
-        db.execute(
-            enrich_mod.INSTANTIATES_DELETE, {"root": root_prefix}
-        ).consume()
         db.execute(enrich_mod.INSTANTIATES_MERGE, {"rows": irows}).consume()
     if inherits:
-        db.execute(enrich_mod.INHERITS_DELETE, {"root": root_prefix}).consume()
         db.execute(enrich_mod.INHERITS_MERGE, {"rows": inherits}).consume()
     if ext:
         db.execute(enrich_mod.EXTERNAL_BASES_MERGE, {"rows": ext}).consume()
@@ -188,7 +216,7 @@ def reference_graph(
 
 
 def pilot_ctx(
-    index: scip_pb2.Index, lsp_script: Path | None = None
+    index: ScipIndex, lsp_script: Path | None = None
 ) -> pilot.Ctx:
     factory = None
     if lsp_script is not None:
@@ -307,7 +335,7 @@ def test_calls_stage_requires_scip() -> None:
     import pytest
 
     view, _index = seed_and_index()
-    with pytest.raises(ValueError, match="ctx.scip"):
+    with pytest.raises(ValueError, match=r"context\.scip"):
         pilot.stage_calls(view, pilot.Ctx(root=FIXTURE))
 
 
@@ -315,5 +343,5 @@ def test_enrich_stage_requires_scip() -> None:
     import pytest
 
     view, _index = seed_and_index()
-    with pytest.raises(ValueError, match="ctx.scip"):
+    with pytest.raises(ValueError, match=r"context\.scip"):
         pilot.stage_enrich(view, pilot.Ctx(root=FIXTURE))

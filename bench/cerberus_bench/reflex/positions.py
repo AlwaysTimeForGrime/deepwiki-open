@@ -11,7 +11,12 @@ from __future__ import annotations
 
 import ast
 
-from . import scip_pb2
+from .model.scip.index import (
+    UNSPECIFIED_POSITION_ENCODING,
+    UTF8_CODE_UNIT_OFFSET_FROM_LINE_START,
+    UTF16_CODE_UNIT_OFFSET_FROM_LINE_START,
+    UTF32_CODE_UNIT_OFFSET_FROM_LINE_START,
+)
 
 
 # pyrefly: ignore[missing-attribute]
@@ -37,6 +42,8 @@ def callee_token_pos(node: ast.AST) -> tuple[int, int] | None:
         node = node.func
     # pyrefly: ignore[missing-attribute]
     if isinstance(node, ast.Attribute):
+        if node.end_col_offset is None:
+            return None
         return (
             node.end_lineno or node.lineno,
             node.end_col_offset - len(node.attr.encode("utf-8")),
@@ -69,19 +76,17 @@ def ast_col_to_scip(line_text: str, byte_col: int, encoding: int) -> int:
         For UTF-8 (or an unspecified encoding) this is simply ``byte_col``.
     """
     if encoding in (
-        scip_pb2.UnspecifiedPositionEncoding,  # pyrefly: ignore[missing-attribute]
-        scip_pb2.UTF8CodeUnitOffsetFromLineStart,  # pyrefly: ignore[missing-attribute]
+        UNSPECIFIED_POSITION_ENCODING,
+        UTF8_CODE_UNIT_OFFSET_FROM_LINE_START,
     ):
         return byte_col
     # Decode only the bytes preceding the column so multi-byte characters are
     # counted by their character value rather than their byte length.
     prefix = line_text.encode("utf-8")[:byte_col].decode("utf-8", errors="ignore")
-    # pyrefly: ignore[missing-attribute]
-    if encoding == scip_pb2.UTF16CodeUnitOffsetFromLineStart:
+    if encoding == UTF16_CODE_UNIT_OFFSET_FROM_LINE_START:
         # Each UTF-16 code unit is two bytes; surrogate pairs count as two.
         return len(prefix.encode("utf-16-le")) // 2
-    # pyrefly: ignore[missing-attribute]
-    if encoding == scip_pb2.UTF32CodeUnitOffsetFromLineStart:
+    if encoding == UTF32_CODE_UNIT_OFFSET_FROM_LINE_START:
         # Each UTF-32 code unit is one code point, so the character count
         # of the decoded prefix is already the desired offset.
         return len(prefix)

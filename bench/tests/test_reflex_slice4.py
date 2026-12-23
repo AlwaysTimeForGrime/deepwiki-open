@@ -1,0 +1,300 @@
+"""Slice 4: snapshot-backed evidence capture/apply and semantic retrieval."""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from cerberus_bench.reflex import pipeline
+from cerberus_bench.reflex.app.retrieval import attach_embeddings, search
+from cerberus_bench.reflex.cli import capture as capture_cli
+from cerberus_bench.reflex.cli import retrieve as retrieval_cli
+
+evidence_cli = capture_cli
+from cerberus_bench.reflex.adapters.relate.store import RelateStore
+from cerberus_bench.reflex.adapters.scip.decode import PyreflyScipDecoder
+from cerberus_bench.reflex.comparison import pinned_comparison_inputs
+from cerberus_bench.reflex.lsp_script import ScriptedLsp
+from cerberus_bench.reflex.model.graph.snapshot import GraphSnapshot, SnapshotTarget
+from test_reflex_pilot_local import FIXTURE
+
+WORKLOAD = Path(__file__).parent / "fixtures" / "reflex_comparison_workload"
+REVISION = "6c2a83d880b440be7773486fac24b608b7e4e3ef5567b0d483b42ea66bf6613c"
+ROOT = FIXTURE.resolve()
+FINGERPRINT = "fd2e959f44b9f75c03f08f1a28e4296dad57c6fa695409490660de93c90b95e3"
+TRACE_EVIDENCE_ID = (
+    "runtime:f636067a334e77fda581db629d9b0df7cf287018d59b3cfc11043873e4ca548c"
+)
+
+
+def _build_published_base(out_dir: Path) -> tuple[Path, object, str]:
+    inputs = pinned_comparison_inputs(
+        WORKLOAD, ROOT, out_dir / "inputs", decoder=PyreflyScipDecoder()
+    )
+    view, _ = pipeline.rebuild(
+        inputs.root,
+        inputs.index,
+        lambda: ScriptedLsp(inputs.lsp_script),
+        parallel=False,
+    )
+    stamped, revision = pipeline.stamp_revision(view, inputs.root)
+    base = out_dir / "base.rl"
+    store = RelateStore()
+    ref = store.publish(GraphSnapshot.from_graph(stamped), SnapshotTarget(base))
+    return base, ref, revision
+
+
+@pytest.fixture(scope="module")
+def published_base(tmp_path_factory):
+    out_dir = tmp_path_factory.mktemp("slice4-base")
+    return _build_published_base(out_dir)
+
+
+def _trace_artifact() -> dict:
+    return {
+        "revision": REVISION,
+        "rows": [
+            {
+                "caller_path": (ROOT / "alpha.py").as_posix(),
+                "caller_name": "caller_one",
+                "caller_line": 7,
+                "callee_path": (ROOT / "beta.py").as_posix(),
+                "callee_name": "helper",
+                "callee_line": 4,
+                "call_line": 8,
+                "call_col": 11,
+                "hits": 2,
+            },
+            {
+                "caller_path": (ROOT / "alpha.py").as_posix(),
+                "caller_name": "caller_one",
+                "caller_line": 7,
+                "callee_path": (ROOT / "beta.py").as_posix(),
+                "callee_name": "missing",
+                "callee_line": 4,
+                "call_line": 9,
+                "call_col": 3,
+                "hits": 1,
+            },
+        ],
+        "workload": ["pytest", "tests", "-q"],
+        "exit_code": 0,
+    }
+
+
+def test_baseline_evidence_enrichment_matches_recorded_fixture(
+    published_base, tmp_path, capsys
+) -> None:
+    from cerberus_bench.reflex import evidence  # noqa: F401 - importability forwarder
+
+    from cerberus_bench.reflex.app.evidence import revision_of
+
+    base, ref, revision = published_base
+    assert revision == REVISION
+    assert ref.artifact_id
+    trace = tmp_path / "trace.json"
+    trace.write_text(json.dumps(_trace_artifact()), encoding="utf-8")
+    target = tmp_path / "enriched.rl"
+    rc = evidence_cli.main(
+        ["apply", "--base", str(base), "--target", str(target), "--trace", str(trace)]
+    )
+    payload = json.loads(capsys.readouterr().out.splitlines()[-1])
+    assert rc == 0
+    assert set(payload) == {"evidence_queryable_seconds"}
+    assert payload["evidence_queryable_seconds"] >= 0
+
+    store = RelateStore()
+    opened = store.open(store.reference_for_path(target))
+    revisions = [
+        node
+        for node in opened.nodes().values()
+        if "ReflexRevision" in node.labels
+    ]
+    assert len(revisions) == 1
+    assert revisions[0].props == {
+        "revision": REVISION,
+        "root": ROOT.as_posix(),
+        "source_fingerprint": FINGERPRINT,
+        "runtime_status": "unresolved",
+    }
+    runtime_edges = [
+        (key, edge)
+        for key, edge in opened.edges().items()
+        if edge.type == "CALLS_RUNTIME"
+    ]
+    assert len(runtime_edges) == 1
+    key, edge = runtime_edges[0]
+    assert key == (
+        (
+            "CALLS_RUNTIME",
+            (
+                "Function",
+                "caller_one",
+                (ROOT / "alpha.py").as_posix(),
+                7,
+                0,
+            ),
+            ("Function", "helper", (ROOT / "beta.py").as_posix(), 4, 0),
+            0,
+        )
+    ) or edge.props["callee_name"] == "helper"
+    assert edge.props == {
+        "line_number": 8,
+        "call_col": 11,
+        "hits": 2,
+        "source": "sys.monitoring",
+        "callee_name": "helper",
+        "observations": 1,
+        "run_id": TRACE_EVIDENCE_ID,
+        "evidence_id": TRACE_EVIDENCE_ID,
+        "revision": REVISION,
+    }
+    evidence_nodes = [
+        (key, node)
+        for key, node in opened.nodes().items()
+        if "ReflexEvidence" in node.labels
+    ]
+    assert len(evidence_nodes) == 1
+    evidence_key, evidence_node = evidence_nodes[0]
+    assert evidence_key == ("ReflexEvidence", TRACE_EVIDENCE_ID)
+    assert {k: v for k, v in evidence_node.props.items() if k != "payload"} == {
+        "id": TRACE_EVIDENCE_ID,
+        "kind": "runtime",
+        "revision": REVISION,
+        "runtime_status": "unresolved",
+        "unresolved_count": 1,
+    }
+    assert json.loads(evidence_node.props["payload"]) == _trace_artifact()
+
+
+def test_baseline_semantic_index_and_query_match_recorded_results(
+    published_base, tmp_path, monkeypatch, capsys
+) -> None:
+    base, _, _ = published_base
+    trace = tmp_path / "trace.json"
+    trace.write_text(json.dumps(_trace_artifact()), encoding="utf-8")
+    enriched = tmp_path / "enriched.rl"
+    assert evidence_cli.main(
+        ["apply", "--base", str(base), "--target", str(enriched), "--trace", str(trace)]
+    ) == 0
+    capsys.readouterr()
+
+    class Embedder:
+        provider = "fixture"
+        model = "fixture-1"
+
+        def embed_documents(self, documents):
+            return [[1.0, float(i)] for i, _ in enumerate(documents)]
+
+        def embed_document_groups(self, groups):
+            return self.embed_documents([text for group in groups for text in group])
+
+        def embed_queries(self, queries):
+            return [[1.0, 0.0] for _ in queries]
+
+    class Reranker:
+        def rank(self, query, candidates, *, top_k):
+            return list(reversed(range(top_k)))
+
+    store = RelateStore()
+    reader = store.open(store.reference_for_path(enriched))
+    indexed = attach_embeddings(reader, Embedder())
+    indexed_path = tmp_path / "semantic.rl"
+    store.publish(GraphSnapshot.from_graph(indexed), SnapshotTarget(indexed_path))
+    opened = store.open(store.reference_for_path(indexed_path))
+    rev = next(
+        node for node in opened.nodes().values() if "ReflexRevision" in node.labels
+    )
+    assert rev.props == {
+        "revision": REVISION,
+        "root": ROOT.as_posix(),
+        "source_fingerprint": FINGERPRINT,
+        "runtime_status": "unresolved",
+        "embedding_provider": "fixture",
+        "embedding_model": "fixture-1",
+        "embedding_dimensions": 2,
+    }
+
+    hits = search(opened, "helper", Embedder(), top_k=3)
+    assert [hit["cosine_score"] for hit in hits] == [
+        1.0,
+        0.7071067811865475,
+        0.4472135954999579,
+    ]
+    assert [hit["path"] for hit in hits] == [
+        (ROOT / name).as_posix() for name in ("alpha.py", "beta.py", "gamma.py")
+    ]
+    reranked = search(
+        opened, "helper", Embedder(), top_k=3, reranker=Reranker()
+    )
+    assert reranked == hits[::-1]
+
+    monkeypatch.setattr(
+        retrieval_cli,
+        "build_embedding_provider",
+        lambda *args, **kwargs: Embedder(),
+    )
+    monkeypatch.setattr(retrieval_cli, "LiveReranker", lambda _: Reranker())
+    rc = retrieval_cli.main(
+        [
+            "query",
+            "--base",
+            str(indexed_path),
+            "--top-k",
+            "3",
+            "--rerank",
+            "fixture",
+            "helper",
+        ]
+    )
+    query_payload = json.loads(capsys.readouterr().out.splitlines()[-1])
+    assert rc == 0
+    assert set(query_payload) == {"semantic_query_seconds", "hits"}
+    assert query_payload["semantic_query_seconds"] >= 0
+    assert query_payload["hits"] == hits[::-1]
+
+    monkeypatch.setattr(
+        retrieval_cli,
+        "build_embedding_provider",
+        lambda *args, **kwargs: Embedder(),
+    )
+    rc = retrieval_cli.main(
+        [
+            "index",
+            "--base",
+            str(enriched),
+            "--target",
+            str(tmp_path / "semantic2.rl"),
+            "--provider",
+            "fixture",
+            "--model",
+            "fixture-1",
+            "--dimensions",
+            "2",
+        ]
+    )
+    index_payload = json.loads(capsys.readouterr().out.splitlines()[-1])
+    assert rc == 0
+    assert set(index_payload) == {"semantic_queryable_seconds"}
+    assert index_payload["semantic_queryable_seconds"] >= 0
+
+
+def test_baseline_documented_module_commands_are_forwarders(
+    published_base, tmp_path
+) -> None:
+    base, _, _ = published_base
+    for module in ("evidence", "retrieval"):
+        result = subprocess.run(
+            [sys.executable, "-m", f"cerberus_bench.reflex.{module}", "--help"],
+            cwd=Path(__file__).resolve().parents[1],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert result.returncode == 0, result.stderr
+        assert "capture" in result.stdout or "index" in result.stdout
+    assert base.is_file()

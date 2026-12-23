@@ -23,7 +23,8 @@ project-excludes = [
   "**/AppData/Local/uv/**",
 ]
 
-search-path = ["../typings", "cerberus_bench"]
+# Use the package parent so Pyrefly resolves the same module names as Python.
+search-path = ["../typings", "."]
 recursion-overflow-handler = "break-with-placeholder"
 recursion-depth-limit = 25
 infer-param-types-from-docstring = true

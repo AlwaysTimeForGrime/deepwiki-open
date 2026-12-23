@@ -19,9 +19,9 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
-from neo4j import GraphDatabase
+from ._neo4j import open_driver, single_int
+from ._sources import parse_python_ast
 
-from . import scip_pb2
 from .indexcheck import canonical_symbol, require_consistent
 from .nodes import label_of, name_of
 from .paths import REPO
@@ -258,9 +258,9 @@ def main() -> int:
         # pyrefly: ignore[bad-assignment]
         ROOT = args.root if args.root.is_absolute() else REPO / args.root
 
-    # pyrefly: ignore[missing-attribute]
-    index = scip_pb2.Index()
-    index.ParseFromString(args.scip.read_bytes())
+    from .adapters.scip.decode import PyreflyScipDecoder
+
+    index = PyreflyScipDecoder().decode(args.scip)
     require_consistent(index, str(args.scip))
 
     rows, skipped_unknown = call_rows(index, ROOT)
@@ -269,26 +269,24 @@ def main() -> int:
     if not args.write:
         return 0
 
-    if args.db:
-        from .relate_session import connect
+    from .relate_session import connect
 
-        d = connect(args.db)
-    else:
-        d = GraphDatabase.driver(
-            os.environ["NEO4J_URI"],
-            auth=(os.environ["NEO4J_USERNAME"], os.environ["NEO4J_PASSWORD"]),
-        )
+    db_driver = connect(args.db) if args.db else None
     total = 0
-    with d.session(database="neo4j") as s:
-        # CALLS is fully re-derived from the SCIP index each run; delete this
-        # root's prior edges so a changed call target cannot leave the old
-        # edge behind. Scoped by caller path — other roots keep their facts.
-        s.run(CALLS_DELETE, root=ROOT.as_posix() + "/").consume()
-        for i in range(0, len(rows), 1000):
-            chunk = rows[i : i + 1000]
-            # pyrefly: ignore[unsupported-operation]
-            total += s.run(CALLS_MERGE, rows=chunk).single()["written"]
-            print(f"  wrote {total}/{len(rows)}")
+    try:
+        with open_driver(db_driver) as d:
+            with d.session(database="neo4j") as s:
+                # CALLS is fully re-derived from the SCIP index each run; delete this
+                # root's prior edges so a changed call target cannot leave the old
+                # edge behind. Scoped by caller path — other roots keep their facts.
+                s.run(CALLS_DELETE, root=ROOT.as_posix() + "/").consume()
+                for i in range(0, len(rows), 1000):
+                    chunk = rows[i : i + 1000]
+                    total += single_int(s.run(CALLS_MERGE, rows=chunk), "written")
+                    print(f"  wrote {total}/{len(rows)}")
+    finally:
+        if db_driver is not None:
+            db_driver.close()
     print("done:", total)
     return 0
 

@@ -1,0 +1,577 @@
+"""Public Python exports and documented ``python -m`` entry points."""
+
+from __future__ import annotations
+
+import ast
+import importlib
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+BENCH = Path(__file__).resolve().parents[1]
+REFLEX = BENCH / "cerberus_bench" / "reflex"
+
+
+PACKAGE_EXPORTS = {
+    "cerberus_bench.reflex.model.graph": {
+        "DeleteEdges",
+        "DeleteNode",
+        "Edge",
+        "EdgeKey",
+        "GraphRevision",
+        "GraphSlice",
+        "GraphSnapshot",
+        "Node",
+        "NodeKey",
+        "Normalized",
+        "Op",
+        "RemoveProp",
+        "SetProp",
+        "SnapshotRef",
+        "SnapshotTarget",
+        "UpsertEdge",
+        "UpsertNode",
+        "canonical_rows",
+        "external_key",
+        "file_key",
+        "incoming",
+        "neighbors",
+        "node_key_of",
+        "node_labels",
+        "normalize_view",
+        "outgoing",
+        "portable_normalized_view",
+        "prop",
+        "repo_key",
+        "revision_from_nodes",
+        "subgraph",
+        "symbol_key",
+    },
+    "cerberus_bench.reflex.model.pipeline": {
+        "StageContext",
+        "StageManifest",
+        "StageResult",
+        "WriteClaim",
+        "parallel_manifest",
+        "rollup",
+        "rollup_manifest",
+        "rollup_manifests",
+        "sequence_manifest",
+        "validate_metadata_owners",
+    },
+    "cerberus_bench.reflex.model.retrieval": {"IndexMetadata", "SearchHit"},
+    "cerberus_bench.reflex.model.scip": {
+        "DEFINITION_SYMBOL_ROLE",
+        "UNSPECIFIED_POSITION_ENCODING",
+        "UTF8_CODE_UNIT_OFFSET_FROM_LINE_START",
+        "UTF16_CODE_UNIT_OFFSET_FROM_LINE_START",
+        "UTF32_CODE_UNIT_OFFSET_FROM_LINE_START",
+        "ScipDocument",
+        "ScipIndex",
+        "ScipMetadata",
+        "ScipOccurrence",
+        "ScipRelationship",
+        "ScipSymbolInfo",
+    },
+    "cerberus_bench.reflex.ports.cypher": {
+        "CALL_SUBQUERY",
+        "CAPABILITY_NAMES",
+        "CYPHER5",
+        "CYPHER25",
+        "KNOWN_DIALECTS",
+        "ROLLBACK",
+        "UNWIND_BATCHING",
+        "CapabilityMismatchError",
+        "CypherCapabilities",
+        "CypherDriver",
+        "CypherDriverError",
+        "CypherRecord",
+        "CypherResult",
+        "CypherTx",
+        "DialectMismatchError",
+        "UnsupportedProviderError",
+    },
+    "cerberus_bench.reflex.ports.graph": {
+        "GraphReader",
+        "GraphStore",
+        "GraphStoreError",
+        "SnapshotUnavailableError",
+        "StaleSnapshotError",
+        "UnstampedSnapshotError",
+    },
+    "cerberus_bench.reflex.ports.legacy": {
+        "LegacyDriver",
+        "LegacyResult",
+        "LegacySession",
+        "LegacyStageDescriptor",
+    },
+    "cerberus_bench.reflex.ports.pipeline": {"Stage"},
+    "cerberus_bench.reflex.ports.retrieval": {"Embedder", "Reranker"},
+    "cerberus_bench.reflex.ports.runtime": {"RuntimeCapture", "RuntimeProbe"},
+    "cerberus_bench.reflex.ports.scip": {"ScipDecoder", "ScipGenerator"},
+    "cerberus_bench.reflex.adapters.legacy": {
+        "CypherCompatDriver",
+        "CypherCompatSession",
+    },
+    "cerberus_bench.reflex.adapters.relate": {
+        "RelateDriver",
+        "RelateRecord",
+        "RelateResult",
+        "RelateStore",
+        "RelateTx",
+    },
+    "cerberus_bench.reflex.adapters.retrieval": {
+        "LiveEmbeddingProvider",
+        "LiveReranker",
+        "build_embedding_provider",
+    },
+    "cerberus_bench.reflex.adapters.runtime": {
+        "RuntimeCaptureAdapter",
+        "RuntimeProbeAdapter",
+        "capture_trace",
+        "resolve_signatures",
+        "worker_resolve",
+    },
+    "cerberus_bench.reflex.adapters.scip": {
+        "PyreflyScipDecoder",
+        "PyreflyScipGenerator",
+        "decode_bytes",
+        "decode_index_file",
+        "pyrefly_binary",
+    },
+    "cerberus_bench.reflex.app.evidence": {
+        "apply_evidence",
+        "apply_proposal",
+        "apply_signatures",
+        "apply_trace",
+        "audit_arity",
+        "capture",
+        "capture_artifact",
+        "evidence_record",
+        "indexed_python_files",
+        "manifest_fingerprint",
+        "require_revision",
+        "require_stamped",
+        "revision_of",
+        "source_fingerprint",
+        "source_fingerprints",
+        "working_copy",
+    },
+    "cerberus_bench.reflex.app.exploration": {
+        "SymbolCandidate",
+        "SymbolLookup",
+        "TraversalEdge",
+        "TraversalResult",
+        "find_symbols",
+        "lookup_symbols",
+        "traverse",
+    },
+    "cerberus_bench.reflex.app.pipeline.stages": {
+        "DeriveCallShapes",
+        "DeriveChunks",
+        "DeriveContext",
+        "DeriveCpg",
+        "DeriveExternalScip",
+        "DeriveReferences",
+        "DeriveSpans",
+        "DeriveStructure",
+        "DeriveStubResolve",
+        "DeriveVerify",
+        "EnrichInheritance",
+        "ExtractParams",
+        "InferCallEdges",
+        "ResolveExternalCalls",
+        "ResolveImports",
+        "default_stages",
+    },
+    "cerberus_bench.reflex.app.retrieval": {
+        "attach_embeddings",
+        "index_metadata",
+        "search",
+    },
+}
+
+COMPATIBILITY_EXPORTS = {
+    "cerberus_bench.reflex.evidence": {"main"},
+    "cerberus_bench.reflex.retrieval": {"main"},
+    "cerberus_bench.reflex.inspect": {"main"},
+    "cerberus_bench.reflex.publish": {
+        "Normalized",
+        "normalize_db",
+        "normalize_view",
+        "portable_normalized_view",
+        "publish_view",
+        "read_view",
+        "write_view",
+    },
+    "cerberus_bench.reflex.relate_session": {"RelateDatabase", "connect"},
+    "cerberus_bench.reflex.scipgen": {
+        "main",
+        "pyrefly_binary",
+        "validate_index",
+    },
+    "cerberus_bench.reflex.pipeline": {
+        "main",
+        "rebuild",
+        "stamp_revision",
+    },
+    "cerberus_bench.reflex.build": {"STEPS", "main", "run_gds", "run_module"},
+    "cerberus_bench.reflex.analyzers": {
+        "AnalyzerArtifact",
+        "AnalyzerRequest",
+        "BoundEvidence",
+        "EndpointBinding",
+        "EndpointRef",
+        "EvidenceBatch",
+        "EvidenceClaim",
+        "SourceFile",
+        "SourceSnapshot",
+        "SourceSpan",
+        "apply_evidence",
+        "bind_evidence",
+        "materialized_claim_id",
+        "stable_digest",
+        "stable_json",
+    },
+    "cerberus_bench.reflex.comparison": {
+        "ComparisonInputs",
+        "canonical_rows",
+        "compare_rebuilds",
+        "coverage_report",
+        "pinned_comparison_inputs",
+        "portable_normalized_view",
+        "source_manifest",
+    },
+    "cerberus_bench.reflex.workspace": {
+        "EDGE_LOOKUP_FAMILY",
+        "OcgWorkspace",
+        "QueryOutcome",
+        "ReadQueryFamily",
+        "RelateWorkspace",
+        "UnsupportedEngineError",
+        "Workspace",
+        "WorkspaceDiagnostic",
+        "WorkspaceFactory",
+        "WorkspaceSeedError",
+        "evaluate_read_parity",
+        "reflex_read_query_families",
+    },
+    "cerberus_bench.reflex.workspace_write": {"evaluate_write_segment"},
+    "cerberus_bench.reflex.pilot": {
+        "Check",
+        "Ctx",
+        "MANIFESTS",
+        "Manifest",
+        "Report",
+        "SEED_ARTIFACTS",
+        "STAGES",
+        "WritePattern",
+        "calls_external_key",
+        "load_index",
+        "load_seed",
+        "main",
+        "run_batch",
+        "run_sequential",
+        "stage_calls",
+        "stage_enrich",
+        "stage_external",
+        "stage_imports",
+        "stage_params",
+        "stage_spans",
+        "validate_batch",
+        "verify_pilot",
+        "writes_conflict",
+    },
+    "cerberus_bench.reflex.lsp_script": {"RecordingLsp", "ScriptedLsp"},
+    "cerberus_bench.reflex.paths": {"BENCH", "PACKAGE", "REPO", "module_of"},
+    "cerberus_bench.reflex.runtime_probe": {
+        "hint_props",
+        "probe",
+        "resolve",
+        "sig_props",
+    },
+    "cerberus_bench.reflex.treeloom_adapter": {"TreeloomAdapter"},
+}
+
+SUPPORTED_IMPORTS = {
+    "cerberus_bench.reflex.adapters.legacy.cypher_compat": {
+        "CypherCompatDriver",
+        "CypherCompatSession",
+    },
+    "cerberus_bench.reflex.adapters.relate.driver": {"RelateDriver"},
+    "cerberus_bench.reflex.adapters.relate.record": {"RelateRecord"},
+    "cerberus_bench.reflex.adapters.relate.store": {
+        "RelateStore",
+        "reference_for_path",
+    },
+    "cerberus_bench.reflex.adapters.scip.decode": {
+        "PyreflyScipDecoder",
+        "decode_bytes",
+        "decode_index_file",
+    },
+    "cerberus_bench.reflex.app.exploration.symbols": {
+        "SymbolCandidate",
+        "SymbolLookup",
+        "find_symbols",
+        "lookup_symbols",
+    },
+    "cerberus_bench.reflex.app.exploration.traversal": {
+        "TraversalEdge",
+        "TraversalResult",
+        "traverse",
+    },
+    "cerberus_bench.reflex.app.pipeline.runner": {
+        "run_parallel",
+        "run_sequential",
+    },
+    "cerberus_bench.reflex.app.pipeline.seed": {"seed_view"},
+    "cerberus_bench.reflex.app.pipeline.working_graph": {"GraphView"},
+    "cerberus_bench.reflex.arityaudit": {"classify"},
+    "cerberus_bench.reflex.calls": {"call_sites", "enclosing"},
+    "cerberus_bench.reflex.callshape": {"CALLSHAPE_UPDATE", "shape_rows"},
+    "cerberus_bench.reflex.chunks": {"score_coverage", "union_lines"},
+    "cerberus_bench.reflex.datapi": {"read_graph"},
+    "cerberus_bench.reflex.indexcheck": {"require_consistent"},
+    "cerberus_bench.reflex.params": {"method_flags", "positional_params"},
+    "cerberus_bench.reflex.positions": {"callee_token_pos"},
+    "cerberus_bench.reflex.ports.cypher.capabilities": {
+        "CALL_SUBQUERY",
+        "CAPABILITY_NAMES",
+        "ROLLBACK",
+        "UNWIND_BATCHING",
+        "CypherCapabilities",
+    },
+    "cerberus_bench.reflex.ports.cypher.dialect": {
+        "CYPHER5",
+        "CYPHER25",
+        "KNOWN_DIALECTS",
+    },
+    "cerberus_bench.reflex.ports.cypher.driver": {"CypherDriver"},
+    "cerberus_bench.reflex.ports.cypher.errors": {
+        "CapabilityMismatchError",
+        "CypherDriverError",
+        "DialectMismatchError",
+        "UnsupportedProviderError",
+    },
+    "cerberus_bench.reflex.ports.cypher.record": {"CypherRecord"},
+    "cerberus_bench.reflex.ports.legacy.session": {
+        "LegacyDriver",
+        "LegacyResult",
+        "LegacySession",
+    },
+    "cerberus_bench.reflex.ports.legacy.stage": {"LegacyStageDescriptor"},
+    "cerberus_bench.reflex.structure": {"class_literal", "subclass_registry"},
+    "cerberus_bench.reflex.verify": {"check_chunks"},
+}
+
+
+def _assert_declared_exports(module_name: str, expected: set[str]) -> None:
+    module = importlib.import_module(module_name)
+    declared = getattr(module, "__all__", None)
+    assert declared is not None, f"{module_name} does not declare __all__"
+    assert len(declared) == len(set(declared)), f"duplicate __all__ in {module_name}"
+    assert set(declared) == expected, f"{module_name}: {sorted(set(declared) ^ expected)}"
+    for name in declared:
+        assert not name.startswith("_"), f"private name {name!r} in {module_name}.__all__"
+        assert hasattr(module, name), f"{module_name}.{name} is missing"
+    local_ns: dict[str, object] = {}
+    exec(f"from {module_name} import *", {}, local_ns)
+    assert set(local_ns) == expected
+
+
+@pytest.mark.parametrize(
+    ("module_name", "expected"), sorted(PACKAGE_EXPORTS.items())
+)
+def test_package_facades_declare_intentional_exports(
+    module_name: str, expected: set[str]
+) -> None:
+    _assert_declared_exports(module_name, expected)
+
+
+@pytest.mark.parametrize(
+    ("module_name", "expected"), sorted(COMPATIBILITY_EXPORTS.items())
+)
+def test_compatibility_modules_list_supported_python_names(
+    module_name: str, expected: set[str]
+) -> None:
+    _assert_declared_exports(module_name, expected)
+
+
+@pytest.mark.parametrize(("module_name", "names"), sorted(SUPPORTED_IMPORTS.items()))
+def test_supported_repository_import_paths(module_name: str, names: set[str]) -> None:
+    module = importlib.import_module(module_name)
+    for name in names:
+        assert hasattr(module, name), f"{module_name}.{name} is missing"
+
+
+def test_every_package_initializer_declares_exports() -> None:
+    missing = []
+    for path in sorted(REFLEX.rglob("__init__.py")):
+        if "__pycache__" in path.parts:
+            continue
+        tree = ast.parse(path.read_text(encoding="utf-8-sig"))
+        if not any(
+            isinstance(node, (ast.Assign, ast.AnnAssign))
+            and any(
+                isinstance(target, ast.Name) and target.id == "__all__"
+                for target in (
+                    node.targets if isinstance(node, ast.Assign) else [node.target]
+                )
+            )
+            for node in tree.body
+        ):
+            missing.append(str(path.relative_to(REFLEX)))
+    assert not missing
+
+
+def test_app_ports_and_model_initializers_do_not_import_adapters_or_providers() -> None:
+    forbidden = (
+        "cerberus_bench.reflex.adapters",
+        "cerberus_bench.providers",
+        "relate",
+        "neo4j",
+    )
+    offenders = []
+    for layer in ("model", "ports", "app"):
+        for path in sorted((REFLEX / layer).rglob("__init__.py")):
+            if "__pycache__" in path.parts:
+                continue
+            tree = ast.parse(path.read_text(encoding="utf-8-sig"))
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Import):
+                    modules = [alias.name for alias in node.names]
+                elif isinstance(node, ast.ImportFrom) and node.module:
+                    modules = [node.module]
+                else:
+                    continue
+                for module in modules:
+                    if any(
+                        module == prefix or module.startswith(prefix + ".")
+                        for prefix in forbidden
+                    ):
+                        offenders.append((path.relative_to(REFLEX).as_posix(), module))
+    assert not offenders
+
+
+def test_importing_public_facades_does_not_load_providers() -> None:
+    facade_names = [
+        "cerberus_bench.reflex.model.graph",
+        "cerberus_bench.reflex.model.pipeline",
+        "cerberus_bench.reflex.model.scip",
+        "cerberus_bench.reflex.ports.graph",
+        "cerberus_bench.reflex.ports.cypher",
+        "cerberus_bench.reflex.app.evidence",
+        "cerberus_bench.reflex.app.exploration",
+        "cerberus_bench.reflex.app.pipeline",
+        "cerberus_bench.reflex.app.pipeline.stages",
+        "cerberus_bench.reflex.app.retrieval",
+    ]
+    script = (
+        "import importlib, sys; "
+        f"[importlib.import_module(name) for name in {facade_names!r}]; "
+        "forbidden = sorted("
+        "name for name in sys.modules "
+        "if name.startswith('cerberus_bench.reflex.adapters') "
+        "or name.startswith('cerberus_bench.providers') "
+        "or name in {'relate', 'neo4j'}"
+        "); "
+        "print(forbidden)"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", script],
+        cwd=BENCH,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == "[]"
+
+
+@pytest.mark.parametrize(
+    ("module", "top_options", "subcommand_options"),
+    [
+        (
+            "cerberus_bench.reflex.build",
+            ("--root", "--target", "--parallel", "--measure"),
+            None,
+        ),
+        (
+            "cerberus_bench.reflex.inspect",
+            (
+                "--base",
+                "--label",
+                "--external",
+                "--depth",
+                "--direction",
+                "--type",
+            ),
+            None,
+        ),
+        (
+            "cerberus_bench.reflex.evidence",
+            (),
+            (
+                ("capture", ("--base", "--out", "--python", "--signatures")),
+                ("apply", ("--base", "--target", "--trace", "--proposal")),
+            ),
+        ),
+        (
+            "cerberus_bench.reflex.retrieval",
+            (),
+            (
+                ("index", ("--base", "--target", "--provider", "--model", "--dimensions")),
+                ("query", ("--base", "--top-k", "--rerank", "query")),
+            ),
+        ),
+    ],
+)
+def test_documented_module_commands_forward_arguments_and_exit_status(
+    module: str,
+    top_options: tuple[str, ...],
+    subcommand_options: tuple[tuple[str, tuple[str, ...]], ...] | None,
+) -> None:
+    helped = subprocess.run(
+        [sys.executable, "-m", module, "--help"],
+        cwd=BENCH,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert helped.returncode == 0, helped.stderr
+    for option in top_options:
+        assert option in helped.stdout
+    for subcommand, options in subcommand_options or ():
+        assert subcommand in helped.stdout
+        sub_help = subprocess.run(
+            [sys.executable, "-m", module, subcommand, "--help"],
+            cwd=BENCH,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert sub_help.returncode == 0, sub_help.stderr
+        for option in options:
+            assert option in sub_help.stdout
+
+    invalid = subprocess.run(
+        [sys.executable, "-m", module, "--not-a-real-option"],
+        cwd=BENCH,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert invalid.returncode == 2, invalid.stdout + invalid.stderr
+
+
+def test_python_forwarders_expose_the_cli_main_functions() -> None:
+    from cerberus_bench.reflex import evidence, inspect, retrieval
+    from cerberus_bench.reflex.cli import capture as capture_cli
+    from cerberus_bench.reflex.cli import inspect as inspect_cli
+    from cerberus_bench.reflex.cli import retrieve as retrieval_cli
+
+    assert evidence.main is capture_cli.main
+    assert retrieval.main is retrieval_cli.main
+    assert inspect.main is inspect_cli.main

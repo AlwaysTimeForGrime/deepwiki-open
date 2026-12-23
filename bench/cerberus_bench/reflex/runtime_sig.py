@@ -67,6 +67,7 @@ def worker_resolve(python: str, qns: list[str]) -> dict[str, dict[str, object]]:
         stderr=subprocess.PIPE,
         text=True,
         check=False,
+        timeout=120,
     )
     for line in proc.stdout.splitlines():
         row = json.loads(line)

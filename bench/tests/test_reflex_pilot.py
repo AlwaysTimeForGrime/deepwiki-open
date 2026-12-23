@@ -28,15 +28,17 @@ import relate
 
 from cerberus_bench.reflex import external as external_mod
 from cerberus_bench.reflex import pilot, publish, spans as spans_mod
-from cerberus_bench.reflex import scip_pb2
 from cerberus_bench.reflex.lsp_script import ScriptedLsp
-from cerberus_bench.reflex.view import (
-    GraphView,
-    UpsertEdge,
-    UpsertNode,
-    external_key,
-    symbol_key,
+from cerberus_bench.reflex.model.scip.index import (
+    ScipDocument,
+    ScipIndex,
+    ScipMetadata,
+    ScipOccurrence,
 )
+from cerberus_bench.reflex.app.pipeline.seed import seed_view as _seed_view
+from cerberus_bench.reflex.app.pipeline.working_graph import GraphView
+from cerberus_bench.reflex.model.graph.changes import UpsertEdge, UpsertNode
+from cerberus_bench.reflex.model.graph.records import external_key, symbol_key
 
 FIXTURE = Path(__file__).parent / "fixtures" / "reflex_pilot"
 SRC = FIXTURE / "pilot_mod.py"
@@ -54,20 +56,29 @@ DEFS = [
 ]
 
 
-def make_index(root: Path) -> scip_pb2.Index:
-    index = scip_pb2.Index()
-    index.metadata.project_root = root.as_uri()
-    doc = index.documents.add(language="python", relative_path="pilot_mod.py")
-    for name, suffix, line0, col0, col1 in DEFS:
-        occ = doc.occurrences.add()
-        occ.symbol = f"{MODULE}/{suffix}"
-        occ.symbol_roles = 1  # Definition
-        occ.range.extend([line0, col0, col1])
-    return index
+def make_index(root: Path) -> ScipIndex:
+    occurrences = tuple(
+        ScipOccurrence(
+            symbol=f"{MODULE}/{suffix}",
+            symbol_roles=1,
+            range=(line0, col0, col1),
+        )
+        for _name, suffix, line0, col0, col1 in DEFS
+    )
+    return ScipIndex(
+        metadata=ScipMetadata(project_root=root.as_uri()),
+        documents=(
+            ScipDocument(
+                relative_path="pilot_mod.py",
+                language="python",
+                occurrences=occurrences,
+            ),
+        ),
+    )
 
 
 def seed_view() -> GraphView:
-    return GraphView.seed_scip(make_index(FIXTURE), FIXTURE)
+    return _seed_view(make_index(FIXTURE), FIXTURE)
 
 
 def lsp_script(tmp_path: Path) -> Path:
@@ -413,7 +424,7 @@ def test_verify_pilot_flags_bad_spans(tmp_path: Path) -> None:
     key = function_key(view, "helper")
     node = nodes[key]
     bad = view.apply(
-        __import__("cerberus_bench.reflex.view", fromlist=["SetProp"]).SetProp(
+        __import__("cerberus_bench.reflex.model.graph.changes", fromlist=["SetProp"]).SetProp(
             key, "end_line", 0
         )
     )

@@ -9,12 +9,11 @@ from __future__ import annotations
 
 import argparse
 import ast
-import os
 from pathlib import Path
 from typing import Any
 
-from neo4j import GraphDatabase
-
+from ._neo4j import open_driver, single_int
+from ._sources import iter_python_files, parse_python_ast
 from .paths import REPO
 
 # Matches Function/Class nodes by (path, line_number) and stamps end_line.
@@ -34,15 +33,9 @@ def span_rows(root: Path) -> list[dict[str, Any]]:
     graph-view stage.
     """
     rows: list[dict[str, Any]] = []
-    for path in sorted(root.rglob("*.py")):
-        # Skip virtualenvs, caches, and generated build output.
-        if any(p in {".venv", "__pycache__", "_build", "data"} for p in path.parts):
-            continue
-        try:
-            # pyrefly: ignore[missing-attribute]
-            tree = ast.parse(path.read_text(encoding="utf-8", errors="replace"))
-        except SyntaxError:
-            # Files that cannot be parsed simply contribute no spans.
+    for path in iter_python_files(root):
+        tree = parse_python_ast(path)
+        if tree is None:
             continue
         # pyrefly: ignore[missing-attribute]
         for node in ast.walk(tree):
@@ -82,33 +75,33 @@ def main() -> int:
     if not args.write:
         return 0
 
-    if args.db:
-        from .relate_session import connect
+    from .relate_session import connect
 
-        d = connect(args.db)
-    else:
-        d = GraphDatabase.driver(
-            os.environ["NEO4J_URI"],
-            auth=(os.environ["NEO4J_USERNAME"], os.environ["NEO4J_PASSWORD"]),
-        )
-    with d.session(database="neo4j") as s:
-        # Match nodes by (path, line_number) and stamp the computed end_line.
-        total = 0
-        for i in range(0, len(rows), 1000):
-            # pyrefly: ignore[unsupported-operation]
-            total += s.run(
-                SPAN_UPDATE,
-                rows=rows[i : i + 1000],
-            ).single()["n"]
-        print("nodes updated:", total)
-        # Sanity check: a function spanning a single line is suspicious.
-        # pyrefly: ignore[unsupported-operation]
-        bad = s.run("""
-            MATCH (f:Function) WHERE f.end_line <= f.line_number
-            RETURN count(f) AS n
-        """).single()["n"]
-        print("functions still single-line:", bad)
-    d.close()
+    db_driver = connect(args.db) if args.db else None
+    try:
+        with open_driver(db_driver) as d:
+            with d.session(database="neo4j") as s:
+                # Match nodes by (path, line_number) and stamp the computed end_line.
+                total = 0
+                for i in range(0, len(rows), 1000):
+                    total += single_int(
+                        s.run(
+                            SPAN_UPDATE,
+                            rows=rows[i : i + 1000],
+                        )
+                    )
+                print("nodes updated:", total)
+                # Sanity check: a function spanning a single line is suspicious.
+                bad = single_int(
+                    s.run("""
+                        MATCH (f:Function) WHERE f.end_line <= f.line_number
+                        RETURN count(f) AS n
+                    """)
+                )
+                print("functions still single-line:", bad)
+    finally:
+        if db_driver is not None:
+            db_driver.close()
     return 0
 
 

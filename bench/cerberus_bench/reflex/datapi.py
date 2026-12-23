@@ -23,6 +23,8 @@ from pathlib import Path
 
 from neo4j import GraphDatabase
 
+from ._neo4j import safe_cypher_ident
+
 #: Maps Neo4j ``valueType`` names to GraphQL scalar names. ``LIST`` is resolved
 #: separately because the SDL type is built from the element type.
 SCALAR = {
@@ -152,9 +154,13 @@ def sample_list_element(session, label: str, key: str) -> str | None:
         The ``valueType`` of the first element, or ``None`` if every list on
         the label is empty.
     """
+    safe_label = safe_cypher_ident(label)
+    safe_key = safe_cypher_ident(key)
     row = session.run(f"""
-        MATCH (n:`{label}`) WHERE size(n.`{key}`) > 0
-        RETURN valueType(n.`{key}`[0]) AS t LIMIT 1
+        MATCH (n:`{safe_label}`) WHERE size(n.`{safe_key}`) > 0
+        RETURN valueType(n.`{safe_key}`[0]) AS t
+        ORDER BY coalesce(n.path, n.qualified_name, n.name, '')
+        LIMIT 1
     """).single()
     return row["t"] if row else None
 
@@ -177,14 +183,13 @@ def read_graph(session):
     untyped: list[str] = []
     unmapped: list[str] = []
     for row in session.run("MATCH (n) UNWIND labels(n) AS label RETURN DISTINCT label"):
-        label = row["label"]
+        label = safe_cypher_ident(str(row["label"]))
         total = session.run(f"MATCH (n:`{label}`) RETURN count(n) AS t").single()["t"]
         if not total:
             continue
         for r in session.run(f"""
             MATCH (n:`{label}`) UNWIND keys(n) AS k
-            WITH k, collect(DISTINCT valueType(n[k])) AS types
-            RETURN k, types
+            RETURN k, collect(DISTINCT valueType(n[k])) AS types, count(*) AS present
         """):
             if r["k"] in SKIP:
                 continue
@@ -196,7 +201,7 @@ def read_graph(session):
                     continue
             scalar, full = scalar_and_nullable(r["types"], elem)
             if scalar:
-                node_props[label][r["k"]] = (scalar, full)
+                node_props[label][r["k"]] = (scalar, full and r["present"] == total)
             else:
                 unmapped.append(f"{label}.{r['k']}")
 
@@ -208,16 +213,20 @@ def read_graph(session):
                count(*) AS n
     """)
     ]
+    relationship_totals: dict[str, int] = defaultdict(int)
+    for row in relationships:
+        relationship_totals[row["rel"]] += row["n"]
 
     rel_props: dict[str, dict[str, tuple[str, bool]]] = defaultdict(dict)
     for r in session.run("""
         MATCH ()-[r]->() UNWIND keys(r) AS k
-        WITH type(r) AS rel, k, collect(DISTINCT valueType(r[k])) AS types
-        RETURN rel, k, types
+        RETURN type(r) AS rel, k, collect(DISTINCT valueType(r[k])) AS types,
+               count(*) AS present
     """):
         scalar, full = scalar_and_nullable(r["types"])
         if scalar:
-            rel_props[r["rel"]][r["k"]] = (scalar, full)
+            rel = r["rel"]
+            rel_props[rel][r["k"]] = (scalar, full and r["present"] == relationship_totals[rel])
         else:
             unmapped.append(f"{r['rel']}.{r['k']}")
     return node_props, relationships, rel_props, untyped, unmapped

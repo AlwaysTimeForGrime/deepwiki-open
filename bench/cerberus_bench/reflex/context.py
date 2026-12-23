@@ -10,7 +10,6 @@ signature and docstring, which come from the AST that produced the nodes.
 from __future__ import annotations
 
 import argparse
-import ast
 import os
 from collections import defaultdict
 from pathlib import Path
@@ -18,66 +17,8 @@ from typing import Any
 
 from neo4j import GraphDatabase
 
+from ._sources import collect_signatures, signature_of  # noqa: F401
 from .paths import REPO
-
-
-# pyrefly: ignore[missing-attribute]
-def signature_of(node: ast.AST) -> str:
-    """Return a ``name(args) -> return`` signature string for a function node.
-
-    Args:
-        node: An ``ast.FunctionDef`` or ``ast.AsyncFunctionDef`` node.
-
-    Returns:
-        The unparsed signature, including the return annotation when present.
-    """
-    # pyrefly: ignore[missing-attribute]
-    args = ast.unparse(node.args)
-    returns = (
-        # pyrefly: ignore[missing-attribute]
-        f" -> {ast.unparse(node.returns)}" if getattr(node, "returns", None) else ""
-    )
-    return f"{node.name}({args}){returns}"
-
-
-# pyrefly: ignore[implicit-any-type-argument]
-def collect_signatures(root: Path) -> list[dict]:
-    """Walk ``root`` for Python files and extract every function signature.
-
-    Files under virtualenvs, ``__pycache__``, or ``_build`` directories are
-    skipped, as are files that fail to parse. Docstrings are truncated to
-    500 characters.
-
-    Args:
-        root: Directory tree to scan for ``*.py`` files.
-
-    Returns:
-        A list of row dicts with ``path``, ``line``, ``signature``, and
-        ``docstring`` keys, one per function or async function definition.
-    """
-    rows = []
-    for path in sorted(root.rglob("*.py")):
-        if any(p in {".venv", "__pycache__", "_build", "data"} for p in path.parts):
-            continue
-        try:
-            # pyrefly: ignore[missing-attribute]
-            tree = ast.parse(path.read_text(encoding="utf-8", errors="replace"))
-        except SyntaxError:
-            continue
-        # pyrefly: ignore[missing-attribute]
-        for node in ast.walk(tree):
-            # pyrefly: ignore[missing-attribute]
-            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                rows.append(
-                    {
-                        "path": path.as_posix(),
-                        "line": node.lineno,
-                        "signature": signature_of(node),
-                        # pyrefly: ignore[missing-attribute]
-                        "docstring": (ast.get_docstring(node) or "")[:500],
-                    }
-                )
-    return rows
 
 
 def main(argv: list[str] | None = None, *, graph_driver: Any = None) -> int:
@@ -206,9 +147,9 @@ def main(argv: list[str] | None = None, *, graph_driver: Any = None) -> int:
     for key, c in chunks.items():
         by_path[c["path"]].append((c["idx"], key))
 
-    for path, items in by_path.items():
-        items.sort()
-        for idx, key in items:
+    for path, path_items in by_path.items():
+        path_items.sort()
+        for idx, key in path_items:
             c = chunks[key]
             # pyrefly: ignore[internal-error]
             fns = linked.get(key, [])
@@ -254,20 +195,20 @@ def main(argv: list[str] | None = None, *, graph_driver: Any = None) -> int:
 
             # Position of this chunk within its file's ordered chunk list.
             # pyrefly: ignore[internal-error]
-            pos = next(i for i, (_, k) in enumerate(items) if k == key)
+            pos = next(i for i, (_, k) in enumerate(path_items) if k == key)
             # "Before" is the text before this chunk in the file, "after" is what
             # follows it. These were the wrong way round, so every context line
             # named the neighbours under the opposite heading.
             before = [
                 n
                 # pyrefly: ignore[internal-error]
-                for _, k in items[max(0, pos - args.siblings) : pos]
+                for _, k in path_items[max(0, pos - args.siblings) : pos]
                 for n in [f["name"] for f in linked.get(k, [])]
             ]
             after = [
                 n
                 # pyrefly: ignore[internal-error]
-                for _, k in items[pos + 1 : pos + 1 + args.siblings]
+                for _, k in path_items[pos + 1 : pos + 1 + args.siblings]
                 for n in [f["name"] for f in linked.get(k, [])]
             ]
 

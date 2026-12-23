@@ -19,10 +19,9 @@ import re
 from pathlib import Path
 from typing import Any
 
-from neo4j import GraphDatabase
-
-from . import scip_pb2
 from .indexcheck import require_consistent
+from .model.scip.index import ScipIndex
+from ._sources import iter_python_files, parse_python_ast, read_python_source
 from .paths import REPO, module_of
 from .positions import ast_col_to_scip, callee_token_pos
 
@@ -220,15 +219,11 @@ def derive_dispatch(session, root: Path) -> tuple[int, int]:
     # pyrefly: ignore[missing-attribute]
     classes: dict[tuple[str, int], ast.ClassDef] = {}
     bases = []
-    for path in sorted(root.rglob("*.py")):
-        if any(part in {".venv", "__pycache__", "_build", "data"} for part in path.parts):
+    for path in iter_python_files(root):
+        tree = parse_python_ast(path)
+        if tree is None:
             continue
-        try:
-            # pyrefly: ignore[missing-attribute]
-            tree = ast.parse(path.read_text(encoding="utf-8", errors="replace"))
-            trees[path] = tree
-        except SyntaxError:
-            continue
+        trees[path] = tree
         for node in tree.body:
             # pyrefly: ignore[missing-attribute]
             if not isinstance(node, ast.ClassDef):
@@ -405,21 +400,30 @@ def qualified_name_of(symbol: str) -> str | None:
     return f"{module}.{name}"
 
 
-def main(argv: list[str] | None = None, *, graph_driver: Any = None) -> int:
+def main(
+    argv: list[str] | None = None,
+    *,
+    graph_driver: Any = None,
+    scip_index: ScipIndex | None = None,
+) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--root", required=True)
-    ap.add_argument("--scip", required=True)
+    ap.add_argument("--scip", default=None)
     ap.add_argument("--write", action="store_true")
     args = ap.parse_args(argv)
     root = (REPO / args.root).resolve()
 
-    # pyrefly: ignore[missing-attribute]
-    index = scip_pb2.Index()
-    index.ParseFromString(Path(args.scip).read_bytes())
+    index = scip_index
+    if index is None:
+        if args.scip is None:
+            ap.error("--scip is required without a decoded index")
+        from .adapters.scip.decode import PyreflyScipDecoder
+
+        index = PyreflyScipDecoder().decode(Path(args.scip))
     # A pyrefly index can come out internally inconsistent: definitions under
     # one project identity and references under another. Every symbol then
     # looks external, which silently produces plausible but wrong edges.
-    require_consistent(index, args.scip)
+    require_consistent(index, args.scip or "<scip-index>")
 
     defs: dict[str, tuple[str, int]] = {}
     refs: dict[str, dict[tuple[int, int], str]] = {}
@@ -435,10 +439,15 @@ def main(argv: list[str] | None = None, *, graph_driver: Any = None) -> int:
                 local[(r[0] + 1, r[1])] = occ.symbol
         refs[doc.relative_path] = local
 
-    driver = graph_driver if graph_driver is not None else GraphDatabase.driver(
-        os.environ["NEO4J_URI"],
-        auth=(os.environ["NEO4J_USERNAME"], os.environ["NEO4J_PASSWORD"]),
-    )
+    if graph_driver is not None:
+        driver = graph_driver
+    else:
+        from neo4j import GraphDatabase
+
+        driver = GraphDatabase.driver(
+            os.environ["NEO4J_URI"],
+            auth=(os.environ["NEO4J_USERNAME"], os.environ["NEO4J_PASSWORD"]),
+        )
     with driver.session(database="neo4j") as s:
         classes = {
             (r["path"], r["line"])

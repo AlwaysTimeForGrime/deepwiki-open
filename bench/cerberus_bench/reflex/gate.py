@@ -112,6 +112,22 @@ def main() -> int:
     ap.add_argument("--decider-top-k", type=int, default=100)
     ap.add_argument("--write", action="store_true")
     args = ap.parse_args()
+    for flag, value in (
+        ("--context", args.context),
+        ("--baseline-context", args.baseline_context),
+    ):
+        if value is not None and not value.strip():
+            ap.error(f"{flag} must name a file")
+    out = None
+    if args.write:
+        if not (args.context or "").strip():
+            ap.error("--write requires --context to name the gate output")
+        try:
+            # Derive the output path before any provider work so an
+            # underivable path fails argument validation, not evaluation.
+            out = Path(args.context).with_suffix(".gate.json")
+        except ValueError as exc:
+            ap.error(f"--context does not yield a gate output path: {exc}")
 
     repository = Path(args.repo)
     questions = Path(args.questions)
@@ -202,7 +218,7 @@ def main() -> int:
         f"paired bootstrap {args.reps}: 95% CI [{lo:+.3f}, {hi:+.3f}]  p(delta<=0)={p:.3f}"
     )
     if args.write:
-        out = Path(args.context).with_suffix(".gate.json")
+        assert out is not None
         out.write_text(
             json.dumps(
                 {

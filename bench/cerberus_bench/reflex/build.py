@@ -59,8 +59,7 @@ STEPS = [
     # cpg reads f.signature, which context writes — it must run after it or
     # EVAL_TYPE extraction sees NULL signatures on a fresh build.
     ("cpg", ["--root", "{root}"]),
-    # pyrefly: ignore[implicit-any-empty-container]
-    ("embed", []),
+    # Semantic embedding moved to ``retrieval index`` over published snapshots.
     # pyrefly: ignore[implicit-any-empty-container]
     ("arityaudit", []),
     # Deterministic edge checks last: a build that cannot verify its own edges
@@ -74,7 +73,7 @@ def run_module(name: str, argv: list[str]) -> float:
     cmd = [sys.executable, "-m", f"cerberus_bench.reflex.{name}", *argv]
     print(f"\n=== {name} {' '.join(argv)}", flush=True)
     start = time.perf_counter()
-    result = subprocess.run(cmd, check=False)
+    result = subprocess.run(cmd, check=False, timeout=600)
     elapsed = time.perf_counter() - start
     print(f"=== {name} done in {elapsed:.1f}s", flush=True)
     if result.returncode != 0:
@@ -132,7 +131,7 @@ def main(argv: list[str] | None = None) -> int:
             ap.error("--target publishes a snapshot and requires --write")
         if args.skip or args.gds or args.audit:
             ap.error("--skip, --gds, and --audit apply to the legacy build")
-        from . import pipeline
+        from .cli.build import main as local_build_main
 
         local = ["--root", str(REPO / args.root), "--budget", str(args.budget),
                  "--target", str(args.target)]
@@ -142,7 +141,7 @@ def main(argv: list[str] | None = None) -> int:
                 local.extend((option, str(value)))
         if args.parallel:
             local.append("--parallel")
-        return pipeline.main(local)
+        return local_build_main(local)
     if args.parallel or args.lsp_script or args.measure:
         ap.error("--parallel, --lsp-script, and --measure require a local --target")
 
@@ -158,8 +157,8 @@ def main(argv: list[str] | None = None) -> int:
         # at lines that no longer exist (round: call_col drift on nodes.py).
         tmp = tempfile.NamedTemporaryFile(suffix=".scip", delete=False)
         tmp.close()
-        timings.append(("scipgen", run_module(name= "scipgen", argv= ["--root", args.root, "--out", tmp.name])))
-        scip: str = tmp.name
+        timings.append(("scipgen", run_module(name="scipgen", argv=["--root", args.root, "--out", tmp.name])))
+        scip = tmp.name
     else:
         # A supplied index gets the same gate scipgen applies to a generated
         # one: missing, empty, zero-document, or wrong-root input must stop
@@ -212,6 +211,9 @@ def main(argv: list[str] | None = None) -> int:
     print(f"  {'total':14s} {total:7.1f}s")
     print("\ndone")
     return 0
+
+
+__all__ = ["STEPS", "main", "run_gds", "run_module"]
 
 
 if __name__ == "__main__":

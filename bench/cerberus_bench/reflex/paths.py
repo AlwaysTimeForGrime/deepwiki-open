@@ -41,3 +41,6 @@ def module_of(path: Path, root: Path) -> str:
     if parts and parts[-1] == "__init__":
         parts.pop()
     return ".".join(parts)
+
+
+__all__ = ["BENCH", "PACKAGE", "REPO", "module_of"]

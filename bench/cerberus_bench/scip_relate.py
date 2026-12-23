@@ -22,9 +22,10 @@ from pathlib import Path
 from urllib.parse import unquote, urlparse
 from urllib.request import url2pathname
 
-from .reflex import scip_pb2
+from .reflex.adapters.scip.decode import PyreflyScipDecoder
 from .reflex.imports import find_import_edges
 from .reflex.indexcheck import require_consistent
+from .reflex.model.scip.index import ScipIndex
 from .reflex.nodes import extract_nodes, occ_range
 
 CHUNK = 500
@@ -283,11 +284,11 @@ def build_graph(indexes: list[tuple[Path, object]]) -> tuple[str, dict[str, int]
     return "\n;\n".join(statements), stats
 
 
-def load_indexes(paths: list[Path]) -> list[tuple[Path, object]]:
-    """Parse and validate SCIP index files from disk.
+def load_indexes(paths: list[Path]) -> list[tuple[Path, ScipIndex]]:
+    """Decode and validate SCIP index files from disk.
 
-    Each file is read as bytes, parsed into a ``scip_pb2.Index`` protobuf,
-    and checked for internal consistency via
+    Each file is decoded into the Reflex SCIP domain index and checked for
+    internal consistency via
     :func:`cerberus_bench.reflex.indexcheck.require_consistent`.
 
     Args:
@@ -300,11 +301,10 @@ def load_indexes(paths: list[Path]) -> list[tuple[Path, object]]:
         SystemExit: Propagated from ``require_consistent`` when an index's
             references mostly fail to resolve to definitions.
     """
+    decoder = PyreflyScipDecoder()
     out = []
     for path in paths:
-        # pyrefly: ignore[missing-attribute]
-        index = scip_pb2.Index()
-        index.ParseFromString(path.read_bytes())
+        index = decoder.decode(path)
         require_consistent(index, str(path))
         out.append((path, index))
     return out

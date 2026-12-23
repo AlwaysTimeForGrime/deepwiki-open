@@ -1,0 +1,166 @@
+"""Semantic indexing and querying over an application-owned working graph."""
+
+from __future__ import annotations
+
+import math
+from collections import defaultdict
+from collections.abc import Mapping, Sequence
+from typing import Any
+
+from ...model.graph.changes import SetProp
+from ...model.graph.records import NodeKey
+from ...model.retrieval.retrieval import IndexMetadata, SearchHit
+from ...ports.graph.reader import GraphReader
+from ...ports.retrieval.embedder import Embedder
+from ...ports.retrieval.reranker import Reranker
+from ..evidence.binding import revision_of
+from ..pipeline.working_graph import GraphView
+
+_GROUPED_PROVIDERS = frozenset({"pplx", "voyage-context"})
+
+
+def _text(props: Mapping[str, Any]) -> str:
+    return "\n\n".join(part for part in (props.get("context"), props["text"]) if part)
+
+
+def _unit(vector: Sequence[float]) -> list[float]:
+    magnitude = math.hypot(*vector)
+    if not magnitude or not math.isfinite(magnitude):
+        raise ValueError("embedding must have a finite, nonzero norm")
+    return [float(value) / magnitude for value in vector]
+
+
+def _valid_batch(vectors: Any, expected: int) -> list[list[float]]:
+    try:
+        values = list(vectors)
+    except TypeError as exc:
+        raise ValueError("provider returned inconsistent chunk embeddings") from exc
+    if len(values) != expected:
+        raise ValueError("provider returned inconsistent chunk embeddings")
+    try:
+        widths = {len(vector) for vector in values}
+    except TypeError as exc:
+        raise ValueError("provider returned inconsistent chunk embeddings") from exc
+    if len(widths) != 1:
+        raise ValueError("provider returned inconsistent chunk embeddings")
+    return values
+
+
+def index_metadata(view: GraphReader) -> IndexMetadata | None:
+    """Return the embedding identity recorded on the snapshot, if indexed."""
+    _key, revision = revision_of(view)
+    props = revision.props
+    if "embedding_model" not in props:
+        return None
+    return IndexMetadata(
+        provider=props.get("embedding_provider"),
+        model=props.get("embedding_model"),
+        dimensions=props.get("embedding_dimensions"),
+    )
+
+
+def attach_embeddings(view: GraphReader, provider: Embedder) -> GraphView:
+    """Attach normalized chunk vectors and embedding metadata to a snapshot."""
+    working = view if isinstance(view, GraphView) else GraphView.from_reader(view)
+    revision, _ = revision_of(working)
+    chunks = sorted(
+        (
+            (key, node.props)
+            for key, node in working.nodes().items()
+            if "Chunk" in node.labels
+        ),
+        key=lambda item: item[0],
+    )
+    if not chunks:
+        raise ValueError("snapshot has no chunks to embed")
+    keys = [key for key, _props in chunks]
+    if provider.provider in _GROUPED_PROVIDERS:
+        groups: dict[str, list[tuple[NodeKey, str]]] = defaultdict(list)
+        for key, props in chunks:
+            groups[props["path"]].append((key, props["text"]))
+        vectors = _valid_batch(
+            provider.embed_document_groups(
+                [[text for _key, text in group] for group in groups.values()]
+            ),
+            len(chunks),
+        )
+        aligned_keys = [key for group in groups.values() for key, _text_value in group]
+    else:
+        vectors = _valid_batch(
+            provider.embed_documents([_text(props) for _key, props in chunks]),
+            len(chunks),
+        )
+        aligned_keys = keys
+    vector_by_key = dict(zip(aligned_keys, vectors, strict=True))
+    ops = [
+        SetProp(key, "semantic_vector", _unit(vector_by_key[key])) for key in keys
+    ]
+    ops.extend(
+        (
+            SetProp(revision, "embedding_provider", provider.provider),
+            SetProp(revision, "embedding_model", provider.model),
+            SetProp(revision, "embedding_dimensions", len(vectors[0])),
+        )
+    )
+    return working.apply(*ops)
+
+
+def _recorded_identity(props: Mapping[str, Any]) -> IndexMetadata:
+    return IndexMetadata(
+        provider=props.get("embedding_provider"),
+        model=props.get("embedding_model"),
+        dimensions=props.get("embedding_dimensions"),
+    )
+
+
+def search(
+    view: GraphReader,
+    query: str,
+    provider: Embedder,
+    *,
+    top_k: int,
+    reranker: Reranker | None = None,
+) -> list[dict[str, Any]]:
+    """Rank indexed chunks by cosine similarity with deterministic ties."""
+    _, revision = revision_of(view)
+    recorded = _recorded_identity(revision.props)
+    if (provider.provider, provider.model) != (recorded.provider, recorded.model):
+        raise ValueError("query embedding model must match the indexed snapshot")
+    if top_k < 1:
+        raise ValueError("top_k must be positive")
+    (vector,) = provider.embed_queries([query])
+    unit = _unit(vector)
+    candidates: list[tuple[float, NodeKey, Mapping[str, Any]]] = []
+    for key, node in view.nodes().items():
+        indexed = node.props.get("semantic_vector")
+        if "Chunk" not in node.labels or indexed is None:
+            continue
+        if len(indexed) != len(unit):
+            raise ValueError("query embedding dimensions differ from indexed chunks")
+        score = math.fsum(
+            left * right for left, right in zip(indexed, unit, strict=True)
+        )
+        candidates.append((score, key, node.props))
+    candidates.sort(key=lambda item: (-item[0], item[1]))
+    best = candidates[:top_k]
+    if reranker is not None and best:
+        order = reranker.rank(
+            query,
+            [_text(props) for _score, _key, props in best],
+            top_k=len(best),
+        )
+        best = [best[index] for index in order]
+    return [
+        SearchHit(
+            path=props["path"],
+            chunk_index=props["chunk_index"],
+            start_line=props["start_line"],
+            end_line=props["end_line"],
+            text=props["text"],
+            cosine_score=score,
+        ).as_dict()
+        for score, _key, props in best
+    ]
+
+
+__all__ = ["attach_embeddings", "index_metadata", "search"]

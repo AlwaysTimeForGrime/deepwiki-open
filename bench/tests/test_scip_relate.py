@@ -5,9 +5,21 @@ from __future__ import annotations
 from pathlib import Path
 
 from cerberus_bench.scip_relate import build_graph, load_indexes, project_root, q
-from cerberus_bench.reflex import scip_pb2
+from cerberus_bench.reflex.adapters.scip.decode import PyreflyScipDecoder
+from cerberus_bench.reflex.model.scip.index import (
+    ScipDocument,
+    ScipIndex,
+    ScipMetadata,
+)
 
 INFERENCE_SCIP = Path(__file__).resolve().parents[2] / "inference" / "index.scip"
+
+
+def _index_with_root(root: str) -> ScipIndex:
+    return ScipIndex(
+        metadata=ScipMetadata(project_root=root),
+        documents=(ScipDocument(relative_path="x.py"),),
+    )
 
 
 def test_q_escapes_strings() -> None:
@@ -18,14 +30,12 @@ def test_q_escapes_strings() -> None:
 
 
 def test_project_root_local_uri() -> None:
-    index = scip_pb2.Index()
-    index.metadata.project_root = "file:///C:/Projects/Cerberus/inference/"
+    index = _index_with_root("file:///C:/Projects/Cerberus/inference/")
     assert project_root(index).as_posix().endswith("Cerberus/inference")
 
 
 def test_build_graph_inference_index() -> None:
-    index = scip_pb2.Index()
-    index.ParseFromString(INFERENCE_SCIP.read_bytes())
+    index = PyreflyScipDecoder().decode(INFERENCE_SCIP)
     script, stats = build_graph([(INFERENCE_SCIP, index)])
 
     assert stats["repos"] == 1

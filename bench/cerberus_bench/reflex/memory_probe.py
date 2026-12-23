@@ -47,7 +47,7 @@ def process_peak_rss_bytes() -> int:
 
     import resource
 
-    peak = int(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss)
+    peak = int(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss)  # pyrefly: ignore[missing-attribute]
     if sys.platform == "darwin":
         return peak
     return peak * 1024
@@ -59,9 +59,12 @@ def _run_read_probe(payload: dict[str, Any]) -> None:
     workspace = WorkspaceFactory().open(payload["engine"])
     try:
         workspace.seed(payload["view"])
-        for family in payload["families"]:
-            workspace.execute(family.query, family.params, access="read")
-        _edge_lookup_probe(workspace, payload["engine"])
+        # Hold the outcomes through snapshotting, just as the evaluator does.
+        outcomes = [
+            workspace.execute(query, params, access="read")
+            for query, params in payload["families"]
+        ]
+        outcomes.append(_edge_lookup_probe(workspace, payload["engine"]))
         workspace.snapshot()
     finally:
         workspace.close()
@@ -115,7 +118,8 @@ def _plain(value: Any) -> Any:
 
 def _picklable_view(view: Any) -> Any:
     """A materially identical view made only of pickle-safe plain values."""
-    from .view import Edge, GraphView, Node
+    from .app.pipeline.working_graph import GraphView
+    from .model.graph.records import Edge, Node
 
     nodes, edges = view.materialize()
     return GraphView.from_records(
@@ -132,8 +136,12 @@ def _picklable_view(view: Any) -> Any:
 
 def measure_isolated(payload: dict[str, Any], *, timeout_seconds: float = 30.0) -> dict[str, Any]:
     """Run one operation in a child process and return its peak-memory report."""
-    payload = dict(payload)
+    payload = _plain(payload)
     payload["view"] = _picklable_view(payload["view"])
+    if payload["operation"] == "read":
+        payload["families"] = tuple(
+            (family.query, _plain(family.params)) for family in payload["families"]
+        )
     with tempfile.TemporaryDirectory(prefix="reflex-memory-probe-") as temporary:
         directory = Path(temporary)
         input_path = directory / "input.pkl"

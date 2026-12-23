@@ -150,7 +150,7 @@ def _capture_to(root: Path, cmd: list[str], out: Path) -> tuple[list[dict[str, A
         *cmd,
     ]
     print(f"=== trace {' '.join(cmd)}", flush=True)
-    result = subprocess.run(tracer, cwd=root, check=False)
+    result = subprocess.run(tracer, cwd=root, check=False, timeout=600)
     # Nonzero exit is normal: pytest returns the failure count, and failed
     # tests still produce valid call edges. Only a missing file is fatal.
     if not out.is_file():
@@ -167,8 +167,11 @@ def main() -> int:
     args = ap.parse_args()
     cmd = args.cmd[1:] if args.cmd[:1] == ["--"] else args.cmd
     root = (REPO / args.root).resolve()
-    rows, _ = capture(root, cmd or ["pytest", "tests", "-x", "-q"])
+    rows, status = capture(root, cmd or ["pytest", "tests", "-x", "-q"])
     print(f"raw edges: {len(rows)}")
+    if status:
+        print(f"trace workload failed with exit status {status}")
+        return status
 
     if args.write:
         run_id = f"{datetime.now(UTC):%Y%m%dT%H%M%SZ}-{uuid.uuid4().hex[:8]}"

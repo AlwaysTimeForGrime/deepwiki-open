@@ -17,9 +17,6 @@ import os
 from pathlib import Path
 from typing import Any
 
-from neo4j import GraphDatabase
-
-from . import scip_pb2
 from .calls import call_sites, enclosing
 from .indexcheck import require_consistent
 from .nodes import name_of as parent_name_of
@@ -36,7 +33,7 @@ def ranges(occ) -> tuple[int, int]:
     one.
 
     Args:
-        occ: A SCIP ``Occurrence`` protobuf with a populated ``range``.
+        occ: A decoded SCIP occurrence record with a populated ``range``.
 
     Returns:
         The 1-based ``(start_line, start_col)`` of the occurrence.
@@ -167,7 +164,7 @@ INSTANTIATES_MERGE = """
 UNWIND $rows AS row
 MATCH (f:Function {path: row.caller_path, line_number: row.caller_line})
 MATCH (k:Class {path: row.class_path, line_number: row.class_line})
-MERGE (f)-[r:INSTANTIATES]->(k)
+MERGE (f)-[r:INSTANTIATES {source: 'scip-enrich'}]->(k)
 SET r.source = 'scip-enrich'
 """
 
@@ -182,7 +179,7 @@ INHERITS_MERGE = """
 UNWIND $rows AS row
 MATCH (child:Class {path: row.child_path, line_number: row.child_line})
 MATCH (parent:Class {path: row.parent_path, line_number: row.parent_line})
-MERGE (child)-[r:INHERITS]->(parent)
+MERGE (child)-[r:INHERITS {source: 'scip-enrich'}]->(parent)
 SET r.source = 'scip-enrich'
 """
 
@@ -190,7 +187,7 @@ EXTERNAL_BASES_MERGE = """
 UNWIND $rows AS row
 MATCH (child:Class {path: row.child_path, line_number: row.child_line})
 MERGE (ext:ExternalClass {name: row.parent_name})
-MERGE (child)-[r:INHERITS]->(ext)
+MERGE (child)-[r:INHERITS {source: 'scip-enrich'}]->(ext)
 SET r.source = 'scip-enrich'
 """
 
@@ -214,9 +211,9 @@ def main() -> int:
     args = ap.parse_args()
     root = (REPO / args.root).resolve()
 
-    # pyrefly: ignore[missing-attribute]
-    index = scip_pb2.Index()
-    index.ParseFromString(Path(args.scip).read_bytes())
+    from .adapters.scip.decode import PyreflyScipDecoder
+
+    index = PyreflyScipDecoder().decode(Path(args.scip))
     require_consistent(index, args.scip)
 
     if args.db:
@@ -224,6 +221,8 @@ def main() -> int:
 
         driver = connect(args.db)
     else:
+        from neo4j import GraphDatabase
+
         driver = GraphDatabase.driver(
             os.environ["NEO4J_URI"],
             auth=(os.environ["NEO4J_USERNAME"], os.environ["NEO4J_PASSWORD"]),
@@ -254,17 +253,23 @@ def main() -> int:
         )
 
     if args.write:
+        # Deletes run unconditionally so removing the last instantiation or
+        # inheritance does not leave stale scip-enrich edges behind; the
+        # merges still only run when there are replacement rows. Both
+        # deletes stay root- and source-scoped, preserving peer-root and
+        # other-provenance edges.
+        with driver.session(database="neo4j") as s:
+            s.run(INSTANTIATES_DELETE, root=root.as_posix() + "/").consume()
+            s.run(INHERITS_DELETE, root=root.as_posix() + "/").consume()
+
         if rows:
             with driver.session(database="neo4j") as s:
-                # Delete stale edges first so re-runs are idempotent, then
-                # match the enclosing Function by path/line and the Class by
+                # Match the enclosing Function by path/line and the Class by
                 # path/line and MERGE the edge.
-                s.run(INSTANTIATES_DELETE, root=root.as_posix() + "/").consume()
                 s.run(INSTANTIATES_MERGE, rows=rows).consume()
 
         if inherits:
             with driver.session(database="neo4j") as s:
-                s.run(INHERITS_DELETE, root=root.as_posix() + "/").consume()
                 s.run(INHERITS_MERGE, rows=inherits).consume()
 
         if external_bases:

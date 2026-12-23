@@ -13,6 +13,9 @@ after parsing, before deriving anything.
 
 from __future__ import annotations
 
+from pathlib import PurePosixPath
+from urllib.parse import unquote, urlparse
+
 
 def canonical_symbol(symbol: str) -> str:
     """Normalize a SCIP symbol whose module was referenced relatively.
@@ -61,7 +64,7 @@ def ref_def_overlap(index) -> tuple[int, int, int]:
     reference.
 
     Args:
-        index: A parsed SCIP :class:`Index` protobuf.
+        index: A decoded SCIP domain index.
 
     Returns:
         A ``(definitions, references, references that resolve to a
@@ -84,26 +87,54 @@ def ref_def_overlap(index) -> tuple[int, int, int]:
 
 # pyrefly: ignore[implicit-any-parameter]
 def require_consistent(index, scip: str) -> None:
-    """Refuse to run when references mostly resolve to nothing.
+    """Refuse indexes with conflicting identities for in-project references.
 
-    A consistent index has most reference symbols also defined somewhere in
-    the project. When fewer than half of the referenced symbols resolve to a
-    definition, the index was almost certainly produced against the wrong
-    project identity or working directory, and any derived edges would be
-    silently empty.
+    Consider references with a descriptor matching an indexed definition,
+    allowing the redundant checkout prefix Pyrefly can emit. References to
+    dependencies, builtins, and document-local symbols do not measure project
+    identity consistency.
 
     Args:
-        index: A parsed SCIP :class:`Index` protobuf.
+        index: A decoded SCIP domain index.
         scip: Path or label of the index file, used in the error message.
 
     Raises:
         SystemExit: If the index is internally inconsistent, with a message
             explaining how to rebuild it.
     """
-    defs, refs, overlap = ref_def_overlap(index)
-    if refs and overlap < refs // 2:
+    root_path = unquote(urlparse(index.metadata.project_root).path)
+    checkout = PurePosixPath(root_path).name
+
+    def descriptor(symbol: str) -> tuple[str, str] | None:
+        parts = symbol.split(" ", 4)
+        if len(parts) != 5:
+            return None
+        module, separator, member = parts[4].partition("/")
+        if not separator:
+            return None
+        return module.strip("`"), member
+
+    definitions = set()
+    references = set()
+    for doc in index.documents:
+        for occ in doc.occurrences:
+            symbol = canonical_symbol(occ.symbol)
+            (definitions if occ.symbol_roles & 1 else references).add(symbol)
+    descriptors = {descriptor(symbol) for symbol in definitions} - {None}
+    resolved = references & definitions
+    mismatched = 0
+    for symbol in references - definitions:
+        parsed = descriptor(symbol)
+        if parsed is None:
+            continue
+        module, member = parsed
+        if parsed in descriptors or (
+            checkout and (module.removeprefix(checkout + "."), member) in descriptors
+        ):
+            mismatched += 1
+    if mismatched > len(resolved):
         raise SystemExit(
-            f"{scip}: references resolve to {overlap} of {refs} definitions "
-            f"({defs} defined) — the index is inconsistent, rebuild it with an "
+            f"{scip}: {mismatched} references have conflicting project identities "
+            f"({len(resolved)} resolved) — rebuild the index with an "
             f"explicit -c <pyrefly.toml> and the project root as cwd"
         )

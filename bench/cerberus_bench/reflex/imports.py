@@ -10,11 +10,10 @@ from __future__ import annotations
 
 import argparse
 import ast
-import os
 from pathlib import Path
 
-from neo4j import GraphDatabase
-
+from ._neo4j import open_driver, single_int
+from ._sources import iter_python_files, parse_python_ast
 from .paths import REPO, module_of
 
 
@@ -29,10 +28,8 @@ def _package_attrs(path: Path) -> tuple[set[str], bool] | None:
     """
     if path.name != "__init__.py":
         return None
-    try:
-        # pyrefly: ignore[missing-attribute]
-        tree = ast.parse(path.read_text(encoding="utf-8", errors="replace"))
-    except (OSError, SyntaxError):
+    tree = parse_python_ast(path)
+    if tree is None:
         return set(), False
     names: set[str] = set()
     has_star = False
@@ -104,10 +101,8 @@ def find_import_edges(root: Path, files: list[Path]) -> list[dict]:
 
     rows = []
     for path in files:
-        try:
-            # pyrefly: ignore[missing-attribute]
-            tree = ast.parse(path.read_text(encoding="utf-8", errors="replace"))
-        except SyntaxError:
+        tree = parse_python_ast(path)
+        if tree is None:
             continue
         package = module_of(path, root)
         if path.name != "__init__.py":
@@ -186,42 +181,37 @@ def main() -> int:
     args = ap.parse_args()
     root = (REPO / args.root).resolve()
 
-    files = [
-        p
-        for p in root.rglob("*.py")
-        if not any(part in {".venv", "__pycache__", "_build", "data"} for part in p.parts)
-    ]
+    files = iter_python_files(root)
     rows = find_import_edges(root, files)
 
     print(f"files {len(files)}  direct import edges {len(rows)}")
     if not args.write:
         return 0
 
-    if args.db:
-        from .relate_session import connect
+    from .relate_session import connect
 
-        driver = connect(args.db)
-    else:
-        driver = GraphDatabase.driver(
-            os.environ["NEO4J_URI"],
-            auth=(os.environ["NEO4J_USERNAME"], os.environ["NEO4J_PASSWORD"]),
-        )
-    with driver.session(database="neo4j") as s:
-        s.run(IMPORTS_DELETE_SCIP, root=root.as_posix() + "/").consume()
-        # ast-imports edges are fully re-derived each run; delete the prior
-        # set so resolutions that no longer hold (e.g. a name shadowing a
-        # submodule) do not leave stale edges behind. Scoped to this root —
-        # a build must not delete facts that belong to another root.
-        s.run(IMPORTS_DELETE_AST, root=root.as_posix() + "/").consume()
-        total = 0
-        for i in range(0, len(rows), 1000):
-            # pyrefly: ignore[unsupported-operation]
-            total += s.run(
-                IMPORTS_MERGE,
-                rows=rows[i : i + 1000],
-            ).single()["n"]
-        print("edges written:", total)
-    driver.close()
+    db_driver = connect(args.db) if args.db else None
+    try:
+        with open_driver(db_driver) as driver:
+            with driver.session(database="neo4j") as s:
+                s.run(IMPORTS_DELETE_SCIP, root=root.as_posix() + "/").consume()
+                # ast-imports edges are fully re-derived each run; delete the prior
+                # set so resolutions that no longer hold (e.g. a name shadowing a
+                # submodule) do not leave stale edges behind. Scoped to this root —
+                # a build must not delete facts that belong to another root.
+                s.run(IMPORTS_DELETE_AST, root=root.as_posix() + "/").consume()
+                total = 0
+                for i in range(0, len(rows), 1000):
+                    total += single_int(
+                        s.run(
+                            IMPORTS_MERGE,
+                            rows=rows[i : i + 1000],
+                        )
+                    )
+                print("edges written:", total)
+    finally:
+        if db_driver is not None:
+            db_driver.close()
     return 0
 
 

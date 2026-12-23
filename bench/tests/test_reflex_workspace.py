@@ -4,33 +4,81 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from types import MappingProxyType
 
 import pytest
 
 from cerberus_bench.reflex import pipeline, publish
 from cerberus_bench.reflex.comparison import canonical_rows
 from cerberus_bench.reflex.lsp_script import ScriptedLsp
-from cerberus_bench.reflex.view import UpsertEdge
+from cerberus_bench.reflex.app.pipeline.working_graph import GraphView
+from cerberus_bench.reflex.model.graph.changes import UpsertEdge, UpsertNode
 from cerberus_bench.reflex.workspace import (
+    EDGE_LOOKUP_FAMILY,
+    ReadQueryFamily,
     UnsupportedEngineError,
     WorkspaceFactory,
+    _edge_lookup_probe,
     evaluate_read_parity,
     reflex_read_query_families,
 )
+from support.scip import write_index
 from test_reflex_pilot_local import FIXTURE, make_index
+
+
+def test_read_memory_probe_accepts_read_only_parameters():
+    family = ReadQueryFamily("parameter", "RETURN $value AS value", MappingProxyType({"value": 42}))
+    report = evaluate_read_parity(GraphView.empty(), [family], engines=("relate",))
+    assert report["families"]["parameter"]["row_count"] == 1
+    assert report["engines"]["relate"]["memory_probe_error"] is None
+
+
+def test_reference_and_inheritance_probes_use_workload_identities(tmp_path):
+    root = tmp_path.resolve()
+    prefix = root.as_posix()
+    caller, first, second, base, child = ((name,) for name in ("caller", "first", "second", "base", "child"))
+    definitions = (
+        (caller, "Function", "caller", "calls.py"),
+        (first, "Function", "handler", "handlers_a.py"),
+        (second, "Function", "handler", "handlers_b.py"),
+        (base, "Class", "Base", "base.py"),
+        (child, "Class", "Child", "child.py"),
+    )
+    view = GraphView.empty().apply(
+        *(UpsertNode(key, frozenset({label}), {
+            "path": f"{prefix}/{file}", "name": name, "line_number": 3, "occurrence_index": 0,
+        }) for key, label, name, file in definitions),
+        UpsertEdge(("reference-a",), "REFERENCES", caller, first, {"line_number": 4}),
+        UpsertEdge(("reference-b",), "REFERENCES", caller, second, {"line_number": 4}),
+        UpsertEdge(("inheritance",), "INHERITS", child, base, {}),
+    )
+    families = {family.name: family for family in reflex_read_query_families(root)}
+    for engine in ("relate", "ocg"):
+        workspace = WorkspaceFactory().open(engine)
+        try:
+            workspace.seed(view)
+            references = families["reference-lookup"]
+            rows = workspace.execute(references.query, references.params).rows
+            assert {row["target_path"] for row in rows} == {f"{prefix}/handlers_a.py", f"{prefix}/handlers_b.py"}
+            inheritance = families["inheritance-traversal"]
+            rows = workspace.execute(inheritance.query, inheritance.params).rows
+            assert [(row["base_path"], row["path"]) for row in rows] == [(f"{prefix}/base.py", f"{prefix}/child.py")]
+        finally:
+            workspace.close()
 
 
 @pytest.fixture(scope="module")
 def rebuilt_view(tmp_path_factory):
     temporary = tmp_path_factory.mktemp("workspace-inputs")
     root = FIXTURE.resolve()
+    index = make_index(root)
     scip = temporary / "index.scip"
-    scip.write_bytes(make_index(root).SerializeToString())
+    write_index(scip, index)
     lsp = temporary / "lsp.json"
     lsp.write_text(json.dumps({"functions": {}}), encoding="utf-8")
     view, _timings = pipeline.rebuild(
         root,
-        scip,
+        index,
         lambda: ScriptedLsp(lsp),
         parallel=False,
     )
@@ -169,8 +217,75 @@ def test_read_parity_report_compares_actual_reflex_query_families(rebuilt_view, 
     assert report["capability_failures"]["ocg"]
 
 
+def _portable_query_value(value, root_text: str):
+    if isinstance(value, str):
+        if "/typeshed/" in value:
+            return "<typeshed>/" + value.rsplit("/typeshed/", 1)[1]
+        if value == root_text:
+            return "<root>"
+        if value.startswith(root_text + "/"):
+            return "<root>/" + value[len(root_text) + 1 :]
+        return value
+    if isinstance(value, dict):
+        return {str(_portable_query_value(k, root_text)): _portable_query_value(v, root_text) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_portable_query_value(v, root_text) for v in value]
+    return value
+
+
+def test_workspace_query_outputs_match_saved_baseline(rebuilt_view) -> None:
+    workload = (
+        Path(__file__).parent
+        / "fixtures"
+        / "reflex_comparison_workload"
+        / "workspace-queries.normalized.json"
+    )
+    baseline = json.loads(workload.read_text(encoding="utf-8"))
+    root_text = FIXTURE.resolve().as_posix()
+    families = reflex_read_query_families(FIXTURE.resolve())
+
+    for engine in ("relate", "ocg"):
+        workspace = WorkspaceFactory().open(engine)
+        try:
+            workspace.seed(rebuilt_view)
+            for family in families:
+                outcome = workspace.execute(family.query, family.params, access="read")
+                expected = baseline["families"][family.name][engine]
+                if outcome.diagnostic is not None:
+                    assert expected["status"] == "error", (engine, family.name)
+                    assert expected["rows"] is None
+                    continue
+                assert expected["status"] == "pass", (engine, family.name)
+                rows = _portable_query_value(
+                    canonical_rows(
+                        outcome.rows, unordered_columns=family.unordered_columns
+                    ),
+                    root_text,
+                )
+                assert json.loads(json.dumps(rows)) == expected["rows"], (
+                    engine,
+                    family.name,
+                )
+            probe = _edge_lookup_probe(workspace, engine)
+            expected = baseline["families"][EDGE_LOOKUP_FAMILY][engine]
+            if probe.diagnostic is not None:
+                assert expected["status"] == "error"
+                assert expected["rows"] is None
+            else:
+                assert expected["status"] == "pass"
+                rows = _portable_query_value(canonical_rows(probe.rows), root_text)
+                assert json.loads(json.dumps(rows)) == expected["rows"], (
+                    engine,
+                    EDGE_LOOKUP_FAMILY,
+                )
+        finally:
+            workspace.close()
+
+
 def test_variable_length_inheritance_semantics_are_nonvacuous() -> None:
-    from cerberus_bench.reflex.view import GraphView, Node, UpsertEdge, UpsertNode, symbol_key
+    from cerberus_bench.reflex.app.pipeline.working_graph import GraphView
+    from cerberus_bench.reflex.model.graph.changes import UpsertEdge, UpsertNode
+    from cerberus_bench.reflex.model.graph.records import Node, symbol_key
 
     path = FIXTURE.resolve().joinpath("beta.py").as_posix()
     def class_node(name, line):
@@ -234,7 +349,9 @@ def test_canonical_row_comparison_excludes_ocg_engine_ids(rebuilt_view) -> None:
 
 
 def test_seed_uses_cypher_null_property_semantics() -> None:
-    from cerberus_bench.reflex.view import GraphView, UpsertEdge, UpsertNode, symbol_key
+    from cerberus_bench.reflex.app.pipeline.working_graph import GraphView
+    from cerberus_bench.reflex.model.graph.changes import UpsertEdge, UpsertNode
+    from cerberus_bench.reflex.model.graph.records import symbol_key
 
     path = FIXTURE.resolve().joinpath("beta.py").as_posix()
     first = symbol_key("Function", "first", path, 1, 1)

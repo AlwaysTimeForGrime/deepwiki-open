@@ -16,16 +16,20 @@ from cerberus_bench.reflex.comparison import (
     portable_normalized_view,
     source_manifest,
 )
+from cerberus_bench.reflex.adapters.relate.store import RelateStore
+from cerberus_bench.reflex.adapters.scip.decode import PyreflyScipDecoder
 from cerberus_bench.reflex.lsp_script import ScriptedLsp
 from cerberus_bench.reflex.relate_session import connect
 from cerberus_bench.reflex import pipeline, publish
+from support.scip import encode_index, write_index
 from test_reflex_pilot_local import FIXTURE, make_index
 
 
 def _write_inputs(tmp_path: Path):
     root = FIXTURE.resolve()
+    index = make_index(root)
     scip = tmp_path / "index.scip"
-    scip.write_bytes(make_index(root).SerializeToString())
+    write_index(scip, index)
     lsp = tmp_path / "lsp.json"
     lsp.write_text(json.dumps({"functions": {}}), encoding="utf-8")
     base = tmp_path / "base.rl"
@@ -35,6 +39,7 @@ def _write_inputs(tmp_path: Path):
         scip=scip,
         lsp_script=lsp,
         base=base,
+        index=index,
     )
     return inputs
 
@@ -67,12 +72,16 @@ def test_pinned_repository_workload_has_saved_inputs_and_relate_baseline(tmp_pat
 
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     assert manifest == list(source_manifest(FIXTURE.resolve()))
-    inputs = pinned_comparison_inputs(workload, FIXTURE.resolve(), tmp_path)
+    inputs = pinned_comparison_inputs(
+        workload, FIXTURE.resolve(), tmp_path, decoder=PyreflyScipDecoder()
+    )
     assert inputs.scip.is_file()
     assert inputs.lsp_script.is_file()
     assert inputs.manifest == tuple(manifest)
 
-    report = compare_rebuilds(inputs)
+    report = compare_rebuilds(
+        inputs,
+    )
     baseline = json.loads(baseline_path.read_text(encoding="utf-8"))
     assert report["equal_content"] is True
     assert report["equal_coverage"] is True
@@ -98,7 +107,7 @@ def test_pinned_repository_workload_has_saved_inputs_and_relate_baseline(tmp_pat
 
     view, _timings = pipeline.rebuild(
         FIXTURE.resolve(),
-        inputs.scip,
+        inputs.index,
         lambda: ScriptedLsp(inputs.lsp_script),
         parallel=False,
     )
@@ -167,10 +176,20 @@ def test_canonical_rows_total_order_distinguishes_null_bool_and_integer() -> Non
 
 
 def test_canonical_rows_treats_label_collections_as_unordered() -> None:
-    first = canonical_rows([{"labels": ["Class", "ReflexNode"], "name": "x"}])
-    second = canonical_rows([{"labels": ["ReflexNode", "Class"], "name": "x"}])
+    columns = frozenset({"labels"})
+    first = canonical_rows([{"labels": ["Class", "ReflexNode"], "name": "x"}], unordered_columns=columns)
+    second = canonical_rows([{"labels": ["ReflexNode", "Class"], "name": "x"}], unordered_columns=columns)
 
     assert first == second
+
+
+def test_canonical_rows_preserve_order_and_type_for_data_named_labels() -> None:
+    assert canonical_rows([{"labels": ["a", "b"]}]) != canonical_rows([{"labels": ["b", "a"]}])
+    columns = frozenset({"labels"})
+    assert canonical_rows([{"labels": [1]}], unordered_columns=columns) != canonical_rows(
+        [{"labels": ["1"]}], unordered_columns=columns,
+    )
+    assert len(canonical_rows([{"v": {"property": 1}}, {"v": "value"}])) == 2
 
 
 def test_canonical_rows_compares_relationship_endpoints_without_engine_ids() -> None:
@@ -203,7 +222,9 @@ def test_canonical_rows_compares_relationship_endpoints_without_engine_ids() -> 
 def test_matching_inputs_rebuild_twice_with_same_content_coverage_and_timings(tmp_path: Path) -> None:
     inputs = _write_inputs(tmp_path)
 
-    report = compare_rebuilds(inputs)
+    report = compare_rebuilds(
+        inputs,
+    )
 
     assert report["equal_content"] is True
     assert report["equal_coverage"] is True
@@ -221,7 +242,11 @@ def test_matching_inputs_rebuild_twice_with_same_content_coverage_and_timings(tm
 def test_comparison_can_publish_baseline_once_with_separate_publication_time(tmp_path: Path) -> None:
     inputs = _write_inputs(tmp_path)
 
-    report = compare_rebuilds(inputs, publish_first=True)
+    report = compare_rebuilds(
+        inputs,
+        publish_first=True,
+        graph_store=RelateStore(),
+    )
 
     assert inputs.base.is_file()
     assert report["first"]["publication_seconds"] is not None
@@ -230,7 +255,7 @@ def test_comparison_can_publish_baseline_once_with_separate_publication_time(tmp
         published = publish.read_view(db)
     rebuilt, _ = pipeline.rebuild(
         inputs.root,
-        inputs.scip,
+        inputs.index,
         lambda: ScriptedLsp(inputs.lsp_script),
         parallel=False,
     )

@@ -8,15 +8,11 @@ from __future__ import annotations
 import argparse
 import ast
 import json
-import os
 from pathlib import Path
 
-from neo4j import GraphDatabase
-
+from ._neo4j import open_driver, single_int
+from ._sources import iter_python_files, parse_python_ast
 from .paths import REPO
-
-# Directories that never contain project source worth indexing.
-_SKIP_DIRS = {".venv", "__pycache__", "_build", "data"}
 
 
 def positional_params(
@@ -129,13 +125,9 @@ def rows_for(root: Path) -> list[dict]:
         Rows of the form ``{"path", "line", "params", "arity"}``.
     """
     rows = []
-    for path in sorted(root.rglob("*.py")):
-        if any(p in _SKIP_DIRS for p in path.parts):
-            continue
-        try:
-            # pyrefly: ignore[missing-attribute]
-            tree = ast.parse(path.read_text(encoding="utf-8", errors="replace"))
-        except SyntaxError:
+    for path in iter_python_files(root):
+        tree = parse_python_ast(path)
+        if tree is None:
             continue
         methods = method_flags(tree)
         # pyrefly: ignore[missing-attribute]
@@ -206,25 +198,24 @@ def main() -> int:
     print(f"functions with params: {len(rows)}")
     if not args.write:
         return 0
-    if args.db:
-        from .relate_session import connect
+    from .relate_session import connect
 
-        driver = connect(args.db)
-    else:
-        driver = GraphDatabase.driver(
-            os.environ["NEO4J_URI"],
-            auth=(os.environ["NEO4J_USERNAME"], os.environ["NEO4J_PASSWORD"]),
-        )
-    with driver.session(database="neo4j") as s:
-        total = 0
-        for i in range(0, len(rows), 1000):
-            # pyrefly: ignore[unsupported-operation]
-            total += s.run(
-                PARAMS_UPDATE,
-                rows=rows[i : i + 1000],
-            ).single()["n"]
-        print("updated:", total)
-    driver.close()
+    db_driver = connect(args.db) if args.db else None
+    try:
+        with open_driver(db_driver) as driver:
+            with driver.session(database="neo4j") as s:
+                total = 0
+                for i in range(0, len(rows), 1000):
+                    total += single_int(
+                        s.run(
+                            PARAMS_UPDATE,
+                            rows=rows[i : i + 1000],
+                        )
+                    )
+                print("nodes updated:", total)
+    finally:
+        if db_driver is not None:
+            db_driver.close()
     return 0
 
 

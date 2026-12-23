@@ -176,9 +176,10 @@ def resolve(qn: str):
             mod = importlib.import_module(mod_name)
         except Exception:
             continue
-        obj = mod
+        obj = owner = mod
         ok = True
         for a in attrs:
+            owner = obj
             try:
                 obj = getattr(obj, a)
             except AttributeError:
@@ -190,8 +191,15 @@ def resolve(qn: str):
             # through a class: Python functions (``Class.method``) and C
             # method descriptors (``bytes.decode``) both expose ``self``.
             # Bound methods/classmethods and builtins already exclude it.
-            unbound_method = len(attrs) > 1 and not is_class and (
-                inspect.isfunction(obj) or inspect.ismethoddescriptor(obj)
+            descriptor = inspect.getattr_static(owner, attrs[-1], None)
+            unbound_method = (
+                isinstance(owner, type)
+                and not is_class
+                and not isinstance(descriptor, (staticmethod, classmethod))
+                and (inspect.isfunction(descriptor) or inspect.ismethoddescriptor(descriptor))
             )
             return obj, is_class, unbound_method
     return None
+
+
+__all__ = ["hint_props", "probe", "resolve", "sig_props"]

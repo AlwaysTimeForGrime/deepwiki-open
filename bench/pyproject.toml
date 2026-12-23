@@ -14,6 +14,7 @@ dependencies = [
   "google>=3.0.0",
   "griffe>=2.4.1",
   "httpx>=0.27",
+  "igraph>=1.0.0",
   "ir-measures>=0.3.3",
   "latexmk>=0.0.2",
   "libcst>=1.10.0",

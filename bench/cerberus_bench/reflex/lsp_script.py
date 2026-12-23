@@ -9,6 +9,7 @@ the same shape. Script format::
         "<abs path>:<def line, 1-based>": {
           "prepare": [ <prepareCallHierarchy items> ],
           "calls":   { "<item name>": [ <outgoingCalls results> ] },
+          "outgoing_errors": { "<item name>": "<message>" },
           "error":   "<message>"            // optional: raise on prepare
         }
       }
@@ -49,17 +50,21 @@ class ScriptedLsp:
         if method == "textDocument/prepareCallHierarchy":
             key = _fn_key(params["textDocument"]["uri"], params["position"])
             spec = self.functions.get(key, {})
+            self._pending = spec
             if spec.get("error"):
                 raise RuntimeError(spec["error"])
-            self._pending = spec
             return spec.get("prepare") or []
         if method == "callHierarchy/outgoingCalls":
             spec = self._pending or {}
+            item = params.get("item") or {}
+            name = item.get("name") or "item"
+            errors = spec.get("outgoing_errors") or {}
+            if name in errors:
+                raise RuntimeError(errors[name])
             calls = spec.get("calls") or {}
             if isinstance(calls, list):
                 return calls
-            item = params.get("item") or {}
-            return calls.get(item.get("name"), [])
+            return calls.get(name, [])
         return None
 
     def notify(self, method: str, params: dict[str, Any]) -> None:
@@ -78,21 +83,31 @@ class RecordingLsp:
         self._pending_key: str | None = None
 
     def request(self, method: str, params: dict[str, Any]) -> Any:
-        result = self.inner.request(method, params)
         if method == "textDocument/prepareCallHierarchy":
             key = _fn_key(params["textDocument"]["uri"], params["position"])
             self._pending_key = key
-            spec = self.functions.setdefault(key, {})
+            spec: dict[str, Any] = {}
+            self.functions[key] = spec
+            try:
+                result = self.inner.request(method, params)
+            except Exception as exc:
+                spec["error"] = str(exc) or type(exc).__name__
+                raise
             spec["prepare"] = result or []
-            spec.setdefault("calls", {})
-        elif method == "callHierarchy/outgoingCalls" and self._pending_key:
+            return result
+        if method == "callHierarchy/outgoingCalls" and self._pending_key is not None:
             item = params.get("item") or {}
             name = item.get("name") or "item"
-            spec = self.functions.setdefault(self._pending_key, {})
+            spec = self.functions[self._pending_key]
+            try:
+                result = self.inner.request(method, params)
+            except Exception as exc:
+                spec.setdefault("outgoing_errors", {})[name] = str(exc) or type(exc).__name__
+                raise
             calls = spec.setdefault("calls", {})
-            if isinstance(calls, dict):
-                calls.setdefault(name, []).extend(result or [])
-        return result
+            calls.setdefault(name, []).extend(result or [])
+            return result
+        return self.inner.request(method, params)
 
     def notify(self, method: str, params: dict[str, Any]) -> None:
         self.inner.notify(method, params)
@@ -102,3 +117,6 @@ class RecordingLsp:
 
     def script(self) -> dict[str, Any]:
         return {"functions": self.functions}
+
+
+__all__ = ["RecordingLsp", "ScriptedLsp"]

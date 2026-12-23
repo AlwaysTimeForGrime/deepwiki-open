@@ -42,23 +42,17 @@ survive a gate.
 - Iteration N+1 never evaluates on questions used to produce iteration N.
 - The same model must not both write and judge; audit uses a different reader or
   a human spot-check.
-- Negative rounds are recorded, not deleted.
 
 ## Status
 
-The package holds two kinds of work, and they are not the same thing:
-
-- **Rounds** (model-proposed, gated): purpose (neutral, retained for future
-  use), edge audit (two defects found and fixed), decider gate (the only
-  measured improvement so far).
-- **Structure** (deterministic, compiler-derived, no gate): the node and edge
-  set itself — `CALLS`, `CALLS_EXTERNAL`, `IMPORTS`, `CHUNK_OF`,
-  `INSTANTIATES`, `INHERITS`, `DECLARES`, `OVERRIDES`, `DECORATED_BY`,
-  `RAISES`, `Module`, plus GDS analytics, indexes, embeddings and retrievers.
+The package holds **structure** (deterministic, compiler-derived, no gate): the
+node and edge set itself — `CALLS`, `CALLS_EXTERNAL`, `IMPORTS`, `CHUNK_OF`,
+`INSTANTIATES`, `INHERITS`, `DECLARES`, `OVERRIDES`, `DECORATED_BY`,
+`RAISES`, `Module`, plus GDS analytics, indexes, embeddings and retrievers.
 
 `structure.py` is the writer for the last three; `datapi.py` generates the Aura
 Data API SDL from the live graph, so the query surface cannot drift behind the
-graph. Rounds are recorded in `rounds/`.
+graph.
 
 ## Writers
 
@@ -75,7 +69,6 @@ chunks     cAST -> Chunk, then CHUNK_OF by span overlap, then purity
 params     positional parameter names and arity
 structure  Module, DECLARES, DECORATED_BY, RAISES, OVERRIDES
 context    signature/docstring, chunk context and contextual_text
-embed      voyage-4-large vectors
 verify     deterministic edge checks (dangling CALLS, self-loops, ...)
 ```
 
@@ -85,7 +78,7 @@ not a writer — `--write` there only controls whether flagged edges are stamped
 
 `build.py --gds` additionally runs `gds.cypher`. Getting the order wrong fails
 silently: `nodes` after `spans` collapses every `end_line`, and `context` before
-`chunks` produces an empty context. Both are recorded in round 9.
+`chunks` produces an empty context.
 
 ## Local Relate rebuild
 
@@ -102,6 +95,22 @@ Use `--parallel` for the shared-input batch after the SCIP seed, and
 `--measure base-times.json` to save stage and wall-clock timings.
 
 The base graph is ready for traversal as soon as that command completes.
+Inspect a symbol and its typed relationships in a published snapshot with the
+local graph store (no Neo4j configuration or model providers required):
+
+```powershell
+uv run --extra test python -m cerberus_bench.reflex.inspect --base base.rl TERM
+uv run --extra test python -m cerberus_bench.reflex.inspect --base base.rl caller_one
+uv run --extra test python -m cerberus_bench.reflex.inspect --base base.rl caller_one --direction out --type CALLS
+```
+
+`--label` restricts candidates to a node label, `--external` searches
+`ExternalFunction` and `ExternalClass`, `--depth` bounds traversal and prints
+label counts when greater than one, and `--direction` accepts `out`, `in`, or
+`both` (default). Repeat `--type` (or pass comma-separated relationship types)
+to filter relationships. Ambiguous terms list candidates for narrowing; missing
+and stale or unstamped artifacts exit nonzero without modifying the artifact.
+
 Capture and publish runtime evidence against that revision separately.
 
 ```powershell

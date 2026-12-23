@@ -14,8 +14,8 @@ import os
 
 from typing import Any
 
-from neo4j import GraphDatabase
-
+from ._neo4j import GraphDriver, open_driver
+from ._sources import iter_python_files, read_python_source
 from ..chunking import CastChunker
 from ..models import SourceFile
 from .paths import REPO
@@ -129,10 +129,8 @@ def main(argv: list[str] | None = None, *, graph_driver: Any = None) -> int:
     rows = []
     files = 0
     paths = set()
-    for path in sorted(root.rglob("*.py")):
-        if any(p in {".venv", "__pycache__", "_build", "data"} for p in path.parts):
-            continue
-        text = path.read_text(encoding="utf-8", errors="replace")
+    for path in iter_python_files(root):
+        text = read_python_source(path)
         src = SourceFile(
             path=path.as_posix(),
             text=text,
@@ -158,126 +156,121 @@ def main(argv: list[str] | None = None, *, graph_driver: Any = None) -> int:
     if not args.write:
         return 0
 
-    d = graph_driver if graph_driver is not None else GraphDatabase.driver(
-        os.environ["NEO4J_URI"],
-        auth=(os.environ["NEO4J_USERNAME"], os.environ["NEO4J_PASSWORD"]),
-    )
-    with d.session(database="neo4j") as s:
-        known = {
-            r["path"]
-            for r in s.run(
-                "MATCH (f:File) WHERE f.path STARTS WITH $p RETURN f.path AS path",
-                p=root.as_posix() + "/",
-            )
-        }
-        on_disk = paths
-        skipped = sorted(on_disk - known)
-        if skipped:
-            print(
-                f"WARNING {len(skipped)} files have no File node and are not chunked:"
-            )
-            for p in skipped[:10]:
-                print("  ", p)
-        total = 0
-        for i in range(0, len(rows), 500):
-            batch = rows[i : i + 500]
-            # pyrefly: ignore[unsupported-operation]
-            total += s.run(
-                """
-                UNWIND $rows AS row
-                MATCH (f:File {path: row.path})
-                MERGE (c:Chunk {path: row.path, chunk_index: row.index})
-                  SET c.start_line = row.start, c.end_line = row.end,
-                      c.variant = row.variant, c.text = row.text,
-                      c.relative_path = substring(row.path, size($root) + 1)
-                MERGE (f)-[:CONTAINS]->(c)
-                RETURN count(c) AS n
-            """,
-                rows=batch,
-                root=root.as_posix(),
-            ).single()["n"]
-        print("chunks written:", total)
+    with open_driver(graph_driver) as d:
+        with d.session(database="neo4j") as s:
+            known = {
+                r["path"]
+                for r in s.run(
+                    "MATCH (f:File) WHERE f.path STARTS WITH $p RETURN f.path AS path",
+                    p=root.as_posix() + "/",
+                )
+            }
+            on_disk = paths
+            skipped = sorted(on_disk - known)
+            if skipped:
+                print(
+                    f"WARNING {len(skipped)} files have no File node and are not chunked:"
+                )
+                for p in skipped[:10]:
+                    print("  ", p)
+            total = 0
+            for i in range(0, len(rows), 500):
+                batch = rows[i : i + 500]
+                # pyrefly: ignore[unsupported-operation]
+                total += s.run(
+                    """
+                    UNWIND $rows AS row
+                    MATCH (f:File {path: row.path})
+                    MERGE (c:Chunk {path: row.path, chunk_index: row.index})
+                      SET c.start_line = row.start, c.end_line = row.end,
+                          c.variant = row.variant, c.text = row.text,
+                          c.relative_path = substring(row.path, size($root) + 1)
+                    MERGE (f)-[:CONTAINS]->(c)
+                    RETURN count(c) AS n
+                """,
+                    rows=batch,
+                    root=root.as_posix(),
+                ).single()["n"]
+            print("chunks written:", total)
 
-        # Reconcile chunk keys: MERGE upserts ordinals 0..n but never removes
-        # the tail, so a file rechunked from 8 chunks to 2 would leave chunks
-        # 2-7 in the graph — still embeddable and retrievable with stale text.
-        # Delete this root's Chunk nodes absent from this run, scoped to files
-        # actually rechunked (``paths``) so an unreadable file keeps its chunks.
-        fresh_keys = {f"{r['path']}#{r['index']}" for r in rows}
-        s.run(
-            """
-            MATCH (c:Chunk)
-            WHERE c.path STARTS WITH $root
-              AND c.path IN $files
-              AND NOT (c.path + '#' + toString(c.chunk_index)) IN $keys
-            DETACH DELETE c
-            """,
-            root=root.as_posix() + "/",
-            files=sorted(paths),
-            keys=sorted(fresh_keys),
-        ).consume()
-
-        # CHUNK_OF is span overlap, so it has to be recomputed after the spans
-        # change. Linking here rather than in a separate pass keeps the chunk and
-        # its function attribution in one step, which is what context depends on.
-        # Delete this root's prior links first — MERGE alone would keep edges
-        # for spans that no longer overlap.
-        s.run(
-            """
-            MATCH (c:Chunk)-[r:CHUNK_OF]->()
-            WHERE c.path STARTS WITH $root
-            DELETE r
-            """,
-            root=root.as_posix() + "/",
-        ).consume()
-        # pyrefly: ignore[unsupported-operation]
-        links = s.run(LINK).single()["links"]
-
-        # Coverage is a union of clipped spans, not a sum of per-edge overlaps:
-        # nested definitions would otherwise be counted twice. Fetch the
-        # chunk spans and CHUNK_OF endpoints, score in Python, write back.
-        chunk_rows = [
-            dict(r)
-            for r in s.run(
-                """
-                MATCH (c:Chunk)
-                RETURN c.path AS path, c.chunk_index AS index,
-                       c.start_line AS start, c.end_line AS end
-                """
-            )
-        ]
-        edge_rows = [
-            dict(r)
-            for r in s.run(
-                """
-                MATCH (c:Chunk)-[:CHUNK_OF]->(f:Function)
-                RETURN c.path AS path, c.chunk_index AS index,
-                       f.line_number AS fl, f.end_line AS fe
-                """
-            )
-        ]
-        scored = score_coverage(chunk_rows, edge_rows)
-        for i in range(0, len(scored), 500):
-            # pyrefly: ignore[unsupported-operation]
+            # Reconcile chunk keys: MERGE upserts ordinals 0..n but never removes
+            # the tail, so a file rechunked from 8 chunks to 2 would leave chunks
+            # 2-7 in the graph — still embeddable and retrievable with stale text.
+            # Delete this root's Chunk nodes absent from this run, scoped to files
+            # actually rechunked (``paths``) so an unreadable file keeps its chunks.
+            fresh_keys = {f"{r['path']}#{r['index']}" for r in rows}
             s.run(
                 """
-                UNWIND $rows AS row
-                MATCH (c:Chunk {path: row.path, chunk_index: row.index})
-                SET c.function_lines = row.function_lines,
-                    c.purity = row.purity,
-                    c.budget_unit = 'non_whitespace_chars'
+                MATCH (c:Chunk)
+                WHERE c.path STARTS WITH $root
+                  AND c.path IN $files
+                  AND NOT (c.path + '#' + toString(c.chunk_index)) IN $keys
+                DETACH DELETE c
                 """,
-                rows=scored[i : i + 500],
+                root=root.as_posix() + "/",
+                files=sorted(paths),
+                keys=sorted(fresh_keys),
             ).consume()
-        avg_purity = (
-            sum(r["purity"] for r in scored) / len(scored) if scored else 0.0
-        )
-        print(
-            f"CHUNK_OF {links}  chunks {len(scored)}  "
-            f"purity {round(avg_purity * 100)}%"
-        )
-    if graph_driver is None:
-        d.close()
+
+            # CHUNK_OF is span overlap, so it has to be recomputed after the spans
+            # change. Linking here rather than in a separate pass keeps the chunk and
+            # its function attribution in one step, which is what context depends on.
+            # Delete this root's prior links first — MERGE alone would keep edges
+            # for spans that no longer overlap.
+            s.run(
+                """
+                MATCH (c:Chunk)-[r:CHUNK_OF]->()
+                WHERE c.path STARTS WITH $root
+                DELETE r
+                """,
+                root=root.as_posix() + "/",
+            ).consume()
+            # pyrefly: ignore[unsupported-operation]
+            links = s.run(LINK).single()["links"]
+
+            # Coverage is a union of clipped spans, not a sum of per-edge overlaps:
+            # nested definitions would otherwise be counted twice. Fetch the
+            # chunk spans and CHUNK_OF endpoints, score in Python, write back.
+            chunk_rows = [
+                dict(r)
+                for r in s.run(
+                    """
+                    MATCH (c:Chunk)
+                    RETURN c.path AS path, c.chunk_index AS index,
+                           c.start_line AS start, c.end_line AS end
+                    """
+                )
+            ]
+            edge_rows = [
+                dict(r)
+                for r in s.run(
+                    """
+                    MATCH (c:Chunk)-[:CHUNK_OF]->(f:Function)
+                    RETURN c.path AS path, c.chunk_index AS index,
+                           f.line_number AS fl, f.end_line AS fe
+                    """
+                )
+            ]
+            scored = score_coverage(chunk_rows, edge_rows)
+            for i in range(0, len(scored), 500):
+                # pyrefly: ignore[unsupported-operation]
+                s.run(
+                    """
+                    UNWIND $rows AS row
+                    MATCH (c:Chunk {path: row.path, chunk_index: row.index})
+                    SET c.function_lines = row.function_lines,
+                        c.purity = row.purity,
+                        c.budget_unit = 'non_whitespace_chars'
+                    """,
+                    rows=scored[i : i + 500],
+                ).consume()
+            avg_purity = (
+                sum(r["purity"] for r in scored) / len(scored) if scored else 0.0
+            )
+            print(
+                f"CHUNK_OF {links}  chunks {len(scored)}  "
+                f"purity {round(avg_purity * 100)}%"
+            )
     return 0
 
 

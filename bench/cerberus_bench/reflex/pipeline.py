@@ -2,77 +2,84 @@
 
 from __future__ import annotations
 
-import argparse
 import hashlib
 import json
-import os
-import time
 from collections.abc import Callable
 from pathlib import Path
-from tempfile import TemporaryDirectory
 
-from . import (
-    callshape,
-    chunks,
-    context,
-    cpg,
-    external_scip,
-    references,
-    scipgen,
-    structure,
-    stubresolve,
-    verify,
+from .app.pipeline.runner import run_batches
+from .app.pipeline.seed import seed_view
+from .app.pipeline.stages import (
+    DeriveCallShapes,
+    DeriveChunks,
+    DeriveContext,
+    DeriveCpg,
+    DeriveExternalScip,
+    DeriveReferences,
+    DeriveStructure,
+    DeriveStubResolve,
+    DeriveVerify,
+    default_stages,
 )
-from .evidence import source_fingerprint
-from .external import Lsp
-from .lsp_script import ScriptedLsp
-from .pilot import Ctx, load_index, run_batch, run_sequential
-from .publish import normalize_view, publish_view, read_view, write_view
-from .relate_session import connect
-from .view import GraphView, UpsertNode
+from .app.pipeline.working_graph import GraphView
+from .app.evidence import source_fingerprint
+from .model.graph.canonical import portable_normalized_view
+from .model.graph.changes import UpsertNode
+from .model.pipeline.stage import StageContext
+from .model.scip.index import ScipIndex
+from .ports.graph.store import GraphStore
+from .ports.scip.ingestion import ScipDecoder, ScipGenerator
 
 
 def rebuild(
     root: Path,
-    index_path: Path,
+    index: ScipIndex,
     lsp_factory: Callable[[], object],
     *,
     budget: int = 800,
     parallel: bool = False,
 ) -> tuple[GraphView, dict[str, float]]:
-    index = load_index(index_path, root)
-    seed = GraphView.seed_scip(index, root)
+    # Application-entry normalization: every downstream consumer (seed,
+    # stages, revision stamping) sees one resolved absolute root.
+    root = root.resolve()
+    seed = seed_view(index, root)
     fingerprint = source_fingerprint(seed)
-    ctx = Ctx(root=root, lsp_factory=lsp_factory, scip=index)
-    local = ["spans", "calls", "enrich", "imports", "params", "external"]
-    run = run_batch if parallel else run_sequential
-    view, timings = run(seed, local, ctx)
-
-    # Reuse the relationship derivations that already live in Cypher. The
-    # scratch store is fresh for every build and never visible to readers.
-    root_args = ["--root", str(root)]
-    scip_args = ["--scip", str(index_path)]
-    stages = (
-        (external_scip, root_args + scip_args),
-        (stubresolve, root_args + scip_args),
-        (references, root_args + scip_args),
-        (callshape, root_args),
-        (chunks, root_args + ["--budget", str(budget)]),
-        (structure, root_args + scip_args),
-        (context, root_args),
-        (cpg, root_args),
-        (verify, root_args),
+    stage_context = StageContext(root=root, scip=index)
+    local_names = ["spans", "calls", "enrich", "imports", "params", "external"]
+    stages_by_name = default_stages(lsp_factory=lsp_factory)
+    stage_list = [stages_by_name[name] for name in local_names]
+    # Every stage after the local set runs graph-native on the working
+    # view — SCIP external calls, stub enrichment, references, callshape,
+    # chunks, structure, context, cpg, and verify — so no scratch store or
+    # legacy bridge is involved anywhere in the rebuild. The runner owns
+    # the artifact-availability handoff between the two batches.
+    boundary_stages = [
+        DeriveExternalScip(),
+        DeriveStubResolve(),
+        DeriveReferences(),
+        DeriveCallShapes(),
+        DeriveChunks(budget=budget),
+        DeriveStructure(),
+        DeriveContext(),
+        DeriveCpg(),
+        DeriveVerify(),
+    ]
+    view, timings = run_batches(
+        seed,
+        [stage_list, boundary_stages],
+        stage_context,
+        parallel=frozenset({0}) if parallel else frozenset(),
     )
-    with connect(":memory:") as driver:
-        write_view(view, driver)
-        for stage, args in stages:
-            started = time.perf_counter()
-            status = stage.main([*args, "--write"], graph_driver=driver)
-            name = stage.__name__.rsplit(".", 1)[-1]
-            timings[name] = time.perf_counter() - started
-            if status:
-                raise ValueError(f"{name} failed with status {status}")
-        result = read_view(driver)
+    verify_report = view.meta.get("verify")
+    if isinstance(verify_report, dict) and verify_report.get("ok") is False:
+        raise ValueError(
+            "verify failed: "
+            f"{verify_report.get('imports', {}).get('failures', 0)} bad imports, "
+            f"{verify_report.get('chunks', {}).get('invalid', 0)} invalid chunks, "
+            f"{verify_report.get('typed_props', {}).get('violations', 0)} "
+            "typed-prop violations"
+        )
+    result = view
     if source_fingerprint(result) != fingerprint:
         raise ValueError("indexed sources changed during the build")
     return result, timings
@@ -81,7 +88,9 @@ def rebuild(
 def stamp_revision(view: GraphView, root: Path) -> tuple[GraphView, str]:
     fingerprint = source_fingerprint(view)
     payload = json.dumps(
-        (fingerprint, normalize_view(view)), ensure_ascii=False, separators=(",", ":")
+        (fingerprint, portable_normalized_view(view, root)),
+        ensure_ascii=False,
+        separators=(",", ":"),
     )
     revision = hashlib.sha256(payload.encode()).hexdigest()
     key = ("ReflexRevision", revision)
@@ -99,66 +108,36 @@ def stamp_revision(view: GraphView, root: Path) -> tuple[GraphView, str]:
     ), revision
 
 
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--root", type=Path, required=True)
-    parser.add_argument("--scip", type=Path)
-    parser.add_argument("--target", type=Path, required=True)
-    parser.add_argument("--lsp-script", type=Path)
-    parser.add_argument("--parallel", action="store_true")
-    parser.add_argument("--budget", type=int, default=800)
-    parser.add_argument("--measure", type=Path)
-    args = parser.parse_args(argv)
-    root = args.root.resolve()
-    start = time.perf_counter()
-    with TemporaryDirectory() as temporary:
-        index_path = args.scip
-        if index_path is None:
-            index_path = Path(temporary) / "index.scip"
-            if scipgen.main(["--root", str(root), "--out", str(index_path)]):
-                return 1
+def main(
+    argv: list[str] | None = None,
+    *,
+    generator: ScipGenerator | None = None,
+    decoder: ScipDecoder | None = None,
+    graph_store: GraphStore | None = None,
+) -> int:
+    """Thin composition wrapper over ``cli.build.run``.
 
-        def lsp_factory():
-            if args.lsp_script:
-                return ScriptedLsp(args.lsp_script)
-            lsp = Lsp(root)
-            try:
-                lsp.request(
-                    "initialize",
-                    {
-                        "processId": os.getpid(),
-                        "rootUri": root.as_uri(),
-                        "capabilities": {
-                            "textDocument": {
-                                "callHierarchy": {"dynamicRegistration": False}
-                            }
-                        },
-                        "workspaceFolders": [{"uri": root.as_uri(), "name": root.name}],
-                    },
-                )
-                lsp.notify("initialized", {})
-            except Exception:
-                lsp.close()
-                raise
-            return lsp
+    Keeps the historical ``pipeline.main`` call contract — injected SCIP
+    adapters and an optional ``graph_store`` — while the build wiring
+    (arguments, LSP clients, publication) lives in the CLI layer.
+    """
+    from .cli.build import run
 
-        view, timings = rebuild(
-            root, index_path, lsp_factory, budget=args.budget, parallel=args.parallel
-        )
-    view, revision = stamp_revision(view, root)
-    publish_start = time.perf_counter()
-    publish_view(view, args.target)
-    timings["publish"] = time.perf_counter() - publish_start
-    report = {
-        "revision": revision,
-        "base_queryable_seconds": time.perf_counter() - start,
-        "stages": timings,
-    }
-    if args.measure:
-        args.measure.write_text(json.dumps(report, indent=2), encoding="utf-8")
-    print(json.dumps(report))
-    return 0
+    return run(
+        argv,
+        generator=generator,
+        decoder=decoder,
+        graph_store=graph_store,
+    )
+
+
+__all__ = ["main", "rebuild", "stamp_revision"]
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    # Composition wrapper: the module command wires the production SCIP and
+    # store adapters through the CLI layer so this module stays free of
+    # CLI-facing adapter construction.
+    from .cli.build import main as _composition_main
+
+    raise SystemExit(_composition_main())

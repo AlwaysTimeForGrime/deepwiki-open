@@ -13,16 +13,22 @@ import time
 from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Iterable, Mapping
+from typing import Any
 
-from . import scip_pb2
+from .app.pipeline.working_graph import GraphView
 from .lsp_script import ScriptedLsp
+from .model.graph.canonical import (
+    canonical_rows,
+    normalize_view,
+    portable_normalized_view,
+)
+from .model.graph.snapshot import GraphSnapshot, SnapshotTarget
+from .model.scip.index import ScipIndex
 from .pipeline import rebuild, stamp_revision
-from .publish import normalize_view, publish_view
-from .view import GraphView
+from .ports.graph.store import GraphStore
+from .ports.scip.ingestion import ScipDecoder
 
 _SKIP_DIRS = {".venv", "__pycache__", "_build", "data"}
-_ENGINE_ID_KEYS = {"engine_id", "element_id", "elementid"}
 
 
 @dataclass(frozen=True)
@@ -34,6 +40,7 @@ class ComparisonInputs:
     scip: Path
     lsp_script: Path
     base: Path
+    index: ScipIndex
 
 
 def source_manifest(root: Path) -> tuple[dict[str, Any], ...]:
@@ -59,7 +66,13 @@ def source_manifest(root: Path) -> tuple[dict[str, Any], ...]:
     return tuple(rows)
 
 
-def pinned_comparison_inputs(workload: Path, root: Path, temporary: Path) -> ComparisonInputs:
+def pinned_comparison_inputs(
+    workload: Path,
+    root: Path,
+    temporary: Path,
+    *,
+    decoder: ScipDecoder,
+) -> ComparisonInputs:
     """Materialize checkout-specific copies of saved comparison inputs.
 
     The committed SCIP payload is portable: its document occurrences, symbols,
@@ -68,11 +81,8 @@ def pinned_comparison_inputs(workload: Path, root: Path, temporary: Path) -> Com
     """
     root = root.resolve()
     temporary.mkdir(parents=True, exist_ok=True)
-    index = scip_pb2.Index()  # pyrefly: ignore[missing-attribute]
-    index.ParseFromString((workload / "index.scip").read_bytes())
-    index.metadata.project_root = root.as_uri()
-    scip = temporary / "index.scip"
-    scip.write_bytes(index.SerializeToString())
+    scip = workload / "index.scip"
+    index = decoder.decode(scip, root_rebind=root)
     lsp = temporary / "lsp.json"
     lsp.write_bytes((workload / "lsp.json").read_bytes())
     manifest = tuple(
@@ -84,195 +94,8 @@ def pinned_comparison_inputs(workload: Path, root: Path, temporary: Path) -> Com
         scip=scip,
         lsp_script=lsp,
         base=temporary / "base.rl",
+        index=index,
     )
-
-
-def portable_normalized_view(view: GraphView, root: Path) -> Any:
-    """JSON-compatible normalized graph with the checkout root replaced."""
-    root_text = root.resolve().as_posix()
-
-    def scrub(value: Any) -> Any:
-        if isinstance(value, str):
-            if "/typeshed/" in value:
-                return "<typeshed>/" + value.rsplit("/typeshed/", 1)[1]
-            if value == root_text:
-                return "<root>"
-            if value.startswith(root_text + "/"):
-                return "<root>/" + value[len(root_text) + 1 :]
-            return value
-        if isinstance(value, Mapping):
-            return {str(scrub(key)): scrub(item) for key, item in value.items()}
-        if isinstance(value, (tuple, list)):
-            return [scrub(item) for item in value]
-        return value
-
-    portable = scrub(normalize_view(view))
-    return json.loads(json.dumps(portable, ensure_ascii=False, sort_keys=True))
-
-
-def _canonical_scalar(value: Any) -> tuple[Any, ...]:
-    """Type-tagged scalar with a deterministic total ordering."""
-    if value is None:
-        return ("null",)
-    if isinstance(value, bool):
-        return ("bool", value)
-    if isinstance(value, int):
-        return ("int", value)
-    if isinstance(value, float):
-        return ("float", repr(value))
-    if isinstance(value, str):
-        return ("str", value)
-    return (type(value).__name__, repr(value))
-
-
-def _is_node_value(value: Any) -> bool:
-    if isinstance(value, Mapping):
-        return "labels" in value and "properties" in value
-    return hasattr(value, "labels") and hasattr(value, "properties")
-
-
-def _is_relationship_value(value: Any) -> bool:
-    if isinstance(value, Mapping):
-        return "type" in value and "properties" in value and any(
-            key in value for key in ("start_node", "end_node", "start_node_id", "end_node_id", "id")
-        )
-    return hasattr(value, "type") and hasattr(value, "properties") and (
-        hasattr(value, "start_node") or hasattr(value, "start_node_id")
-    )
-
-
-def _node_parts(value: Any) -> tuple[Any, Mapping[str, Any]]:
-    if isinstance(value, Mapping):
-        return value.get("labels") or (), value.get("properties") or {}
-    return value.labels, value.properties
-
-
-def _canonical_node(value: Any) -> tuple[Any, ...]:
-    labels, props = _node_parts(value)
-    return (
-        "node",
-        tuple(sorted(str(label) for label in labels)),
-        _canon_props(props),
-    )
-
-
-def _node_tokens(value: Any) -> tuple[Any, ...]:
-    tokens = []
-    if isinstance(value, Mapping):
-        candidates = (value.get("element_id"), value.get("id"))
-    else:
-        candidates = (getattr(value, "element_id", None), getattr(value, "id", None))
-    for token in candidates:
-        if token is not None and token not in tokens:
-            tokens.append(token)
-    return tuple(tokens)
-
-
-def _node_index(rows: list[dict[str, Any]]) -> dict[Any, Any]:
-    """Map workspace-local node tokens to semantic nodes within one result."""
-    ambiguous = object()
-    index: dict[Any, Any] = {}
-    for row in rows:
-        for value in row.values():
-            if not _is_node_value(value):
-                continue
-            semantic = _canonical_node(value)
-            for token in _node_tokens(value):
-                if token in index and index[token] is not ambiguous and index[token] != semantic:
-                    index[token] = ambiguous
-                else:
-                    index[token] = semantic
-    return {token: value for token, value in index.items() if value is not ambiguous}
-
-
-def _endpoint_semantic(raw: Any, nodes: Mapping[Any, Any]) -> tuple[Any, ...]:
-    if _is_node_value(raw):
-        return ("endpoint", _canonical_node(raw))
-    if isinstance(raw, Mapping):
-        tokens = (raw.get("element_id"), raw.get("id"))
-    elif isinstance(raw, (str, int)):
-        tokens = (raw,)
-    else:
-        tokens = (getattr(raw, "element_id", None), getattr(raw, "id", None))
-    for token in tokens:
-        if token is not None and token in nodes:
-            return ("endpoint", nodes[token])
-    return ("endpoint-unresolved",)
-
-
-def _relationship_endpoint(value: Any, side: str, nodes: Mapping[Any, Any]) -> tuple[Any, ...]:
-    if isinstance(value, Mapping):
-        raw = value.get(f"{side}_node", value.get(f"{side}_node_id"))
-    else:
-        raw = getattr(value, f"{side}_node", getattr(value, f"{side}_node_id", None))
-    return _endpoint_semantic(raw, nodes)
-
-
-def _canonical_relationship(value: Any, nodes: Mapping[Any, Any]) -> tuple[Any, ...]:
-    if isinstance(value, Mapping):
-        kind = value.get("type")
-        props = value.get("properties") or {}
-    else:
-        kind = value.type
-        props = value.properties
-    return (
-        "relationship",
-        str(kind),
-        _relationship_endpoint(value, "start", nodes),
-        _relationship_endpoint(value, "end", nodes),
-        _canon_props(props),
-    )
-
-
-def _canon_props(props: Mapping[str, Any]) -> tuple[tuple[str, Any], ...]:
-    return tuple(
-        sorted(
-            (str(key), _canonical_value(value, key=str(key)))
-            for key, value in props.items()
-        )
-    )
-
-
-def _canonical_value(
-    value: Any,
-    *,
-    key: str | None = None,
-    nodes: Mapping[Any, Any] | None = None,
-) -> Any:
-    """Convert engine values to immutable, type-distinct semantic values."""
-    if _is_node_value(value):
-        return _canonical_node(value)
-    if _is_relationship_value(value):
-        return _canonical_relationship(value, nodes or {})
-    if isinstance(value, Mapping):
-        return tuple(
-            sorted(
-                (str(item_key), _canonical_value(item, key=str(item_key), nodes=nodes))
-                for item_key, item in value.items()
-            )
-        )
-    if key is not None and key.lower().endswith("labels") and isinstance(value, (list, tuple)):
-        return ("labels", tuple(sorted(str(item) for item in value)))
-    if isinstance(value, (list, tuple)):
-        return ("sequence", tuple(_canonical_value(item, nodes=nodes) for item in value))
-    if isinstance(value, (set, frozenset)):
-        return ("set", tuple(sorted(_canonical_value(item, nodes=nodes) for item in value)))
-    return _canonical_scalar(value)
-
-
-def canonical_rows(rows: Iterable[Mapping[str, Any]]) -> tuple[tuple[tuple[str, Any], ...], ...]:
-    """Canonical row multiset: sorted for comparison, duplicates retained."""
-    materialized = [dict(row) for row in rows]
-    nodes = _node_index(materialized)
-    canonical = []
-    for row in materialized:
-        items = []
-        for key, value in row.items():
-            if str(key).lower() in _ENGINE_ID_KEYS:
-                continue
-            items.append((str(key), _canonical_value(value, key=str(key), nodes=nodes)))
-        canonical.append(tuple(sorted(items, key=lambda item: item[0])))
-    return tuple(sorted(canonical))
 
 
 def coverage_report(view: GraphView) -> dict[str, Any]:
@@ -302,11 +125,13 @@ def coverage_report(view: GraphView) -> dict[str, Any]:
     }
 
 
-def _rebuild_once(inputs: ComparisonInputs) -> dict[str, Any]:
+def _rebuild_once(
+    inputs: ComparisonInputs,
+) -> dict[str, Any]:
     started = time.perf_counter()
     view, stage_timings = rebuild(
         inputs.root,
-        inputs.scip,
+        inputs.index,
         lambda: ScriptedLsp(inputs.lsp_script),
         parallel=False,
     )
@@ -325,7 +150,10 @@ def _rebuild_once(inputs: ComparisonInputs) -> dict[str, Any]:
 
 
 def compare_rebuilds(
-    inputs: ComparisonInputs, *, publish_first: bool = False
+    inputs: ComparisonInputs,
+    *,
+    publish_first: bool = False,
+    graph_store: GraphStore | None = None,
 ) -> dict[str, Any]:
     """Rebuild twice from identical inputs and compare canonical output.
 
@@ -343,8 +171,16 @@ def compare_rebuilds(
 
     first = _rebuild_once(inputs)
     if publish_first:
+        from .publish import publish_view
+
         publication_started = time.perf_counter()
-        publish_view(first["view"], inputs.base)
+        if graph_store is None:
+            publish_view(first["view"], inputs.base)
+        else:
+            graph_store.publish(
+                GraphSnapshot.from_graph(first["view"]),
+                SnapshotTarget(inputs.base),
+            )
         first["publication_seconds"] = time.perf_counter() - publication_started
         first["wall_seconds"] += first["publication_seconds"]
     second = _rebuild_once(inputs)
@@ -356,3 +192,14 @@ def compare_rebuilds(
         "equal_content": equal_content,
         "equal_coverage": equal_coverage,
     }
+
+
+__all__ = [
+    "ComparisonInputs",
+    "canonical_rows",
+    "compare_rebuilds",
+    "coverage_report",
+    "pinned_comparison_inputs",
+    "portable_normalized_view",
+    "source_manifest",
+]

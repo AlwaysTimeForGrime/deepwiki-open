@@ -5,11 +5,14 @@ from __future__ import annotations
 import hashlib
 import json
 from dataclasses import asdict, dataclass, field
-from pathlib import Path
-from typing import Any, Mapping
+from pathlib import Path, PurePosixPath
+from typing import Any, Iterable, Mapping
 
-from .evidence import revision_of
-from .view import GraphView, NodeKey, Op, UpsertEdge, UpsertNode
+from .app.evidence import indexed_python_files, manifest_fingerprint, revision_of
+from .app.pipeline.working_graph import GraphView
+from .model.graph.changes import Op, UpsertEdge, UpsertNode
+from .model.graph.records import NodeKey
+from .ports.graph.store import UnstampedSnapshotError
 
 _SKIP_DIRS = {".venv", "__pycache__", "_build", "data"}
 
@@ -53,22 +56,45 @@ class SourceSnapshot:
         file_selection_policy: str = "root-relative-python",
     ) -> SourceSnapshot:
         root = root.resolve()
-        files = []
+        paths = []
         for path in sorted(root.rglob("*.py"), key=lambda item: item.relative_to(root).as_posix()):
             rel = path.relative_to(root)
             if any(part in _SKIP_DIRS for part in rel.parts):
                 continue
             if not include_tests and rel.name.startswith("test_"):
                 continue
+            paths.append((rel.as_posix(), path))
+        return cls._capture_paths(project, paths, include_tests, file_selection_policy, root.as_posix())
+
+    @classmethod
+    def from_indexed_view(cls, view: GraphView, *, project: str) -> SourceSnapshot:
+        """Capture exactly the Python file set recorded by the base build."""
+        paths = []
+        seen: set[str] = set()
+        for path, relative in indexed_python_files(view):
+            if not relative:
+                raise ValueError("cannot capture a File node without relative_path")
+            rel = PurePosixPath(relative.replace("\\", "/"))
+            name = rel.as_posix()
+            if rel.is_absolute() or ".." in rel.parts or name in seen:
+                raise ValueError(f"invalid or duplicate indexed path: {relative!r}")
+            seen.add(name)
+            paths.append((name, Path(path)))
+        return cls._capture_paths(
+            project, paths, any(PurePosixPath(name).name.startswith("test_") for name in seen),
+            "indexed-python-files", None,
+        )
+
+    @classmethod
+    def _capture_paths(
+        cls, project: str, paths: Iterable[tuple[str, Path]], include_tests: bool,
+        file_selection_policy: str, root_diagnostic: str | None,
+    ) -> SourceSnapshot:
+        files = []
+        for relative, path in sorted(paths, key=lambda item: item[0]):
             payload = path.read_bytes()
-            files.append(
-                SourceFile(
-                    rel.as_posix(),
-                    payload,
-                    hashlib.sha256(payload).hexdigest(),
-                )
-            )
-        fingerprint = stable_digest(
+            files.append(SourceFile(relative, payload, hashlib.sha256(payload).hexdigest()))
+        fingerprint = manifest_fingerprint(
             [
                 {"path": item.path, "sha256": item.sha256, "bytes": item.byte_count}
                 for item in files
@@ -80,7 +106,7 @@ class SourceSnapshot:
             source_fingerprint=fingerprint,
             include_tests=include_tests,
             file_selection_policy=file_selection_policy,
-            root_diagnostic=root.as_posix(),
+            root_diagnostic=root_diagnostic,
         )
 
     @property
@@ -285,6 +311,12 @@ def bind_evidence(
     source: SourceSnapshot,
     batch: EvidenceBatch,
 ) -> BoundEvidence:
+    base_revision = view.base_revision()
+    if base_revision is None:
+        raise UnstampedSnapshotError(
+            "cannot bind evidence to an unstamped graph snapshot: "
+            "base revision is required"
+        )
     _revision_key, revision_node = revision_of(view)
     actual = str(revision_node.props["revision"])
     if actual != revision:
@@ -411,3 +443,22 @@ def apply_evidence(view: GraphView, revision: str, bound: BoundEvidence) -> Grap
                 )
             )
     return view.apply(*ops)
+
+
+__all__ = [
+    "AnalyzerArtifact",
+    "AnalyzerRequest",
+    "BoundEvidence",
+    "EndpointBinding",
+    "EndpointRef",
+    "EvidenceBatch",
+    "EvidenceClaim",
+    "SourceFile",
+    "SourceSnapshot",
+    "SourceSpan",
+    "apply_evidence",
+    "bind_evidence",
+    "materialized_claim_id",
+    "stable_digest",
+    "stable_json",
+]

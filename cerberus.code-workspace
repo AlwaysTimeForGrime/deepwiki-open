@@ -2,30 +2,44 @@
     "folders": [
         {
             "path": "bench",
-            "name": "bench",
-            "defaultEnvManager": "ms-python.python:venv",
-            "defaultPackageManager": "ms-python.python:uv"
+            "name": "bench"
         },
         {
             "path": "inference",
-            "name": "inference",
-            "defaultEnvManager": "ms-python.python:venv",
-            "defaultPackageManager": "ms-python.python:uv"
+            "name": "inference"
         },
         {
             "path": "guardian",
-            "name": "guardian",
-            "defaultEnvManager": "ms-python.python:venv",
-            "defaultPackageManager": "ms-python.python:uv"
+            "name": "guardian"
         },
         {
             "path": "scripts",
-            "name": "scripts",
-            "defaultEnvManager": "ms-python.python:venv",
-            "defaultPackageManager": "ms-python.python:uv"
+            "name": "scripts"
         }
     ],
     "settings": {
+        // ── Editor ──────────────────────────────────────────────
+        "editor.codeLens": true,
+        "editor.aiStats.enabled": true,
+        //"editor.allowVariableFonts": true,
+        "editor.autoClosingBrackets": "always",
+        "editor.autoClosingComments": "always",
+        "editor.autoClosingOvertype": "always",
+        "editor.autoClosingQuotes": "always",
+        "editor.autoIndent": "advanced",
+        "editor.autoIndentOnPaste": true,
+        "editor.autoSurround": "brackets",
+        "editor.bracketPairColorization.enabled": true,
+        "editor.codeActionWidget.includeNearbyQuickFixes": true,
+        "editor.experimentalGpuAcceleration": "on",
+        "editor.experimentalWhitespaceRendering": "svg",
+        "editor.suggest.preview": true,
+        "editor.unicodeHighlight.ambiguousCharacters": true,
+        "editor.unicodeHighlight.invisibleCharacters": true,
+        "editor.wordBasedSuggestions": "off",
+        "editor.wordWrap": "on",
+        "diffEditor.ignoreTrimWhitespace": false,
+        // ── Editor: per-language overrides ──────────────────────
         "[instructions]": {
             "editor.insertSpaces": true,
             "editor.tabSize": 2,
@@ -56,19 +70,41 @@
             },
             "editor.wordBasedSuggestions": "currentDocument",
             "editor.suggest.preview": true,
-            "editor.codeActionWidget.includeNearbyQuickFixes": true
+            "editor.codeActionWidget.includeNearbyQuickFixes": true,
+            "editor.codeLens": true,
+            "editor.bracketPairColorization.enabled": true,
+            "editor.experimentalGpuAcceleration": "on",
+            "editor.codeActionWidget.showHeaders": true,
+            "editor.allowVariableLineHeights": false,
+            "editor.fontLigatures": true,
+            "editor.codeLensFontSize": 0,
+            "editor.cursorBlinking": "phase",
+            "editor.defaultFormatter": "esbenp.prettier-vscode",
+            "editor.editContext": true,
+            "editor.inlayHints.enabled": "on",
+            "editor.inlayHints.maximumLength": 63,
+            //"editor.experimentalWhitespaceRendering": "font"
         },
+        // Workbench settings
+        "workbench.commandPalette.experimental.suggestCommands": true,
+        "workbench.statusBar.visible": true,
+        "workbench.editor.highlightModifiedTabs": true,
+        "workbench.editor.showIcons": true,
+        "workbench.settings.enableNaturalLanguageSearch": true,
+        "workbench.settings.showAISearchToggle": true,
+        "workbench.localHistory.enabled": true,
+        // ── Files & search ──────────────────────────────────────
         "files.exclude": {
             "**/scripts/**": true,
             "guardian/.venv/**": true,
             "bench/.venv/**": true,
-            "inference/.venv/**": true,
+            "inference/.venv/**": true
         },
         "search.exclude": {
             "**/scripts/**": true,
             "guardian/.venv/**": true,
             "bench/.venv/**": true,
-            "inference/.venv/**": true,
+            "inference/.venv/**": true
         },
         "files.watcherExclude": {
             "**/htmlcov/**": true,
@@ -108,15 +144,78 @@
             "node_modules/**": true,
             "**/scripts/**": true
         },
-        // PYTHON SETTINGS
+        // ── Comments ────────────────────────────────────────────
+        "better-comments.highlightPlainText": true,
+        "better-comments.multilineComments": true,
+        "better-comments.tags": [
+            {
+                "tag": "!",
+                "color": "#FF2D00",
+                "strikethrough": false,
+                "underline": false,
+                "backgroundColor": "transparent",
+                "bold": false,
+                "italic": false
+            },
+            {
+                "tag": "?",
+                "color": "#3498DB",
+                "strikethrough": false,
+                "underline": false,
+                "backgroundColor": "transparent",
+                "bold": false,
+                "italic": false
+            },
+            {
+                "tag": "//",
+                "color": "#474747",
+                "strikethrough": true,
+                "underline": false,
+                "backgroundColor": "transparent",
+                "bold": false,
+                "italic": false
+            },
+            {
+                "tag": "todo",
+                "color": "#FF8C00",
+                "strikethrough": false,
+                "underline": false,
+                "backgroundColor": "transparent",
+                "bold": false,
+                "italic": false
+            },
+            {
+                "tag": "*",
+                "color": "#98C379",
+                "strikethrough": false,
+                "underline": false,
+                "backgroundColor": "transparent",
+                "bold": false,
+                "italic": false
+            }
+        ],
+        // ── Devin / agent host ──────────────────────────────────
+        // devin.* = Devin agent; chat.* = built-in VS Code agent host (Copilot/Claude/Codex harnesses)
+        "devin.acp.shareUserEdits": true,
+        "devin.acp.diffZonesEnabled": true,
+        "devin.acp.enabledAgents": {
+            "codex-acp": true,
+            "opencode-v2": false,
+            "devin-cli": true,
+            "opencode": true,
+            "github-copilot-cli": false,
+            "antigravity-acp": true
+        },
+        "devin.completionMode": "supercomplete",
+        "chat.agent.enabled": true,
+        "chat.agent.collapseCompletedResponses": true,
+        "chat.implicitContext.suggestedContext": true,
+        // ── Python ──────────────────────────────────────────────
+        "python.languageServer": "Pylance",
         "python.experiments.enabled": true,
         "python.experiments.optInto": [
             "All"
         ],
-        "python.languageServer": "Pylance",
-        "python.analysis.languageServerMode": "full",
-        "python.analysis.languageServerBackend": "rust",
-        "python.analysis.diagnosticsSource": "Pylance + Pyrefly",
         "python.useEnvironmentsExtension": true,
         "python.terminal.activateEnvironment": false,
         "python.terminal.executeInFileDir": false,
@@ -125,39 +224,61 @@
             "-NoProfile",
             "-NoLogo"
         ],
-        // PYTHON ENVIRONMENTS SETTINGS
-        "python-envs.defaultEnvManager": "ms-python.python:venv",
-        "python-envs.defaultPackageManager": "ms-python.python:uv",
-        "python-envs.pythonProjects": [],
-        // EDITOR SETTINGS
-        "editor.codeLens": true,
-        "editor.aiStats.enabled": true,
-        "editor.allowVariableFonts": true,
-        "editor.autoClosingBrackets": "always",
-        "editor.autoClosingComments": "always",
-        "editor.autoClosingOvertype": "always",
-        "editor.autoIndent": "advanced",
-        "editor.autoIndentOnPaste": true,
-        "editor.autoClosingQuotes": "always",
-        "editor.autoSurround": "brackets",
-        // PYTHON.ANALYSIS SETTINGS
+        // ── Pylance (python.analysis.*) ─────────────────────────
+        "python.analysis.languageServerMode": "full",
+        "python.analysis.languageServerBackend": "rust",
+        "python.analysis.diagnosticsSource": "Pylance + Pyrefly",
         "python.analysis.diagnosticMode": "openFilesOnly",
+        "python.analysis.indexing": true,
+        "python.analysis.userFileIndexingLimit": 1000,
+        "python.analysis.enableExternalTypeServer": true,
+        "python.analysis.enablePerfTelemetry": true,
+        "python.analysis.enablePytestSupport": true,
+        "python.analysis.enablePyreflyNotification": true,
+        "python.analysis.enableTroubleshootMissingImports": true,
+        "python.analysis.enableTypeCheckingRecommendation": true,
+        "python.analysis.typeEvaluation.enableReachabilityAnalysis": true,
+        "python.analysis.gotoDefinitionInStringLiteral": true,
+        "python.analysis.gotoOverrideCodeLens": true,
+        "python.analysis.referencesCodeLens": true,
+        "python.analysis.showHoverGoToLinks": true,
         "python.analysis.importFormat": "relative",
+        "python.analysis.autoFormatStrings": true,
+        "python.analysis.autoIndent": true,
+        "python.analysis.autoSplitStrings": true,
+        "python.analysis.autoImportCompletions": true,
+        "python.analysis.completeFunctionParens": true,
+        "python.analysis.addExtraPathsForPythonProjects": true,
+        "python.analysis.inlayHintDebounceMs": 150,
         "python.analysis.inlayHints": {
             "callArgumentNames": "all",
             "functionReturnTypes": true,
             "pytestParameters": true,
-            "variableTypes": true,
+            "variableTypes": true
         },
-        "python.analysis.showHoverGoToLinks": true,
-        "python.analysis.autoImportCompletions": true,
-        "python.analysis.completeFunctionParens": true,
-        "python.analysis.inlayHintDebounceMs": 150,
-        "python.analysis.addExtraPathsForPythonProjects": true,
-        // PYLINT SETTINGS
-        "pylint.enabled": false,
-        // PYREFLY SETTINGS
-        //"pyrefly.lspPath": "C:\\Users\\ubuntu\\.local\\bin\\pyrefly.exe",
+        "python.analysis.aiHoverSummaries": true,
+        "python.analysis.aiCodeActions": {
+            "implementAbstractClasses": true,
+            "generateSymbol": true,
+            "convertFormatString": true,
+            "convertLambdaToNamedFunction": true,
+            "generateDocstring": true
+        },
+        "python.analysis.typeEvaluation.strictSetInference": true,
+        "python.analysis.typeCheckingMode": "strict",
+        "python.analysis.typeEvaluation.analyzeUnannotatedFunctions": true,
+        "python.analysis.typeEvaluation.strictParameterNoneValue": true,
+        "python.analysis.typeEvaluation.deprecateTypingAliases": true,
+        "python.analysis.typeEvaluation.disableBytesTypePromotions": true,
+        "python.analysis.typeEvaluation.strictDictionaryInference": true,
+        "python.analysis.typeEvaluation.strictListInference": true,
+        "python.analysis.typeEvaluation.enableTypeIgnoreComments": true,
+        // ── Pyrefly ─────────────────────────────────────────────
+        "python.pyrefly.typeCheckingMode": "default",
+        "python.pyrefly.referencesCodeLens": true,
+        "python.pyrefly.runnableCodeLens": true,
+        "python.pyrefly.streamDiagnostics": false,
+        "pyrefly.pyreflyExecutable": "bundled",
         "pyrefly.lspArguments": [
             "lsp",
             "-j",
@@ -165,12 +286,12 @@
             "--workspace-indexing-limit",
             "1000"
         ],
-        "pyrefly.pyreflyExecutable": "bundled",
-        "python.pyrefly.typeCheckingMode": "default",
-        "python.pyrefly.referencesCodeLens": false,
-        "python.pyrefly.streamDiagnostics": false,
-        "python.pyrefly.runnableCodeLens": false,
-        "pyrefly.commentFoldingRanges": false,
+        "pyrefly.commentFoldingRanges": true,
         "pyrefly.trace.server": "off",
+        // ── Python environments (envs extension) ────────────────
+        "python-envs.defaultEnvManager": "ms-python.python:venv",
+        "python-envs.defaultPackageManager": "ms-python.python:uv",
+        "python-envs.pythonProjects": [],
+        "python-envs.discovery.enabled": false
     }
 }

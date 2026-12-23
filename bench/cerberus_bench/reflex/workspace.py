@@ -13,13 +13,14 @@ import time
 from collections import defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Iterable, Mapping
+from typing import Any, Iterable, Mapping, override
 
 from .comparison import canonical_rows
 from .memory_probe import measure_isolated
 from .publish import read_view, write_view
 from .relate_session import connect
-from .view import Edge, GraphView, Node, NodeKey, node_key_of
+from .app.pipeline.working_graph import GraphView
+from .model.graph.records import Edge, Node, NodeKey, node_key_of
 
 
 class UnsupportedEngineError(ValueError):
@@ -60,6 +61,7 @@ class ReadQueryFamily:
     name: str
     query: str
     params: Mapping[str, Any] = field(default_factory=dict)
+    unordered_columns: frozenset[str] = frozenset()
 
 
 class Workspace:
@@ -100,12 +102,14 @@ class RelateWorkspace(Workspace):
         self._db = connect(":memory:")
         self._closed = False
 
+    @override
     def seed(self, view: GraphView) -> None:
         try:
             write_view(view, self._db)
         except Exception as exc:
             raise WorkspaceSeedError(f"relate seed failed: {exc}") from exc
 
+    @override
     def execute(
         self,
         query: str,
@@ -129,9 +133,11 @@ class RelateWorkspace(Workspace):
             )
         return QueryOutcome(rows=rows, elapsed_seconds=time.perf_counter() - started)
 
+    @override
     def snapshot(self) -> GraphView:
         return read_view(self._db)
 
+    @override
     def close(self) -> None:
         if not self._closed:
             self._db.close()
@@ -157,6 +163,7 @@ class OcgWorkspace(Workspace):
         self._graph = ocg.Graph()
         self._closed = False
 
+    @override
     def seed(self, view: GraphView) -> None:
         nodes, edges = view.materialize()
         try:
@@ -179,6 +186,7 @@ class OcgWorkspace(Workspace):
         except Exception as exc:
             raise WorkspaceSeedError(f"ocg seed failed: {exc}") from exc
 
+    @override
     def execute(
         self,
         query: str,
@@ -201,6 +209,7 @@ class OcgWorkspace(Workspace):
             )
         return QueryOutcome(rows=rows, elapsed_seconds=time.perf_counter() - started)
 
+    @override
     def snapshot(self) -> GraphView:
         nodes: dict[NodeKey, Node] = {}
         element_keys: dict[Any, NodeKey] = {}
@@ -228,6 +237,7 @@ class OcgWorkspace(Workspace):
             )
         return GraphView.from_records(nodes, edges)
 
+    @override
     def close(self) -> None:
         self._graph = None
         self._closed = True
@@ -249,7 +259,6 @@ class WorkspaceFactory:
 def reflex_read_query_families(root: Path) -> tuple[ReadQueryFamily, ...]:
     """Representative authored reads from Reflex's production query families."""
     prefix = root.resolve().as_posix() + "/"
-    beta = (root.resolve() / "beta.py").as_posix()
     return (
         ReadQueryFamily(
             "caller-lookup",
@@ -271,10 +280,13 @@ def reflex_read_query_families(root: Path) -> tuple[ReadQueryFamily, ...]:
             RETURN a.path AS apath, a.line_number AS aline, a.end_line AS aend,
                    a.name AS aname, type(r) AS relation,
                    coalesce(target.qualified_name, target.name) AS target,
+                   target.path AS target_path, target.line_number AS target_line,
+                   target.occurrence_index AS target_occurrence, labels(target) AS target_labels,
                    r.line_number AS reference_line, r.call_col AS reference_col,
                    r.source AS source
             """,
             {"prefix": prefix},
+            unordered_columns=frozenset({"target_labels"}),
         ),
         ReadQueryFamily(
             "cpg-file-read",
@@ -288,6 +300,7 @@ def reflex_read_query_families(root: Path) -> tuple[ReadQueryFamily, ...]:
             RETURN t.name AS name, labels(t) AS labels, t.path AS path,
                    t.line_number AS line
             """,
+            unordered_columns=frozenset({"labels"}),
         ),
         ReadQueryFamily(
             "cpg-function-read",
@@ -303,6 +316,7 @@ def reflex_read_query_families(root: Path) -> tuple[ReadQueryFamily, ...]:
             RETURN e.name AS name, e.qualified_name AS qn,
                    e.returns AS returns, labels(e) AS labels
             """,
+            unordered_columns=frozenset({"labels"}),
         ),
         ReadQueryFamily(
             "containment-read",
@@ -313,15 +327,19 @@ def reflex_read_query_families(root: Path) -> tuple[ReadQueryFamily, ...]:
                    n.line_number AS line
             """,
             {"prefix": prefix},
+            unordered_columns=frozenset({"labels"}),
         ),
         ReadQueryFamily(
             "inheritance-traversal",
             """
-            MATCH (base:Class {path: $path, line_number: $line})
             MATCH (impl:Class)-[:INHERITS*1..10]->(base)
-            RETURN impl.path AS path, impl.line_number AS line
+            WHERE base:Class AND base.path STARTS WITH $prefix
+            RETURN impl.path AS path, impl.line_number AS line, impl.name AS name,
+                   impl.occurrence_index AS occurrence, base.path AS base_path,
+                   base.line_number AS base_line, base.name AS base_name,
+                   base.occurrence_index AS base_occurrence
             """,
-            {"path": beta, "line": 8},
+            {"prefix": prefix},
         ),
         ReadQueryFamily(
             "properties-labels-read",
@@ -329,6 +347,7 @@ def reflex_read_query_families(root: Path) -> tuple[ReadQueryFamily, ...]:
             MATCH (n) WHERE n:Chunk OR n:ReflexRevision
             RETURN labels(n) AS labels, properties(n) AS props
             """,
+            unordered_columns=frozenset({"labels"}),
         ),
         ReadQueryFamily(
             "verifier-imports",
@@ -350,22 +369,27 @@ def reflex_read_query_families(root: Path) -> tuple[ReadQueryFamily, ...]:
             "verifier-chunks",
             """
             MATCH (c:Chunk)-[r:CHUNK_OF]->(f:Function)
-            RETURN elementId(r) AS rid, c.path AS path, c.start_line AS cs, c.end_line AS ce,
-                   f.line_number AS fl, f.end_line AS fe
+            RETURN elementId(r) AS engine_id, c.path AS path, c.start_line AS cs, c.end_line AS ce,
+                   f.path AS function_path, f.line_number AS fl, f.end_line AS fe,
+                   r.overlap_lines AS recorded_overlap
             """,
         ),
         ReadQueryFamily(
             "required-property-verification",
             """
-            MATCH ()-[r:`CALLS`]->()
+            MATCH (src)-[r:`CALLS`]->(dst)
             WHERE NOT (r.line_number IS :: INTEGER NOT NULL)
-            RETURN elementId(r) AS rid LIMIT 100
+            RETURN elementId(r) AS engine_id, src.path AS src_path, src.line_number AS src_line,
+                   dst.path AS dst_path, dst.line_number AS dst_line, r.call_col AS call_col
+            ORDER BY src_path, src_line, dst_path, dst_line, call_col LIMIT 100
             """,
         ),
     )
 
 
-def _family_report(outcomes: Mapping[str, QueryOutcome]) -> dict[str, Any]:
+def _family_report(
+    outcomes: Mapping[str, QueryOutcome], unordered_columns: frozenset[str] = frozenset(),
+) -> dict[str, Any]:
     per_engine = {}
     for engine, outcome in outcomes.items():
         per_engine[engine] = {
@@ -379,7 +403,8 @@ def _family_report(outcomes: Mapping[str, QueryOutcome]) -> dict[str, Any]:
     relations: list[str] = []
     if outcomes and all(outcome.diagnostic is None for outcome in outcomes.values()):
         canonical = {
-            engine: canonical_rows(outcome.rows) for engine, outcome in outcomes.items()
+            engine: canonical_rows(outcome.rows, unordered_columns=unordered_columns)
+            for engine, outcome in outcomes.items()
         }
         values = list(canonical.values())
         equal = all(value == values[0] for value in values)
@@ -448,9 +473,9 @@ def evaluate_read_parity(
     family_list = tuple(families)
     engine_reports: dict[str, dict[str, Any]] = {}
     raw_outcomes: dict[str, dict[str, QueryOutcome]] = {
-        family.name: {} for family in family_list
+        **{family.name: {} for family in family_list},
+        EDGE_LOOKUP_FAMILY: {},
     }
-    raw_outcomes[EDGE_LOOKUP_FAMILY] = {}
     snapshots: dict[str, GraphView] = {}
 
     for engine in engines:
@@ -522,12 +547,13 @@ def evaluate_read_parity(
             "snapshot_diagnostic": snapshot_diagnostic,
         }
 
-    report_names = [family.name for family in family_list] + [EDGE_LOOKUP_FAMILY]
     family_reports = {
-        name: _family_report(raw_outcomes[name]) for name in report_names
+        family.name: _family_report(raw_outcomes[family.name], family.unordered_columns)
+        for family in family_list
     }
+    family_reports[EDGE_LOOKUP_FAMILY] = _family_report(raw_outcomes[EDGE_LOOKUP_FAMILY])
     snapshot_equal = False
-    if len(snapshots) == len(engines):
+    if snapshots and len(snapshots) == len(engines):
         from .publish import normalize_view
 
         normalized = [normalize_view(snapshots[engine]) for engine in engines]
@@ -546,3 +572,19 @@ def evaluate_read_parity(
         "snapshot_equal": snapshot_equal,
         "capability_failures": capability_failures,
     }
+
+
+__all__ = [
+    "EDGE_LOOKUP_FAMILY",
+    "OcgWorkspace",
+    "QueryOutcome",
+    "ReadQueryFamily",
+    "RelateWorkspace",
+    "UnsupportedEngineError",
+    "Workspace",
+    "WorkspaceDiagnostic",
+    "WorkspaceFactory",
+    "WorkspaceSeedError",
+    "evaluate_read_parity",
+    "reflex_read_query_families",
+]

@@ -1,13 +1,7 @@
-"""Graph-view pilot: spans + external as ``stage(view, ctx) -> GraphView``.
+"""Compatibility facade for the former graph-view pilot runner.
 
-First slice of the pipeline-model migration (tasks/plan.md): the SCIP seed
-and two writers run over an in-process :class:`GraphView` instead of Neo4j
-sessions. ``spans`` and ``external`` keep their existing identities and
-provenance; ``external`` takes its LSP responses through ``ctx.lsp_factory``
-so tests can replay recorded sessions with no subprocess.
-
-    python -m cerberus_bench.reflex.pilot --root <project> --scip <index> \
-        --target out.rl --write
+Canonical graph-native stages and runners now live in ``app/pipeline``.
+This module keeps the older pilot entry points working while callers migrate.
 """
 
 from __future__ import annotations
@@ -21,53 +15,40 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Iterable
 
-from . import calls as calls_mod
-from . import enrich as enrich_mod
 from . import external as external_mod
-from . import imports as imports_mod
-from . import params as params_mod
-from . import spans as spans_mod
-from .paths import REPO
-from .scipgen import validate_index
-from .indexcheck import require_consistent
-from . import scip_pb2
-from .view import (
-    DeleteEdges,
-    EdgeKey,
-    GraphView,
-    Node,
-    NodeKey,
-    Op,
-    SetProp,
-    UpsertEdge,
-    UpsertNode,
-    external_key,
-    file_key,
-    symbol_key,
+from .app.pipeline import runner as app_runner
+from .app.pipeline.seed import seed_view
+from .app.pipeline.stages import (
+    DeriveSpans,
+    EnrichInheritance,
+    ExtractParams,
+    InferCallEdges,
+    ResolveExternalCalls,
+    ResolveImports,
 )
+from .app.pipeline.stages._support import (
+    calls_external_key,
+    function_rows as _function_rows,
+)
+from .app.pipeline.working_graph import GraphView
+from .indexcheck import require_consistent
+from .model.pipeline.stage import StageContext, StageResult
+from .model.scip.index import ScipIndex
+from .paths import REPO
+from .ports.scip.ingestion import ScipDecoder
 
 
 @dataclass
 class Ctx:
-    """Effect boundary for pilot stages.
-
-    ``root`` is the project the graph describes (source of truth for span
-    rows, external-call filtering, and Function-node prefix). ``lsp_factory``
-    returns a fresh call-hierarchy client per stage — the real ``Lsp`` in
-    production, a recorded adapter in tests.
-    """
+    """Compatibility context for old pilot-stage call sites."""
 
     root: Path
     lsp_factory: Callable[[], object] | None = None
-    # Parsed SCIP index for stages that consume occurrences directly
-    # (calls today; enrich/external_scip later).
-    scip: Any | None = None
+    scip: ScipIndex | None = None
 
 
-# --- manifests -------------------------------------------------------------
+# --- legacy manifest validation (kept for old runner compatibility) ---------
 
-# Write patterns: ("prop", labels, prop) | ("node", label) | ("edge", type).
-# Two stages conflict when their patterns can touch the same graph fact.
 WritePattern = tuple[Any, ...]
 
 
@@ -147,15 +128,12 @@ MANIFESTS = {
 
 
 def writes_conflict(a: WritePattern, b: WritePattern) -> bool:
-    """Whether two write patterns can touch the same graph fact."""
     if a[0] == "prop" and b[0] == "prop":
         return a[1] & b[1] and a[2] == b[2]
     if a[0] == "node" and b[0] == "node":
         return a[1] == b[1]
     if a[0] == "edge" and b[0] == "edge":
         return a[1] == b[1]
-    # A property write and a node upsert interact only when they share a
-    # label; edge writes never collide with node/property writes.
     if {a[0], b[0]} == {"prop", "node"}:
         prop_pat, node_pat = (a, b) if a[0] == "prop" else (b, a)
         return node_pat[1] in prop_pat[1]
@@ -165,12 +143,6 @@ def writes_conflict(a: WritePattern, b: WritePattern) -> bool:
 def validate_batch(
     members: list[tuple[str, Callable[..., Any]]], available: frozenset[str]
 ) -> None:
-    """Reject intra-batch dependencies and overlapping write ownership.
-
-    Every member's ``needs`` must already be satisfied before the batch —
-    a member may not depend on another member's ``produces``. Write
-    patterns must be pairwise disjoint.
-    """
     manifests = [MANIFESTS[name] for name, _ in members]
     for m in manifests:
         missing = m.needs - available
@@ -180,9 +152,7 @@ def validate_batch(
             *(o.produces for o in manifests if o is not m)
         )
         if intra:
-            raise ValueError(
-                f"{m.name}: depends on in-batch output {sorted(intra)}"
-            )
+            raise ValueError(f"{m.name}: depends on in-batch output {sorted(intra)}")
     for i, a in enumerate(manifests):
         for b in manifests[i + 1 :]:
             for wa in a.writes:
@@ -193,428 +163,38 @@ def validate_batch(
                         )
 
 
-# --- stages -----------------------------------------------------------------
+# --- compatibility stage functions -----------------------------------------
 
 
-def _matching_nodes(
-    view: GraphView, labels: set[str], **props: Any
-) -> list[tuple[NodeKey, Node]]:
-    return [
-        (key, node)
-        for key, node in view.nodes().items()
-        if labels & set(node.labels)
-        and all(node.props.get(k) == v for k, v in props.items())
-    ]
+def _apply_stage(stage: Any, view: GraphView, ctx: Ctx) -> GraphView:
+    result: StageResult = stage.run(view, StageContext(root=ctx.root, scip=ctx.scip))
+    return app_runner.apply_result(view, stage, result)
 
 
 def stage_spans(view: GraphView, ctx: Ctx) -> GraphView:
-    """Set ``end_line`` on Function/Class nodes from the Python AST."""
-    rows = spans_mod.span_rows(ctx.root)
-    by_key: dict[tuple[str, int], list[NodeKey]] = {}
-    for key, node in view.nodes().items():
-        if {"Function", "Class"} & set(node.labels):
-            by_key.setdefault(
-                (str(node.props.get("path")), int(node.props.get("line_number") or 0)),
-                [],
-            ).append(key)
-    ops = []
-    for row in rows:
-        for key in by_key.get((row["path"], row["line"]), []):
-            ops.append(SetProp(key, "end_line", row["end"]))
-    out = view.apply(*ops)
-    out.meta["spans"] = {"rows": len(rows), "updates": len(ops)}
-    return out
-
-
-def _function_rows(view: GraphView, project: Path) -> list[dict[str, Any]]:
-    """Function nodes under ``project`` in (path, line) order — the same set
-    the CLI queries from Neo4j."""
-    prefix = project.as_posix().rstrip("/") + "/"
-    rows = [
-        {
-            "path": str(node.props.get("path")),
-            "line": int(node.props.get("line_number") or 0),
-            "name": str(node.props.get("name") or ""),
-        }
-        for node in view.nodes().values()
-        if "Function" in node.labels
-        and str(node.props.get("path") or "").startswith(prefix)
-    ]
-    rows.sort(key=lambda r: (r["path"], r["line"]))
-    return rows
-
-
-def calls_external_key(
-    start: NodeKey, end: NodeKey, line: int, col: int | None, source: str
-) -> EdgeKey:
-    return ("CALLS_EXTERNAL", start, end, line, col, source)
-
-
-def stage_external(view: GraphView, ctx: Ctx) -> GraphView:
-    """Harvest LSP outgoing calls and write ExternalFunction/CALLS_EXTERNAL.
-
-    Mirrors the CLI writer: LSP edges are authoritative only for callers
-    whose lookup completed; a successful empty response clears them, a
-    failed lookup leaves them and is recorded as incomplete evidence.
-    """
-    if ctx.lsp_factory is None:
-        raise ValueError("external stage requires ctx.lsp_factory")
-    funcs = _function_rows(view, ctx.root)
-    lsp = ctx.lsp_factory()
-    try:
-        result = external_mod.harvest(lsp, funcs, ctx.root)
-    finally:
-        close = getattr(lsp, "close", None)
-        if callable(close):
-            close()
-
-    project_prefix = ctx.root.as_posix().rstrip("/") + "/"
-    ops: list[Op] = []
-
-    # Authoritative refresh: drop this source's edges for exactly the
-    # queried callers before replacing them.
-    queried_keys = frozenset(
-        key
-        for key, node in view.nodes().items()
-        if "Function" in node.labels
-        and str(node.props.get("path") or "").startswith(project_prefix)
-        and any(
-            node.props.get("path") == q["path"]
-            and node.props.get("line_number") == q["line"]
-            for q in result.queried
-        )
-    )
-    ops.append(
-        DeleteEdges(
-            "CALLS_EXTERNAL",
-            props={"source": external_mod.LSP_CALL_SOURCE},
-            start_in=queried_keys,
-        )
-    )
-
-    for row in result.external.values():
-        detail = row["detail"]
-        ops.append(
-            UpsertNode(
-                external_key(detail),
-                frozenset({"ExternalFunction"}),
-                {
-                    "qualified_name": detail,
-                    "name": row["name"],
-                    "uri": row["uri"],
-                    "module": detail,
-                    "lang": "python",
-                },
-            )
-        )
-
-    # The Neo4j writer matches every Function node on (path, line_number);
-    # mirror that by emitting an edge per matching node.
-    for edge in result.edges:
-        end = external_key(edge["detail"])
-        for key, _node in _matching_nodes(
-            view,
-            {"Function"},
-            path=edge["path"],
-            line_number=edge["line"],
-        ):
-            props = {
-                "line_number": edge["call_line"],
-                "call_col": edge["call_col"],
-                "source": external_mod.LSP_CALL_SOURCE,
-            }
-            props = {k: v for k, v in props.items() if v is not None}
-            ops.append(
-                UpsertEdge(
-                    calls_external_key(
-                        key, end, edge["call_line"], edge["call_col"],
-                        external_mod.LSP_CALL_SOURCE,
-                    ),
-                    "CALLS_EXTERNAL",
-                    key,
-                    end,
-                    props,
-                )
-            )
-
-    out = view.apply(*ops)
-    out.meta["external"] = {
-        "symbols": len(result.external),
-        "edges": len(result.edges),
-        "queried": len(result.queried),
-        "failed": result.failed,
-        "failed_funcs": result.failed_funcs,
-    }
-    return out
-
-
-def _label_nodes_by_path_line(
-    view: GraphView, label: str, prefix: str
-) -> dict[tuple[str, int], list[tuple[NodeKey, Node]]]:
-    """Nodes carrying ``label`` under ``prefix`` grouped by (path, line)."""
-    out: dict[tuple[str, int], list[tuple[NodeKey, Node]]] = {}
-    for key, node in view.nodes().items():
-        if label not in node.labels:
-            continue
-        path = str(node.props.get("path") or "")
-        if not path.startswith(prefix):
-            continue
-        out.setdefault(
-            (path, int(node.props.get("line_number") or 0)), []
-        ).append((key, node))
-    return out
-
-
-def _funcs_by_path_line(
-    view: GraphView, prefix: str
-) -> dict[tuple[str, int], list[tuple[NodeKey, Node]]]:
-    """Function nodes under ``prefix`` grouped by ``(path, line_number)``."""
-    return _label_nodes_by_path_line(view, "Function", prefix)
+    return _apply_stage(DeriveSpans(), view, ctx)
 
 
 def stage_calls(view: GraphView, ctx: Ctx) -> GraphView:
-    """CALLS edges from SCIP symbol identity + AST call sites.
-
-    Mirrors the CLI writer: all CALLS edges whose caller is a Function under
-    ``root`` are re-derived each run, so a changed target cannot leave a stale
-    edge. Caller match is (path, line, name); callee match is
-    (path, line, occurrence_index) — both replicated per matching node.
-    """
-    if ctx.scip is None:
-        raise ValueError("calls stage requires ctx.scip")
-    rows, skipped = calls_mod.call_rows(ctx.scip, ctx.root)
-    prefix = ctx.root.as_posix().rstrip("/") + "/"
-    funcs = _funcs_by_path_line(view, prefix)
-
-    ops: list[Op] = [
-        DeleteEdges(
-            "CALLS",
-            start_in=frozenset(
-                key for group in funcs.values() for key, _ in group
-            ),
-        )
-    ]
-    for row in rows:
-        callers = [
-            (key, node)
-            for key, node in funcs.get(
-                (row["caller_path"], row["caller_line"]), []
-            )
-            if node.props.get("name") == row["caller_name"]
-        ]
-        callees = [
-            (key, node)
-            for key, node in funcs.get(
-                (row["callee_path"], row["callee_line"]), []
-            )
-            if node.props.get("occurrence_index") == row["callee_occ"]
-        ]
-        for start, _ in callers:
-            for end, _ in callees:
-                ops.append(
-                    UpsertEdge(
-                        (
-                            "CALLS",
-                            start,
-                            end,
-                            row["call_line"],
-                            row["call_col"],
-                        ),
-                        "CALLS",
-                        start,
-                        end,
-                        {
-                            "line_number": row["call_line"],
-                            "call_col": row["call_col"],
-                            "confidence_label": "EXTRACTED",
-                            "resolution_tier": 1,
-                            "source": "pyrefly-scip+ast",
-                        },
-                    )
-                )
-    out = view.apply(*ops)
-    out.meta["calls"] = {
-        "rows": len(rows),
-        "skipped": skipped,
-        "ops": len(ops),
-    }
-    return out
+    return _apply_stage(InferCallEdges(), view, ctx)
 
 
 def stage_imports(view: GraphView, ctx: Ctx) -> GraphView:
-    """File->File IMPORTS edges from parsed imports (``ast-imports`` source).
-
-    Mirrors the CLI writer: prior ``ast-imports`` and
-    ``pyrefly-dependency-graph`` IMPORTS edges under ``root`` are deleted,
-    then one edge per resolved in-tree module is merged.
-    """
-    prefix = ctx.root.as_posix().rstrip("/") + "/"
-    skip = {".venv", "__pycache__", "_build", "data"}
-    files = [
-        p
-        for p in ctx.root.rglob("*.py")
-        if not any(part in skip for part in p.parts)
-    ]
-    rows = imports_mod.find_import_edges(ctx.root, files)
-
-    nodes = view.nodes()
-    file_keys = frozenset(
-        key
-        for key, node in nodes.items()
-        if "File" in node.labels
-        and str(node.props.get("path") or "").startswith(prefix)
-    )
-    ops: list[Op] = [
-        DeleteEdges(
-            "IMPORTS",
-            props={"source": "pyrefly-dependency-graph"},
-            start_in=file_keys,
-        ),
-        DeleteEdges(
-            "IMPORTS",
-            props={"source": "ast-imports"},
-            start_in=file_keys,
-        ),
-    ]
-    written = 0
-    for row in rows:
-        start, end = file_key(row["src"]), file_key(row["dst"])
-        if start not in nodes or end not in nodes:
-            continue
-        ops.append(
-            UpsertEdge(
-                ("IMPORTS", start, end),
-                "IMPORTS",
-                start,
-                end,
-                {"source": "ast-imports"},
-            )
-        )
-        written += 1
-    out = view.apply(*ops)
-    out.meta["imports"] = {"rows": len(rows), "edges": written}
-    return out
+    return _apply_stage(ResolveImports(), view, ctx)
 
 
 def stage_params(view: GraphView, ctx: Ctx) -> GraphView:
-    """Parameter metadata props on Function nodes (``params`` stage)."""
-    rows = params_mod.rows_for(ctx.root)
-    prefix = ctx.root.as_posix().rstrip("/") + "/"
-    funcs = _funcs_by_path_line(view, prefix)
-
-    ops: list[Op] = []
-    updated = 0
-    for row in rows:
-        for key, _node in funcs.get((row["path"], row["line"]), []):
-            for prop_name in _PARAMS_PROPS:
-                ops.append(SetProp(key, prop_name, row[prop_name]))
-            updated += 1
-    out = view.apply(*ops)
-    out.meta["params"] = {"rows": len(rows), "nodes": updated}
-    return out
+    return _apply_stage(ExtractParams(), view, ctx)
 
 
 def stage_enrich(view: GraphView, ctx: Ctx) -> GraphView:
-    """INSTANTIATES/INHERITS edges + ExternalClass stubs from SCIP.
+    return _apply_stage(EnrichInheritance(), view, ctx)
 
-    Mirrors the CLI writer, including its guards: the INSTANTIATES and
-    INHERITS refreshes (delete-then-merge) only run when their row lists
-    are non-empty, while external-base upserts always run.
-    """
-    if ctx.scip is None:
-        raise ValueError("enrich stage requires ctx.scip")
-    prefix = ctx.root.as_posix().rstrip("/") + "/"
-    classes = {
-        (path, line)
-        for (path, line), _nodes in _label_nodes_by_path_line(
-            view, "Class", prefix
-        ).items()
-    }
-    rows, inherits, external_bases = enrich_mod.enrich_rows(
-        ctx.scip, ctx.root, classes
+
+def stage_external(view: GraphView, ctx: Ctx) -> GraphView:
+    return _apply_stage(
+        ResolveExternalCalls(lsp_factory=ctx.lsp_factory), view, ctx
     )
-
-    funcs = _funcs_by_path_line(view, prefix)
-    class_nodes = _label_nodes_by_path_line(view, "Class", prefix)
-    func_keys = frozenset(k for g in funcs.values() for k, _ in g)
-    class_keys = frozenset(k for g in class_nodes.values() for k, _ in g)
-
-    ops: list[Op] = []
-    if rows:
-        ops.append(
-            DeleteEdges(
-                "INSTANTIATES",
-                props={"source": "scip-enrich"},
-                start_in=func_keys,
-            )
-        )
-        for row in rows:
-            for fk, _ in funcs.get((row["caller_path"], row["caller_line"]), []):
-                for ck, _ in class_nodes.get(
-                    (row["class_path"], row["class_line"]), []
-                ):
-                    ops.append(
-                        UpsertEdge(
-                            ("INSTANTIATES", fk, ck),
-                            "INSTANTIATES",
-                            fk,
-                            ck,
-                            {"source": "scip-enrich"},
-                        )
-                    )
-    if inherits:
-        ops.append(
-            DeleteEdges(
-                "INHERITS",
-                props={"source": "scip-enrich"},
-                start_in=class_keys,
-            )
-        )
-        for row in inherits:
-            for ck, _ in class_nodes.get(
-                (row["child_path"], row["child_line"]), []
-            ):
-                for pk, _ in class_nodes.get(
-                    (row["parent_path"], row["parent_line"]), []
-                ):
-                    ops.append(
-                        UpsertEdge(
-                            ("INHERITS", ck, pk),
-                            "INHERITS",
-                            ck,
-                            pk,
-                            {"source": "scip-enrich"},
-                        )
-                    )
-    for row in external_bases:
-        ext_key = ("ExternalClass", row["parent_name"])
-        ops.append(
-            UpsertNode(
-                ext_key,
-                frozenset({"ExternalClass"}),
-                {"name": row["parent_name"]},
-            )
-        )
-        for ck, _ in class_nodes.get(
-            (row["child_path"], row["child_line"]), []
-        ):
-            ops.append(
-                UpsertEdge(
-                    ("INHERITS", ck, ext_key),
-                    "INHERITS",
-                    ck,
-                    ext_key,
-                    {"source": "scip-enrich"},
-                )
-            )
-
-    out = view.apply(*ops)
-    out.meta["enrich"] = {
-        "instantiates": len(rows),
-        "inherits": len(inherits),
-        "external_bases": len(external_bases),
-    }
-    return out
 
 
 STAGES = {
@@ -627,13 +207,9 @@ STAGES = {
 }
 
 
-# --- runner ------------------------------------------------------------------
-
-
 def run_sequential(
     view: GraphView, names: Iterable[str], ctx: Ctx
 ) -> tuple[GraphView, dict[str, float]]:
-    """Run stages in order; each sees the previous stage's ops."""
     timings = {}
     for name in names:
         start = time.perf_counter()
@@ -645,13 +221,6 @@ def run_sequential(
 def run_batch(
     view: GraphView, names: list[str], ctx: Ctx
 ) -> tuple[GraphView, dict[str, float]]:
-    """Run batch members against forks of the same input view.
-
-    All members must succeed before any of their ops are composed onto the
-    input — a failure or a manifest conflict leaves the input untouched.
-    Ops are applied in declared order, which equals the sequential result
-    when the write sets are disjoint (enforced by ``validate_batch``).
-    """
     members = [(name, STAGES[name]) for name in names]
     validate_batch(members, SEED_ARTIFACTS)
     timings: dict[str, float] = {}
@@ -673,10 +242,13 @@ def run_batch(
     for name, out, elapsed in results:
         timings[name] = elapsed
         composed = composed.apply(*out.ops_since(view))
+        for key, value in out.meta.items():
+            if key not in view.meta or value != view.meta[key]:
+                composed.meta[key] = value
     return composed, timings
 
 
-# --- pilot verifier -----------------------------------------------------------
+# --- pilot verifier ---------------------------------------------------------
 
 
 @dataclass
@@ -710,18 +282,11 @@ class Report:
 
 
 def verify_pilot(view: GraphView, root: Path) -> Report:
-    """Validate the pilot's declared subset of graph facts.
-
-    Covers: definition spans on Function nodes, CALLS_EXTERNAL endpoints
-    (Function caller under root -> ExternalFunction), and the edge
-    properties the writers set unconditionally.
-    """
     nodes = view.nodes()
     edges = view.edges()
     prefix = root.as_posix().rstrip("/") + "/"
     checks: list[Check] = []
 
-    # Spans: every Function under root has an integer end_line >= line_number.
     funcs = [
         n
         for n in nodes.values()
@@ -736,7 +301,6 @@ def verify_pilot(view: GraphView, root: Path) -> Report:
     ]
     checks.append(Check("function_spans", len(funcs), bad_spans))
 
-    # External edges: endpoints and required properties.
     bad_edges: list[str] = []
     lsp_edges = 0
     for edge in edges.values():
@@ -759,33 +323,37 @@ def verify_pilot(view: GraphView, root: Path) -> Report:
             bad_edges.append("CALLS_EXTERNAL missing line_number")
     checks.append(Check("calls_external", lsp_edges, bad_edges))
 
-    # ExternalFunction nodes carry their merge identity.
     bad_ext = [
-        str(n.props.get("qualified_name"))
+        str(n.props.get("qualified_name") or "")
         for n in nodes.values()
         if "ExternalFunction" in n.labels
         and not n.props.get("qualified_name")
     ]
-    checks.append(Check("external_nodes", sum(1 for n in nodes.values() if "ExternalFunction" in n.labels), bad_ext))
-
+    checks.append(
+        Check(
+            "external_nodes",
+            sum(1 for n in nodes.values() if "ExternalFunction" in n.labels),
+            bad_ext,
+        )
+    )
     return Report(checks)
 
 
 # --- CLI ---------------------------------------------------------------------
 
 
-def load_index(scip_path: Path, root: Path):
-    """Parse, validate, and consistency-check a SCIP index."""
-    index = scip_pb2.Index()  # pyrefly: ignore[missing-attribute]
-    index.ParseFromString(scip_path.read_bytes())
-    validate_index(scip_path, root, None)
+def load_index(
+    scip_path: Path, root: Path, *, decoder: ScipDecoder
+) -> ScipIndex:
+    index = decoder.decode(scip_path, expected_root=root)
     require_consistent(index, str(scip_path))
     return index
 
 
-def load_seed(scip_path: Path, root: Path) -> GraphView:
-    """Seed a view from a validated SCIP index."""
-    return GraphView.seed_scip(load_index(scip_path, root), root)
+def load_seed(
+    scip_path: Path, root: Path, *, decoder: ScipDecoder
+) -> GraphView:
+    return seed_view(load_index(scip_path, root, decoder=decoder), root)
 
 
 def main() -> int:
@@ -802,16 +370,21 @@ def main() -> int:
     ap.add_argument("--lsp-script", type=Path, help="replay recorded LSP responses (JSON)")
     ap.add_argument("--measure", type=Path, help="write timing report JSON here")
     args = ap.parse_args()
+    if args.write and args.measure is not None and args.target is not None:
+        if args.measure.resolve() == args.target.resolve():
+            ap.error("--measure and --target must name different files")
 
     root = Path(args.root)
     if not root.is_absolute():
         root = REPO / root
     root = root.resolve()
 
+    from .adapters.scip.decode import PyreflyScipDecoder
+
     timings: dict[str, float] = {}
     t0 = time.perf_counter()
-    index = load_index(args.scip, root)
-    view = GraphView.seed_scip(index, root)
+    index = load_index(args.scip, root, decoder=PyreflyScipDecoder())
+    view = seed_view(index, root)
     timings["seed"] = time.perf_counter() - t0
 
     names = [s.strip() for s in args.stages.split(",") if s.strip()]
@@ -877,6 +450,33 @@ def main() -> int:
     for k, v in timings.items():
         print(f"  {k:14} {v:7.2f}s")
     return 0
+
+
+__all__ = [
+    "Check",
+    "Ctx",
+    "MANIFESTS",
+    "Manifest",
+    "Report",
+    "SEED_ARTIFACTS",
+    "STAGES",
+    "WritePattern",
+    "calls_external_key",
+    "load_index",
+    "load_seed",
+    "main",
+    "run_batch",
+    "run_sequential",
+    "stage_calls",
+    "stage_enrich",
+    "stage_external",
+    "stage_imports",
+    "stage_params",
+    "stage_spans",
+    "validate_batch",
+    "verify_pilot",
+    "writes_conflict",
+]
 
 
 if __name__ == "__main__":

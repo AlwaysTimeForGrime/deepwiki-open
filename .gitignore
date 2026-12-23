@@ -1,5 +1,7 @@
 # See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
 
+.clean-reflex-check
+
 # Local JavaScript dependencies, if a temporary frontend/tool checkout is used.
 /node_modules
 

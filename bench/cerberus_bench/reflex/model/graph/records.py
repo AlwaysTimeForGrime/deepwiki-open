@@ -1,0 +1,92 @@
+"""Graph record and identity value types."""
+
+from __future__ import annotations
+
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass
+from typing import Any
+
+# Node key conventions. Symbol nodes carry their full MERGE identity; File and
+# Repository key on path; ExternalFunction on its qualified name.
+NodeKey = tuple[Any, ...]
+EdgeKey = tuple[Any, ...]
+
+
+def symbol_key(label: str, name: str, path: str, line: int, occ: int) -> NodeKey:
+    return (label, name, path, line, occ)
+
+
+def file_key(path: str) -> NodeKey:
+    return ("File", path)
+
+
+def repo_key(path: str) -> NodeKey:
+    return ("Repository", path)
+
+
+def external_key(qualified_name: str) -> NodeKey:
+    return ("ExternalFunction", qualified_name)
+
+
+@dataclass(frozen=True)
+class Node:
+    labels: frozenset[str]
+    props: Mapping[str, Any]
+
+
+@dataclass(frozen=True)
+class Edge:
+    type: str
+    start: NodeKey
+    end: NodeKey
+    props: Mapping[str, Any]
+
+
+def node_labels(node: Node) -> set[str]:
+    return set(node.labels)
+
+
+def prop(node: Node, name: str, default: Any = None) -> Any:
+    return node.props.get(name, default)
+
+
+def node_key_of(labels: Iterable[str], props: Mapping[str, Any]) -> NodeKey:
+    """Derive a node's identity key from its labels and properties."""
+    label_set = set(labels)
+    for label in ("ExternalFunction", "ExternalClass", "Module"):
+        if label in label_set:
+            name = props.get("name")
+            if label == "ExternalFunction":
+                qn = props.get("qualified_name")
+                return external_key(str(qn)) if qn else (label, "name", name)
+            return (label, name)
+    if "Chunk" in label_set:
+        return ("Chunk", props["path"], props["chunk_index"])
+    if "ReflexRevision" in label_set:
+        return ("ReflexRevision", props["revision"])
+    if "ReflexEvidence" in label_set:
+        return ("ReflexEvidence", props["id"])
+    if "File" in label_set:
+        path = props.get("path")
+        if not path:
+            raise ValueError("File node missing 'path'")
+        return file_key(str(path))
+    if "Repository" in label_set:
+        path = props.get("path")
+        if not path:
+            raise ValueError("Repository node missing 'path'")
+        return repo_key(str(path))
+    for label in ("Function", "Class", "Variable"):
+        if label in label_set:
+            name = props.get("name")
+            path = props.get("path")
+            if not name or not path:
+                raise ValueError(f"{label} node missing 'name' or 'path'")
+            return symbol_key(
+                label,
+                str(name),
+                str(path),
+                int(props.get("line_number") or 0),
+                int(props.get("occurrence_index") or 0),
+            )
+    raise ValueError(f"no graph identity for labels {sorted(label_set)}")

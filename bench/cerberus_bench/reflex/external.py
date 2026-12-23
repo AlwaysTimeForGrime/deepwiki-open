@@ -18,8 +18,6 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from neo4j import GraphDatabase
-
 from .paths import REPO
 
 REPO_URI = REPO.as_uri()
@@ -81,17 +79,18 @@ class Lsp:
 
     def _drain_err(self) -> None:
         """Discard server stderr so the pipe never fills and blocks the server."""
-        # pyrefly: ignore[not-iterable]
+        if self.proc.stderr is None:
+            return
         for _ in self.proc.stderr:
             pass
 
     # pyrefly: ignore[implicit-any-type-argument]
     def _write(self, payload: dict) -> None:
         """Send one JSON-RPC message framed with a Content-Length header."""
+        if self.proc.stdin is None:
+            raise RuntimeError("lsp stdin is closed")
         body = json.dumps(payload).encode()
-        # pyrefly: ignore[missing-attribute]
         self.proc.stdin.write(b"Content-Length: %d\r\n\r\n" % len(body) + body)
-        # pyrefly: ignore[missing-attribute]
         self.proc.stdin.flush()
 
     # pyrefly: ignore[implicit-any-type-argument]
@@ -101,9 +100,10 @@ class Lsp:
         Returns:
             The parsed JSON-RPC message object.
         """
-        length = None
+        if self.proc.stdout is None:
+            raise RuntimeError("lsp stdout is closed")
+        length: int | None = None
         while True:
-            # pyrefly: ignore[missing-attribute]
             line = self.proc.stdout.readline()
             if not line:
                 raise EOFError("lsp closed")
@@ -112,7 +112,8 @@ class Lsp:
                 break
             if line.lower().startswith(b"content-length:"):
                 length = int(line.split(b":")[1])
-        # pyrefly: ignore[missing-attribute]
+        if length is None:
+            raise ValueError("missing Content-Length header from lsp")
         return json.loads(self.proc.stdout.read(length))
 
     # pyrefly: ignore[implicit-any-type-argument]
@@ -265,6 +266,7 @@ def harvest(lsp: Any, funcs: list[dict[str, Any]], project: Path) -> Harvest:
         # Edges buffer per function: a failed or partial lookup must neither
         # refresh nor delete that function's existing LSP edges.
         fn_edges = []
+        fn_external = {}
         try:
             items = (
                 lsp.request(
@@ -289,7 +291,7 @@ def harvest(lsp: Any, funcs: list[dict[str, Any]], project: Path) -> Harvest:
                     # to '.', so normalize here or the two writers fork the
                     # same symbol into duplicate ExternalFunction nodes.
                     detail = (to.get("detail") or to["name"]).replace("#", ".")
-                    out.external[detail] = {
+                    fn_external[detail] = {
                         "name": to["name"],
                         "detail": detail,
                         "uri": to["uri"],
@@ -308,6 +310,7 @@ def harvest(lsp: Any, funcs: list[dict[str, Any]], project: Path) -> Harvest:
             # edges authoritative — including the empty case, which clears
             # whatever the function previously called.
             out.queried.append({"path": fn["path"], "line": fn["line"]})
+            out.external.update(fn_external)
             out.edges.extend(fn_edges)
         except Exception:  # noqa: BLE001 - LSP may already be dead; shutdown is best effort
             out.failed += 1
@@ -394,6 +397,8 @@ def main() -> int:
 
         driver = connect(args.db)
     else:
+        from neo4j import GraphDatabase
+
         driver = GraphDatabase.driver(
             os.environ["NEO4J_URI"],
             auth=(os.environ["NEO4J_USERNAME"], os.environ["NEO4J_PASSWORD"]),
