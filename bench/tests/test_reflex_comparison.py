@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
 import relate
 
 from cerberus_bench.reflex.comparison import (
@@ -61,6 +62,7 @@ def test_source_manifest_is_explicit_stable_and_content_bound(tmp_path: Path) ->
     assert source_manifest(altered) != manifest
 
 
+@pytest.mark.usefixtures("replay_typeshed")
 def test_pinned_repository_workload_has_saved_inputs_and_relate_baseline(tmp_path: Path) -> None:
     workload = Path(__file__).parent / "fixtures" / "reflex_comparison_workload"
     manifest_path = workload / "manifest.json"

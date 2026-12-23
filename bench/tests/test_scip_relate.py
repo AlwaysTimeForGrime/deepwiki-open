@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+import subprocess
+import sys
 from pathlib import Path
+
+import pytest
 
 from cerberus_bench.scip_relate import build_graph, load_indexes, project_root, q
 from cerberus_bench.reflex.adapters.scip.decode import PyreflyScipDecoder
@@ -12,7 +16,21 @@ from cerberus_bench.reflex.model.scip.index import (
     ScipMetadata,
 )
 
-INFERENCE_SCIP = Path(__file__).resolve().parents[2] / "inference" / "index.scip"
+
+@pytest.fixture(scope="module")
+def inference_scip(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    repo = Path(__file__).resolve().parents[2]
+    path = tmp_path_factory.mktemp("inference-scip") / "index.scip"
+    subprocess.run(
+        [
+            sys.executable,
+            str(repo / "scripts" / "generate_test_scip.py"),
+            str(repo / "inference" / "src"),
+            str(path),
+        ],
+        check=True,
+    )
+    return path
 
 
 def _index_with_root(root: str) -> ScipIndex:
@@ -34,9 +52,9 @@ def test_project_root_local_uri() -> None:
     assert project_root(index).as_posix().endswith("Cerberus/inference")
 
 
-def test_build_graph_inference_index() -> None:
-    index = PyreflyScipDecoder().decode(INFERENCE_SCIP)
-    script, stats = build_graph([(INFERENCE_SCIP, index)])
+def test_build_graph_inference_index(inference_scip: Path) -> None:
+    index = PyreflyScipDecoder().decode(inference_scip)
+    script, stats = build_graph([(inference_scip, index)])
 
     assert stats["repos"] == 1
     assert stats["files"] == 2
@@ -54,7 +72,7 @@ def test_build_graph_inference_index() -> None:
     assert "';\n'" not in script
 
 
-def test_load_indexes_parses() -> None:
-    indexes = load_indexes([INFERENCE_SCIP])
+def test_load_indexes_parses(inference_scip: Path) -> None:
+    indexes = load_indexes([inference_scip])
     assert len(indexes) == 1
     assert len(indexes[0][1].documents) == 2

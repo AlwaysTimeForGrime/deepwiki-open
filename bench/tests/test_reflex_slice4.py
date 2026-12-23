@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import subprocess
 import sys
@@ -26,9 +27,6 @@ WORKLOAD = Path(__file__).parent / "fixtures" / "reflex_comparison_workload"
 REVISION = "6c2a83d880b440be7773486fac24b608b7e4e3ef5567b0d483b42ea66bf6613c"
 ROOT = FIXTURE.resolve()
 FINGERPRINT = "fd2e959f44b9f75c03f08f1a28e4296dad57c6fa695409490660de93c90b95e3"
-TRACE_EVIDENCE_ID = (
-    "runtime:f636067a334e77fda581db629d9b0df7cf287018d59b3cfc11043873e4ca548c"
-)
 
 
 def _build_published_base(out_dir: Path) -> tuple[Path, object, str]:
@@ -49,7 +47,7 @@ def _build_published_base(out_dir: Path) -> tuple[Path, object, str]:
 
 
 @pytest.fixture(scope="module")
-def published_base(tmp_path_factory):
+def published_base(tmp_path_factory, replay_typeshed):
     out_dir = tmp_path_factory.mktemp("slice4-base")
     return _build_published_base(out_dir)
 
@@ -97,7 +95,10 @@ def test_baseline_evidence_enrichment_matches_recorded_fixture(
     assert revision == REVISION
     assert ref.artifact_id
     trace = tmp_path / "trace.json"
-    trace.write_text(json.dumps(_trace_artifact()), encoding="utf-8")
+    artifact = _trace_artifact()
+    trace.write_text(json.dumps(artifact), encoding="utf-8")
+    artifact_payload = json.dumps(artifact, sort_keys=True, ensure_ascii=False)
+    evidence_id = f"runtime:{hashlib.sha256(artifact_payload.encode('utf-8')).hexdigest()}"
     target = tmp_path / "enriched.rl"
     rc = evidence_cli.main(
         ["apply", "--base", str(base), "--target", str(target), "--trace", str(trace)]
@@ -149,8 +150,8 @@ def test_baseline_evidence_enrichment_matches_recorded_fixture(
         "source": "sys.monitoring",
         "callee_name": "helper",
         "observations": 1,
-        "run_id": TRACE_EVIDENCE_ID,
-        "evidence_id": TRACE_EVIDENCE_ID,
+        "run_id": evidence_id,
+        "evidence_id": evidence_id,
         "revision": REVISION,
     }
     evidence_nodes = [
@@ -160,9 +161,9 @@ def test_baseline_evidence_enrichment_matches_recorded_fixture(
     ]
     assert len(evidence_nodes) == 1
     evidence_key, evidence_node = evidence_nodes[0]
-    assert evidence_key == ("ReflexEvidence", TRACE_EVIDENCE_ID)
+    assert evidence_key == ("ReflexEvidence", evidence_id)
     assert {k: v for k, v in evidence_node.props.items() if k != "payload"} == {
-        "id": TRACE_EVIDENCE_ID,
+        "id": evidence_id,
         "kind": "runtime",
         "revision": REVISION,
         "runtime_status": "unresolved",

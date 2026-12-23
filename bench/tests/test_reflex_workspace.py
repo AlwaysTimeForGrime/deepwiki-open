@@ -68,7 +68,7 @@ def test_reference_and_inheritance_probes_use_workload_identities(tmp_path):
 
 
 @pytest.fixture(scope="module")
-def rebuilt_view(tmp_path_factory):
+def rebuilt_view(tmp_path_factory, replay_typeshed):
     temporary = tmp_path_factory.mktemp("workspace-inputs")
     root = FIXTURE.resolve()
     index = make_index(root)

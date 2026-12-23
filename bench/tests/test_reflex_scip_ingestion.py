@@ -76,6 +76,7 @@ def test_decoder_rejects_wrong_expected_root(tmp_path):
         PyreflyScipDecoder().decode(path, expected_root=tmp_path)
 
 
+@pytest.mark.usefixtures("replay_typeshed")
 def test_replayed_pinned_inputs_match_baseline_after_checkout_relocation(tmp_path):
     workload = Path(__file__).parent / "fixtures" / "reflex_comparison_workload"
     relocated = tmp_path / "different" / "checkout" / FIXTURE.name
