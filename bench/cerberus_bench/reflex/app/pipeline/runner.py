@@ -226,7 +226,14 @@ def run_batches(
     callers declare batches and which run in parallel, never reconstruct
     the ``available`` set themselves. ``parallel`` holds the indexes of
     batches to run through ``run_parallel``; all others run sequentially.
+
+    Metadata ownership is validated across every batch up front: one owner
+    per run, so a later batch cannot silently overwrite a key an earlier
+    stage declared.
     """
+    validate_metadata_owners(
+        [stage.manifest for batch in batches for stage in batch]
+    )
     current = graph
     timings: dict[str, float] = {}
     avail = set(_effective_available(context, available))

@@ -39,7 +39,11 @@ from cerberus_bench.reflex import publish
 from cerberus_bench.reflex._stubresolve import default_roots
 from cerberus_bench.reflex._verify import imported_modules, package_of
 from cerberus_bench.reflex.adapters.scip.decode import PyreflyScipDecoder
-from cerberus_bench.reflex.app.pipeline.runner import SEED_ARTIFACTS, run_sequential
+from cerberus_bench.reflex.app.pipeline.runner import (
+    SEED_ARTIFACTS,
+    run_batches,
+    run_sequential,
+)
 from cerberus_bench.reflex.app.pipeline.stages import (
     DeriveCallShapes,
     DeriveContext,
@@ -56,7 +60,12 @@ from cerberus_bench.reflex.lsp_script import ScriptedLsp
 from cerberus_bench.reflex.model.graph.canonical import portable_normalized_view
 from cerberus_bench.reflex.model.graph.changes import Op, UpsertEdge, UpsertNode
 from cerberus_bench.reflex.model.graph.records import NodeKey, symbol_key
-from cerberus_bench.reflex.model.pipeline.stage import StageContext
+from cerberus_bench.reflex.model.pipeline.stage import (
+    StageContext,
+    StageManifest,
+    StageResult,
+)
+from cerberus_bench.reflex.ports.pipeline.stage import Stage
 from cerberus_bench.reflex.model.scip.index import (
     UTF32_CODE_UNIT_OFFSET_FROM_LINE_START,
     ScipDocument,
@@ -700,3 +709,38 @@ def test_rebuild_lets_runner_own_batch_handoff() -> None:
     assert "run_batches" in source
     assert "local_artifacts" not in source
     assert "available=" not in source
+
+
+class _MetaProbe(Stage):
+    """Minimal stage that records whether it ran and emits one meta key."""
+
+    def __init__(self, name: str, meta_key: str) -> None:
+        self.manifest = StageManifest(
+            name=name,
+            needs=frozenset({"seed"}),
+            produces=frozenset({name}),
+            meta_keys=frozenset({meta_key}),
+        )
+        self.meta_key = meta_key
+        self.ran = False
+
+    def run(self, graph: GraphView, context: StageContext) -> StageResult:
+        self.ran = True
+        return StageResult(meta={self.meta_key: {"ok": True}})
+
+
+def test_run_batches_rejects_duplicate_meta_ownership_across_batches(
+    tmp_path: Path,
+) -> None:
+    """One owner per run: a later batch cannot reuse an earlier meta key,
+    and the rejection happens before any stage executes."""
+    first = _MetaProbe("first", "shared.meta")
+    second = _MetaProbe("second", "shared.meta")
+    with pytest.raises(ValueError, match="duplicate metadata ownership"):
+        run_batches(
+            GraphView.empty().apply(),
+            [[first], [second]],
+            StageContext(root=tmp_path),
+        )
+    assert not first.ran
+    assert not second.ran
