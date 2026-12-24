@@ -17,7 +17,10 @@ from cerberus_bench.reflex.app.pipeline.runner import (
     SEED_ARTIFACTS,
     run_sequential,
 )
-from cerberus_bench.reflex.app.pipeline.stages import DeriveCpg
+from cerberus_bench.reflex.app.pipeline.stages import (
+    DeriveCpg,
+    derive_cpg as derive_cpg_mod,
+)
 from cerberus_bench.reflex.app.pipeline.working_graph import GraphView
 from cerberus_bench.reflex.helpers.cpg import (
     DEF_TYPES,
@@ -583,7 +586,9 @@ def test_cpg_contains_write_order_matches_native_stage(tmp_path: Path) -> None:
     ]
 
 
-def test_cpg_helpers_tolerate_synthesized_defs_without_lineno() -> None:
+def test_cpg_helpers_tolerate_synthesized_defs_without_lineno(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     child = ast.FunctionDef(
         name="child", args=ast.arguments(), body=[], decorator_list=[]
     )
@@ -593,11 +598,16 @@ def test_cpg_helpers_tolerate_synthesized_defs_without_lineno() -> None:
     tree = ast.Module(body=[parent], type_ignores=[])
 
     assert DEF_TYPES is SOURCE_DEF_TYPES
+    pairs = list(_enclosing_def_parents(tree))
+    assert [
+        (parent_node is None, _label_of(child_node))
+        for parent_node, child_node in pairs
+    ] == [(True, "Class"), (False, "Function")]
     assert _def_line(parent) is None
     assert _def_line(child) is None
 
     rows: list[tuple[int | None, int | None]] = []
-    for parent_node, child_node in _enclosing_def_parents(tree):
+    for parent_node, child_node in pairs:
         if parent_node is None:
             continue
         pline, cline = _def_line(parent_node), _def_line(child_node)
@@ -605,6 +615,36 @@ def test_cpg_helpers_tolerate_synthesized_defs_without_lineno() -> None:
             continue
         rows.append((pline, cline))
     assert rows == []
+
+    root = (tmp_path / "proj").resolve()
+    root.mkdir()
+    path = (root / "sample.py").as_posix()
+    (root / "sample.py").write_text(
+        "class Synth:\n    def child(self):\n        pass\n", encoding="utf-8"
+    )
+    def synthesized_tree(_path: Path) -> ast.Module:
+        return tree
+
+    monkeypatch.setattr(cpg_mod, "parse_python_ast", synthesized_tree)
+    monkeypatch.setattr(derive_cpg_mod, "parse_python_ast", synthesized_tree)
+
+    result = DeriveCpg().run(
+        GraphView.empty().apply(_file(path)), StageContext(root=root)
+    )
+    assert result.meta["cpg"]["containment"] == 0
+    assert not [
+        op
+        for op in result.ops
+        if isinstance(op, UpsertEdge) and op.type == "CONTAINS"
+    ]
+
+    driver = _RecordingCpgDriver([path])
+    assert cpg_mod.main(["--root", str(root), "--write"], graph_driver=driver) == 0
+    assert not [
+        query
+        for query, _params in driver.calls
+        if "MERGE (p)-[e:CONTAINS]" in query
+    ]
 
 
 def test_derive_cpg_matches_legacy_writer(tmp_path: Path) -> None:
