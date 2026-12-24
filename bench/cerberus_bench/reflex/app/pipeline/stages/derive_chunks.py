@@ -42,8 +42,7 @@ from cerberus_bench.reflex.model.pipeline.stage import (
     StageResult,
     WriteClaim,
 )
-from cerberus_bench.reflex.ports.graph.reader import GraphReader
-from cerberus_bench.reflex.ports.pipeline.stage import Stage
+from cerberus_bench.reflex.ports.pipeline.stage import GraphReadProtocol, Stage
 
 
 def _chunk_key(path: str, index: int) -> NodeKey:
@@ -71,7 +70,7 @@ class DeriveChunks(Stage):
         self._chunker = CastChunker(budget=budget)
 
     @override
-    def run(self, graph: GraphReader, context: StageContext) -> StageResult:
+    def run(self, graph: GraphReadProtocol, context: StageContext) -> StageResult:
         root_posix = context.root.as_posix()
         root_prefix = root_posix + "/"
 

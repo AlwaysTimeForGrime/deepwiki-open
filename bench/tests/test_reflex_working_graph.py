@@ -56,7 +56,7 @@ from cerberus_bench.reflex.ports.graph.store import (
     StaleSnapshotError,
     UnstampedSnapshotError,
 )
-from cerberus_bench.reflex.ports.pipeline.stage import Stage
+from cerberus_bench.reflex.ports.pipeline.stage import GraphReadProtocol, Stage
 from support.scip import write_index
 from test_reflex_pilot_local import FIXTURE, make_index
 
@@ -65,14 +65,14 @@ class _Stage(Stage):
     def __init__(
         self,
         manifest: StageManifest,
-        body: Callable[[GraphView, StageContext], StageResult],
+        body: Callable[[GraphReadProtocol, StageContext], StageResult],
     ) -> None:
         self.manifest = manifest
         self.body = body
         self.calls = 0
 
     @override
-    def run(self, graph: GraphView, context: StageContext) -> StageResult:
+    def run(self, graph: GraphReadProtocol, context: StageContext) -> StageResult:
         self.calls += 1
         return self.body(graph, context)
 
@@ -148,7 +148,7 @@ def test_stages_get_stable_input_and_sequential_stages_see_prior_changes() -> No
     observed: dict[str, set[NodeKey]] = {}
     new_key, new_op = _node("added", 2)
 
-    def first(graph: GraphView, _ctx: StageContext) -> StageResult:
+    def first(graph: GraphReadProtocol, _ctx: StageContext) -> StageResult:
         observed["first"] = set(graph.nodes())
         assert normalize_view(graph) == base_norm
         return StageResult(
@@ -156,7 +156,7 @@ def test_stages_get_stable_input_and_sequential_stages_see_prior_changes() -> No
             meta={"stage.a": {"ok": True}},
         )
 
-    def second(graph: GraphView, _ctx: StageContext) -> StageResult:
+    def second(graph: GraphReadProtocol, _ctx: StageContext) -> StageResult:
         observed["second"] = set(graph.nodes())
         assert new_key in graph.nodes()
         assert graph.nodes()[base_key].props["stage_a"] is True
@@ -222,14 +222,14 @@ def test_parallel_stages_share_input_and_merge_in_declared_order() -> None:
     key_a, op_a = _node("part_a", 3)
     key_b, op_b = _node("part_b", 4)
 
-    def stage_a(graph: GraphView, _ctx: StageContext) -> StageResult:
+    def stage_a(graph: GraphReadProtocol, _ctx: StageContext) -> StageResult:
         barrier.wait(timeout=10)
         assert second_done.wait(timeout=10)
         seen["a"] = set(graph.nodes())
         assert graph.nodes()[base_key].props["tags"] == ["original"]
         return StageResult(ops=(op_a,), meta={"stage.a": 1})
 
-    def stage_b(graph: GraphView, _ctx: StageContext) -> StageResult:
+    def stage_b(graph: GraphReadProtocol, _ctx: StageContext) -> StageResult:
         barrier.wait(timeout=10)
         seen["b"] = set(graph.nodes())
         graph.nodes()[base_key].props["tags"].append("sibling write")
@@ -276,7 +276,7 @@ def test_undeclared_metadata_is_rejected_without_changing_input() -> None:
     before = normalize_view(base)
     key, op = _node("declared", 2)
 
-    def _bad_body(_g: GraphView, _c: StageContext) -> StageResult:
+    def _bad_body(_g: GraphReadProtocol, _c: StageContext) -> StageResult:
         return StageResult(ops=(op,), meta={"stage.ok": 1, "stage.extra": 2})
 
     stage = _Stage(
@@ -302,7 +302,7 @@ def test_undeclared_metadata_is_rejected_without_changing_input() -> None:
 def test_duplicate_metadata_ownership_rejected_in_both_modes() -> None:
     base, _base_key = _base_graph()
 
-    def _shared_body(_g: GraphView, _c: StageContext) -> StageResult:
+    def _shared_body(_g: GraphReadProtocol, _c: StageContext) -> StageResult:
         return StageResult(meta={"shared": 1})
 
     first = _Stage(
@@ -325,8 +325,8 @@ def test_parallel_requires_inputs_and_rejects_declared_write_conflicts() -> None
     context = StageContext(root=Path("/repo"))
     called = {"left": 0, "right": 0}
 
-    def body(name: str) -> Callable[[GraphView, StageContext], StageResult]:
-        def run(_g: GraphView, _c: StageContext) -> StageResult:
+    def body(name: str) -> Callable[[GraphReadProtocol, StageContext], StageResult]:
+        def run(_g: GraphReadProtocol, _c: StageContext) -> StageResult:
             called[name] += 1
             return StageResult(meta={name: 1})
 
@@ -390,11 +390,11 @@ def test_failed_parallel_stage_leaves_input_graph_and_metadata_untouched() -> No
     good_done = threading.Event()
     key, op = _node("should_not_appear", 5)
 
-    def good(_g: GraphView, _c: StageContext) -> StageResult:
+    def good(_g: GraphReadProtocol, _c: StageContext) -> StageResult:
         good_done.set()
         return StageResult(ops=(op,), meta={"stage.good": 1})
 
-    def bad(_g: GraphView, _c: StageContext) -> StageResult:
+    def bad(_g: GraphReadProtocol, _c: StageContext) -> StageResult:
         assert good_done.wait(timeout=10)
         raise RuntimeError("parallel stage exploded")
 

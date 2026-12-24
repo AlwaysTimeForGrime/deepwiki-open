@@ -22,8 +22,7 @@ from cerberus_bench.reflex.model.pipeline.stage import (
     StageResult,
     WriteClaim,
 )
-from cerberus_bench.reflex.ports.graph.reader import GraphReader
-from cerberus_bench.reflex.ports.pipeline.stage import Stage
+from cerberus_bench.reflex.ports.pipeline.stage import GraphReadProtocol, Stage
 
 _DUNDER_SUFFIXES = (
     ".__init__",
@@ -81,7 +80,7 @@ class DeriveContext(Stage):
         self._siblings = siblings
 
     @override
-    def run(self, graph: GraphReader, context: StageContext) -> StageResult:
+    def run(self, graph: GraphReadProtocol, context: StageContext) -> StageResult:
         # StageContext normalizes root once at application entry.
         root = context.root
         root_prefix = root.as_posix().rstrip("/") + "/"

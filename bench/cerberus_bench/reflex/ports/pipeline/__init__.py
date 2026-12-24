@@ -1,5 +1,5 @@
 """Pipeline stage ports."""
 
-from .stage import Stage
+from .stage import GraphReadProtocol, Stage
 
-__all__ = ["Stage"]
+__all__ = ["GraphReadProtocol", "Stage"]

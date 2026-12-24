@@ -129,7 +129,7 @@ PACKAGE_EXPORTS = {
         "UnstampedSnapshotError",
     },
     "cerberus_bench.reflex.ports.lsp": {"LspClient", "LspConnector"},
-    "cerberus_bench.reflex.ports.pipeline": {"Stage"},
+    "cerberus_bench.reflex.ports.pipeline": {"GraphReadProtocol", "Stage"},
     "cerberus_bench.reflex.ports.retrieval": {"Embedder", "Reranker"},
     "cerberus_bench.reflex.ports.runtime": {"RuntimeCapture", "RuntimeProbe"},
     "cerberus_bench.reflex.ports.scip": {"ScipDecoder", "ScipGenerator"},

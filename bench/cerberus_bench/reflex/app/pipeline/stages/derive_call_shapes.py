@@ -22,8 +22,7 @@ from cerberus_bench.reflex.model.pipeline.stage import (
     StageResult,
     WriteClaim,
 )
-from cerberus_bench.reflex.ports.graph.reader import GraphReader
-from cerberus_bench.reflex.ports.pipeline.stage import Stage
+from cerberus_bench.reflex.ports.pipeline.stage import GraphReadProtocol, Stage
 
 _CALL_TYPES = frozenset({"CALLS", "CALLS_EXTERNAL"})
 
@@ -49,7 +48,7 @@ class DeriveCallShapes(Stage):
     )
 
     @override
-    def run(self, graph: GraphReader, context: StageContext) -> StageResult:
+    def run(self, graph: GraphReadProtocol, context: StageContext) -> StageResult:
         rows = callshape_mod.shape_rows(context.root)
 
         callers: dict[tuple[object, object], list[NodeKey]] = {}

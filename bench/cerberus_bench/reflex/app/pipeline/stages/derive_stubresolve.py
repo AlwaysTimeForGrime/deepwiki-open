@@ -42,8 +42,7 @@ from cerberus_bench.reflex.model.pipeline.stage import (
     StageResult,
     WriteClaim,
 )
-from cerberus_bench.reflex.ports.graph.reader import GraphReader
-from cerberus_bench.reflex.ports.pipeline.stage import Stage
+from cerberus_bench.reflex.ports.pipeline.stage import GraphReadProtocol, Stage
 
 # Legacy ``SET`` clause order — every prop is written, nulls included.
 SET_PROPS = (
@@ -89,7 +88,7 @@ class DeriveStubResolve(Stage):
         self._roots = roots
 
     @override
-    def run(self, graph: GraphReader, context: StageContext) -> StageResult:
+    def run(self, graph: GraphReadProtocol, context: StageContext) -> StageResult:
         if context.scip is None:
             raise ValueError("stubresolve stage requires context.scip")
         index = context.scip

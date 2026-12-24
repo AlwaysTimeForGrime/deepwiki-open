@@ -12,8 +12,7 @@ from cerberus_bench.reflex.model.pipeline.stage import (
     StageResult,
     WriteClaim,
 )
-from cerberus_bench.reflex.ports.graph.reader import GraphReader
-from cerberus_bench.reflex.ports.pipeline.stage import Stage
+from cerberus_bench.reflex.ports.pipeline.stage import GraphReadProtocol, Stage
 
 from ._support import funcs_by_path_line, label_nodes_by_path_line
 
@@ -34,7 +33,7 @@ class EnrichInheritance(Stage):
     )
 
     @override
-    def run(self, graph: GraphReader, context: StageContext) -> StageResult:
+    def run(self, graph: GraphReadProtocol, context: StageContext) -> StageResult:
         if context.scip is None:
             raise ValueError("enrich stage requires context.scip")
         prefix = context.root.as_posix().rstrip("/") + "/"

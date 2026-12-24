@@ -50,8 +50,7 @@ from cerberus_bench.reflex.model.pipeline.stage import (
     StageResult,
     WriteClaim,
 )
-from cerberus_bench.reflex.ports.graph.reader import GraphReader
-from cerberus_bench.reflex.ports.pipeline.stage import Stage
+from cerberus_bench.reflex.ports.pipeline.stage import GraphReadProtocol, Stage
 
 
 class DeriveCpg(Stage):
@@ -73,7 +72,7 @@ class DeriveCpg(Stage):
     )
 
     @override
-    def run(self, graph: GraphReader, context: StageContext) -> StageResult:
+    def run(self, graph: GraphReadProtocol, context: StageContext) -> StageResult:
         root_posix = context.root.as_posix()
         file_prefix = root_posix
         contains_prefix = root_posix + "/"

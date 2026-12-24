@@ -66,7 +66,7 @@ from cerberus_bench.reflex.model.pipeline.stage import (
     StageManifest,
     StageResult,
 )
-from cerberus_bench.reflex.ports.pipeline.stage import Stage
+from cerberus_bench.reflex.ports.pipeline.stage import GraphReadProtocol, Stage
 from cerberus_bench.reflex.model.scip.index import (
     UTF32_CODE_UNIT_OFFSET_FROM_LINE_START,
     ScipDocument,
@@ -740,7 +740,7 @@ class _MetaProbe(Stage):
         self.ran = False
 
     @override
-    def run(self, graph: GraphView, context: StageContext) -> StageResult:
+    def run(self, graph: GraphReadProtocol, context: StageContext) -> StageResult:
         self.ran = True
         return StageResult(meta={self.meta_key: {"ok": True}})
 

@@ -13,8 +13,7 @@ from cerberus_bench.reflex.model.pipeline.stage import (
     StageResult,
     WriteClaim,
 )
-from cerberus_bench.reflex.ports.graph.reader import GraphReader
-from cerberus_bench.reflex.ports.pipeline.stage import Stage
+from cerberus_bench.reflex.ports.pipeline.stage import GraphReadProtocol, Stage
 
 
 class ResolveImports(Stage):
@@ -27,7 +26,7 @@ class ResolveImports(Stage):
     )
 
     @override
-    def run(self, graph: GraphReader, context: StageContext) -> StageResult:
+    def run(self, graph: GraphReadProtocol, context: StageContext) -> StageResult:
         prefix = context.root.as_posix().rstrip("/") + "/"
         files = imports_mod.iter_python_files(context.root)
         rows = imports_mod.find_import_edges(context.root, files)

@@ -14,9 +14,8 @@ from cerberus_bench.reflex.model.pipeline.stage import (
     StageResult,
     WriteClaim,
 )
-from cerberus_bench.reflex.ports.graph.reader import GraphReader
 from cerberus_bench.reflex.ports.lsp import LspClient
-from cerberus_bench.reflex.ports.pipeline.stage import Stage
+from cerberus_bench.reflex.ports.pipeline.stage import GraphReadProtocol, Stage
 
 from ._support import calls_external_key, funcs_by_path_line, function_rows
 
@@ -42,7 +41,7 @@ class ResolveExternalCalls(Stage):
         self._lsp_factory = lsp_factory
 
     @override
-    def run(self, graph: GraphReader, context: StageContext) -> StageResult:
+    def run(self, graph: GraphReadProtocol, context: StageContext) -> StageResult:
         if self._lsp_factory is None:
             raise ValueError("external stage requires an injected lsp_factory")
         funcs = function_rows(graph, context.root)

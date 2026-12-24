@@ -7,7 +7,7 @@ from typing import Any
 
 from cerberus_bench.reflex.model.graph.changes import Op
 from cerberus_bench.reflex.model.graph.records import EdgeKey, Node, NodeKey
-from cerberus_bench.reflex.ports.graph.reader import GraphReader
+from cerberus_bench.reflex.ports.pipeline.stage import GraphReadProtocol
 
 PARAMS_PROPS = (
     "params",
@@ -23,7 +23,7 @@ PARAMS_PROPS = (
 
 
 def label_nodes_by_path_line(
-    graph: GraphReader, label: str, prefix: str
+    graph: GraphReadProtocol, label: str, prefix: str
 ) -> dict[tuple[str, int], list[tuple[NodeKey, Node]]]:
     """Nodes carrying ``label`` under ``prefix`` grouped by (path, line)."""
     out: dict[tuple[str, int], list[tuple[NodeKey, Node]]] = {}
@@ -40,13 +40,13 @@ def label_nodes_by_path_line(
 
 
 def funcs_by_path_line(
-    graph: GraphReader, prefix: str
+    graph: GraphReadProtocol, prefix: str
 ) -> dict[tuple[str, int], list[tuple[NodeKey, Node]]]:
     """Function nodes under ``prefix`` grouped by ``(path, line_number)``."""
     return label_nodes_by_path_line(graph, "Function", prefix)
 
 
-def function_rows(graph: GraphReader, project: Path) -> list[dict[str, Any]]:
+def function_rows(graph: GraphReadProtocol, project: Path) -> list[dict[str, Any]]:
     """Function nodes under ``project`` in (path, line) order."""
     prefix = project.as_posix().rstrip("/") + "/"
     rows = [

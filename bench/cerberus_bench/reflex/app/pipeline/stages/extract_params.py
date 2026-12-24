@@ -12,8 +12,7 @@ from cerberus_bench.reflex.model.pipeline.stage import (
     StageResult,
     WriteClaim,
 )
-from cerberus_bench.reflex.ports.graph.reader import GraphReader
-from cerberus_bench.reflex.ports.pipeline.stage import Stage
+from cerberus_bench.reflex.ports.pipeline.stage import GraphReadProtocol, Stage
 
 from ._support import PARAMS_PROPS, funcs_by_path_line
 
@@ -30,7 +29,7 @@ class ExtractParams(Stage):
     )
 
     @override
-    def run(self, graph: GraphReader, context: StageContext) -> StageResult:
+    def run(self, graph: GraphReadProtocol, context: StageContext) -> StageResult:
         rows = params_mod.rows_for(context.root)
         prefix = context.root.as_posix().rstrip("/") + "/"
         funcs = funcs_by_path_line(graph, prefix)

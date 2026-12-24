@@ -47,8 +47,7 @@ from cerberus_bench.reflex.model.pipeline.stage import (
     StageResult,
     WriteClaim,
 )
-from cerberus_bench.reflex.ports.graph.reader import GraphReader
-from cerberus_bench.reflex.ports.pipeline.stage import Stage
+from cerberus_bench.reflex.ports.pipeline.stage import GraphReadProtocol, Stage
 
 _PROPS = REQUIRED_EDGE_PROPS
 
@@ -124,7 +123,7 @@ class DeriveVerify(Stage):
         self._iteration = iteration
 
     @override
-    def run(self, graph: GraphReader, context: StageContext) -> StageResult:
+    def run(self, graph: GraphReadProtocol, context: StageContext) -> StageResult:
         nodes = graph.nodes()
         edges = graph.edges()
         # The legacy writer resolves ``--root`` as given; the pipeline passes

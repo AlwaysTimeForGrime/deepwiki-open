@@ -39,8 +39,7 @@ from cerberus_bench.reflex.model.pipeline.stage import (
     WriteClaim,
 )
 from cerberus_bench.reflex.paths import module_of
-from cerberus_bench.reflex.ports.graph.reader import GraphReader
-from cerberus_bench.reflex.ports.pipeline.stage import Stage
+from cerberus_bench.reflex.ports.pipeline.stage import GraphReadProtocol, Stage
 
 _MODULE = "Module"
 _EXTERNAL_FUNCTION = "ExternalFunction"
@@ -202,7 +201,7 @@ class DeriveStructure(Stage):
     )
 
     @override
-    def run(self, graph: GraphReader, context: StageContext) -> StageResult:
+    def run(self, graph: GraphReadProtocol, context: StageContext) -> StageResult:
         if context.scip is None:
             raise ValueError("structure stage requires context.scip")
         index = context.scip

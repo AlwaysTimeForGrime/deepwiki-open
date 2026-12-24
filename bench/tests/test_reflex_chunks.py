@@ -47,7 +47,7 @@ from cerberus_bench.reflex.model.pipeline.stage import (
     StageResult,
     WriteClaim,
 )
-from cerberus_bench.reflex.ports.pipeline.stage import Stage
+from cerberus_bench.reflex.ports.pipeline.stage import GraphReadProtocol, Stage
 from cerberus_bench.reflex.publish import read_view, write_view
 from support.relate_legacy import connect_legacy_relate
 from support.scip import write_index
@@ -402,7 +402,7 @@ class _StubStage(Stage):
         self._result = result
 
     @override
-    def run(self, graph: GraphView, context: StageContext) -> StageResult:
+    def run(self, graph: GraphReadProtocol, context: StageContext) -> StageResult:
         return self._result
 
 
