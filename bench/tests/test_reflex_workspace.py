@@ -17,6 +17,7 @@ from cerberus_bench.reflex.model.graph.changes import UpsertEdge, UpsertNode
 from cerberus_bench.reflex.model.graph.records import NodeKey
 from cerberus_bench.reflex.workspace import (
     EDGE_LOOKUP_FAMILY,
+    QueryOutcome,
     ReadQueryFamily,
     UnsupportedEngineError,
     WorkspaceFactory,
@@ -33,6 +34,103 @@ def test_read_memory_probe_accepts_read_only_parameters() -> None:
     report = evaluate_read_parity(GraphView.empty(), [family], engines=("relate",))
     assert report["families"]["parameter"]["row_count"] == 1
     assert report["engines"]["relate"]["memory_probe_error"] is None
+
+
+def _stub_probe_workspace() -> Any:
+    class StubWorkspace:
+        engine = "stub"
+
+        def seed(self, view: GraphView) -> None:
+            pass
+
+        def execute(
+            self,
+            query: str,
+            params: Any = None,
+            *,
+            access: str = "read",
+        ) -> QueryOutcome:
+            return QueryOutcome()
+
+        def snapshot(self) -> GraphView:
+            return GraphView.empty()
+
+        def close(self) -> None:
+            pass
+
+    return StubWorkspace()
+
+
+def test_memory_probe_child_uses_injected_workspace_factory(tmp_path: Path) -> None:
+    """The probe body opens workspaces through the factory it is given."""
+    import pickle
+
+    from cerberus_bench.reflex import memory_probe
+
+    opened: list[str] = []
+
+    class StubFactory:
+        def open(self, engine: str, config: Any = None) -> Any:
+            opened.append(engine)
+            return _stub_probe_workspace()
+
+    factory = StubFactory()
+    payloads: list[dict[str, Any]] = [
+        {
+            "operation": "write",
+            "engine": "stub",
+            "view": GraphView.empty(),
+            "query": "RETURN 1",
+            "params": {},
+        },
+        {
+            "operation": "read",
+            "engine": "stub",
+            "view": GraphView.empty(),
+            "families": (),
+        },
+    ]
+    for payload in payloads:
+        input_path = tmp_path / f"{payload['operation']}.pkl"
+        output_path = tmp_path / f"{payload['operation']}-out.pkl"
+        input_path.write_bytes(pickle.dumps(payload))
+        memory_probe.run_probe_child(factory, input_path, output_path)
+        report = pickle.loads(output_path.read_bytes())
+        assert report["memory_probe_error"] is None
+    assert opened == ["stub", "stub"]
+
+
+def test_memory_probe_child_cli_selects_workspace_factory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The child composition root injects the concrete factory itself."""
+    import pickle
+
+    import cerberus_bench.reflex.workspace as workspace_module
+    from cerberus_bench.reflex.cli import memory_probe_child
+
+    opened: list[str] = []
+
+    class StubFactory:
+        def open(self, engine: str, config: Any = None) -> Any:
+            opened.append(engine)
+            return _stub_probe_workspace()
+
+    monkeypatch.setattr(workspace_module, "WorkspaceFactory", StubFactory)
+    input_path = tmp_path / "input.pkl"
+    output_path = tmp_path / "output.pkl"
+    payload: dict[str, Any] = {
+        "operation": "write",
+        "engine": "stub",
+        "view": GraphView.empty(),
+        "query": "RETURN 1",
+        "params": {},
+    }
+    input_path.write_bytes(pickle.dumps(payload))
+    assert memory_probe_child.main([str(input_path), str(output_path)]) == 0
+    report = pickle.loads(output_path.read_bytes())
+    assert report["memory_probe_error"] is None
+    assert opened == ["stub"]
 
 
 def test_reference_and_inheritance_probes_use_workload_identities(tmp_path: Path) -> None:

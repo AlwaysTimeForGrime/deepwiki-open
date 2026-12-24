@@ -14,8 +14,9 @@ import os
 
 from typing import Any
 
-from ._neo4j import GraphDriver, open_driver, single_int
-from ._sources import iter_python_files, read_python_source
+from ._neo4j import open_driver, single_int
+from .ports.cypher.session import GraphDriver
+from .helpers.sources import iter_python_files, read_python_source
 from ..chunking import CastChunker
 from ..models import SourceFile
 from .paths import REPO

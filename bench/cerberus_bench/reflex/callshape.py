@@ -24,8 +24,9 @@ import os
 from pathlib import Path
 from typing import Any
 
-from ._neo4j import GraphDriver, open_driver, single_int
-from ._sources import iter_python_files, parse_python_ast
+from ._neo4j import open_driver, single_int
+from .ports.cypher.session import GraphDriver
+from .helpers.sources import iter_python_files, parse_python_ast
 from .paths import REPO
 from .positions import callee_token_pos
 

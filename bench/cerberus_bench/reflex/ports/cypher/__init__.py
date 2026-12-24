@@ -17,6 +17,7 @@ from .errors import (
 )
 from .record import CypherRecord
 from .result import CypherResult
+from .session import GraphDriver, GraphSession, QuerySession
 from .tx import CypherTx
 
 __all__ = [
@@ -35,5 +36,8 @@ __all__ = [
     "CypherResult",
     "CypherTx",
     "DialectMismatchError",
+    "GraphDriver",
+    "GraphSession",
+    "QuerySession",
     "UnsupportedProviderError",
 ]

@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import Any
 
+from cerberus_bench.reflex.ports.lsp import LspClient
 from cerberus_bench.reflex.ports.pipeline.stage import Stage
 
 from .derive_call_shapes import DeriveCallShapes
@@ -26,7 +26,7 @@ from .resolve_imports import ResolveImports
 
 def default_stages(
     *,
-    lsp_factory: Callable[[], Any] | None = None,
+    lsp_factory: Callable[[], LspClient] | None = None,
 ) -> dict[str, Stage]:
     """Return the six graph-native stages keyed by their manifest names."""
     return {

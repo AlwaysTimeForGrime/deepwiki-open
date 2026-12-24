@@ -11,6 +11,7 @@ import relate
 from ...ports.cypher.capabilities import CypherCapabilities
 from ...ports.cypher.dialect import CYPHER25
 from ...ports.cypher.driver import CypherDriver
+from ...ports.cypher.errors import CypherDriverError
 from ...ports.cypher.result import CypherResult
 from ...ports.cypher.tx import CypherTx
 from .result import RelateResult
@@ -45,12 +46,12 @@ class RelateDriver(CypherDriver):
         self, query: str, params: Mapping[str, Any] | None = None
     ) -> CypherResult:
         if self._closed:
-            raise RuntimeError("Relate driver is closed")
+            raise CypherDriverError("Relate driver is closed")
         return RelateResult(self._connection.execute(query, dict(params or {})))
 
     def transact[T](self, fn: Callable[[CypherTx], T]) -> T:
         if self._closed:
-            raise RuntimeError("Relate driver is closed")
+            raise CypherDriverError("Relate driver is closed")
         self._connection.begin()
         tx = RelateTx(self._connection)
         try:

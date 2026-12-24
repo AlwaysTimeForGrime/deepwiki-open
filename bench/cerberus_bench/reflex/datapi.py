@@ -24,7 +24,8 @@ from typing import Any
 
 from neo4j import GraphDatabase
 
-from ._neo4j import QuerySession, safe_cypher_ident
+from .cypher.idents import safe_cypher_ident
+from .ports.cypher.session import QuerySession
 
 #: Maps Neo4j ``valueType`` names to GraphQL scalar names. ``LIST`` is resolved
 #: separately because the SDL type is built from the element type.

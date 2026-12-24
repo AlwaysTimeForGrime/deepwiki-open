@@ -13,7 +13,7 @@ from types import MappingProxyType
 from typing import Any
 
 from cerberus_bench.reflex import structure as structure_mod
-from cerberus_bench.reflex._sources import iter_python_files, parse_python_ast
+from cerberus_bench.reflex.helpers.sources import iter_python_files, parse_python_ast
 from cerberus_bench.reflex.indexcheck import require_consistent
 from cerberus_bench.reflex.model.graph.changes import (
     DeleteEdges,

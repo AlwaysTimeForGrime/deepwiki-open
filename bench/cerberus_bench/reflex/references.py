@@ -33,7 +33,7 @@ from ._neo4j import single_int
 from .helpers.references import reference_rows
 from .adapters.scip.decode import PyreflyScipDecoder
 from .model.scip.index import ScipIndex
-from .indexcheck import require_consistent
+from .indexcheck import InconsistentIndexError, require_consistent
 from .paths import REPO
 
 
@@ -56,7 +56,10 @@ def main(
         if args.scip is None:
             ap.error("--scip is required without a decoded index")
         index = PyreflyScipDecoder().decode(args.scip)
-    require_consistent(index, str(args.scip or "<scip-index>"))
+    try:
+        require_consistent(index, str(args.scip or "<scip-index>"))
+    except InconsistentIndexError as exc:
+        raise SystemExit(str(exc)) from exc
 
     rows, ext_rows, skipped_unknown, skipped_external, skipped_ambiguous = (
         reference_rows(index, root)

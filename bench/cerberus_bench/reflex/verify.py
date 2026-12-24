@@ -17,8 +17,10 @@ import argparse
 from pathlib import Path
 from typing import Any
 
-from ._neo4j import GraphDriver, GraphSession, open_driver, safe_cypher_ident
-from ._sources import read_python_source
+from ._neo4j import open_driver
+from .cypher.idents import safe_cypher_ident
+from .ports.cypher.session import GraphDriver, GraphSession
+from .helpers.sources import read_python_source
 from .helpers.verify import (
     REQUIRED_EDGE_PROPS,
     imported_modules,

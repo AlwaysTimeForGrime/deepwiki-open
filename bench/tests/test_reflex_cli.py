@@ -22,6 +22,7 @@ from cerberus_bench.reflex.model.graph.snapshot import (
     SnapshotRef,
     SnapshotTarget,
 )
+from cerberus_bench.reflex.indexcheck import InconsistentIndexError
 from cerberus_bench.reflex.model.scip.index import ScipIndex
 from cerberus_bench.reflex.pipeline import stamp_revision
 from cerberus_bench.reflex.ports.graph.reader import GraphReader
@@ -157,6 +158,45 @@ def test_pipeline_main_dispatches_injected_generator_and_store(
     assert generated == [FIXTURE.resolve()]
     assert store.targets == [SnapshotTarget(target)]
     assert target.is_file()
+
+
+def test_pipeline_main_translates_inconsistent_index_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An inconsistent SCIP index exits cleanly instead of leaking a traceback."""
+    index = _pinned_index()
+
+    class Decoder(ScipDecoder):
+        @override
+        def decode(
+            self,
+            path: Path,
+            *,
+            root_rebind: Path | None = None,
+            expected_root: Path | None = None,
+        ) -> ScipIndex:
+            return index
+
+    def failing_rebuild(*args: object, **kwargs: object) -> object:
+        raise InconsistentIndexError("conflicting project identities")
+
+    monkeypatch.setattr(pipeline, "rebuild", failing_rebuild)
+    scip = tmp_path / "index.scip"
+    scip.write_bytes(b"")
+    target = tmp_path / "out.rl"
+    with pytest.raises(SystemExit, match="conflicting project identities"):
+        pipeline.main(
+            [
+                "--root",
+                str(FIXTURE.resolve()),
+                "--scip",
+                str(scip),
+                "--target",
+                str(target),
+            ],
+            decoder=Decoder(),
+        )
+    assert not target.exists()
 
 
 class _FailingStore(GraphStore):

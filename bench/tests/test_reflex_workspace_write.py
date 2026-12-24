@@ -26,7 +26,7 @@ from support.scip import write_index
 from test_reflex_pilot_local import FIXTURE, make_index
 
 
-def _no_isolated_metrics(_payload: object) -> dict[str, object]:
+def _no_isolated_metrics(_payload: object, **_kwargs: object) -> dict[str, object]:
     return {}
 
 

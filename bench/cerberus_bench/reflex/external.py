@@ -20,6 +20,7 @@ from typing import Any
 
 from ._neo4j import single_int
 from .paths import REPO
+from .ports.lsp import LspClient
 
 REPO_URI = REPO.as_uri()
 
@@ -223,7 +224,7 @@ class Harvest:
     failed_funcs: list[dict[str, Any]] = field(default_factory=list)
 
 
-def harvest(lsp: Any, funcs: list[dict[str, Any]], project: Path) -> Harvest:
+def harvest(lsp: LspClient, funcs: list[dict[str, Any]], project: Path) -> Harvest:
     """Query one LSP session for outgoing calls of each function.
 
     Pure with respect to the graph: takes any object with the ``Lsp``
@@ -388,10 +389,9 @@ def main() -> int:
     )
     args = ap.parse_args()
     project = REPO / args.root
-    project_uri = project.as_uri()
 
     if args.db:
-        from ._neo4j import connect_relate
+        from .adapters.relate.session import connect_relate
 
         driver = connect_relate(args.db)
     else:
@@ -416,20 +416,9 @@ def main() -> int:
     if args.limit:
         funcs = funcs[: args.limit]
 
-    lsp = Lsp(project)
-    lsp.request(
-        "initialize",
-        {
-            "processId": os.getpid(),
-            "rootUri": project_uri,
-            "capabilities": {
-                "textDocument": {"callHierarchy": {"dynamicRegistration": False}}
-            },
-            "workspaceFolders": [{"uri": project_uri, "name": project.name}],
-        },
-    )
-    lsp.notify("initialized", {})
+    from .lsp_script import build_lsp_factory
 
+    lsp = build_lsp_factory(project)()
     result = harvest(lsp, funcs, project)
     lsp.close()
     print(

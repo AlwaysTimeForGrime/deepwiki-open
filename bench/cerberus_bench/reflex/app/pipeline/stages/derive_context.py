@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from cerberus_bench.reflex._sources import collect_signatures
+from cerberus_bench.reflex.helpers.sources import collect_signatures
 from cerberus_bench.reflex.model.graph.changes import Op, SetProp
 from cerberus_bench.reflex.model.graph.records import NodeKey
 from cerberus_bench.reflex.model.pipeline.stage import (

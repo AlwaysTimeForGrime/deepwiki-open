@@ -21,9 +21,9 @@ from pathlib import Path
 from typing import Any
 
 from ._neo4j import open_driver, single_int
-from ._sources import parse_python_ast
+from .helpers.sources import parse_python_ast
 
-from .indexcheck import canonical_symbol, require_consistent
+from .indexcheck import InconsistentIndexError, canonical_symbol, require_consistent
 from .nodes import label_of, name_of
 from .paths import REPO
 from .positions import ast_col_to_scip, callee_token_pos
@@ -251,7 +251,10 @@ def main() -> int:
     from .adapters.scip.decode import PyreflyScipDecoder
 
     index = PyreflyScipDecoder().decode(args.scip)
-    require_consistent(index, str(args.scip))
+    try:
+        require_consistent(index, str(args.scip))
+    except InconsistentIndexError as exc:
+        raise SystemExit(str(exc)) from exc
 
     rows, skipped_unknown = call_rows(index, root)
 
@@ -259,7 +262,7 @@ def main() -> int:
     if not args.write:
         return 0
 
-    from ._neo4j import connect_relate
+    from .adapters.relate.session import connect_relate
 
     db_driver = connect_relate(args.db) if args.db else None
     total = 0

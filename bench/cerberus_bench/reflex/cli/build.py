@@ -12,14 +12,13 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import time
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from .. import pipeline
-from ..external import Lsp
-from ..lsp_script import ScriptedLsp
+from ..indexcheck import InconsistentIndexError
+from ..lsp_script import build_lsp_factory
 from ..model.graph.snapshot import GraphSnapshot, SnapshotTarget
 from ..publish import publish_view
 
@@ -68,37 +67,18 @@ def run(
             parser.error("--scip requires a ScipDecoder")
         index = decoder.decode(args.scip, expected_root=root)
 
-    def lsp_factory():
-        if args.lsp_script:
-            return ScriptedLsp(args.lsp_script)
-        lsp = Lsp(root)
-        try:
-            lsp.request(
-                "initialize",
-                {
-                    "processId": os.getpid(),
-                    "rootUri": root.as_uri(),
-                    "capabilities": {
-                        "textDocument": {
-                            "callHierarchy": {"dynamicRegistration": False}
-                        }
-                    },
-                    "workspaceFolders": [{"uri": root.as_uri(), "name": root.name}],
-                },
-            )
-            lsp.notify("initialized", {})
-        except Exception:
-            lsp.close()
-            raise
-        return lsp
+    lsp_factory = build_lsp_factory(root, args.lsp_script)
 
-    view, timings = pipeline.rebuild(
-        root,
-        index,
-        lsp_factory,
-        budget=args.budget,
-        parallel=args.parallel,
-    )
+    try:
+        view, timings = pipeline.rebuild(
+            root,
+            index,
+            lsp_factory,
+            budget=args.budget,
+            parallel=args.parallel,
+        )
+    except InconsistentIndexError as exc:
+        raise SystemExit(str(exc)) from exc
     view, revision = pipeline.stamp_revision(view, root)
     snapshot = GraphSnapshot.from_graph(view)
     publish_start = time.perf_counter()

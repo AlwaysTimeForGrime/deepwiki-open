@@ -17,7 +17,7 @@ from typing import Any
 
 from neo4j import GraphDatabase
 
-from ._sources import collect_signatures, signature_of  # noqa: F401
+from .helpers.sources import collect_signatures, signature_of  # noqa: F401
 from .paths import REPO
 
 

@@ -42,7 +42,7 @@ from .helpers.cpg import (
     _type_refs,
     _unparse,
 )
-from ._sources import parse_python_ast
+from .helpers.sources import parse_python_ast
 from .paths import REPO
 
 

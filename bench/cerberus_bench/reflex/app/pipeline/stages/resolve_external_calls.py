@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import Any
 
 from cerberus_bench.reflex import external as external_mod
 from cerberus_bench.reflex.model.graph.changes import DeleteEdges, Op, UpsertEdge, UpsertNode
@@ -15,6 +14,7 @@ from cerberus_bench.reflex.model.pipeline.stage import (
     WriteClaim,
 )
 from cerberus_bench.reflex.ports.graph.reader import GraphReader
+from cerberus_bench.reflex.ports.lsp import LspClient
 from cerberus_bench.reflex.ports.pipeline.stage import Stage
 
 from ._support import calls_external_key, funcs_by_path_line, function_rows
@@ -36,7 +36,7 @@ class ResolveExternalCalls(Stage):
 
     def __init__(
         self,
-        lsp_factory: Callable[[], Any] | None = None,
+        lsp_factory: Callable[[], LspClient] | None = None,
     ) -> None:
         self._lsp_factory = lsp_factory
 

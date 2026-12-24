@@ -8,14 +8,12 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Iterable
 
-from . import external as external_mod
 from .app.pipeline import runner as app_runner
 from .app.pipeline.seed import seed_view
 from .app.pipeline.stages import (
@@ -31,10 +29,11 @@ from .app.pipeline.stages._support import (
     function_rows as _function_rows,
 )
 from .app.pipeline.working_graph import GraphView
-from .indexcheck import require_consistent
+from .indexcheck import InconsistentIndexError, require_consistent
 from .model.pipeline.stage import StageContext, StageResult
 from .model.scip.index import ScipIndex
 from .paths import REPO
+from .ports.lsp import LspClient
 from .ports.scip.ingestion import ScipDecoder
 
 
@@ -43,7 +42,7 @@ class Ctx:
     """Compatibility context for old pilot-stage call sites."""
 
     root: Path
-    lsp_factory: Callable[[], object] | None = None
+    lsp_factory: Callable[[], LspClient] | None = None
     scip: ScipIndex | None = None
 
 
@@ -346,7 +345,10 @@ def load_index(
     scip_path: Path, root: Path, *, decoder: ScipDecoder
 ) -> ScipIndex:
     index = decoder.decode(scip_path, expected_root=root)
-    require_consistent(index, str(scip_path))
+    try:
+        require_consistent(index, str(scip_path))
+    except InconsistentIndexError as exc:
+        raise SystemExit(str(exc)) from exc
     return index
 
 
@@ -393,28 +395,9 @@ def main() -> int:
         raise SystemExit(f"unknown stages: {unknown} (have {sorted(STAGES)})")
     lsp_factory = None
     if "external" in names:
-        if args.lsp_script:
-            from . import lsp_script
+        from .lsp_script import build_lsp_factory
 
-            lsp_factory = lambda: lsp_script.ScriptedLsp(args.lsp_script)  # noqa: E731
-        else:
-            def lsp_factory():
-                lsp = external_mod.Lsp(root)
-                lsp.request(
-                    "initialize",
-                    {
-                        "processId": os.getpid(),
-                        "rootUri": root.as_uri(),
-                        "capabilities": {
-                            "textDocument": {
-                                "callHierarchy": {"dynamicRegistration": False}
-                            }
-                        },
-                        "workspaceFolders": [{"uri": root.as_uri(), "name": root.name}],
-                    },
-                )
-                lsp.notify("initialized", {})
-                return lsp
+        lsp_factory = build_lsp_factory(root, args.lsp_script)
     ctx = Ctx(root=root, lsp_factory=lsp_factory, scip=index)
 
     t1 = time.perf_counter()

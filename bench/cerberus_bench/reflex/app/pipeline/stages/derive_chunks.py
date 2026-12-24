@@ -20,7 +20,7 @@ from typing import Any
 from cerberus_bench.chunking import CastChunker
 from cerberus_bench.models import SourceFile
 from cerberus_bench.reflex import chunks as chunks_mod
-from cerberus_bench.reflex._sources import iter_python_files, read_python_source
+from cerberus_bench.reflex.helpers.sources import iter_python_files, read_python_source
 from cerberus_bench.reflex.model.graph.changes import (
     DeleteEdges,
     DeleteNode,

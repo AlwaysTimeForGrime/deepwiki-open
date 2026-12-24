@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from ._neo4j import open_driver, single_int
-from ._sources import iter_python_files, parse_python_ast
+from .helpers.sources import iter_python_files, parse_python_ast
 from .paths import REPO, module_of
 
 
@@ -171,7 +171,7 @@ def main() -> int:
     if not args.write:
         return 0
 
-    from ._neo4j import connect_relate
+    from .adapters.relate.session import connect_relate
 
     db_driver = connect_relate(args.db) if args.db else None
     try:

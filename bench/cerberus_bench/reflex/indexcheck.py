@@ -18,6 +18,10 @@ from typing import Any
 from urllib.parse import unquote, urlparse
 
 
+class InconsistentIndexError(ValueError):
+    """A SCIP index whose project identities conflict; rebuild it."""
+
+
 def canonical_symbol(symbol: str) -> str:
     """Normalize a SCIP symbol whose module was referenced relatively.
 
@@ -98,8 +102,9 @@ def require_consistent(index: Any, scip: str) -> None:
         scip: Path or label of the index file, used in the error message.
 
     Raises:
-        SystemExit: If the index is internally inconsistent, with a message
-            explaining how to rebuild it.
+        InconsistentIndexError: If the index is internally inconsistent,
+            with a message explaining how to rebuild it. CLI callers
+            translate this domain error into a clean exit.
     """
     root_path = unquote(urlparse(index.metadata.project_root).path)
     checkout = PurePosixPath(root_path).name
@@ -132,7 +137,7 @@ def require_consistent(index: Any, scip: str) -> None:
         ):
             mismatched += 1
     if mismatched > len(resolved):
-        raise SystemExit(
+        raise InconsistentIndexError(
             f"{scip}: {mismatched} references have conflicting project identities "
             f"({len(resolved)} resolved) — rebuild the index with an "
             f"explicit -c <pyrefly.toml> and the project root as cwd"

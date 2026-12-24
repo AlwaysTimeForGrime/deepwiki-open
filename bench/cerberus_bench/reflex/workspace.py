@@ -468,8 +468,16 @@ def evaluate_read_parity(
     families: Iterable[ReadQueryFamily],
     *,
     engines: tuple[str, ...] = ("relate", "ocg"),
+    factory: WorkspaceFactory | None = None,
 ) -> dict[str, Any]:
-    """Seed fresh workspaces, run read families, snapshot, and measure."""
+    """Seed fresh workspaces, run read families, snapshot, and measure.
+
+    ``factory`` selects the workspace factory for the in-process
+    workspaces; isolated memory-probe children select their own factory
+    through the child composition root.
+    """
+    if factory is None:
+        factory = WorkspaceFactory()
     family_list = tuple(families)
     engine_reports: dict[str, dict[str, Any]] = {}
     raw_outcomes: dict[str, dict[str, QueryOutcome]] = {
@@ -479,7 +487,7 @@ def evaluate_read_parity(
     snapshots: dict[str, GraphView] = {}
 
     for engine in engines:
-        workspace = WorkspaceFactory().open(engine)
+        workspace = factory.open(engine)
         seed_started = time.perf_counter()
         seed_diagnostic = None
         try:
@@ -534,7 +542,7 @@ def evaluate_read_parity(
                 "engine": engine,
                 "view": view,
                 "families": family_list,
-            }
+            },
         )
         engine_reports[engine] = {
             "engine": engine,

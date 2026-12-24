@@ -329,7 +329,10 @@ def test_lsp_failure_replays_and_preserves_existing_edges(
 def test_scip_consistency_distinguishes_external_refs_from_conflicting_identity(
     tmp_path: Path,
 ) -> None:
-    from cerberus_bench.reflex.indexcheck import require_consistent
+    from cerberus_bench.reflex.indexcheck import (
+        InconsistentIndexError,
+        require_consistent,
+    )
 
     root = tmp_path / "project"
     index = scip_pb2.Index()
@@ -341,7 +344,7 @@ def test_scip_consistency_distinguishes_external_refs_from_conflicting_identity(
     require_consistent(decode_wire(index.SerializeToString()), "external-only.scip")
 
     doc.occurrences.add(symbol="scip-python python wrong . `project.example`/f().")
-    with pytest.raises(SystemExit, match="conflicting project identities"):
+    with pytest.raises(InconsistentIndexError, match="conflicting project identities"):
         require_consistent(decode_wire(index.SerializeToString()), "wrong-project.scip")
 
 

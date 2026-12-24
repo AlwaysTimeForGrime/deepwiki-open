@@ -21,9 +21,9 @@ from pathlib import Path
 from typing import Any, LiteralString, cast
 
 from ._neo4j import single_int
-from .indexcheck import require_consistent
+from .indexcheck import InconsistentIndexError, require_consistent
 from .model.scip.index import ScipIndex
-from ._sources import iter_python_files, parse_python_ast, read_python_source
+from .helpers.sources import iter_python_files, parse_python_ast, read_python_source
 from .paths import REPO, module_of
 from .positions import ast_col_to_scip, callee_token_pos
 
@@ -404,7 +404,10 @@ def main(
     # A pyrefly index can come out internally inconsistent: definitions under
     # one project identity and references under another. Every symbol then
     # looks external, which silently produces plausible but wrong edges.
-    require_consistent(index, args.scip or "<scip-index>")
+    try:
+        require_consistent(index, args.scip or "<scip-index>")
+    except InconsistentIndexError as exc:
+        raise SystemExit(str(exc)) from exc
 
     defs: dict[str, tuple[str, int]] = {}
     refs: dict[str, dict[tuple[int, int], str]] = {}

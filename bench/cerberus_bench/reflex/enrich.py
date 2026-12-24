@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from .calls import call_sites, enclosing
-from .indexcheck import require_consistent
+from .indexcheck import InconsistentIndexError, require_consistent
 from .nodes import name_of as parent_name_of
 from .paths import REPO
 from .positions import ast_col_to_scip
@@ -212,10 +212,13 @@ def main() -> int:
     from .adapters.scip.decode import PyreflyScipDecoder
 
     index = PyreflyScipDecoder().decode(Path(args.scip))
-    require_consistent(index, args.scip)
+    try:
+        require_consistent(index, args.scip)
+    except InconsistentIndexError as exc:
+        raise SystemExit(str(exc)) from exc
 
     if args.db:
-        from ._neo4j import connect_relate
+        from .adapters.relate.session import connect_relate
 
         driver = connect_relate(args.db)
     else:

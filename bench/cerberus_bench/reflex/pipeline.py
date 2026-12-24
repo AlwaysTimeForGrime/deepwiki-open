@@ -28,13 +28,14 @@ from .model.graph.changes import UpsertNode
 from .model.pipeline.stage import StageContext
 from .model.scip.index import ScipIndex
 from .ports.graph.store import GraphStore
+from .ports.lsp import LspClient
 from .ports.scip.ingestion import ScipDecoder, ScipGenerator
 
 
 def rebuild(
     root: Path,
     index: ScipIndex,
-    lsp_factory: Callable[[], object],
+    lsp_factory: Callable[[], LspClient],
     *,
     budget: int = 800,
     parallel: bool = False,

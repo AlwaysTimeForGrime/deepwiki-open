@@ -14,7 +14,16 @@ import sys
 import tempfile
 from collections.abc import Mapping
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any, Protocol
+
+if TYPE_CHECKING:
+    from .workspace import WorkspaceFactory
+
+
+class _ProbeWorkspaceFactory(Protocol):
+    """Structural contract the probe bodies need from a workspace factory."""
+
+    def open(self, engine: str, config: Any = None) -> Any: ...
 
 
 def process_peak_rss_bytes() -> int:
@@ -53,10 +62,10 @@ def process_peak_rss_bytes() -> int:
     return peak * 1024
 
 
-def _run_read_probe(payload: dict[str, Any]) -> None:
-    from .workspace import WorkspaceFactory, _edge_lookup_probe
+def _run_read_probe(factory: _ProbeWorkspaceFactory, payload: dict[str, Any]) -> None:
+    from .workspace import _edge_lookup_probe
 
-    workspace = WorkspaceFactory().open(payload["engine"])
+    workspace = factory.open(payload["engine"])
     try:
         workspace.seed(payload["view"])
         # Hold the outcomes through snapshotting, just as the evaluator does.
@@ -70,10 +79,8 @@ def _run_read_probe(payload: dict[str, Any]) -> None:
         workspace.close()
 
 
-def _run_write_probe(payload: dict[str, Any]) -> None:
-    from .workspace import WorkspaceFactory
-
-    workspace = WorkspaceFactory().open(payload["engine"])
+def _run_write_probe(factory: _ProbeWorkspaceFactory, payload: dict[str, Any]) -> None:
+    workspace = factory.open(payload["engine"])
     try:
         workspace.seed(payload["view"])
         workspace.execute(payload["query"], payload["params"], access="write")
@@ -82,15 +89,23 @@ def _run_write_probe(payload: dict[str, Any]) -> None:
         workspace.close()
 
 
-def run_probe_child(input_path: Path, output_path: Path) -> None:
+def run_probe_child(
+    factory: _ProbeWorkspaceFactory, input_path: Path, output_path: Path
+) -> None:
+    """Run one probe operation in this process with the injected factory.
+
+    The child composition root (``cli.memory_probe_child``) owns factory
+    selection; the pickled request carries only the engine name and probe
+    inputs, so factories holding unpicklable callables work unchanged.
+    """
     payload = pickle.loads(input_path.read_bytes())
     baseline = process_peak_rss_bytes()
     error = None
     try:
         if payload["operation"] == "read":
-            _run_read_probe(payload)
+            _run_read_probe(factory, payload)
         elif payload["operation"] == "write":
-            _run_write_probe(payload)
+            _run_write_probe(factory, payload)
         else:
             raise ValueError(f"unknown memory probe operation {payload['operation']!r}")
     except Exception as exc:
@@ -134,8 +149,21 @@ def _picklable_view(view: Any) -> Any:
     )
 
 
-def measure_isolated(payload: dict[str, Any], *, timeout_seconds: float = 30.0) -> dict[str, Any]:
-    """Run one operation in a child process and return its peak-memory report."""
+CHILD_MODULE = "cerberus_bench.reflex.cli.memory_probe_child"
+
+
+def measure_isolated(
+    payload: dict[str, Any],
+    *,
+    timeout_seconds: float = 30.0,
+    child_module: str = CHILD_MODULE,
+) -> dict[str, Any]:
+    """Run one operation in a child process and return its peak-memory report.
+
+    The request carries the engine name and probe inputs only; the child
+    composition root named by ``child_module`` selects and injects the
+    workspace factory.
+    """
     payload = _plain(payload)
     payload["view"] = _picklable_view(payload["view"])
     if payload["operation"] == "read":
@@ -148,7 +176,7 @@ def measure_isolated(payload: dict[str, Any], *, timeout_seconds: float = 30.0) 
         output_path = directory / "output.pkl"
         input_path.write_bytes(pickle.dumps(payload))
         completed = subprocess.run(
-            [sys.executable, "-m", "cerberus_bench.reflex.memory_probe", str(input_path), str(output_path)],
+            [sys.executable, "-m", child_module, str(input_path), str(output_path)],
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             timeout=timeout_seconds,
@@ -161,11 +189,10 @@ def measure_isolated(payload: dict[str, Any], *, timeout_seconds: float = 30.0) 
 
 
 def main(argv: list[str] | None = None) -> int:
-    args = argv if argv is not None else sys.argv[1:]
-    if len(args) != 2:
-        raise SystemExit("usage: python -m cerberus_bench.reflex.memory_probe INPUT OUTPUT")
-    run_probe_child(Path(args[0]), Path(args[1]))
-    return 0
+    """Compatibility entry point; the child CLI owns factory selection."""
+    from .cli.memory_probe_child import main as child_main
+
+    return child_main(argv)
 
 
 if __name__ == "__main__":  # pragma: no cover - exercised through subprocesses

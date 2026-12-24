@@ -103,6 +103,7 @@ def evaluate_write_segment(
     *,
     engines: tuple[str, ...] = ("relate", "ocg"),
     directory: Path | None = None,
+    factory: WorkspaceFactory | None = None,
 ) -> dict[str, Any]:
     """Execute one bounded write in fresh workspaces and publish if verified.
 
@@ -110,7 +111,12 @@ def evaluate_write_segment(
     (import), Cypher execution, snapshot recovery (export), and publication
     through Relate when the cross-engine verification succeeds.
     Published files share a unique run subdirectory of ``directory``.
+    ``factory`` selects the workspace factory for the in-process
+    workspaces; isolated memory-probe children select their own factory
+    through the child composition root.
     """
+    if factory is None:
+        factory = WorkspaceFactory()
     if directory is not None and (
         segment in {"", ".", ".."} or any(separator in segment for separator in ("/", "\\", ":"))
     ):
@@ -121,7 +127,7 @@ def evaluate_write_segment(
 
     for engine in engines:
         open_started = time.perf_counter()
-        workspace = WorkspaceFactory().open(engine)
+        workspace = factory.open(engine)
         open_seconds = time.perf_counter() - open_started
         seed_started = time.perf_counter()
         diagnostic = None
@@ -155,7 +161,7 @@ def evaluate_write_segment(
                 "view": view,
                 "query": query,
                 "params": dict(params),
-            }
+            },
         )
         unmatched_rows: list[dict[str, Any]] = []
         if diagnostic is None and segment == "callshape" and engine in snapshots:

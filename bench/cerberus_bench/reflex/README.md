@@ -12,7 +12,7 @@ if a held-out metric improves.
 ## Why it is not the alternatives
 
 | | authority for structure | role of the model |
-|---|---|---|
+| --- | --- | --- |
 | GraphRAG | graph as a retrieval index | none at build time |
 | LLM-extracted graph (Graphiti, GraphRAG-auto) | the model | decides nodes and edges |
 | **Reflex** | pyrefly / AST | proposes annotations; measurement decides |
@@ -124,7 +124,8 @@ Artifacts bind to the published revision. A completed but partial workload or
 an unmatched trace endpoint leaves an unresolved diagnostic. A saved model
 proposal can be applied with `evidence apply --proposal proposal.json`. Use an
 envelope containing `revision`, an `evidence` map keyed by evidence ID, and the
-structured `proposal` from [DESIGN.md](DESIGN.md#on-the-use-of-llms). Endpoints
+structured `proposal` validated by
+[`validate_proposal_artifact`](app/evidence/validate.py). Endpoints
 can be qualified names, unambiguous names, or graph identity arrays. A null
 proposal or an `ABSTAIN` verdict leaves the graph unchanged.
 

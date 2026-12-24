@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any, LiteralString, cast
 
 from ._neo4j import single_int
-from .indexcheck import require_consistent
+from .indexcheck import InconsistentIndexError, require_consistent
 from .paths import REPO
 
 # `label_of` classifies from the SCIP symbol grammar, which only distinguishes
@@ -171,7 +171,10 @@ def main() -> int:
     from .adapters.scip.decode import PyreflyScipDecoder
 
     index = PyreflyScipDecoder().decode(args.scip, expected_root=root)
-    require_consistent(index, str(args.scip))
+    try:
+        require_consistent(index, str(args.scip))
+    except InconsistentIndexError as exc:
+        raise SystemExit(str(exc)) from exc
 
     rows, files = extract_nodes(index, root)
 

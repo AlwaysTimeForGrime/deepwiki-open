@@ -34,7 +34,7 @@ from cerberus_bench.reflex.helpers.cpg import (
     _type_refs,
     _unparse,
 )
-from cerberus_bench.reflex._sources import parse_python_ast
+from cerberus_bench.reflex.helpers.sources import parse_python_ast
 from cerberus_bench.reflex.model.graph.changes import (
     DeleteEdges,
     Op,

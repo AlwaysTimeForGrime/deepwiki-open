@@ -21,7 +21,7 @@ from typing import Any
 from neo4j import GraphDatabase
 from openai import OpenAI
 
-from ._neo4j import QuerySession
+from .ports.cypher.session import QuerySession
 from .paths import REPO
 
 ROLES = (
