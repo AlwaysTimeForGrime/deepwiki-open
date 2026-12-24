@@ -50,9 +50,8 @@ def test_compile_snapshot_emits_parameterized_statements() -> None:
     assert len(edges) == 1
     assert "`CALLS`" in edges[0].query
     assert edges[0].verify is not None
-    kind, expected = edges[0].verify
-    assert kind == "CALLS"
-    assert len(expected) == 1
+    assert edges[0].verify.kind == "CALLS"
+    assert len(edges[0].verify.expected_pairs) == 1
 
     cleanup = statements[-1]
     assert "REMOVE n.`__snapshot_ref__`" in cleanup.query
@@ -63,10 +62,11 @@ def test_compile_snapshot_verify_pairs_match_input_rows() -> None:
     statements = compile_snapshot(_snapshot())
     edge = next(s for s in statements if s.verify is not None)
     assert edge.verify is not None
-    kind, expected = edge.verify
-    assert kind == "CALLS"
+    assert edge.verify.kind == "CALLS"
     batch = edge.params["rows"]
-    assert sorted(expected) == sorted((row["a_ref"], row["b_ref"]) for row in batch)
+    assert sorted(edge.verify.expected_pairs) == sorted(
+        (row["a_ref"], row["b_ref"]) for row in batch
+    )
 
 
 def test_compile_snapshot_rejects_unknown_dialect() -> None:

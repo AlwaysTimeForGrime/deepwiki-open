@@ -27,7 +27,7 @@ from ..model.graph.records import EdgeKey, NodeKey, Node
 from ..model.graph.snapshot import GraphSnapshot
 from ..ports.cypher.capabilities import UNWIND_BATCHING, CypherCapabilities
 from .idents import safe_cypher_ident
-from .statement import CompiledCheck, CompiledStatement
+from .statement import CompiledCheck, CompiledStatement, SnapshotVerify
 
 # Writer-local join key stamped on each node at CREATE time so relationship
 # rows resolve against exact storage identities instead of re-deriving a
@@ -108,9 +108,11 @@ def emit_snapshot_cypher25(
                     f"CREATE (a)-[r:`{safe_kind}`]->(b) SET r += row.props "
                     "RETURN row.a_ref AS ar, row.b_ref AS br",
                     {"rows": batch},
-                    verify=(
-                        kind,
-                        tuple((row["a_ref"], row["b_ref"]) for row in batch),
+                    verify=SnapshotVerify(
+                        kind=kind,
+                        expected_pairs=tuple(
+                            (row["a_ref"], row["b_ref"]) for row in batch
+                        ),
                     ),
                 )
             )

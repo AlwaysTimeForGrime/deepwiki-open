@@ -24,11 +24,10 @@ def write_snapshot(snapshot: GraphSnapshot, db: Any) -> None:
         if verify is None:
             result.consume()
             continue
-        kind, expected = verify
         resolved = Counter((rec["ar"], rec["br"]) for rec in result)
-        if resolved != Counter(expected):
+        if resolved != Counter(verify.expected_pairs):
             raise ValueError(
-                f"publishing {kind} matched an unexpected number of endpoints"
+                f"publishing {verify.kind} matched an unexpected number of endpoints"
             )
 
 

@@ -412,7 +412,11 @@ SUPPORTED_IMPORTS = {
         "emit_snapshot_cypher25",
     },
     "cerberus_bench.reflex.cypher.idents": {"safe_cypher_ident"},
-    "cerberus_bench.reflex.cypher.statement": {"CompiledCheck", "CompiledStatement"},
+    "cerberus_bench.reflex.cypher.statement": {
+        "CompiledCheck",
+        "CompiledStatement",
+        "SnapshotVerify",
+    },
     "cerberus_bench.reflex.adapters.relate.session": {
         "RelateGraphDriver",
         "RelateSession",
