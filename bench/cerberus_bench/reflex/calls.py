@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import Any
 
 from ._neo4j import open_driver, single_int
-from .helpers.sources import parse_python_ast
+from .helpers.sources import is_fn_node, parse_python_ast
 
 from .indexcheck import InconsistentIndexError, canonical_symbol, require_consistent
 from .nodes import label_of, name_of
@@ -69,7 +69,7 @@ def enclosing(
                     ),
                 )
             )
-        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+        elif is_fn_node(node):
             first = node.body[0] if node.body else node
             funcs.append(
                 (

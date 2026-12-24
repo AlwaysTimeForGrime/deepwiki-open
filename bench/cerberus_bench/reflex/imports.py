@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from ._neo4j import open_driver, single_int
-from .helpers.sources import iter_python_files, parse_python_ast
+from .helpers.sources import is_def_node, iter_python_files, parse_python_ast
 from .paths import REPO, module_of
 
 
@@ -34,7 +34,7 @@ def _package_attrs(path: Path) -> tuple[set[str], bool] | None:
     names: set[str] = set()
     has_star = False
     for node in tree.body:
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+        if is_def_node(node):
             names.add(node.name)
         elif isinstance(node, ast.Assign):
             for target in node.targets:

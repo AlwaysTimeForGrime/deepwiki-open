@@ -26,7 +26,7 @@ from typing import Any
 
 from ._neo4j import open_driver, single_int
 from .ports.cypher.session import GraphDriver
-from .helpers.sources import iter_python_files, parse_python_ast
+from .helpers.sources import is_fn_node, iter_python_files, parse_python_ast
 from .paths import REPO
 from .positions import callee_token_pos
 
@@ -121,7 +121,7 @@ def shape_rows(root: Path) -> list[dict[str, Any]]:
             continue
         spans: dict[int, int] = {}
         for node in ast.walk(tree):
-            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            if is_fn_node(node):
                 end = getattr(node, "end_lineno", node.lineno) or node.lineno
                 for line in range(node.lineno, end + 1):
                     spans[line] = node.lineno

@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from ._neo4j import open_driver, single_int
-from .helpers.sources import iter_python_files, parse_python_ast
+from .helpers.sources import is_def_node, iter_python_files, parse_python_ast
 from .paths import REPO
 
 # Matches Function/Class nodes by (path, line_number) and stamps end_line.
@@ -38,7 +38,7 @@ def span_rows(root: Path) -> list[dict[str, Any]]:
         if tree is None:
             continue
         for node in ast.walk(tree):
-            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            if is_def_node(node):
                 rows.append(
                     {
                         "path": path.as_posix(),

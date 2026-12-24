@@ -12,13 +12,11 @@ from pathlib import Path
 from typing import Any
 
 from ._neo4j import open_driver, single_int
-from .helpers.sources import iter_python_files, parse_python_ast
+from .helpers.sources import FnNode, is_fn_node, iter_python_files, parse_python_ast
 from .paths import REPO
 
 
-def positional_params(
-    node: ast.FunctionDef | ast.AsyncFunctionDef, is_method: bool
-) -> list[str]:
+def positional_params(node: FnNode, is_method: bool) -> list[str]:
     """Parameters the caller supplies, without the implicit receiver.
 
     The receiver is identified by position and binding, not by name: a method's
@@ -66,7 +64,7 @@ def method_flags(tree: ast.AST) -> dict[int, bool]:
         if not isinstance(cls, ast.ClassDef):
             continue
         for member in cls.body:
-            if not isinstance(member, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            if not is_fn_node(member):
                 continue
             static = any(
                 isinstance(dec, ast.Name) and dec.id == "staticmethod"
@@ -76,7 +74,7 @@ def method_flags(tree: ast.AST) -> dict[int, bool]:
     return flags
 
 
-def sig_spec(node: ast.FunctionDef | ast.AsyncFunctionDef, is_method: bool) -> str:
+def sig_spec(node: FnNode, is_method: bool) -> str:
     """JSON list of ``{name, kind, default}`` for every parameter, in order.
 
     This is the lossless form the flat ``params``/``arity``/``kwonly`` props
@@ -124,7 +122,7 @@ def rows_for(root: Path) -> list[dict[str, Any]]:
             continue
         methods = method_flags(tree)
         for node in ast.walk(tree):
-            if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            if not is_fn_node(node):
                 continue
             names = positional_params(node, methods.get(id(node), False))
             n_posonly = len(node.args.posonlyargs)
