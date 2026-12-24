@@ -596,3 +596,37 @@ After Slice 4, review the Python import surface before porting more legacy Cyphe
 - Add `__all__` to a stage, adapter, or helper module only when it offers a deliberate import surface. Keep package initializers free of provider imports and construction where the dependency rules require it.
 
 `__all__` documents public exports and controls wildcard imports. Explicit imports can still access other module attributes. Check dependency rules separately. The cleanup is complete when tests exercise the supported import paths and the documented module commands continue to work.
+
+## Exhaustive dispatch follow-ups
+
+At a dispatch point with a closed set of cases, give each supported case an explicit branch and use `assert_never` for the remainder. Preserve the existing string values in CLI arguments, stored graphs, saved artifacts, and reports. Validate external strings at entry before passing them to exhaustive dispatch. Keep the current `Literal` unions and enums wherever they express the contract. Use a union of result variants when the outcome also determines which payload fields are available. [Enum literal expansion](https://typing.python.org/en/latest/spec/enums.html#enum-literal-expansion)
+
+## Slice 28 — Make lookup and evidence outcomes exhaustive
+
+**Implementation.** In `app/exploration/symbols.py` and `cli/inspect.py`, handle `missing`, `unique`, and `ambiguous` explicitly. Make the unique branch consume the single selected candidate. In `analyzers.py`, narrow `EndpointBinding.status` to the three outcomes the binder emits and exhaustively handle any consumer that needs different behavior for `matched`, `ambiguous`, and `unresolved`. In `app/evidence/validate.py` and `proposals.py`, pass a typed, validated proposal into exhaustive `RECOMMEND` and `ABSTAIN` dispatch. Preserve explicit null abstention, rejection of malformed envelopes, and the stored verdict strings.
+
+**Acceptance criteria.** Exercise all three lookup and binding outcomes, both proposal verdicts, and null and invalid proposal inputs. Preserve CLI exit behavior, candidate ordering, binding diagnostics, and the saved replay outputs. Confirm with Pyrefly that adding an unhandled case to a closed dispatch produces a diagnostic.
+
+## Slice 29 — Make graph operations and pipeline choices exhaustive
+
+**Implementation.** Close the `Op` dispatch in `GraphView.apply` with `assert_never` after the supported operation cases. Coordinate with Slices 20–22 so the graph model and Cypher paths continue to agree on every supported operation. In `model/pipeline/stage.py`, cover `sequence` and `parallel` explicitly in manifest rollup. Make write-claim conflict handling cover every `prop`, `node`, and `edge` kind, including mixed pairs. In graph and exploration traversal, use one direction type for `out`, `in`, and `both`. Preserve `both` as the combination of incoming and outgoing traversal and keep the direction reported for each traversed edge.
+
+**Acceptance criteria.** Verify all operation variants, both rollup modes, all write-claim pairs, and all three traversal directions. Compare traversal through cycles, self-loops, and parallel edges with existing behavior. Confirm that Pyrefly rejects an unhandled operation variant or direction at the dispatch point. Run the scoped Reflex suite and the differential operation harness when available.
+
+## Slice 30 — Make workspace engine and probe dispatch exhaustive
+
+**Implementation.** At the workspace factory boundary, normalize and validate the engine name before dispatching to the Relate or OCG adapter. Decode the memory probe request into a typed `read` or `write` operation before dispatching in the child. Preserve accepted engine names, invalid-input diagnostics, capability failures, and published report fields. Apply these checks at the owning factory and probe entry points as they move to the evaluation ports.
+
+**Acceptance criteria.** Exercise both engines with both probe operations, including invalid engine and operation values. Verify invalid requests fail before opening a workspace. Compare Relate and OCG rows, saved capability failures, and the memory report fields against the existing baselines. Confirm an unhandled engine or operation is caught by the checker.
+
+## Slice 31 — Make Bench gate and scoring modes exhaustive
+
+**Implementation.** In `promotion_gate.py`, handle `maximize` and `minimize` explicitly after policy validation. Make the aggregation rule cover `PASS`, `FAIL`, and `INCONCLUSIVE` while preserving the existing precedence of failure over inconclusive over pass. In `runners/decider.py`, make the `pointwise` and `packed` scoring, prompt selection, and usage accounting explicit at the branches where behavior differs. Keep the saved policy and run formats.
+
+**Acceptance criteria.** Cover both metric directions, every gate status including mixed-status aggregation, and both scoring modes with deterministic providers. Preserve the metric calculations, prompt digests, usage, and serialized output. Confirm the checker reports a missing dispatch branch when an allowed direction, status, or scoring mode is extended.
+
+## Slice 32 — Make Guardian export and training backend dispatch exhaustive
+
+**Implementation.** In `guardian/export.py`, dispatch `ExportFormat.MESSAGES` and `ExportFormat.PROMPT_COMPLETION` explicitly when building dataset examples. In `guardian/training/plan.py` and `guardian/cli.py`, cover `TrainingBackend.MODEL_TRAINER` and `TrainingBackend.SFT_TRAINER` explicitly in preview, plan construction, and submission. Preserve the CLI and configuration values and each backend's validation. Keep these changes within Guardian.
+
+**Acceptance criteria.** Run Guardian export, plan, and CLI tests for both formats and both backends. Use test doubles to verify each backend selects its own builder and submitter. Confirm adding an enum member produces a checker diagnostic in the affected dispatch. Preserve dataset output and job payloads for existing inputs.
