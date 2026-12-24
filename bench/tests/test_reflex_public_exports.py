@@ -353,7 +353,6 @@ SUPPORTED_IMPORTS = {
     "cerberus_bench.reflex.calls": {"call_sites", "enclosing"},
     "cerberus_bench.reflex.callshape": {"CALLSHAPE_UPDATE", "shape_rows"},
     "cerberus_bench.reflex.chunks": {"score_coverage", "union_lines"},
-    "cerberus_bench.reflex.datapi": {"read_graph"},
     "cerberus_bench.reflex.indexcheck": {"require_consistent"},
     "cerberus_bench.reflex.params": {"method_flags", "positional_params"},
     "cerberus_bench.reflex.positions": {"callee_token_pos"},

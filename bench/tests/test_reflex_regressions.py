@@ -459,62 +459,6 @@ def test_failed_trace_does_not_publish(
     assert trace.main() == 2
 
 
-def test_datapi_marks_sparse_node_and_relationship_properties_nullable() -> None:
-    from cerberus_bench.reflex.datapi import read_graph
-
-    class CountResult:
-        def single(self) -> dict[str, int]:
-            return {"t": 2}
-
-    class Session:
-        def run(self, query: str, **params: object) -> Any:
-            if "DISTINCT label" in query:
-                return [{"label": "Function"}]
-            if "count(n) AS t" in query:
-                return CountResult()
-            if "keys(n)" in query:
-                return [
-                    {"k": "name", "types": ["STRING NOT NULL"], "present": 2},
-                    {"k": "docstring", "types": ["STRING NOT NULL"], "present": 1},
-                ]
-            if "keys(r)" in query:
-                return [{"rel": "CALLS", "k": "source", "types": ["STRING NOT NULL"], "present": 1}]
-            return [{"rel": "CALLS", "from_label": "Function", "to_label": "Function", "n": 2}]
-
-    nodes, _, relationships, *_ = read_graph(Session())
-    assert nodes["Function"] == {"name": ("String", True), "docstring": ("String", False)}
-    assert relationships["CALLS"]["source"] == ("String", False)
-
-
-def test_graphrag_rejects_index_on_a_different_vector_property(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    pytest.importorskip("neo4j_graphrag")
-    from cerberus_bench.reflex import graphrag
-
-    class Driver:
-        def execute_query(self, query: str, **kwargs: object) -> tuple[list[dict[str, object]], None, None]:
-            assert query.startswith("SHOW VECTOR INDEXES")
-            assert kwargs["index"] == "chunk_embeddings"
-            return [{"labelsOrTypes": ["Chunk"], "properties": ["embedding"]}], None, None
-
-        def close(self) -> None:
-            pass
-
-    questions = tmp_path / "questions.json"
-    questions.write_text("[]", encoding="utf-8")
-    monkeypatch.setattr(sys, "argv", ["graphrag", "--questions", str(questions), "--embedder", "pplx"])
-    for key in ("NEO4J_URI", "NEO4J_USERNAME", "NEO4J_PASSWORD"):
-        monkeypatch.setenv(key, "test")
-
-    def _driver(*_args: object, **_kwargs: object) -> Driver:
-        return Driver()
-
-    monkeypatch.setattr(graphrag.GraphDatabase, "driver", _driver)
-    with pytest.raises(SystemExit, match=r"must index Chunk\.pplx_embedding"):
-        graphrag.main()
-
-
 _CALL_SITE: dict[str, object] = {
     "path": "C:/x/f.py",
     "line": 10,

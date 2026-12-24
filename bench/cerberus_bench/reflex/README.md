@@ -50,9 +50,7 @@ node and edge set itself — `CALLS`, `CALLS_EXTERNAL`, `IMPORTS`, `CHUNK_OF`,
 `INSTANTIATES`, `INHERITS`, `DECLARES`, `OVERRIDES`, `DECORATED_BY`,
 `RAISES`, `Module`, plus GDS analytics, indexes, embeddings and retrievers.
 
-`structure.py` is the writer for the last three; `datapi.py` generates the Aura
-Data API SDL from the live graph, so the query surface cannot drift behind the
-graph.
+`structure.py` is the writer for the last three.
 
 ## Writers
 
