@@ -15,7 +15,7 @@ over graph identities instead of ``MATCH``/``MERGE`` statements:
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, override
 
 from cerberus_bench.chunking import CastChunker
 from cerberus_bench.models import SourceFile
@@ -64,6 +64,7 @@ class DeriveChunks(Stage):
     def __init__(self, *, budget: int = 800) -> None:
         self._chunker = CastChunker(budget=budget)
 
+    @override
     def run(self, graph: GraphReader, context: StageContext) -> StageResult:
         root_posix = context.root.as_posix()
         root_prefix = root_posix + "/"

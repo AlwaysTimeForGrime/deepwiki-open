@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import override
+
 from cerberus_bench.reflex import spans as spans_mod
 from cerberus_bench.reflex.model.graph.changes import Op, SetProp
 from cerberus_bench.reflex.model.graph.records import NodeKey
@@ -26,6 +28,7 @@ class DeriveSpans(Stage):
         meta_keys=frozenset({"spans"}),
     )
 
+    @override
     def run(self, graph: GraphReader, context: StageContext) -> StageResult:
         rows = spans_mod.span_rows(context.root)
         by_key: dict[tuple[str, int], list[NodeKey]] = {}

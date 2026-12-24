@@ -17,7 +17,7 @@ the graph writes:
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, override
 
 from cerberus_bench.reflex.helpers.external_scip import external_call_rows
 from cerberus_bench.reflex.indexcheck import require_consistent
@@ -58,6 +58,7 @@ class DeriveExternalScip(Stage):
         meta_keys=frozenset({"external_scip"}),
     )
 
+    @override
     def run(self, graph: GraphReader, context: StageContext) -> StageResult:
         if context.scip is None:
             raise ValueError("external_scip stage requires context.scip")

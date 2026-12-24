@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import ast
 from types import MappingProxyType
-from typing import Any
+from typing import Any, override
 
 from cerberus_bench.reflex import structure as structure_mod
 from cerberus_bench.reflex.helpers.sources import (
@@ -201,6 +201,7 @@ class DeriveStructure(Stage):
         meta_keys=frozenset({"structure"}),
     )
 
+    @override
     def run(self, graph: GraphReader, context: StageContext) -> StageResult:
         if context.scip is None:
             raise ValueError("structure stage requires context.scip")

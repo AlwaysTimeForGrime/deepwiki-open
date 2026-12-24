@@ -55,31 +55,39 @@ class _SnapshotReader(GraphReader):
     def __init__(self, snapshot: GraphSnapshot) -> None:
         self._snapshot = snapshot
 
+    @override
     def base_revision(self) -> GraphRevision | None:
         return self._snapshot.base_revision
 
+    @override
     def node(self, key: NodeKey) -> Node | None:
         return self._snapshot.nodes.get(key)
 
+    @override
     def edge(self, key: EdgeKey) -> Edge | None:
         return self._snapshot.edges.get(key)
 
+    @override
     def nodes(self) -> Mapping[NodeKey, Node]:
         return self._snapshot.nodes
 
+    @override
     def edges(self) -> Mapping[EdgeKey, Edge]:
         return self._snapshot.edges
 
+    @override
     def outgoing(
         self, key: NodeKey, *, types: frozenset[str] | None = None
     ) -> tuple[Edge, ...]:
         return _outgoing(self._snapshot.edges, key, types=types)
 
+    @override
     def incoming(
         self, key: NodeKey, *, types: frozenset[str] | None = None
     ) -> tuple[Edge, ...]:
         return _incoming(self._snapshot.edges, key, types=types)
 
+    @override
     def neighbors(
         self,
         key: NodeKey,
@@ -91,6 +99,7 @@ class _SnapshotReader(GraphReader):
             self._snapshot.edges, key, types=types, direction=direction
         )
 
+    @override
     def subgraph(
         self,
         seeds: Iterable[NodeKey],
@@ -113,6 +122,7 @@ class _SnapshotReader(GraphReader):
 class RelateStore(GraphStore):
     """Publish and open complete ``.rl`` snapshot artifacts atomically."""
 
+    @override
     def publish(self, snapshot: GraphSnapshot, target: SnapshotTarget) -> SnapshotRef:
         if snapshot.base_revision is None:
             raise UnstampedSnapshotError(
@@ -148,6 +158,7 @@ class RelateStore(GraphStore):
     ) -> SnapshotRef:
         return self.reference_for_path(target)
 
+    @override
     def open(self, reference: SnapshotRef) -> GraphReader:
         path = Path(reference.target.path)
         if not path.is_file():

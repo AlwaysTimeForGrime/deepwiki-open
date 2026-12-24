@@ -24,7 +24,7 @@ graph writes:
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, override
 
 from cerberus_bench.reflex.helpers.references import reference_rows
 from cerberus_bench.reflex.indexcheck import require_consistent
@@ -72,6 +72,7 @@ class DeriveReferences(Stage):
         meta_keys=frozenset({"references"}),
     )
 
+    @override
     def run(self, graph: GraphReader, context: StageContext) -> StageResult:
         if context.scip is None:
             raise ValueError("references stage requires context.scip")

@@ -30,7 +30,7 @@ its own report-then-stamp exit behavior.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
+from typing import Any, override
 
 from cerberus_bench.reflex.helpers.sources import read_python_source
 from cerberus_bench.reflex.helpers.verify import (
@@ -123,6 +123,7 @@ class DeriveVerify(Stage):
     def __init__(self, *, iteration: int = 3) -> None:
         self._iteration = iteration
 
+    @override
     def run(self, graph: GraphReader, context: StageContext) -> StageResult:
         nodes = graph.nodes()
         edges = graph.edges()

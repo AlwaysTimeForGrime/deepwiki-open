@@ -22,7 +22,7 @@ from __future__ import annotations
 from collections import defaultdict
 from collections.abc import Sequence
 from pathlib import Path
-from typing import Any
+from typing import Any, override
 
 from cerberus_bench.reflex.helpers.stubresolve import (
     collect_parsed_symbols,
@@ -88,6 +88,7 @@ class DeriveStubResolve(Stage):
     ) -> None:
         self._roots = roots
 
+    @override
     def run(self, graph: GraphReader, context: StageContext) -> StageResult:
         if context.scip is None:
             raise ValueError("stubresolve stage requires context.scip")

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import override
+
 from cerberus_bench.reflex import enrich as enrich_mod
 from cerberus_bench.reflex.model.graph.changes import DeleteEdges, Op, UpsertEdge, UpsertNode
 from cerberus_bench.reflex.model.pipeline.stage import (
@@ -31,6 +33,7 @@ class EnrichInheritance(Stage):
         meta_keys=frozenset({"enrich"}),
     )
 
+    @override
     def run(self, graph: GraphReader, context: StageContext) -> StageResult:
         if context.scip is None:
             raise ValueError("enrich stage requires context.scip")

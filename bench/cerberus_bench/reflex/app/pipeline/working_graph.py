@@ -6,7 +6,7 @@ from collections.abc import Iterable, Iterator, Mapping
 from copy import deepcopy
 from dataclasses import dataclass
 from types import MappingProxyType
-from typing import Any, Literal, assert_never
+from typing import Any, Literal, assert_never, override
 
 from ...model.graph.changes import (
     DeleteEdges,
@@ -47,12 +47,15 @@ class _Properties(Mapping[str, Any]):
             return tuple(_Properties._copy(item) for item in value)
         return deepcopy(value)
 
+    @override
     def __getitem__(self, key: str) -> Any:
         return self._copy(self._values[key])
 
+    @override
     def __iter__(self) -> Iterator[str]:
         return iter(self._values)
 
+    @override
     def __len__(self) -> int:
         return len(self._values)
 
@@ -143,6 +146,7 @@ class GraphView(GraphReader):
 
     # -- GraphReader --------------------------------------------------------
 
+    @override
     def base_revision(self) -> GraphRevision | None:
         return revision_from_nodes(self.nodes())
 
@@ -208,28 +212,35 @@ class GraphView(GraphReader):
         self._checkpoint = (len(self._ops), materialized)
         return materialized
 
+    @override
     def nodes(self) -> Mapping[NodeKey, Node]:
         return self._materialized_store().nodes
 
+    @override
     def edges(self) -> Mapping[EdgeKey, Edge]:
         return self._materialized_store().edges
 
+    @override
     def node(self, key: NodeKey) -> Node | None:
         return self.nodes().get(key)
 
+    @override
     def edge(self, key: EdgeKey) -> Edge | None:
         return self.edges().get(key)
 
+    @override
     def outgoing(
         self, key: NodeKey, *, types: frozenset[str] | None = None
     ) -> tuple[Edge, ...]:
         return _outgoing(self.edges(), key, types=types)
 
+    @override
     def incoming(
         self, key: NodeKey, *, types: frozenset[str] | None = None
     ) -> tuple[Edge, ...]:
         return _incoming(self.edges(), key, types=types)
 
+    @override
     def neighbors(
         self,
         key: NodeKey,
@@ -239,6 +250,7 @@ class GraphView(GraphReader):
     ) -> tuple[NodeKey, ...]:
         return _neighbors(self.edges(), key, types=types, direction=direction)
 
+    @override
     def subgraph(
         self,
         seeds: Iterable[NodeKey],

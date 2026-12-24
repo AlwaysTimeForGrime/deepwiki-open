@@ -24,7 +24,7 @@ from __future__ import annotations
 
 import ast
 from pathlib import Path
-from typing import Any
+from typing import Any, override
 
 from cerberus_bench.reflex.helpers.cpg import (
     _def_line,
@@ -69,6 +69,7 @@ class DeriveCpg(Stage):
         meta_keys=frozenset({"cpg"}),
     )
 
+    @override
     def run(self, graph: GraphReader, context: StageContext) -> StageResult:
         root_posix = context.root.as_posix()
         file_prefix = root_posix

@@ -11,7 +11,7 @@ matching the legacy two-session ordering without exposing partial writes.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, override
 
 from cerberus_bench.reflex.helpers.sources import collect_signatures
 from cerberus_bench.reflex.model.graph.changes import Op, SetProp
@@ -80,6 +80,7 @@ class DeriveContext(Stage):
     def __init__(self, *, siblings: int = 1) -> None:
         self._siblings = siblings
 
+    @override
     def run(self, graph: GraphReader, context: StageContext) -> StageResult:
         # StageContext normalizes root once at application entry.
         root = context.root

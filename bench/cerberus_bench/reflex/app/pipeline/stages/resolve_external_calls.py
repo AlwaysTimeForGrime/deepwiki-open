@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from typing import override
 
 from cerberus_bench.reflex import external as external_mod
 from cerberus_bench.reflex.model.graph.changes import DeleteEdges, Op, UpsertEdge, UpsertNode
@@ -40,6 +41,7 @@ class ResolveExternalCalls(Stage):
     ) -> None:
         self._lsp_factory = lsp_factory
 
+    @override
     def run(self, graph: GraphReader, context: StageContext) -> StageResult:
         if self._lsp_factory is None:
             raise ValueError("external stage requires an injected lsp_factory")

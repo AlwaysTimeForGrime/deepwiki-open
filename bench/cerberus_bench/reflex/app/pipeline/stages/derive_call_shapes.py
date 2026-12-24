@@ -11,6 +11,7 @@ stored edge properties are preserved.
 from __future__ import annotations
 
 from collections.abc import Mapping
+from typing import override
 
 from cerberus_bench.reflex import callshape as callshape_mod
 from cerberus_bench.reflex.model.graph.changes import Op, UpsertEdge
@@ -54,6 +55,7 @@ class DeriveCallShapes(Stage):
         meta_keys=frozenset({"callshape"}),
     )
 
+    @override
     def run(self, graph: GraphReader, context: StageContext) -> StageResult:
         rows = callshape_mod.shape_rows(context.root)
 

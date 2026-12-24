@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import override
+
 from cerberus_bench.reflex import params as params_mod
 from cerberus_bench.reflex.model.graph.changes import Op, SetProp
 from cerberus_bench.reflex.model.pipeline.stage import (
@@ -27,6 +29,7 @@ class ExtractParams(Stage):
         meta_keys=frozenset({"params"}),
     )
 
+    @override
     def run(self, graph: GraphReader, context: StageContext) -> StageResult:
         rows = params_mod.rows_for(context.root)
         prefix = context.root.as_posix().rstrip("/") + "/"

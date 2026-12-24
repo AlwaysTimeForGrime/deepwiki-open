@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import override
+
 from cerberus_bench.reflex import imports as imports_mod
 from cerberus_bench.reflex.model.graph.changes import DeleteEdges, Op, UpsertEdge
 from cerberus_bench.reflex.model.graph.records import file_key
@@ -24,6 +26,7 @@ class ResolveImports(Stage):
         meta_keys=frozenset({"imports"}),
     )
 
+    @override
     def run(self, graph: GraphReader, context: StageContext) -> StageResult:
         prefix = context.root.as_posix().rstrip("/") + "/"
         files = imports_mod.iter_python_files(context.root)
