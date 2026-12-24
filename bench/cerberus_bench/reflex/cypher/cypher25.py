@@ -9,14 +9,25 @@ batches.
 
 from __future__ import annotations
 
+import json
 from collections import defaultdict
-from collections.abc import Mapping
-from typing import Any
+from collections.abc import Iterable, Mapping
+from typing import Any, assert_never
 
-from ..model.graph.records import Node, NodeKey
+from ..model.graph.changes import (
+    DeleteEdges,
+    DeleteNode,
+    Op,
+    RemoveProp,
+    SetProp,
+    UpsertEdge,
+    UpsertNode,
+)
+from ..model.graph.records import EdgeKey, NodeKey, Node
 from ..model.graph.snapshot import GraphSnapshot
+from ..ports.cypher.capabilities import UNWIND_BATCHING, CypherCapabilities
 from .idents import safe_cypher_ident
-from .statement import CompiledStatement
+from .statement import CompiledCheck, CompiledStatement
 
 # Writer-local join key stamped on each node at CREATE time so relationship
 # rows resolve against exact storage identities instead of re-deriving a
@@ -109,4 +120,249 @@ def emit_snapshot_cypher25(
     return tuple(statements)
 
 
-__all__ = ["emit_snapshot_cypher25"]
+# Incremental op batches stamp exact graph identities as properties so each
+# write resolves the same record GraphView would. The names are reserved for
+# the batch; user properties that collide are rejected rather than allowed to
+# overwrite the identity stamp.
+_NODE_KEY_PROP = "__node_key__"
+_EDGE_KEY_PROP = "__edge_key__"
+
+
+def _key_json(key: NodeKey | EdgeKey) -> str:
+    """Serialize a graph key to the exact string stored as an identity prop."""
+    return json.dumps(key, ensure_ascii=False, separators=(",", ":"))
+
+
+def _check_reserved_props(ops: tuple[Op, ...]) -> None:
+    for op in ops:
+        if isinstance(op, (UpsertNode, UpsertEdge, DeleteEdges)):
+            names = op.props.keys()
+        elif isinstance(op, (SetProp, RemoveProp)):
+            names = (op.prop,)
+        else:
+            continue
+        for name in names:
+            if name in (_NODE_KEY_PROP, _EDGE_KEY_PROP):
+                raise ValueError(
+                    f"property name {name!r} is reserved for incremental graph identity"
+                )
+
+
+def _upsert_node_statement(
+    op: UpsertNode, *, node_prop: str = _NODE_KEY_PROP
+) -> CompiledStatement:
+    set_items = ["n += $props"]
+    if op.labels:
+        set_items.append(
+            "n:" + ":".join(f"`{safe_cypher_ident(label)}`" for label in sorted(op.labels))
+        )
+    set_items.append(f"n.`{node_prop}` = $node_key")
+    return CompiledStatement(
+        f"MERGE (n {{`{node_prop}`: $node_key}}) SET " + ", ".join(set_items),
+        {"node_key": _key_json(op.key), "props": dict(op.props)},
+    )
+
+
+def _upsert_node_batch(
+    ops: list[UpsertNode], *, node_prop: str = _NODE_KEY_PROP
+) -> CompiledStatement:
+    labels = ops[0].labels
+    set_items = ["n += row.props"]
+    if labels:
+        set_items.append(
+            "n:" + ":".join(f"`{safe_cypher_ident(label)}`" for label in sorted(labels))
+        )
+    set_items.append(f"n.`{node_prop}` = row.node_key")
+    return CompiledStatement(
+        "UNWIND $rows AS row "
+        f"MERGE (n {{`{node_prop}`: row.node_key}}) SET "
+        + ", ".join(set_items),
+        {
+            "rows": [
+                {"node_key": _key_json(op.key), "props": dict(op.props)}
+                for op in ops
+            ]
+        },
+    )
+
+
+def _delete_node_statement(op: DeleteNode, *, node_prop: str = _NODE_KEY_PROP) -> CompiledStatement:
+    return CompiledStatement(
+        f"MATCH (n {{`{node_prop}`: $node_key}}) DETACH DELETE n",
+        {"node_key": _key_json(op.key)},
+    )
+
+
+def _delete_node_batch(
+    ops: list[DeleteNode], *, node_prop: str = _NODE_KEY_PROP
+) -> CompiledStatement:
+    return CompiledStatement(
+        "UNWIND $rows AS row "
+        f"MATCH (n {{`{node_prop}`: row.node_key}}) DETACH DELETE n",
+        {"rows": [{"node_key": _key_json(op.key)} for op in ops]},
+    )
+
+
+def _upsert_edge_statements(
+    op: UpsertEdge, *, node_prop: str = _NODE_KEY_PROP, edge_prop: str = _EDGE_KEY_PROP
+) -> tuple[CompiledStatement, CompiledStatement]:
+    edge_key = _key_json(op.key)
+    start_key = _key_json(op.start)
+    end_key = _key_json(op.end)
+    guard = CompiledStatement(
+        f"MATCH (a {{`{node_prop}`: $start_key}}) "
+        f"MATCH (b {{`{node_prop}`: $end_key}}) "
+        f"OPTIONAL MATCH (x)-[r]->(y) WHERE r.`{edge_prop}` = $edge_key "
+        f"RETURN a.`{node_prop}` AS node_start, b.`{node_prop}` AS node_end, "
+        f"x.`{node_prop}` AS edge_start, y.`{node_prop}` AS edge_end, "
+        f"type(r) AS kind, r.`{edge_prop}` AS edge_key",
+        {"start_key": start_key, "end_key": end_key, "edge_key": edge_key},
+        check=CompiledCheck(
+            "edge_identity",
+            {
+                "type": op.type,
+                "start": start_key,
+                "end": end_key,
+                "edge_key": edge_key,
+            },
+        ),
+        mutates=False,
+    )
+    write = CompiledStatement(
+        f"MATCH (a {{`{node_prop}`: $start_key}}) "
+        f"MATCH (b {{`{node_prop}`: $end_key}}) "
+        f"MERGE (a)-[r:`{safe_cypher_ident(op.type)}` {{`{edge_prop}`: $edge_key}}]->(b) "
+        f"SET r += $props, r.`{edge_prop}` = $edge_key "
+        f"RETURN r.`{edge_prop}` AS edge_key",
+        {
+            "start_key": start_key,
+            "end_key": end_key,
+            "edge_key": edge_key,
+            "props": dict(op.props),
+        },
+    )
+    return guard, write
+
+
+def _set_prop_statement(op: SetProp, *, node_prop: str = _NODE_KEY_PROP) -> CompiledStatement:
+    return CompiledStatement(
+        f"MATCH (n {{`{node_prop}`: $node_key}}) SET n.`{op.prop}` = $value",
+        {"node_key": _key_json(op.node), "value": op.value},
+    )
+
+
+def _remove_prop_statement(op: RemoveProp, *, node_prop: str = _NODE_KEY_PROP) -> CompiledStatement:
+    return CompiledStatement(
+        f"MATCH (n {{`{node_prop}`: $node_key}}) REMOVE n.`{op.prop}`",
+        {"node_key": _key_json(op.node)},
+    )
+
+
+def _delete_edges_statement(
+    op: DeleteEdges, *, node_prop: str = _NODE_KEY_PROP
+) -> CompiledStatement:
+    conditions: list[str] = []
+    params: dict[str, Any] = {}
+    for index, (name, value) in enumerate(sorted(op.props.items())):
+        param = f"p{index}"
+        params[param] = value
+        conditions.append(f"r.`{name}` = ${param}")
+    if op.start_in is not None:
+        if not op.start_in:
+            conditions.append("false")
+        else:
+            parts = []
+            for index, key in enumerate(sorted(op.start_in)):
+                param = f"s{index}"
+                params[param] = _key_json(key)
+                parts.append(f"a.`{node_prop}` = ${param}")
+            conditions.append("(" + " OR ".join(parts) + ")")
+    if op.end_in is not None:
+        if not op.end_in:
+            conditions.append("false")
+        else:
+            parts = []
+            for index, key in enumerate(sorted(op.end_in)):
+                param = f"e{index}"
+                params[param] = _key_json(key)
+                parts.append(f"b.`{node_prop}` = ${param}")
+            conditions.append("(" + " OR ".join(parts) + ")")
+    where = "" if not conditions else " WHERE " + " AND ".join(conditions)
+    return CompiledStatement(
+        f"MATCH (a)-[r:`{safe_cypher_ident(op.edge_type)}`]->(b){where} DELETE r",
+        params,
+    )
+
+
+def _emit_single_op(
+    op: Op, *, node_prop: str, edge_prop: str
+) -> tuple[CompiledStatement, ...]:
+    if isinstance(op, UpsertNode):
+        return (_upsert_node_statement(op, node_prop=node_prop),)
+    if isinstance(op, DeleteNode):
+        return (_delete_node_statement(op, node_prop=node_prop),)
+    if isinstance(op, UpsertEdge):
+        return _upsert_edge_statements(op, node_prop=node_prop, edge_prop=edge_prop)
+    if isinstance(op, SetProp):
+        return (_set_prop_statement(op, node_prop=node_prop),)
+    if isinstance(op, RemoveProp):
+        return (_remove_prop_statement(op, node_prop=node_prop),)
+    if isinstance(op, DeleteEdges):
+        return (_delete_edges_statement(op, node_prop=node_prop),)
+    assert_never(op)
+
+
+def emit_ops_cypher25(
+    ops: Iterable[Op], capabilities: CypherCapabilities
+) -> tuple[CompiledStatement, ...]:
+    """Emit ordered incremental statements for one op batch (cypher25)."""
+    items = tuple(ops)
+    _check_reserved_props(items)
+    node_prop = _NODE_KEY_PROP
+    edge_prop = _EDGE_KEY_PROP
+    use_unwind = capabilities.provides(UNWIND_BATCHING)
+    statements: list[CompiledStatement] = []
+    index = 0
+    while index < len(items):
+        op = items[index]
+        if use_unwind and isinstance(op, UpsertNode):
+            run: list[UpsertNode] = [op]
+            end = index + 1
+            while end < len(items):
+                candidate = items[end]
+                if not isinstance(candidate, UpsertNode) or candidate.labels != op.labels:
+                    break
+                run.append(candidate)
+                end += 1
+            keys = [item.key for item in run]
+            if len(run) > 1 and len(set(keys)) == len(keys):
+                statements.append(_upsert_node_batch(run, node_prop=node_prop))
+            else:
+                statements.extend(
+                    _upsert_node_statement(item, node_prop=node_prop) for item in run
+                )
+            index = end
+            continue
+        if use_unwind and isinstance(op, DeleteNode):
+            run_nodes: list[DeleteNode] = [op]
+            end = index + 1
+            while end < len(items):
+                candidate = items[end]
+                if not isinstance(candidate, DeleteNode):
+                    break
+                run_nodes.append(candidate)
+                end += 1
+            if len(run_nodes) > 1:
+                statements.append(_delete_node_batch(run_nodes, node_prop=node_prop))
+            else:
+                statements.append(_delete_node_statement(op, node_prop=node_prop))
+            index = end
+            continue
+        statements.extend(
+            _emit_single_op(op, node_prop=node_prop, edge_prop=edge_prop)
+        )
+        index += 1
+    return tuple(statements)
+
+
+__all__ = ["emit_ops_cypher25", "emit_snapshot_cypher25"]

@@ -91,9 +91,11 @@ PACKAGE_EXPORTS = {
         "CypherResult",
         "CypherTx",
         "DialectMismatchError",
+        "Executor",
         "GraphDriver",
         "GraphSession",
         "QuerySession",
+        "TransactionRunner",
         "UnsupportedProviderError",
     },
     "cerberus_bench.reflex.model.evidence": {
@@ -111,7 +113,11 @@ PACKAGE_EXPORTS = {
     },
     "cerberus_bench.reflex.cypher": {
         "CompiledStatement",
+        "OpBatchReport",
+        "OpBatchVerificationError",
+        "compile_ops",
         "compile_snapshot",
+        "execute_ops",
         "safe_cypher_ident",
     },
     "cerberus_bench.reflex.ports.graph": {
@@ -370,6 +376,7 @@ SUPPORTED_IMPORTS = {
         "DialectMismatchError",
         "UnsupportedProviderError",
     },
+    "cerberus_bench.reflex.ports.cypher.executor": {"Executor", "TransactionRunner"},
     "cerberus_bench.reflex.ports.cypher.record": {"CypherRecord"},
     "cerberus_bench.reflex.ports.cypher.session": {
         "GraphDriver",
@@ -390,13 +397,22 @@ SUPPORTED_IMPORTS = {
         "stable_digest",
         "stable_json",
     },
+    "cerberus_bench.reflex.cypher.batch": {
+        "OpBatchReport",
+        "OpBatchVerificationError",
+        "execute_ops",
+    },
     "cerberus_bench.reflex.cypher.compiler": {
         "CompiledStatement",
+        "compile_ops",
         "compile_snapshot",
     },
-    "cerberus_bench.reflex.cypher.cypher25": {"emit_snapshot_cypher25"},
+    "cerberus_bench.reflex.cypher.cypher25": {
+        "emit_ops_cypher25",
+        "emit_snapshot_cypher25",
+    },
     "cerberus_bench.reflex.cypher.idents": {"safe_cypher_ident"},
-    "cerberus_bench.reflex.cypher.statement": {"CompiledStatement"},
+    "cerberus_bench.reflex.cypher.statement": {"CompiledCheck", "CompiledStatement"},
     "cerberus_bench.reflex.adapters.relate.session": {
         "RelateGraphDriver",
         "RelateSession",

@@ -15,6 +15,7 @@ from .errors import (
     DialectMismatchError,
     UnsupportedProviderError,
 )
+from .executor import Executor, TransactionRunner
 from .record import CypherRecord
 from .result import CypherResult
 from .session import GraphDriver, GraphSession, QuerySession
@@ -36,8 +37,10 @@ __all__ = [
     "CypherResult",
     "CypherTx",
     "DialectMismatchError",
+    "Executor",
     "GraphDriver",
     "GraphSession",
     "QuerySession",
+    "TransactionRunner",
     "UnsupportedProviderError",
 ]
