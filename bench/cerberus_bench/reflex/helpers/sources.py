@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import ast
 from pathlib import Path
-from typing import Any
+from typing import Any, TypeIs
 
 SKIP_DIRS: frozenset[str] = frozenset({".venv", "__pycache__", "_build", "data"})
 
@@ -53,7 +53,24 @@ def parse_python_ast(
         return None
 
 
-def signature_of(node: ast.FunctionDef | ast.AsyncFunctionDef) -> str:
+FN_TYPES = (ast.FunctionDef, ast.AsyncFunctionDef)
+DEF_TYPES = (*FN_TYPES, ast.ClassDef)
+
+type FnNode = ast.FunctionDef | ast.AsyncFunctionDef
+type DefNode = FnNode | ast.ClassDef
+
+
+def is_fn_node(node: ast.AST) -> TypeIs[FnNode]:
+    """Return whether ``node`` is a function or async function definition."""
+    return isinstance(node, FN_TYPES)
+
+
+def is_def_node(node: ast.AST) -> TypeIs[DefNode]:
+    """Return whether ``node`` is a class, function, or async function definition."""
+    return isinstance(node, DEF_TYPES)
+
+
+def signature_of(node: FnNode) -> str:
     """Return a ``name(args) -> return`` signature string for a function node.
 
     Args:
@@ -89,7 +106,7 @@ def collect_signatures(root: Path) -> list[dict[str, Any]]:
         if tree is None:
             continue
         for node in ast.walk(tree):
-            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            if is_fn_node(node):
                 rows.append(
                     {
                         "path": path.as_posix(),
