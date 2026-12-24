@@ -142,6 +142,7 @@ PACKAGE_EXPORTS = {
         "pyrefly_binary",
     },
     "cerberus_bench.reflex.app.evidence": {
+        "PROPOSAL_ENDPOINT_LABELS",
         "apply_evidence",
         "apply_proposal",
         "apply_signatures",
@@ -157,6 +158,9 @@ PACKAGE_EXPORTS = {
         "revision_of",
         "source_fingerprint",
         "source_fingerprints",
+        "validate_proposal_artifact",
+        "validate_signatures_artifact",
+        "validate_trace_artifact",
         "working_copy",
     },
     "cerberus_bench.reflex.app.exploration": {

@@ -15,8 +15,15 @@ from .capture import (
     working_copy,
 )
 from .signatures import audit_arity
+from .validate import (
+    PROPOSAL_ENDPOINT_LABELS,
+    validate_proposal_artifact,
+    validate_signatures_artifact,
+    validate_trace_artifact,
+)
 
 __all__ = [
+    "PROPOSAL_ENDPOINT_LABELS",
     "apply_evidence",
     "apply_proposal",
     "apply_signatures",
@@ -32,5 +39,8 @@ __all__ = [
     "revision_of",
     "source_fingerprint",
     "source_fingerprints",
+    "validate_proposal_artifact",
+    "validate_signatures_artifact",
+    "validate_trace_artifact",
     "working_copy",
 ]

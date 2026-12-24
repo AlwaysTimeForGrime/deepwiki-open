@@ -357,10 +357,42 @@ def _endpoint_payload(endpoint: EndpointRef, binding: EndpointBinding) -> dict[s
 
 
 def apply_evidence(view: GraphView, revision: str, bound: BoundEvidence) -> GraphView:
+    """Apply a bound analyzer batch, revalidating it against this reader.
+
+    A ``BoundEvidence`` produced against one view must not be applied to a
+    different or mutated graph: the base revision, the recorded source
+    fingerprint, and every matched endpoint binding are rechecked before
+    any op is emitted.
+    """
+    base = view.base_revision()
+    if base is None:
+        raise UnstampedSnapshotError(
+            "cannot apply evidence to an unstamped graph snapshot: "
+            "base revision is required"
+        )
     _revision_key, revision_node = revision_of(view)
-    if str(revision_node.props["revision"]) != revision or bound.revision != revision:
+    if (
+        str(revision_node.props["revision"]) != revision
+        or bound.revision != revision
+        or base.revision != revision
+    ):
         raise ValueError("evidence application revision does not match the graph revision")
+    if bound.batch.source_fingerprint != revision_node.props.get("source_fingerprint"):
+        raise ValueError(
+            "bound evidence source fingerprint does not match the graph revision"
+        )
+    nodes = view.nodes()
     endpoints = {endpoint.id: endpoint for endpoint in bound.batch.endpoints}
+    for endpoint_id, binding in bound.bindings.items():
+        if binding.status != "matched" or binding.node_key is None:
+            continue
+        node = nodes.get(binding.node_key)
+        endpoint = endpoints.get(endpoint_id)
+        label = _compatible_label(endpoint.kind) if endpoint is not None else None
+        if node is None or (label is not None and label not in node.labels):
+            raise ValueError(
+                f"bound endpoint {endpoint_id!r} no longer resolves in this graph"
+            )
     ops: list[Op] = []
     for claim in bound.batch.claims:
         identifier = materialized_claim_id(claim, revision)

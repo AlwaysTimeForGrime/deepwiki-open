@@ -51,6 +51,7 @@ RETURN elementId(r) AS edge_id, a.path AS caller_path, a.line_number AS caller_l
        b.runtime_n_defaults AS r_n_defaults, b.runtime_kwonly AS r_kwonly,
        b.runtime_kwonly_required AS r_kwonly_required,
        b.runtime_vararg AS r_vararg, b.runtime_varkw AS r_varkw,
+       b.runtime_posonly AS r_posonly,
        b.sig_spec AS sig_spec, b.runtime_sig_spec AS r_sig_spec
 """
 
@@ -130,10 +131,16 @@ def _bind_verdict(sig: inspect.Signature, arg_count: int, kws: list[str]) -> str
 
 def _classify_legacy(row: Record) -> str:
     """Flat-prop heuristic for callees without a ``sig_spec``."""
-    if row["star_args"] or row["posonly"]:
+    if row["star_args"]:
         return "UNVERIFIABLE"
     # runtime (inspect) signatures outrank stub signatures when present
     use_runtime = row["r_arity"] is not None
+    # Runtime signatures carry an exact positional-only count; the flat
+    # static ``posonly`` prop stays conservative (UNVERIFIABLE) because it
+    # cannot be reconciled with the stub parameter list.
+    posonly = (row["r_posonly"] or 0) if use_runtime else (row["posonly"] or 0)
+    if posonly and not use_runtime:
+        return "UNVERIFIABLE"
     arity = row["r_arity"] if use_runtime else row["arity"]
     if arity is None:
         return "UNVERIFIABLE"
@@ -149,9 +156,18 @@ def _classify_legacy(row: Record) -> str:
         or []
     )
     kws = [k for k in (row["kw_names"] or []) if k]
+    # Positional-only parameters reject keyword binding outright — unless the
+    # callee accepts ``**kwargs``, in which case the keyword is absorbed into
+    # it (``f(a, /, **kw)`` called as ``f(1, a=2)`` is valid). They also
+    # cannot collide with a positional slot the way pos-or-kw names can.
+    posonly_names = set(params[:posonly]) if posonly else set()
+    if not varkw and posonly_names & set(kws):
+        return "KEYWORD"
     # keywords naming positional params fill those slots — count them toward
     # both bounds before declaring a positional mismatch
-    kw_positional = [k for k in kws if k in params]
+    kw_positional = [
+        k for k in kws if k in params and k not in posonly_names
+    ]
     # A keyword naming a parameter already filled positionally is a duplicate
     # binding — report it before positional bounds, which would otherwise
     # misclassify `f(1, a=2)` on `f(a, **kw)` as POSITIONAL. This holds even

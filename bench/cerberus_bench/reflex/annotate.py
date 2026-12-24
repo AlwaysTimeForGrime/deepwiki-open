@@ -89,13 +89,13 @@ def edges(session, prefix: str):
         """
         MATCH (a:Function)-[:CALLS]->(b:Function)
         WHERE a.path STARTS WITH $prefix OR b.path STARTS WITH $prefix
-        RETURN a.path AS ap, a.line_number AS al, b.name AS bn,
-               b.path AS bp, b.line_number AS bl
+        RETURN a.path AS ap, a.line_number AS al, a.name AS an,
+               b.name AS bn, b.path AS bp, b.line_number AS bl
     """,
         prefix=prefix,
     ):
         calls.setdefault((r["ap"], r["al"]), []).append(r["bn"])
-        callers.setdefault((r["bp"], r["bl"]), []).append(r["bn"])
+        callers.setdefault((r["bp"], r["bl"]), []).append(r["an"])
     for r in session.run(
         """
         MATCH (a:Function)-[:CALLS_EXTERNAL]->(e:ExternalFunction)

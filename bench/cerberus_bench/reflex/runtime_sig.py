@@ -26,15 +26,14 @@ Two execution modes:
 from __future__ import annotations
 
 import argparse
-import json
 import os
-import subprocess
-import sys
 from collections import defaultdict
+from typing import Any
 from pathlib import Path
 
 from neo4j import GraphDatabase
 
+from .adapters.runtime.worker import resolve_signatures as _worker_resolve
 from .paths import PACKAGE
 from .runtime_probe import probe
 
@@ -51,31 +50,12 @@ WORKER = PACKAGE / "_runtime_worker.py"
 def worker_resolve(python: str, qns: list[str]) -> dict[str, dict[str, object]]:
     """Resolve every qualified name inside a ``_runtime_worker`` subprocess.
 
-    Args:
-        python: Interpreter to run the worker under.
-        qns: Qualified names to probe.
-
-    Returns:
-        ``qn -> props`` for every name the worker answered; names the worker
-        never answered are absent (treated as unresolved by the caller).
+    Delegates to the shared adapter implementation: an incomplete response
+    or a nonzero worker exit raises unless the worker marked the response
+    partial. Names the worker never answered are absent (treated as
+    unresolved by the caller) only under that explicit partial marker.
     """
-    results: dict[str, dict[str, object]] = {}
-    proc = subprocess.run(
-        [python, str(WORKER)],
-        input="".join(json.dumps({"qn": qn}) + "\n" for qn in qns),
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-        check=False,
-        timeout=120,
-    )
-    for line in proc.stdout.splitlines():
-        row = json.loads(line)
-        qn = row.pop("qn")
-        results[qn] = row
-    if proc.returncode and not results:
-        raise RuntimeError(f"runtime signature worker failed ({proc.returncode}): {proc.stderr.strip()}")
-    return results
+    return _worker_resolve(python, qns)
 
 
 def main() -> int:
@@ -95,7 +75,7 @@ def main() -> int:
         auth=(os.environ["NEO4J_USERNAME"], os.environ["NEO4J_PASSWORD"]),
     )
     with d.session(database="neo4j") as s:
-        rows = [dict(r) for r in s.run(QUERY)]
+        rows: list[dict[str, Any]] = [dict(r) for r in s.run(QUERY)]
 
     qns = [r["qn"] for r in rows]
     if args.python:
@@ -126,7 +106,7 @@ def main() -> int:
     print("top failure modules:", top_failures)
 
     # stub-vs-runtime arity disagreements
-    skew = [
+    skew: list[tuple[Any, Any, Any]] = [
         (r["qn"], r["arity"], results[r["qn"]].get("runtime_arity"))
         for r in rows
         if r["arity"] is not None

@@ -476,6 +476,7 @@ def test_unstamped_and_mismatched_evidence_is_rejected_before_binding(tmp_path):
     assert set(unstamped.nodes()) == set(view.nodes())
 
     mismatched = {"revision": "other"}
+    before = _materialized(view)
     for apply_fn, artifact in [
         (apply_trace, mismatched | {"rows": []}),
         (apply_signatures, mismatched | {"signatures": {}}),
@@ -483,7 +484,7 @@ def test_unstamped_and_mismatched_evidence_is_rejected_before_binding(tmp_path):
     ]:
         with pytest.raises(ValueError, match="revision"):
             apply_fn(view, artifact)
-    assert set(view.nodes()) == set(view.nodes())
+    assert _materialized(view) == before
 
     store, base, base_ref = _publish(tmp_path, view)
     existing = tmp_path / "existing.rl"

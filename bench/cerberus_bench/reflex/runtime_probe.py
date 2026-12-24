@@ -147,6 +147,16 @@ def probe(qn: str) -> dict[str, object]:
         if isinstance(spec_json, str):
             spec_list = json.loads(spec_json)
             if spec_list:
+                # The dropped receiver may itself be positional-only or
+                # defaulted; keep the counts consistent with the spec.
+                if spec_list[0].get("kind") == "posonly":
+                    props["runtime_posonly"] = max(
+                        0, int(props.get("runtime_posonly") or 0) - 1
+                    )
+                if spec_list[0].get("default"):
+                    props["runtime_n_defaults"] = max(
+                        0, int(props.get("runtime_n_defaults") or 0) - 1
+                    )
                 props["runtime_sig_spec"] = json.dumps(spec_list[1:])
         ptypes = props.get("runtime_param_types")
         if isinstance(ptypes, str):

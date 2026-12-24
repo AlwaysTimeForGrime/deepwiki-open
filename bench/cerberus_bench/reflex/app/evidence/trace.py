@@ -10,14 +10,27 @@ from ...model.graph.changes import DeleteEdges, Op, SetProp, UpsertEdge
 from ...model.graph.records import NodeKey
 from ...ports.graph.reader import GraphReader
 from .binding import evidence_record, require_revision, working_copy
+from .validate import validate_trace_artifact
 
 #: How far a decorator block may push ``co_firstlineno`` above the ``def`` line.
 LINE_TOLERANCE = 15
 
 
 def apply_trace(view: GraphReader, artifact: Mapping[str, Any]) -> Any:
-    """Apply one trace artifact to a working copy bound to its base revision."""
+    """Apply one trace artifact to a working copy bound to its base revision.
+
+    Each artifact becomes its own ``ReflexEvidence`` node (keyed by a digest
+    of the envelope) and its own ``CALLS_RUNTIME`` edge set keyed by that
+    evidence ID, so per-run observations from different workloads coexist
+    on the same revision. ``ReflexRevision.runtime_status`` is revision-level
+    and last-write-wins: it reports the status of the most recently applied
+    trace artifact, which for mixed runs (one clean run plus one partial or
+    failed run) may differ from any individual run's status. The per-run
+    truth lives on each ``ReflexEvidence`` node's ``runtime_status`` and
+    ``unresolved_count`` properties.
+    """
     working = working_copy(view)
+    validate_trace_artifact(artifact)
     revision = require_revision(working, artifact)
     record = evidence_record("runtime", artifact)
     functions: dict[str, list[tuple[NodeKey, Mapping[str, Any]]]] = defaultdict(list)

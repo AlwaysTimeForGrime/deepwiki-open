@@ -129,20 +129,31 @@ def test_baseline_evidence_enrichment_matches_recorded_fixture(
     ]
     assert len(runtime_edges) == 1
     key, edge = runtime_edges[0]
-    assert key == (
-        (
-            "CALLS_RUNTIME",
-            (
-                "Function",
-                "caller_one",
-                (ROOT / "alpha.py").as_posix(),
-                7,
-                0,
-            ),
-            ("Function", "helper", (ROOT / "beta.py").as_posix(), 4, 0),
-            0,
-        )
-    ) or edge.props["callee_name"] == "helper"
+    alpha = (ROOT / "alpha.py").as_posix()
+    beta = (ROOT / "beta.py").as_posix()
+
+    def function_key(name: str, path: str, line: int) -> object:
+        matches = [
+            node_key
+            for node_key, node in opened.nodes().items()
+            if "Function" in node.labels
+            and node.props["name"] == name
+            and node.props["path"] == path
+            and node.props["line_number"] == line
+        ]
+        assert len(matches) == 1
+        return matches[0]
+
+    caller_key = function_key("caller_one", alpha, 7)
+    callee_key = function_key("helper", beta, 4)
+    # Snapshot read-back keys edges by (type, start, end, ordinal); the
+    # writer's evidence-scoped key survives only inside the properties.
+    assert key == ("CALLS_RUNTIME", caller_key, callee_key, 0)
+    assert edge.start == caller_key
+    assert edge.end == callee_key
+    assert edge.props["evidence_id"] == evidence_id
+    assert edge.props["line_number"] == 8
+    assert edge.props["call_col"] == 11
     assert edge.props == {
         "line_number": 8,
         "call_col": 11,

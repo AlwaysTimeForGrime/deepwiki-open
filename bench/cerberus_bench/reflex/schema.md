@@ -140,7 +140,7 @@ listed only where they carry meaning — every type here is directional and
 non-transitive except `CONTAINS` (transitive over `Module`/`File` nesting).
 
 | Predicate | Domain → Range | Provenance (`source`) | Tier |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | `CONTAINS` | Repository→File; File→Function\|Class\|Variable\|Chunk; Module→File\|Module; Class\|Function→Function\|Class (def-in-def) | structural + ast | 0–1 |
 | `IMPORTS` | File→File (direct only, not closure) | ast-imports | 1 |
 | `CALLS` | Function→Function | pyrefly-scip+ast | 1 |
@@ -176,6 +176,15 @@ read permitted domain/range before writing Cypher.
 parameter type inside a generic — `-> list[Foo]` does not mean the function
 returns a `Foo`). Query `type_role = 'direct'` when the claim is "returns T".
 
+Runtime evidence is per-run: each applied trace or signature artifact becomes
+its own `ReflexEvidence` node (digest-keyed) and its edges are keyed by that
+evidence ID, so observations from different workloads coexist on one
+revision. `ReflexRevision.runtime_status` is revision-level and
+last-write-wins — it reports the most recently applied trace artifact, which
+for mixed runs (a clean run plus a partial or failed one) can differ from any
+individual run's outcome. The per-run truth is each `ReflexEvidence` node's
+`runtime_status` and `unresolved_count`.
+
 ## Invariants
 
 - Node identity is compiler-derived: the SCIP definition decides
@@ -198,6 +207,7 @@ returns a `Foo`). Query `type_role = 'direct'` when the claim is "returns T".
        collect(DISTINCT r.source) AS sources
   RETURN f.name AS caller, e.qualified_name AS callee, line, col, sources
   ```
+
 - `REFERENCES`/`REFERENCES_EXTERNAL` cover non-call occurrences only — call
   sites belong to `CALLS`/`CALLS_EXTERNAL`. Module- and class-level
   occurrences are out of scope (IMPORTS/DECLARES/INHERITS own those). The

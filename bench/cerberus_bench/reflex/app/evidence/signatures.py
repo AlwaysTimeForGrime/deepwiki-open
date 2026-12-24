@@ -6,11 +6,44 @@ import inspect
 import json
 import re
 from collections.abc import Callable, Mapping
-from typing import Any
+from typing import Literal, TypedDict
 
-from ...model.graph.changes import Op, SetProp, UpsertEdge
+from ...model.graph.changes import Op, RemoveProp, SetProp, UpsertEdge
 from ...ports.graph.reader import GraphReader
+from ..pipeline.working_graph import GraphView
 from .binding import evidence_record, require_revision, working_copy
+from .validate import validate_signatures_artifact
+
+type Verdict = Literal[
+    "OK", "POSITIONAL", "KEYWORD", "MULTI_VALUE", "UNVERIFIABLE"
+]
+type Partial[T] = T | None
+type PropMap = Mapping[str, object]
+
+
+class _ArityRow(TypedDict):
+    star_args: object
+    arg_count: object
+    kw_names: object
+    r_arity: object
+    r_params: object
+    r_n_defaults: object
+    r_kwonly: object
+    r_kwonly_required: object
+    r_vararg: object
+    r_varkw: object
+    r_posonly: object
+    r_sig_spec: object
+    arity: object
+    n_defaults: object
+    vararg: object
+    varkw: object
+    params: object
+    kwonly: object
+    kwonly_required: object
+    posonly: object
+    sig_spec: object
+
 
 _ALLOWED_PROPS = frozenset(
     "runtime_" + name
@@ -42,14 +75,51 @@ _KIND = {
 _ANY_DEFAULT = object()
 
 
-def _signature_from_spec(spec_json: str) -> inspect.Signature | None:
+def _exact_int(value: object) -> Partial[int]:
+    return value if type(value) is int else None
+
+
+def _str_list(value: object) -> Partial[list[str]]:
+    if not isinstance(value, (list, tuple)) or any(
+        not isinstance(item, str) for item in value
+    ):
+        return None
+    return list(value)
+
+
+def _optional_str_list(value: object) -> Partial[list[str]]:
+    return [] if value is None else _str_list(value)
+
+
+def _call_site(row: _ArityRow) -> Partial[tuple[int, list[str]]]:
+    arg_count = _exact_int(row["arg_count"])
+    if arg_count is None or arg_count < 0:
+        return None
+    raw_kws = row["kw_names"]
+    if raw_kws is None:
+        return arg_count, []
+    if not isinstance(raw_kws, (list, tuple)) or any(
+        key is not None and not isinstance(key, str) for key in raw_kws
+    ):
+        return None
+    return arg_count, [key for key in raw_kws if isinstance(key, str) and key]
+
+
+def _signature_from_spec(spec_json: object) -> Partial[inspect.Signature]:
+    if not isinstance(spec_json, str):
+        return None
     try:
         entries = json.loads(spec_json)
     except (TypeError, ValueError):
         return None
+    if not isinstance(entries, list):
+        return None
     params = []
     for entry in entries:
-        kind = _KIND.get(entry.get("kind"))
+        if not isinstance(entry, Mapping):
+            return None
+        kind_key = entry.get("kind")
+        kind = _KIND.get(kind_key) if isinstance(kind_key, str) else None
         name = entry.get("name")
         if kind is None or not isinstance(name, str):
             return None
@@ -74,7 +144,9 @@ def _signature_from_spec(spec_json: str) -> inspect.Signature | None:
         return None
 
 
-def _bind_verdict(sig: inspect.Signature, arg_count: int, kws: list[str]) -> str:
+def _bind_verdict(
+    sig: inspect.Signature, arg_count: int, kws: list[str]
+) -> Verdict:
     try:
         sig.bind(*([None] * arg_count), **{key: None for key in kws})
     except TypeError as exc:
@@ -97,34 +169,78 @@ def _bind_verdict(sig: inspect.Signature, arg_count: int, kws: list[str]) -> str
     return "OK"
 
 
-def _classify_legacy(row: Mapping[str, Any]) -> str:
-    if row["star_args"] or row["posonly"]:
+def _classify_legacy(row: _ArityRow) -> Verdict:
+    if row["star_args"]:
         return "UNVERIFIABLE"
+    site = _call_site(row)
+    if site is None:
+        return "UNVERIFIABLE"
+    arg_count, kws = site
+
     use_runtime = row["r_arity"] is not None
-    arity = row["r_arity"] if use_runtime else row["arity"]
-    if arity is None:
+    arity = _exact_int(row["r_arity"] if use_runtime else row["arity"])
+    if arity is None or arity < 0:
         return "UNVERIFIABLE"
-    n_defaults = (
-        row["r_n_defaults"] if use_runtime else row["n_defaults"]
-    ) or 0
-    vararg = row["r_vararg"] if use_runtime else row["vararg"]
-    varkw = row["r_varkw"] if use_runtime else row["varkw"]
-    params = list(row["r_params"] if use_runtime else (row["params"] or []))
-    kwonly = set((row["r_kwonly"] if use_runtime else row["kwonly"]) or [])
-    kwonly_required = set(
-        (
-            row["r_kwonly_required"]
-            if use_runtime
-            else row["kwonly_required"]
-        )
-        or []
-    )
-    kws = [key for key in (row["kw_names"] or []) if key]
-    kw_positional = [key for key in kws if key in params]
+    params = _str_list(row["r_params"] if use_runtime else row["params"])
+    if params is None or len(params) != arity:
+        return "UNVERIFIABLE"
+
+    if use_runtime:
+        # Partial runtime signatures missing any arity/keyword field cannot be
+        # safely reconciled without guessing defaults; treat as unverifiable.
+        posonly = _exact_int(row["r_posonly"])
+        n_defaults = _exact_int(row["r_n_defaults"])
+        vararg = row["r_vararg"]
+        varkw = row["r_varkw"]
+        raw_kwonly = _str_list(row["r_kwonly"])
+        raw_kwonly_req = _str_list(row["r_kwonly_required"])
+        if (
+            posonly is None
+            or n_defaults is None
+            or type(vararg) is not bool
+            or type(varkw) is not bool
+            or raw_kwonly is None
+            or raw_kwonly_req is None
+        ):
+            return "UNVERIFIABLE"
+        kwonly = set(raw_kwonly)
+        kwonly_required = set(raw_kwonly_req)
+    else:
+        raw_posonly = row["posonly"]
+        posonly = 0 if raw_posonly is None else _exact_int(raw_posonly)
+        if posonly is None or posonly:
+            # Flat static ``posonly`` cannot be reconciled with stub params.
+            return "UNVERIFIABLE"
+        raw_n_defaults = row["n_defaults"]
+        n_defaults = 0 if raw_n_defaults is None else _exact_int(raw_n_defaults)
+        if n_defaults is None:
+            return "UNVERIFIABLE"
+        vararg = bool(row["vararg"])
+        varkw = bool(row["varkw"])
+        raw_kwonly = _optional_str_list(row["kwonly"])
+        raw_kwonly_req = _optional_str_list(row["kwonly_required"])
+        if raw_kwonly is None or raw_kwonly_req is None:
+            return "UNVERIFIABLE"
+        kwonly = set(raw_kwonly)
+        kwonly_required = set(raw_kwonly_req)
+
+    if not (0 <= n_defaults <= arity) or not (0 <= posonly <= len(params)):
+        return "UNVERIFIABLE"
+
+    # Positional-only parameters reject keyword binding outright — unless the
+    # callee accepts ``**kwargs``, in which case the keyword is absorbed into
+    # it (``f(a, /, **kw)`` called as ``f(1, a=2)`` is valid). They also
+    # cannot collide with a positional slot the way pos-or-kw names can.
+    posonly_names = set(params[:posonly]) if posonly else set()
+    if not varkw and posonly_names & set(kws):
+        return "KEYWORD"
+    kw_positional = [
+        key for key in kws if key in params and key not in posonly_names
+    ]
     for key in kw_positional:
-        if row["arg_count"] > params.index(key):
+        if arg_count > params.index(key):
             return "MULTI_VALUE"
-    effective_pos = row["arg_count"] + len(kw_positional)
+    effective_pos = arg_count + len(kw_positional)
     pos_min = arity - n_defaults
     pos_max = arity if not vararg else 10**9
     if not (pos_min <= effective_pos <= pos_max):
@@ -137,20 +253,23 @@ def _classify_legacy(row: Mapping[str, Any]) -> str:
     return "OK"
 
 
-def _classify_row(row: Mapping[str, Any]) -> str:
+def _classify_row(row: _ArityRow) -> Verdict:
     if row["star_args"]:
         return "UNVERIFIABLE"
+    site = _call_site(row)
+    if site is None:
+        return "UNVERIFIABLE"
+    arg_count, kws = site
     use_runtime = row["r_arity"] is not None
     spec_json = row["r_sig_spec"] if use_runtime else row["sig_spec"]
     if spec_json:
         sig = _signature_from_spec(spec_json)
         if sig is not None:
-            kws = [key for key in (row["kw_names"] or []) if key]
-            return _bind_verdict(sig, row["arg_count"], kws)
+            return _bind_verdict(sig, arg_count, kws)
     return _classify_legacy(row)
 
 
-def _arity_row(edge_props: Mapping[str, Any], callee: Mapping[str, Any]) -> dict[str, Any]:
+def _arity_row(edge_props: PropMap, callee: PropMap) -> _ArityRow:
     return {
         "star_args": edge_props.get("star_args"),
         "arg_count": edge_props.get("arg_count"),
@@ -162,6 +281,7 @@ def _arity_row(edge_props: Mapping[str, Any], callee: Mapping[str, Any]) -> dict
         "r_kwonly_required": callee.get("runtime_kwonly_required"),
         "r_vararg": callee.get("runtime_vararg"),
         "r_varkw": callee.get("runtime_varkw"),
+        "r_posonly": callee.get("runtime_posonly"),
         "r_sig_spec": callee.get("runtime_sig_spec"),
         "arity": callee.get("arity"),
         "n_defaults": callee.get("n_defaults"),
@@ -175,7 +295,7 @@ def _arity_row(edge_props: Mapping[str, Any], callee: Mapping[str, Any]) -> dict
     }
 
 
-def audit_arity(view: Any) -> Any:
+def audit_arity[G: GraphReader](view: G) -> GraphView:
     """Classify and stamp ``arity_check`` on reachable call edges."""
     working = working_copy(view)
     ops: list[Op] = []
@@ -201,33 +321,46 @@ def audit_arity(view: Any) -> Any:
     return working.apply(*ops)
 
 
-def apply_signatures(
+def apply_signatures[R](
     view: GraphReader,
-    artifact: Mapping[str, Any],
+    artifact: PropMap,
     *,
-    arity_audit: Callable[[Any], Any] | None = None,
-    scratch_driver_factory: Any = None,
-    legacy_bridge: Any = None,
-) -> Any:
+    arity_audit: Callable[[GraphView], R] | None = None,
+    scratch_driver_factory: object = None,
+    legacy_bridge: object = None,
+) -> GraphView | R:
     """Stamp runtime signature facts and rerun the arity audit."""
     # The audit is a pure graph transformation over the application-owned
     # working copy; no scratch database or executor is needed. Accept the
     # scratch wiring keywords for composition compatibility.
     del scratch_driver_factory, legacy_bridge
     working = working_copy(view)
+    validate_signatures_artifact(artifact)
     require_revision(working, artifact)
+    signatures_raw = artifact["signatures"]
+    if not isinstance(signatures_raw, Mapping):
+        raise ValueError("invalid evidence artifact: 'signatures' must be an object")
     record = evidence_record("signatures", artifact)
     ops: list[Op] = [record]
     for key, node in working.nodes().items():
         name = node.props.get("qualified_name")
         if (
             not node.labels & {"ExternalClass", "ExternalFunction"}
-            or name not in artifact["signatures"]
+            or not isinstance(name, str)
+            or name not in signatures_raw
         ):
             continue
-        signature = artifact["signatures"][name]
+        signature = signatures_raw[name]
+        if not isinstance(signature, Mapping):
+            raise ValueError(
+                f"invalid evidence artifact: signature for {name!r} must be a property object"
+            )
+        # A missing field clears any value stamped by an earlier capture —
+        # SetProp(None) would leave a null property behind instead.
         ops.extend(
-            SetProp(key, prop, signature.get(prop))
+            SetProp(key, prop, signature[prop])
+            if prop in signature and signature[prop] is not None
+            else RemoveProp(key, prop)
             for prop in sorted(_ALLOWED_PROPS)
         )
         ops.append(SetProp(key, "runtime_source", "inspect"))
