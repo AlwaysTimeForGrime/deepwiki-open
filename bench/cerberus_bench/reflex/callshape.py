@@ -21,8 +21,9 @@ from __future__ import annotations
 import argparse
 import ast
 import os
+from collections.abc import Sequence
 from pathlib import Path
-from typing import Any
+from typing import ReadOnly, TypedDict
 
 from ._neo4j import open_driver, single_int
 from .ports.cypher.session import GraphDriver
@@ -79,7 +80,22 @@ def receiver_kind(func: ast.expr) -> str:
     return type(func).__name__.lower()
 
 
-def call_shapes(tree: ast.AST) -> dict[tuple[int, int], dict[str, object]]:
+class CallShape(TypedDict):
+    arg_count: ReadOnly[int]
+    kw_count: ReadOnly[int]
+    kw_names: ReadOnly[Sequence[str]]
+    star_args: ReadOnly[bool]
+    receiver_kind: ReadOnly[str]
+
+
+class ShapeRow(CallShape):
+    path: ReadOnly[str]
+    caller_line: ReadOnly[int]
+    call_line: ReadOnly[int]
+    call_col: ReadOnly[int]
+
+
+def call_shapes(tree: ast.AST) -> dict[tuple[int, int], CallShape]:
     """Map ``(line, callee-column)`` to call-shape facts for one file.
 
     The column convention matches ``calls.py``: for attribute calls the
@@ -91,7 +107,7 @@ def call_shapes(tree: ast.AST) -> dict[tuple[int, int], dict[str, object]]:
     Returns:
         Dict keyed by ``(lineno, col)`` of the callee token.
     """
-    shapes: dict[tuple[int, int], dict[str, object]] = {}
+    shapes: dict[tuple[int, int], CallShape] = {}
     for node in ast.walk(tree):
         if not isinstance(node, ast.Call):
             continue
@@ -112,9 +128,9 @@ def call_shapes(tree: ast.AST) -> dict[tuple[int, int], dict[str, object]]:
     return shapes
 
 
-def shape_rows(root: Path) -> list[dict[str, Any]]:
+def shape_rows(root: Path) -> list[ShapeRow]:
     """Compute the rows consumed by ``CALLSHAPE_UPDATE`` for one root."""
-    rows = []
+    rows: list[ShapeRow] = []
     for py in iter_python_files(root):
         tree = parse_python_ast(py)
         if tree is None:
@@ -139,7 +155,11 @@ def shape_rows(root: Path) -> list[dict[str, Any]]:
                     # position encoding (see positions.py); edges store the
                     # SCIP-side value, which coincides here.
                     "call_col": col,
-                    **shape,
+                    "arg_count": shape["arg_count"],
+                    "kw_count": shape["kw_count"],
+                    "kw_names": shape["kw_names"],
+                    "star_args": shape["star_args"],
+                    "receiver_kind": shape["receiver_kind"],
                 }
             )
     return rows

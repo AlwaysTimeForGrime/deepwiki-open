@@ -26,13 +26,6 @@ from cerberus_bench.reflex.ports.graph.reader import GraphReader
 from cerberus_bench.reflex.ports.pipeline.stage import Stage
 
 _CALL_TYPES = frozenset({"CALLS", "CALLS_EXTERNAL"})
-_SHAPE_PROPS = (
-    "arg_count",
-    "kw_count",
-    "kw_names",
-    "star_args",
-    "receiver_kind",
-)
 
 
 def _prop_eq(props: Mapping[str, object], name: str, value: object) -> bool:
@@ -74,7 +67,13 @@ class DeriveCallShapes(Stage):
 
         ops: list[Op] = []
         for row in rows:
-            shape = {prop: row[prop] for prop in _SHAPE_PROPS}
+            shape = {
+                "arg_count": row["arg_count"],
+                "kw_count": row["kw_count"],
+                "kw_names": row["kw_names"],
+                "star_args": row["star_args"],
+                "receiver_kind": row["receiver_kind"],
+            }
             for start in callers.get((row["path"], row["caller_line"]), []):
                 for edge_key, edge in call_edges.get(start, []):
                     if not (

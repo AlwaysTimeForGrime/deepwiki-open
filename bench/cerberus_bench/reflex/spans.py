@@ -10,7 +10,7 @@ from __future__ import annotations
 import argparse
 import ast
 from pathlib import Path
-from typing import Any
+from typing import ReadOnly, TypedDict
 
 from ._neo4j import open_driver, single_int
 from .helpers.sources import is_def_node, iter_python_files, parse_python_ast
@@ -26,13 +26,19 @@ RETURN count(f) AS n
 """
 
 
-def span_rows(root: Path) -> list[dict[str, Any]]:
+class SpanRow(TypedDict):
+    path: ReadOnly[str]
+    line: ReadOnly[int]
+    end: ReadOnly[int]
+
+
+def span_rows(root: Path) -> list[SpanRow]:
     """Compute ``{path, line, end}`` for every def/class under ``root``.
 
     Pure AST walk — no database access — shared by the CLI writer and the
     graph-view stage.
     """
-    rows: list[dict[str, Any]] = []
+    rows: list[SpanRow] = []
     for path in iter_python_files(root):
         tree = parse_python_ast(path)
         if tree is None:
