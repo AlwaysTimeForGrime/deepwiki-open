@@ -3,12 +3,7 @@
 from __future__ import annotations
 
 import ast
-import json
-import shutil
-import subprocess
-import sys
 from pathlib import Path
-from textwrap import dedent
 from typing import assert_type
 
 from cerberus_bench.reflex.callshape import ShapeRow, shape_rows
@@ -16,45 +11,7 @@ from cerberus_bench.reflex.cpg import _type_match
 from cerberus_bench.reflex.helpers.cpg import ContainRow, EvalRow, TypeRole, _type_refs
 from cerberus_bench.reflex.spans import SpanRow, span_rows
 
-_BENCH = Path(__file__).resolve().parents[1]
-
-
-def _check_typing(
-    tmp_path: Path, control: str, rejected: tuple[tuple[str, str], ...]
-) -> None:
-    checker = shutil.which("pyrefly", path=str(Path(sys.executable).parent))
-    assert checker is not None, "Run the typing probes with the bench dev dependencies"
-    probe = tmp_path / "probe.py"
-    control = dedent(control).strip() + "\n"
-    command = [
-        checker,
-        "check",
-        "--threads",
-        "1",
-        "--config",
-        str(_BENCH / "pyrefly.toml"),
-        "--output-format",
-        "json",
-        str(probe),
-    ]
-    probe.write_text(control, encoding="utf-8")
-    passed = subprocess.run(command, cwd=_BENCH, capture_output=True, text=True, check=False)
-    assert passed.returncode == 0, passed.stdout + passed.stderr
-
-    probe.write_text(
-        control + "".join(f"{line}\n" for line, _ in rejected), encoding="utf-8"
-    )
-    failed = subprocess.run(command, cwd=_BENCH, capture_output=True, text=True, check=False)
-    assert failed.returncode == 1, failed.stdout + failed.stderr
-    diagnostics = json.loads(failed.stdout)["errors"]
-    assert {
-        (Path(diagnostic["path"]).name, diagnostic["line"], diagnostic["name"])
-        for diagnostic in diagnostics
-        if diagnostic["severity"] == "error"
-    } == {
-        (probe.name, len(control.splitlines()) + index, code)
-        for index, (_, code) in enumerate(rejected, start=1)
-    }
+from support.typing_probe import check_typing
 
 
 def test_ast_rows_preserve_runtime_payloads(tmp_path: Path) -> None:
@@ -83,7 +40,7 @@ def test_ast_rows_preserve_runtime_payloads(tmp_path: Path) -> None:
 
 
 def test_ast_row_views_reject_mutations(tmp_path: Path) -> None:
-    _check_typing(
+    check_typing(
         tmp_path,
         """
         from pathlib import Path
@@ -103,7 +60,7 @@ def test_ast_row_views_reject_mutations(tmp_path: Path) -> None:
 
 
 def test_arity_verdict_excludes_unknown_values(tmp_path: Path) -> None:
-    _check_typing(
+    check_typing(
         tmp_path,
         """
         from cerberus_bench.reflex.app.evidence.signatures import Verdict
@@ -186,7 +143,7 @@ def test_cpg_containment_row_and_type_roles() -> None:
 
 
 def test_cpg_discriminators_exclude_unknown_values(tmp_path: Path) -> None:
-    _check_typing(
+    check_typing(
         tmp_path,
         """
         from cerberus_bench.reflex.helpers.cpg import DefLabel, TypeNodeLabel, TypeRole
@@ -203,7 +160,7 @@ def test_cpg_discriminators_exclude_unknown_values(tmp_path: Path) -> None:
 
 
 def test_query_status_excludes_unknown_values(tmp_path: Path) -> None:
-    _check_typing(
+    check_typing(
         tmp_path,
         """
         from cerberus_bench.reflex.workspace import QueryOutcome, QueryStatus

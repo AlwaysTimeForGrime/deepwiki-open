@@ -411,7 +411,7 @@ SUPPORTED_IMPORTS = {
         "emit_ops_cypher25",
         "emit_snapshot_cypher25",
     },
-    "cerberus_bench.reflex.cypher.idents": {"safe_cypher_ident"},
+    "cerberus_bench.reflex.cypher.idents": {"CypherIdent", "safe_cypher_ident"},
     "cerberus_bench.reflex.cypher.statement": {
         "CompiledCheck",
         "CompiledStatement",

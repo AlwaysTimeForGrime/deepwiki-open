@@ -15,10 +15,10 @@ from __future__ import annotations
 
 import argparse
 from pathlib import Path
-from typing import Any
+from typing import Any, LiteralString
 
 from ._neo4j import open_driver
-from .cypher.idents import safe_cypher_ident
+from .cypher.idents import CypherIdent, safe_cypher_ident
 from .ports.cypher.session import GraphDriver, GraphSession
 from .helpers.sources import read_python_source
 from .helpers.verify import (
@@ -27,6 +27,42 @@ from .helpers.verify import (
     module_of,
     package_of,
 )
+
+
+_IMPORTS_QUERY: LiteralString = """
+        MATCH (a:File)-[r:IMPORTS]->(b:File)
+        RETURN a.path AS src, b.path AS dst
+    """
+
+_CHUNKS_QUERY: LiteralString = """
+        MATCH (c:Chunk)-[r:CHUNK_OF]->(f:Function)
+        RETURN elementId(r) AS rid, c.path AS path, c.start_line AS cs, c.end_line AS ce,
+               f.path AS function_path, f.line_number AS fl, f.end_line AS fe,
+               r.overlap_lines AS recorded_overlap
+    """
+
+_STAMP_IMPORTS: LiteralString = """
+                    UNWIND $rows AS row
+                    MATCH (a:File {path: row.src})-[r:IMPORTS]->(b:File {path: row.dst})
+                    SET r.reflex_verified = row.ok, r.reflex_method = 'ast-import',
+                        r.reflex_iter = $it
+                """
+
+_STAMP_CHUNKS: LiteralString = """
+                    UNWIND $rows AS row
+                    MATCH ()-[r:CHUNK_OF]->() WHERE elementId(r) = row.rid
+                    SET r.reflex_verified = row.ok, r.reflex_method = 'span',
+                        r.reflex_iter = $it
+                """
+
+_STAMP_TYPED_PROPS: LiteralString = """
+                        UNWIND $rows AS row
+                        MATCH ()-[r]->() WHERE elementId(r) = row.rid
+                        SET r.reflex_verified = false, r.reflex_method = 'typed-prop',
+                            r.reflex_iter = $it,
+                            r.reflex_violation = row.rel_type + '.' + row.prop
+                            + ' expected ' + row.expected
+                        """
 
 
 def check_imports(
@@ -47,13 +83,7 @@ def check_imports(
         List of dicts with ``src``, ``dst``, and ``ok`` keys, where ``ok``
         indicates the import is corroborated by the AST.
     """
-    rows = [
-        dict(r)
-        for r in session.run("""
-        MATCH (a:File)-[r:IMPORTS]->(b:File)
-        RETURN a.path AS src, b.path AS dst
-    """)
-    ]
+    rows = [dict(r) for r in session.run(_IMPORTS_QUERY)]
     results = []
     for row in rows:
         src, dst = Path(row["src"]), Path(row["dst"])
@@ -75,6 +105,33 @@ def check_imports(
     return results
 
 
+def _typed_prop_violation_query(
+    safe_rel: CypherIdent, safe_prop: CypherIdent, cypher_type: str, *, sample: bool = False
+) -> str:
+    where = f"WHERE NOT (r.{safe_prop} IS :: {cypher_type} NOT NULL)"
+    if not sample:
+        return f"""
+                MATCH ()-[r:`{safe_rel}`]->()
+                {where}
+                RETURN count(r) AS total
+                """
+    return f"""
+                MATCH (a)-[r:`{safe_rel}`]->(b)
+                {where}
+                RETURN elementId(r) AS rid
+                ORDER BY coalesce(a.path, a.qualified_name, a.name, ''),
+                         coalesce(a.line_number, 0),
+                         coalesce(a.occurrence_index, 0),
+                         coalesce(b.path, b.qualified_name, b.name, ''),
+                         coalesce(b.line_number, 0),
+                         coalesce(b.occurrence_index, 0),
+                         coalesce(r.line_number, 0),
+                         coalesce(r.call_col, 0),
+                         coalesce(r.source, '')
+                LIMIT 100
+                """
+
+
 def count_typed_props(session: GraphSession) -> dict[tuple[str, str], int]:
     """Return total required-property violation counts per ``(rel_type, prop)``."""
     totals: dict[tuple[str, str], int] = {}
@@ -83,11 +140,7 @@ def count_typed_props(session: GraphSession) -> dict[tuple[str, str], int]:
         for prop, cypher_type in props.items():
             safe_prop = safe_cypher_ident(prop)
             rec = session.run(
-                f"""
-                MATCH ()-[r:`{safe_rel}`]->()
-                WHERE NOT (r.{safe_prop} IS :: {cypher_type} NOT NULL)
-                RETURN count(r) AS total
-                """
+                _typed_prop_violation_query(safe_rel, safe_prop, cypher_type)
             ).single()
             count = int(rec["total"]) if rec is not None and rec["total"] is not None else 0
             if count:
@@ -116,21 +169,7 @@ def check_typed_props(session: GraphSession) -> list[dict[str, object]]:
         for prop, cypher_type in props.items():
             safe_prop = safe_cypher_ident(prop)
             for r in session.run(
-                f"""
-                MATCH (a)-[r:`{safe_rel}`]->(b)
-                WHERE NOT (r.{safe_prop} IS :: {cypher_type} NOT NULL)
-                RETURN elementId(r) AS rid
-                ORDER BY coalesce(a.path, a.qualified_name, a.name, ''),
-                         coalesce(a.line_number, 0),
-                         coalesce(a.occurrence_index, 0),
-                         coalesce(b.path, b.qualified_name, b.name, ''),
-                         coalesce(b.line_number, 0),
-                         coalesce(b.occurrence_index, 0),
-                         coalesce(r.line_number, 0),
-                         coalesce(r.call_col, 0),
-                         coalesce(r.source, '')
-                LIMIT 100
-                """
+                _typed_prop_violation_query(safe_rel, safe_prop, cypher_type, sample=True)
             ):
                 violations.append(
                     {
@@ -156,15 +195,7 @@ def check_chunks(session: GraphSession) -> list[dict[str, Any]]:
         List of dicts with ``rid`` (relationship element id), ``ok`` (valid
         overlap), and ``fully_contains`` (function span inside chunk span).
     """
-    rows = [
-        dict(r)
-        for r in session.run("""
-        MATCH (c:Chunk)-[r:CHUNK_OF]->(f:Function)
-        RETURN elementId(r) AS rid, c.path AS path, c.start_line AS cs, c.end_line AS ce,
-               f.path AS function_path, f.line_number AS fl, f.end_line AS fe,
-               r.overlap_lines AS recorded_overlap
-    """)
-    ]
+    rows = [dict(r) for r in session.run(_CHUNKS_QUERY)]
     results = []
     for row in rows:
         start, end = row["cs"], row["ce"]
@@ -236,35 +267,18 @@ def main(argv: list[str] | None = None, *, graph_driver: GraphDriver | None = No
         if args.write:
             with driver.session(database="neo4j") as s:
                 s.run(
-                    """
-                    UNWIND $rows AS row
-                    MATCH (a:File {path: row.src})-[r:IMPORTS]->(b:File {path: row.dst})
-                    SET r.reflex_verified = row.ok, r.reflex_method = 'ast-import',
-                        r.reflex_iter = $it
-                """,
+                    _STAMP_IMPORTS,
                     rows=imports,
                     it=args.iter,
                 ).consume()
                 s.run(
-                    """
-                    UNWIND $rows AS row
-                    MATCH ()-[r:CHUNK_OF]->() WHERE elementId(r) = row.rid
-                    SET r.reflex_verified = row.ok, r.reflex_method = 'span',
-                        r.reflex_iter = $it
-                """,
+                    _STAMP_CHUNKS,
                     rows=chunks,
                     it=args.iter,
                 ).consume()
                 if typed_bad:
                     s.run(
-                        """
-                        UNWIND $rows AS row
-                        MATCH ()-[r]->() WHERE elementId(r) = row.rid
-                        SET r.reflex_verified = false, r.reflex_method = 'typed-prop',
-                            r.reflex_iter = $it,
-                            r.reflex_violation = row.rel_type + '.' + row.prop
-                            + ' expected ' + row.expected
-                        """,
+                        _STAMP_TYPED_PROPS,
                         rows=typed_bad,
                         it=args.iter,
                     ).consume()

@@ -10,14 +10,14 @@ from __future__ import annotations
 import argparse
 import ast
 from pathlib import Path
-from typing import ReadOnly, TypedDict
+from typing import LiteralString, ReadOnly, TypedDict
 
 from ._neo4j import open_driver, single_int
 from .helpers.sources import is_def_node, iter_python_files, parse_python_ast
 from .paths import REPO
 
 # Matches Function/Class nodes by (path, line_number) and stamps end_line.
-SPAN_UPDATE = """
+SPAN_UPDATE: LiteralString = """
 UNWIND $rows AS row
 MATCH (f) WHERE (f:Function OR f:Class) AND f.path = row.path
        AND f.line_number = row.line

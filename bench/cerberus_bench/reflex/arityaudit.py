@@ -31,13 +31,13 @@ import re
 from collections import Counter
 from collections.abc import Mapping
 
-from typing import Any
+from typing import Any, LiteralString
 
 from neo4j import GraphDatabase, Record
 
 from .app.evidence.signatures import Verdict
 
-QUERY = """
+QUERY: LiteralString = """
 MATCH (a:Function)-[r]->(b)
 WHERE type(r) IN ['CALLS', 'CALLS_EXTERNAL'] AND r.arg_count IS NOT NULL
 RETURN elementId(r) AS edge_id, a.path AS caller_path, a.line_number AS caller_line,

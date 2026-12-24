@@ -18,7 +18,7 @@ import re
 from collections import defaultdict
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import Any, LiteralString
 
 from ._neo4j import open_driver, single_int
 from .helpers.sources import is_fn_node, parse_python_ast
@@ -118,13 +118,13 @@ def call_sites(tree: ast.AST) -> set[tuple[int, int]]:
 
 
 # Module-level so the graph-view stage and tests share the write shape.
-CALLS_DELETE = """
+CALLS_DELETE: LiteralString = """
 MATCH (a:Function)-[r:CALLS]->()
 WHERE a.path STARTS WITH $root
 DELETE r
 """
 
-CALLS_MERGE = """
+CALLS_MERGE: LiteralString = """
 UNWIND $rows AS row
 MATCH (a:Function {path: row.caller_path, line_number: row.caller_line,
                    name: row.caller_name})
