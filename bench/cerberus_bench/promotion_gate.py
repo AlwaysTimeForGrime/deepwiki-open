@@ -7,11 +7,11 @@ import hashlib
 import json
 import math
 from pathlib import Path
-from typing import Literal, NoReturn, TypedDict, cast
+from typing import Literal, NoReturn, TypedDict, assert_never, cast
 
 
-MetricDirection = Literal["maximize", "minimize"]
-GateStatus = Literal["PASS", "FAIL", "INCONCLUSIVE"]
+type MetricDirection = Literal["maximize", "minimize"]
+type GateStatus = Literal["PASS", "FAIL", "INCONCLUSIVE"]
 
 
 class BootstrapConfig(TypedDict):
@@ -148,16 +148,10 @@ def load_promotion_policy(path: Path) -> PromotionPolicy:
             {"direction", "minimum_improvement", "maximum_regression"},
             f"metrics.{name}",
         )
-        direction = rule["direction"]
-        if not isinstance(direction, str) or direction not in {
-            "maximize",
-            "minimize",
-        }:
-            raise ValueError(
-                f"metrics.{name}.direction must be 'maximize' or 'minimize'."
-            )
         metrics[name] = {
-            "direction": direction,
+            "direction": _parse_direction(
+                rule["direction"], f"metrics.{name}.direction"
+            ),
             "minimum_improvement": _nonnegative_number(
                 rule["minimum_improvement"], f"metrics.{name}.minimum_improvement"
             ),
@@ -191,6 +185,91 @@ def load_promotion_policy(path: Path) -> PromotionPolicy:
     }
 
 
+def _parse_direction(value: object, label: str) -> MetricDirection:
+    if value == "maximize":
+        return "maximize"
+    if value == "minimize":
+        return "minimize"
+    raise ValueError(f"{label} must be 'maximize' or 'minimize'.")
+
+
+def _threshold_status(
+    *,
+    minimum_improvement: float,
+    maximum_regression: float,
+    lower: float,
+    upper: float,
+) -> GateStatus:
+    if lower >= minimum_improvement:
+        return "PASS"
+    if upper < -maximum_regression:
+        return "FAIL"
+    return "INCONCLUSIVE"
+
+
+def _evaluate_metric(
+    rule: MetricRule, values: Mapping[str, float], name: str
+) -> MetricDecision:
+    lower = values.get("effect.ci_lower")
+    upper = values.get("effect.ci_upper")
+    if (
+        isinstance(lower, bool)
+        or isinstance(upper, bool)
+        or not isinstance(lower, (int, float))
+        or not isinstance(upper, (int, float))
+        or not math.isfinite(lower)
+        or not math.isfinite(upper)
+        or lower > upper
+    ):
+        raise ValueError(f"Metric {name} has invalid effect interval bounds.")
+
+    direction = rule["direction"]
+    # Upstream comparison intervals are already direction-aligned (positive = better),
+    # so both directions apply the same threshold rule after exhaustive dispatch.
+    match direction:
+        case "maximize":
+            status = _threshold_status(
+                minimum_improvement=rule["minimum_improvement"],
+                maximum_regression=rule["maximum_regression"],
+                lower=float(lower),
+                upper=float(upper),
+            )
+        case "minimize":
+            status = _threshold_status(
+                minimum_improvement=rule["minimum_improvement"],
+                maximum_regression=rule["maximum_regression"],
+                lower=float(lower),
+                upper=float(upper),
+            )
+        case _:
+            assert_never(direction)
+
+    return {
+        "status": status,
+        "direction": direction,
+        "minimum_improvement": rule["minimum_improvement"],
+        "maximum_regression": rule["maximum_regression"],
+        "effect_ci_lower": float(lower),
+        "effect_ci_upper": float(upper),
+    }
+
+
+def _aggregate_status(results: Mapping[str, MetricDecision]) -> GateStatus:
+    overall: GateStatus = "PASS"
+    for decision in results.values():
+        status = decision["status"]
+        match status:
+            case "FAIL":
+                return "FAIL"
+            case "INCONCLUSIVE":
+                overall = "INCONCLUSIVE"
+            case "PASS":
+                pass
+            case _:
+                assert_never(status)
+    return overall
+
+
 def evaluate_promotion_gate(
     policy: PromotionPolicy,
     comparison: Mapping[str, Mapping[str, float]],
@@ -206,48 +285,12 @@ def evaluate_promotion_gate(
             f"unexpected={sorted(expected - observed)}."
         )
 
-    metric_results: dict[str, MetricDecision] = {}
-    for name in sorted(rules):
-        rule = rules[name]
-        values = comparison[name]
-        lower = values.get("effect.ci_lower")
-        upper = values.get("effect.ci_upper")
-        if (
-            isinstance(lower, bool)
-            or isinstance(upper, bool)
-            or not isinstance(lower, (int, float))
-            or not isinstance(upper, (int, float))
-            or not math.isfinite(lower)
-            or not math.isfinite(upper)
-            or lower > upper
-        ):
-            raise ValueError(f"Metric {name} has invalid effect interval bounds.")
-
-        if lower >= rule["minimum_improvement"]:
-            status: GateStatus = "PASS"
-        elif upper < -rule["maximum_regression"]:
-            status = "FAIL"
-        else:
-            status = "INCONCLUSIVE"
-        metric_results[name] = {
-            "status": status,
-            "direction": rule["direction"],
-            "minimum_improvement": rule["minimum_improvement"],
-            "maximum_regression": rule["maximum_regression"],
-            "effect_ci_lower": float(lower),
-            "effect_ci_upper": float(upper),
-        }
-
-    statuses = {result["status"] for result in metric_results.values()}
-    overall: GateStatus = (
-        "FAIL"
-        if "FAIL" in statuses
-        else "INCONCLUSIVE"
-        if "INCONCLUSIVE" in statuses
-        else "PASS"
-    )
+    metric_results: dict[str, MetricDecision] = {
+        name: _evaluate_metric(rules[name], comparison[name], name)
+        for name in sorted(rules)
+    }
     return {
-        "status": overall,
+        "status": _aggregate_status(metric_results),
         "policy_sha256": policy["policy_sha256"],
         "metrics": metric_results,
     }

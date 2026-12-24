@@ -230,6 +230,74 @@ class PromotionPolicyTests(unittest.TestCase):
             )
         self.assertIsNotNone(raised.exception)
 
+    def test_gate_covers_both_directions_all_statuses_and_mixed_aggregates(
+        self,
+    ) -> None:
+        for direction in ("maximize", "minimize"):
+            policy = load_document(
+                json.dumps(
+                    policy_document(
+                        {
+                            "m": {
+                                "direction": direction,
+                                "minimum_improvement": 0.02,
+                                "maximum_regression": 0.01,
+                            }
+                        }
+                    )
+                )
+            )
+            cases = [
+                ("PASS", {"effect.ci_lower": 0.02, "effect.ci_upper": 0.04}),
+                (
+                    "INCONCLUSIVE",
+                    {"effect.ci_lower": -0.01, "effect.ci_upper": 0.05},
+                ),
+                ("FAIL", {"effect.ci_lower": -0.05, "effect.ci_upper": -0.02}),
+            ]
+            for expected_status, bounds in cases:
+                with self.subTest(direction=direction, expected=expected_status):
+                    decision = evaluate_promotion_gate(policy, {"m": bounds})
+                    self.assertEqual(decision["status"], expected_status)
+                    self.assertEqual(decision["metrics"]["m"]["status"], expected_status)
+                    self.assertEqual(decision["metrics"]["m"]["direction"], direction)
+
+        # All-PASS aggregate and FAIL+PASS (without INCONCLUSIVE) aggregate.
+        pair_policy = load_document(
+            json.dumps(
+                policy_document(
+                    {
+                        "a": {
+                            "direction": "maximize",
+                            "minimum_improvement": 0.01,
+                            "maximum_regression": 0.01,
+                        },
+                        "b": {
+                            "direction": "minimize",
+                            "minimum_improvement": 0.01,
+                            "maximum_regression": 0.01,
+                        },
+                    }
+                )
+            )
+        )
+        all_pass = evaluate_promotion_gate(
+            pair_policy,
+            {
+                "a": {"effect.ci_lower": 0.02, "effect.ci_upper": 0.04},
+                "b": {"effect.ci_lower": 0.01, "effect.ci_upper": 0.03},
+            },
+        )
+        self.assertEqual(all_pass["status"], "PASS")
+        pass_and_fail = evaluate_promotion_gate(
+            pair_policy,
+            {
+                "a": {"effect.ci_lower": 0.02, "effect.ci_upper": 0.04},
+                "b": {"effect.ci_lower": -0.04, "effect.ci_upper": -0.02},
+            },
+        )
+        self.assertEqual(pass_and_fail["status"], "FAIL")
+
 
 if __name__ == "__main__":
     _ = unittest.main()

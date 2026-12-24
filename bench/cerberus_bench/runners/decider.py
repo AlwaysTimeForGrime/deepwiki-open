@@ -11,12 +11,14 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, assert_never
 
 from .. import cost, metrics as metric_helpers, runio, stats
 from ..inspection import load_run_bundle
 from ..models import Query, RankedResult, Usage
 from ..providers.live_transports import DecisionProvider, DecisionScore
+
+type ScoringMode = Literal["pointwise", "packed"]
 
 DEFAULT_POINTWISE_PROMPT = (
     "Does this code chunk directly contain or define the target needed to"
@@ -50,13 +52,42 @@ class _ScoredCandidate:
     row: dict[str, Any]
 
 
+def _validate_mode(mode: str) -> ScoringMode:
+    if mode == "pointwise":
+        return "pointwise"
+    if mode == "packed":
+        return "packed"
+    raise ValueError(f"mode must be 'pointwise' or 'packed', got {mode!r}")
+
+
+def _effective_pack_size(mode: ScoringMode, pack_size: int | None) -> int | None:
+    match mode:
+        case "pointwise":
+            return None
+        case "packed":
+            return pack_size
+        case _:
+            assert_never(mode)
+
+
+def _default_prompt_template(mode: ScoringMode) -> str:
+    match mode:
+        case "pointwise":
+            return DEFAULT_POINTWISE_PROMPT
+        case "packed":
+            return DEFAULT_PACKED_PROMPT
+        case _:
+            assert_never(mode)
+
+
 def prompt_digest(
     mode: str, prompt_template: str, pack_size: int | None
 ) -> str:
+    validated_mode = _validate_mode(mode)
     payload = {
-        "mode": mode,
+        "mode": validated_mode,
         "prompt_template": prompt_template,
-        "pack_size": pack_size if mode == "packed" else None,
+        "pack_size": _effective_pack_size(validated_mode, pack_size),
     }
     encoded = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode(
         "utf-8"
@@ -86,7 +117,7 @@ class DeciderRunner:
         out_dir: Path,
         provider: str = "perplexity",
         model: str = "pplx-decider-v1.3",
-        mode: Literal["pointwise", "packed"] = "pointwise",
+        mode: ScoringMode = "pointwise",
         top_k: int = 100,
         pack_size: int = 25,
         min_score: float | None = None,
@@ -99,10 +130,18 @@ class DeciderRunner:
     ) -> DeciderResult:
         if decider is None:
             raise ValueError("decider requires an injected DecisionProvider")
+        validated_mode = _validate_mode(mode)
         if top_k < 1:
             raise ValueError("top_k must be positive")
-        if mode == "packed" and pack_size < 1:
-            raise ValueError("pack_size must be positive for packed mode")
+        match validated_mode:
+            case "pointwise":
+                effective_pack_size = None
+            case "packed":
+                if pack_size < 1:
+                    raise ValueError("pack_size must be positive for packed mode")
+                effective_pack_size = pack_size
+            case _:
+                assert_never(validated_mode)
         if min_score is not None and not (0.0 <= min_score <= 1.0):
             raise ValueError("min_score must be in [0.0, 1.0]")
         selected_k = tuple(k_values)
@@ -111,10 +150,10 @@ class DeciderRunner:
         selected_k = tuple(sorted(set(selected_k)))
 
         resolved_base = base_url or getattr(decider, "base_url", None)
-        template = prompt_template or (
-            DEFAULT_PACKED_PROMPT if mode == "packed" else DEFAULT_POINTWISE_PROMPT
+        template = prompt_template or _default_prompt_template(validated_mode)
+        p_digest = prompt_digest(
+            validated_mode, template, effective_pack_size
         )
-        p_digest = prompt_digest(mode, template, pack_size)
 
         parent_dir = Path(parent_run_dir)
         bundle = load_run_bundle(parent_dir)
@@ -135,9 +174,9 @@ class DeciderRunner:
                     "provider": provider,
                     "model": model,
                     "base_url": resolved_base,
-                    "mode": mode,
+                    "mode": validated_mode,
                     "top_k": top_k,
-                    "pack_size": pack_size if mode == "packed" else None,
+                    "pack_size": effective_pack_size,
                     "min_score": min_score,
                     "k_values": list(selected_k),
                     "prompt_digest": p_digest,
@@ -164,9 +203,9 @@ class DeciderRunner:
                 "dimensions": None,
             },
             "decider": {
-                "mode": mode,
+                "mode": validated_mode,
                 "top_k": top_k,
-                "pack_size": pack_size if mode == "packed" else None,
+                "pack_size": effective_pack_size,
                 "min_score": min_score,
                 "prompt_template": template,
                 "prompt_digest": p_digest,
@@ -189,7 +228,7 @@ class DeciderRunner:
                 bundle.queries,
                 bundle.ranked_by_query,
                 decider=decider,
-                mode=mode,
+                mode=validated_mode,
                 top_k=top_k,
                 pack_size=pack_size,
                 min_score=min_score,
@@ -210,7 +249,9 @@ class DeciderRunner:
                 for metric in metrics
             }
             baseline_metrics = _baseline_metrics(baseline)
-            usage = _usage(decider, provider, model, mode, decisions_out)
+            usage = _usage(
+                decider, provider, model, validated_mode, decisions_out
+            )
 
             manifest.update(
                 {
@@ -255,7 +296,9 @@ class DeciderRunner:
                 decisions=tuple(decisions_out),
             )
         except Exception as exc:
-            partial_usage = _usage(decider, provider, model, mode, decisions_out)
+            partial_usage = _usage(
+                decider, provider, model, validated_mode, decisions_out
+            )
             manifest.update(
                 {
                     "status": "failed",
@@ -277,12 +320,44 @@ class DeciderRunner:
             raise
 
 
+def _record_decision(
+    scored: list[_ScoredCandidate],
+    decisions_out: list[dict[str, Any]],
+    *,
+    query_id: str,
+    cand_idx: int,
+    pack_idx: int | None,
+    candidate: RankedResult,
+    score: DecisionScore,
+) -> None:
+    row: dict[str, Any] = {
+        "query_id": query_id,
+        "candidate_index": cand_idx,
+        "pack_index": pack_idx,
+        "tokens": score.tokens,
+    }
+    decisions_out.append(row)
+    scored.append(
+        _ScoredCandidate(
+            cand_idx=cand_idx,
+            pack_idx=pack_idx,
+            candidate=candidate,
+            decision=score,
+            row=row,
+        )
+    )
+
+
+def _score_sort_key(item: _ScoredCandidate) -> tuple[float, int]:
+    return (-item.decision.score, item.candidate.rank)
+
+
 def _score_queries(
     queries: Sequence[Query],
     ranked_by_query: Mapping[str, Sequence[RankedResult]],
     *,
     decider: DecisionProvider,
-    mode: Literal["pointwise", "packed"],
+    mode: ScoringMode,
     top_k: int,
     pack_size: int,
     min_score: float | None,
@@ -299,83 +374,69 @@ def _score_queries(
 
         scored: list[_ScoredCandidate] = []
 
-        if mode == "pointwise":
-            raw_scores = list(
-                decider.decide_pointwise(
-                    query.text,
-                    [candidate.chunk.text for candidate in candidates],
-                    prompt_template=prompt_template,
-                )
-            )
-            if len(raw_scores) != len(candidates):
-                raise ValueError(
-                    f"decider returned {len(raw_scores)} scores for"
-                    f" {len(candidates)} candidates (query {query.id!r})"
-                )
-            for index, (candidate, score) in enumerate(
-                zip(candidates, raw_scores)
-            ):
-                row: dict[str, Any] = {
-                    "query_id": query.id,
-                    "candidate_index": index,
-                    "pack_index": None,
-                    "tokens": int(score.tokens),
-                }
-                decisions_out.append(row)
-                scored.append(
-                    _ScoredCandidate(
-                        cand_idx=index,
-                        pack_idx=None,
-                        candidate=candidate,
-                        decision=score,
-                        row=row,
-                    )
-                )
-        else:
-            packs = partition_packs(candidates, pack_size)
-            flat_index = 0
-            for pack_index, pack in enumerate(packs):
-                raw_groups = list(
-                    decider.decide_packed(
+        match mode:
+            case "pointwise":
+                raw_scores = list(
+                    decider.decide_pointwise(
                         query.text,
-                        [[candidate.chunk.text for candidate in pack]],
+                        [candidate.chunk.text for candidate in candidates],
                         prompt_template=prompt_template,
                     )
                 )
-                if len(raw_groups) != 1:
+                if len(raw_scores) != len(candidates):
                     raise ValueError(
-                        f"decider returned {len(raw_groups)} groups for 1 pack"
-                        f" (query {query.id!r}, pack {pack_index})"
+                        f"decider returned {len(raw_scores)} scores for"
+                        f" {len(candidates)} candidates (query {query.id!r})"
                     )
-                scores = list(raw_groups[0])
-                if len(scores) != len(pack):
-                    raise ValueError(
-                        f"decider pack {pack_index} returned {len(scores)} scores"
-                        f" for {len(pack)} candidates (query {query.id!r})"
+                for index, (candidate, score) in enumerate(
+                    zip(candidates, raw_scores)
+                ):
+                    _record_decision(
+                        scored,
+                        decisions_out,
+                        query_id=query.id,
+                        cand_idx=index,
+                        pack_idx=None,
+                        candidate=candidate,
+                        score=score,
                     )
-                for candidate, score in zip(pack, scores):
-                    row = {
-                        "query_id": query.id,
-                        "candidate_index": flat_index,
-                        "pack_index": pack_index,
-                        "tokens": int(score.tokens),
-                    }
-                    decisions_out.append(row)
-                    scored.append(
-                        _ScoredCandidate(
+            case "packed":
+                packs = partition_packs(candidates, pack_size)
+                flat_index = 0
+                for pack_index, pack in enumerate(packs):
+                    raw_groups = list(
+                        decider.decide_packed(
+                            query.text,
+                            [[candidate.chunk.text for candidate in pack]],
+                            prompt_template=prompt_template,
+                        )
+                    )
+                    if len(raw_groups) != 1:
+                        raise ValueError(
+                            f"decider returned {len(raw_groups)} groups for 1 pack"
+                            f" (query {query.id!r}, pack {pack_index})"
+                        )
+                    scores = list(raw_groups[0])
+                    if len(scores) != len(pack):
+                        raise ValueError(
+                            f"decider pack {pack_index} returned {len(scores)} scores"
+                            f" for {len(pack)} candidates (query {query.id!r})"
+                        )
+                    for candidate, score in zip(pack, scores):
+                        _record_decision(
+                            scored,
+                            decisions_out,
+                            query_id=query.id,
                             cand_idx=flat_index,
                             pack_idx=pack_index,
                             candidate=candidate,
-                            decision=score,
-                            row=row,
+                            score=score,
                         )
-                    )
-                    flat_index += 1
+                        flat_index += 1
+            case _:
+                assert_never(mode)
 
-        reordered = sorted(
-            scored,
-            key=lambda item: (-item.decision.score, item.candidate.rank),
-        )
+        reordered = sorted(scored, key=_score_sort_key)
         next_rank = 1
         for item in reordered:
             score_value = float(item.decision.score)
@@ -416,20 +477,23 @@ def _usage(
     decider: Any,
     provider: str,
     model: str,
-    mode: Literal["pointwise", "packed"],
+    mode: ScoringMode,
     decisions: Sequence[dict[str, Any]],
 ) -> Usage:
     requests = int(getattr(decider, "requests", 0) or 0)
     if requests <= 0 and decisions:
-        if mode == "packed":
-            requests = len(
-                {
-                    (row["query_id"], row["pack_index"])
-                    for row in decisions
-                }
-            )
-        else:
-            requests = len(decisions)
+        match mode:
+            case "packed":
+                requests = len(
+                    {
+                        (row["query_id"], row["pack_index"])
+                        for row in decisions
+                    }
+                )
+            case "pointwise":
+                requests = len(decisions)
+            case _:
+                assert_never(mode)
 
     input_tokens = int(getattr(decider, "input_tokens", 0) or 0)
     if input_tokens <= 0 and decisions:
