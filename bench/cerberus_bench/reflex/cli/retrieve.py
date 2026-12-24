@@ -10,8 +10,7 @@ from typing import Any
 
 from ..adapters.relate.store import RelateStore
 from ..adapters.retrieval import LiveReranker, build_embedding_provider
-from ..app.retrieval.retrieval import attach_embeddings, search
-from ..app.evidence import revision_of
+from ..app.retrieval.retrieval import attach_embeddings, index_metadata, search
 from ..model.graph.snapshot import GraphSnapshot, SnapshotTarget
 from ..ports.graph.store import GraphStore, GraphStoreError
 
@@ -60,9 +59,8 @@ def main(
         store.publish(GraphSnapshot.from_graph(indexed), SnapshotTarget(args.target))
         result = {"semantic_queryable_seconds": time.perf_counter() - started}
     else:
-        _key, revision = revision_of(view)
-        props = revision.props
-        if "embedding_model" not in props:
+        metadata = index_metadata(view)
+        if metadata is None:
             parser.error("snapshot has no embeddings")
         factory = (
             embedder_factory
@@ -70,9 +68,9 @@ def main(
             else build_embedding_provider
         )
         provider = factory(
-            props["embedding_provider"],
-            props["embedding_model"],
-            dimensions=props["embedding_dimensions"],
+            metadata.provider,
+            metadata.model,
+            dimensions=metadata.dimensions,
         )
         reranker_ctor = (
             reranker_factory if reranker_factory is not None else LiveReranker

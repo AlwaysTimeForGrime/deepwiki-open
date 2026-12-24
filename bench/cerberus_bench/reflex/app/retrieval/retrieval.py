@@ -13,10 +13,11 @@ from ...model.retrieval.retrieval import IndexMetadata, SearchHit
 from ...ports.graph.reader import GraphReader
 from ...ports.retrieval.embedder import Embedder
 from ...ports.retrieval.reranker import Reranker
-from ..evidence.binding import revision_of
+from ..evidence.binding import require_stamped, revision_of
 from ..pipeline.working_graph import GraphView
 
 _GROUPED_PROVIDERS = frozenset({"pplx", "voyage-context"})
+_EMBEDDING_FIELDS = ("embedding_provider", "embedding_model", "embedding_dimensions")
 
 
 def _text(props: Mapping[str, Any]) -> str:
@@ -46,22 +47,53 @@ def _valid_batch(vectors: Any, expected: int) -> list[list[float]]:
     return values
 
 
-def index_metadata(view: GraphReader) -> IndexMetadata | None:
-    """Return the embedding identity recorded on the snapshot, if indexed."""
-    _key, revision = revision_of(view)
-    props = revision.props
-    if "embedding_model" not in props:
+def _embedding_fields(props: Mapping[str, Any]) -> tuple[str, str, int] | None:
+    """Return the validated embedding identity, or ``None`` when unindexed.
+
+    A partially recorded or malformed identity is a corrupt index, not an
+    absent one, so it raises ``ValueError``.
+    """
+    values = {field: props.get(field) for field in _EMBEDDING_FIELDS}
+    if all(value is None for value in values.values()):
         return None
-    return IndexMetadata(
-        provider=props.get("embedding_provider"),
-        model=props.get("embedding_model"),
-        dimensions=props.get("embedding_dimensions"),
-    )
+    provider = values["embedding_provider"]
+    model = values["embedding_model"]
+    dimensions = values["embedding_dimensions"]
+    if not isinstance(provider, str) or not provider:
+        raise ValueError("embedding_provider must be a non-empty string")
+    if not isinstance(model, str) or not model:
+        raise ValueError("embedding_model must be a non-empty string")
+    if (
+        isinstance(dimensions, bool)
+        or not isinstance(dimensions, int)
+        or dimensions <= 0
+    ):
+        raise ValueError("embedding_dimensions must be a positive integer")
+    return provider, model, dimensions
+
+
+def index_metadata(view: GraphReader) -> IndexMetadata | None:
+    """Return the embedding identity recorded on the snapshot, if indexed.
+
+    ``None`` means no embedding metadata was recorded; a partially or
+    invalidly recorded index raises ``ValueError``.
+    """
+    _key, revision = revision_of(view)
+    fields = _embedding_fields(revision.props)
+    if fields is None:
+        return None
+    provider, model, dimensions = fields
+    return IndexMetadata(provider=provider, model=model, dimensions=dimensions)
 
 
 def attach_embeddings(view: GraphReader, provider: Embedder) -> GraphView:
     """Attach normalized chunk vectors and embedding metadata to a snapshot."""
     working = view if isinstance(view, GraphView) else GraphView.from_reader(view)
+    require_stamped(working)
+    if not isinstance(provider.provider, str) or not provider.provider:
+        raise ValueError("embedding provider identity must be a non-empty string")
+    if not isinstance(provider.model, str) or not provider.model:
+        raise ValueError("embedding model identity must be a non-empty string")
     revision, _ = revision_of(working)
     chunks = sorted(
         (
@@ -105,12 +137,31 @@ def attach_embeddings(view: GraphReader, provider: Embedder) -> GraphView:
     return working.apply(*ops)
 
 
-def _recorded_identity(props: Mapping[str, Any]) -> IndexMetadata:
-    return IndexMetadata(
-        provider=props.get("embedding_provider"),
-        model=props.get("embedding_model"),
-        dimensions=props.get("embedding_dimensions"),
-    )
+def _stored_vector(indexed: Any, dimensions: int) -> None:
+    """Reject a stored chunk vector that is malformed or wrongly sized."""
+    if not isinstance(indexed, (list, tuple)) or any(
+        isinstance(value, bool)
+        or not isinstance(value, (int, float))
+        or not math.isfinite(value)
+        for value in indexed
+    ):
+        raise ValueError("indexed chunk has a malformed semantic_vector")
+    if len(indexed) != dimensions:
+        raise ValueError(
+            "stored chunk embedding dimensions differ from recorded index metadata"
+        )
+
+
+def _rerank_order(order: Any, size: int) -> list[int]:
+    """Validate a reranker's permutation of ``range(size)`` before indexing."""
+    if (
+        not isinstance(order, (list, tuple))
+        or len(order) != size
+        or any(type(index) is not int or not 0 <= index < size for index in order)
+        or len(set(order)) != size
+    ):
+        raise ValueError("reranker must return each candidate index exactly once")
+    return list(order)
 
 
 def search(
@@ -121,26 +172,52 @@ def search(
     top_k: int,
     reranker: Reranker | None = None,
 ) -> list[dict[str, Any]]:
-    """Rank indexed chunks by cosine similarity with deterministic ties."""
-    _, revision = revision_of(view)
-    recorded = _recorded_identity(revision.props)
+    """Rank indexed chunks by cosine similarity with deterministic ties.
+
+    The recorded provider, model, and dimensions must match the query embedder
+    and the query vector width, and every stored chunk vector must have the
+    recorded width. Chunks missing ``semantic_vector`` make the index
+    incomplete and raise ``ValueError`` rather than being silently skipped.
+    """
+    recorded = index_metadata(view)
+    if recorded is None:
+        raise ValueError("snapshot has no embedding metadata")
     if (provider.provider, provider.model) != (recorded.provider, recorded.model):
         raise ValueError("query embedding model must match the indexed snapshot")
     if top_k < 1:
         raise ValueError("top_k must be positive")
-    (vector,) = provider.embed_queries([query])
+    query_vectors = list(provider.embed_queries([query]))
+    if len(query_vectors) != 1:
+        raise ValueError("provider must return one embedding per query")
+    (vector,) = query_vectors
+    if len(vector) != recorded.dimensions:
+        raise ValueError(
+            "query embedding dimensions differ from recorded index metadata"
+        )
     unit = _unit(vector)
     candidates: list[tuple[float, NodeKey, Mapping[str, Any]]] = []
+    chunks = 0
+    missing = 0
     for key, node in view.nodes().items():
-        indexed = node.props.get("semantic_vector")
-        if "Chunk" not in node.labels or indexed is None:
+        if "Chunk" not in node.labels:
             continue
-        if len(indexed) != len(unit):
-            raise ValueError("query embedding dimensions differ from indexed chunks")
+        chunks += 1
+        indexed = node.props.get("semantic_vector")
+        if indexed is None:
+            missing += 1
+            continue
+        _stored_vector(indexed, recorded.dimensions)
         score = math.fsum(
             left * right for left, right in zip(indexed, unit, strict=True)
         )
         candidates.append((score, key, node.props))
+    if missing:
+        raise ValueError(
+            "indexed snapshot is incomplete: "
+            f"{missing} of {chunks} chunks lack semantic_vector"
+        )
+    if not candidates:
+        raise ValueError("snapshot has indexed metadata but no chunk vectors")
     candidates.sort(key=lambda item: (-item[0], item[1]))
     best = candidates[:top_k]
     if reranker is not None and best:
@@ -149,7 +226,7 @@ def search(
             [_text(props) for _score, _key, props in best],
             top_k=len(best),
         )
-        best = [best[index] for index in order]
+        best = [best[index] for index in _rerank_order(order, len(best))]
     return [
         SearchHit(
             path=props["path"],
