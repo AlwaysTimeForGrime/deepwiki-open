@@ -22,7 +22,7 @@ import json
 import os
 from collections.abc import Sequence
 from pathlib import Path
-from typing import Any
+from typing import Any, override
 
 from neo4j import Driver, GraphDatabase
 from neo4j_graphrag.embeddings.base import Embedder
@@ -66,6 +66,7 @@ class GenAIEmbedder(Embedder):
         self._model = model
         self._dimensions = dimensions
 
+    @override
     def embed_query(self, text: str) -> list[float]:
         """Embed a single query string via the in-database GenAI plugin.
 
@@ -104,6 +105,7 @@ class ProviderEmbedder(Embedder):
             provider, model, dimensions=dimensions
         )
 
+    @override
     def embed_query(self, text: str) -> list[float]:
         """Embed a single query string via the provider SDK.
 

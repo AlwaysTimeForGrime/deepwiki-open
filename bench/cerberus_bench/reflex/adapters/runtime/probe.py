@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import Any
+from typing import Any, override
 
 from ...ports.runtime.probe import RuntimeProbe
 from ...runtime_probe import hint_props, probe, resolve, sig_props
@@ -39,19 +39,30 @@ class RuntimeProbeAdapter(RuntimeProbe):
         self._trace_capture = trace_capture
         self._signature_worker = signature_worker
 
+    @override
     def capture_trace(
         self, root: Path, workload: Sequence[str]
     ) -> tuple[list[dict[str, Any]], int]:
         capture = self._trace_capture or _tracer.capture_trace
         return capture(root, list(workload))
 
+    @override
     def resolve_signatures(
         self, python: str, qualified_names: Sequence[str]
     ) -> Mapping[str, Mapping[str, Any]]:
         resolve = self._signature_worker or _worker.resolve_signatures
         return resolve(python, list(qualified_names))
 
-    capture = capture_trace
-    resolve = resolve_signatures
-    probe_signatures = resolve_signatures
-    worker_resolve = resolve_signatures
+    # Direct aliases of overrides are checked as overrides by Pyrefly.
+    def capture(
+        self, root: Path, workload: Sequence[str]
+    ) -> tuple[list[dict[str, Any]], int]:
+        return RuntimeProbeAdapter.capture_trace(self, root, workload)
+
+    def resolve(
+        self, python: str, qualified_names: Sequence[str]
+    ) -> Mapping[str, Mapping[str, Any]]:
+        return RuntimeProbeAdapter.resolve_signatures(self, python, qualified_names)
+
+    probe_signatures = resolve
+    worker_resolve = resolve

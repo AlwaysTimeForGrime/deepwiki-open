@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import override
 from urllib.parse import unquote, urlparse
 from urllib.request import url2pathname
 
@@ -128,6 +129,7 @@ def decode_index_file(
 class PyreflyScipDecoder(ScipDecoder):
     """Decode Pyrefly-emitted SCIP protobuf artifacts."""
 
+    @override
     def decode(
         self,
         path: Path,

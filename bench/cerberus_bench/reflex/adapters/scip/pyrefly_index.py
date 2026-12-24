@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import tempfile
 from pathlib import Path
+from typing import override
 
 from ...model.scip.index import ScipIndex
 from ...ports.scip.ingestion import ScipGenerator
@@ -39,6 +40,7 @@ class PyreflyScipGenerator(ScipGenerator):
         """The configured output path, or ``None`` for a temporary artifact."""
         return self._out
 
+    @override
     def generate(self, root: Path) -> ScipIndex:
         root = Path(root).resolve()
         output = self._out
