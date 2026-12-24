@@ -24,9 +24,9 @@ from cerberus_bench.reflex.ports.graph.reader import GraphReader
 
 
 def _fn(
-    name: str, path: str, line: int, occ: int | None, **props: object
+    name: str, path: str, line: int, occ: int | None, **props: Any
 ) -> tuple[NodeKey, Node]:
-    p: dict[str, object] = {
+    p: dict[str, Any] = {
         "name": name,
         "path": path,
         "line_number": line,

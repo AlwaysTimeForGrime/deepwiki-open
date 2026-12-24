@@ -15,7 +15,8 @@ over graph identities instead of ``MATCH``/``MERGE`` statements:
 
 from __future__ import annotations
 
-from typing import Any, cast, override
+from collections.abc import Mapping
+from typing import Any, override
 
 from cerberus_bench.chunking import CastChunker
 from cerberus_bench.models import SourceFile
@@ -35,7 +36,7 @@ from cerberus_bench.reflex.model.graph.changes import (
     UpsertEdge,
     UpsertNode,
 )
-from cerberus_bench.reflex.model.graph.records import EdgeKey, NodeKey
+from cerberus_bench.reflex.model.graph.records import EdgeKey, NodeKey, PropertyValue
 from cerberus_bench.reflex.model.pipeline.stage import (
     StageContext,
     StageManifest,
@@ -43,6 +44,22 @@ from cerberus_bench.reflex.model.pipeline.stage import (
     WriteClaim,
 )
 from cerberus_bench.reflex.ports.pipeline.stage import GraphReadProtocol, Stage
+
+
+def _int_prop(props: Mapping[str, PropertyValue], name: str) -> int:
+    """Return a required integer property, rejecting other stored types."""
+    value = props.get(name)
+    if type(value) is not int:
+        raise ValueError(f"expected integer property {name!r}, got {value!r}")
+    return value
+
+
+def _opt_int_prop(props: Mapping[str, PropertyValue], name: str) -> int | None:
+    """Return an optional integer property, rejecting other stored types."""
+    value = props.get(name)
+    if value is None or type(value) is int:
+        return value
+    raise ValueError(f"expected integer property {name!r}, got {value!r}")
 
 
 def _chunk_key(path: str, index: int) -> NodeKey:
@@ -114,15 +131,15 @@ class DeriveChunks(Stage):
             props = node.props
             if "File" in node.labels:
                 file_path = props.get("path")
-                if file_path is not None:
+                if isinstance(file_path, str):
                     file_by_path[file_path] = key
             if "Chunk" in node.labels:
                 chunk_path = props.get("path")
-                if chunk_path is not None:
-                    chunk_path_by_key[key] = chunk_path
                 chunk_index = props.get("chunk_index")
-                if chunk_path is not None and chunk_index is not None:
-                    chunk_by_identity[(chunk_path, chunk_index)] = key
+                if isinstance(chunk_path, str):
+                    chunk_path_by_key[key] = chunk_path
+                    if type(chunk_index) is int:
+                        chunk_by_identity[(chunk_path, chunk_index)] = key
             if "Function" in node.labels:
                 functions.append(
                     (
@@ -294,8 +311,8 @@ class DeriveChunks(Stage):
                     {
                         "path": effective[chunk_key]["path"],
                         "index": effective[chunk_key]["index"],
-                        "fl": cast(int, function_node.props.get("line_number")),
-                        "fe": function_node.props.get("end_line"),
+                        "fl": _int_prop(function_node.props, "line_number"),
+                        "fe": _opt_int_prop(function_node.props, "end_line"),
                     }
                 )
 
@@ -324,8 +341,8 @@ class DeriveChunks(Stage):
                 {
                     "path": chunk["path"],
                     "index": chunk["index"],
-                    "fl": cast(int, function_node.props.get("line_number")),
-                    "fe": function_node.props.get("end_line"),
+                    "fl": _int_prop(function_node.props, "line_number"),
+                    "fe": _opt_int_prop(function_node.props, "end_line"),
                 }
             )
         edge_rows.extend(new_link_rows)

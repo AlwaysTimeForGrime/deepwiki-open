@@ -30,6 +30,7 @@ from .app.pipeline.stages._support import (
 )
 from .app.pipeline.working_graph import GraphView
 from .indexcheck import InconsistentIndexError, require_consistent
+from .model.graph.records import prop_int
 from .model.pipeline.stage import StageContext, StageResult
 from .model.scip.index import ScipIndex
 from .paths import REPO
@@ -295,8 +296,8 @@ def verify_pilot(view: GraphView, root: Path) -> Report:
     bad_spans = [
         f"{n.props.get('path')}:{n.props.get('line_number')}"
         for n in funcs
-        if not isinstance(n.props.get("end_line"), int)
-        or n.props["end_line"] < int(n.props.get("line_number") or 0)
+        if not isinstance((end := n.props.get("end_line")), int)
+        or end < prop_int(n, "line_number")
     ]
     checks.append(Check("function_spans", len(funcs), bad_spans))
 

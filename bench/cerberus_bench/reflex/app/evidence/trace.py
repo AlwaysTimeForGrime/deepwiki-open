@@ -36,7 +36,9 @@ def apply_trace(view: GraphReader, artifact: Mapping[str, Any]) -> Any:
     functions: dict[str, list[tuple[NodeKey, Mapping[str, Any]]]] = defaultdict(list)
     for key, node in working.nodes().items():
         if "Function" in node.labels:
-            functions[node.props["path"]].append((key, node.props))
+            path = node.props.get("path")
+            if isinstance(path, str):
+                functions[path].append((key, node.props))
 
     def endpoint(row: Mapping[str, Any], side: str) -> NodeKey | None:
         line = row[f"{side}_line"]

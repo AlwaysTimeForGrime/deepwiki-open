@@ -18,7 +18,13 @@ from ...model.graph.changes import (
     UpsertNode,
     matches_property,
 )
-from ...model.graph.records import Edge, EdgeKey, Node, NodeKey
+from ...model.graph.records import (
+    Edge,
+    EdgeKey,
+    Node,
+    NodeKey,
+    PropertyValue,
+)
 from ...model.graph.revision import GraphRevision, GraphSlice, revision_from_nodes
 from ...model.graph.traversal import (
     incoming as _incoming,
@@ -29,10 +35,10 @@ from ...model.graph.traversal import (
 from ...ports.graph.reader import GraphReader
 
 
-class _Properties(Mapping[str, Any]):
+class _Properties(Mapping[str, PropertyValue]):
     """Own property values and isolate reads of mutable containers."""
 
-    def __init__(self, props: Mapping[str, Any]) -> None:
+    def __init__(self, props: Mapping[str, PropertyValue]) -> None:
         self._values = {key: self._copy(value) for key, value in props.items()}
 
     @staticmethod
@@ -48,7 +54,7 @@ class _Properties(Mapping[str, Any]):
         return deepcopy(value)
 
     @override
-    def __getitem__(self, key: str) -> Any:
+    def __getitem__(self, key: str) -> PropertyValue:
         return self._copy(self._values[key])
 
     @override
@@ -63,7 +69,7 @@ class _Properties(Mapping[str, Any]):
 _EMPTY_PROPERTIES = _Properties({})
 
 
-def _owned_properties(props: Mapping[str, Any]) -> _Properties:
+def _owned_properties(props: Mapping[str, PropertyValue]) -> _Properties:
     if isinstance(props, _Properties):
         return props
     return _Properties(props) if props else _EMPTY_PROPERTIES
@@ -178,7 +184,9 @@ class GraphView(GraphReader):
             elif isinstance(op, UpsertNode):
                 existing = nodes.get(op.key)
                 labels = op.labels | (existing.labels if existing else frozenset())
-                props: dict[str, Any] = dict(existing.props) if existing else {}
+                props: dict[str, PropertyValue] = (
+                    dict(existing.props) if existing else {}
+                )
                 props.update(op.props)
                 nodes[op.key] = Node(labels, _Properties(props))
             elif isinstance(op, UpsertEdge):

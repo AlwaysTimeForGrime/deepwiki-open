@@ -36,6 +36,23 @@ def test_graph_read_protocol_accepts_working_view(typing_dir: Path) -> None:
     )
 
 
+def test_node_props_reject_non_property_values(typing_dir: Path) -> None:
+    check_typing(
+        typing_dir,
+        """
+        from cerberus_bench.reflex.model.graph.records import Node
+
+        node = Node(frozenset({"Function"}), {"name": "f", "tags": ["a"]})
+        """,
+        (
+            (
+                'Node(frozenset({"Function"}), {"name": "f", "bad": {"nested": 1}})',
+                "bad-assignment",
+            ),
+        ),
+    )
+
+
 def test_graph_read_protocol_accepts_snapshot_reader(typing_dir: Path) -> None:
     check_typing(
         typing_dir,

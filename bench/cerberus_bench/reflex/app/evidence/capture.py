@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from ...app.pipeline.working_graph import GraphView
+from ...model.graph.records import prop_str
 from ...ports.graph.reader import GraphReader
 from ...ports.runtime.probe import RuntimeProbe
 from .binding import (
@@ -52,15 +53,16 @@ def manifest_fingerprint(entries: list[dict[str, Any]]) -> str:
 
 def indexed_python_files(view: GraphReader) -> list[tuple[str, str | None]]:
     """Select the Python files that belong to the graph's indexed source set."""
-    return sorted(
-        (
-            (node.props["path"], node.props.get("relative_path"))
-            for node in view.nodes().values()
-            if "File" in node.labels
-            and node.props.get("path", "").endswith(".py")
-        ),
-        key=itemgetter(0),
-    )
+    rows: list[tuple[str, str | None]] = []
+    for node in view.nodes().values():
+        if "File" not in node.labels:
+            continue
+        path = prop_str(node, "path")
+        if not path.endswith(".py"):
+            continue
+        rows.append((path, prop_str(node, "relative_path") or None))
+    rows.sort(key=itemgetter(0))
+    return rows
 
 
 def source_fingerprints(view: GraphReader) -> tuple[str | None, str]:
@@ -144,15 +146,18 @@ def capture_artifact(
     if workload_list:
         if probe is None:
             raise ValueError("trace capture requires a runtime probe")
-        rows, code = _trace_capture(probe, Path(revision.props["root"]), workload_list)
+        rows, code = _trace_capture(
+            probe, Path(prop_str(revision, "root")), workload_list
+        )
         artifact.update(rows=rows, workload=workload_list, exit_code=code)
     if signatures:
         names = sorted(
             {
-                node.props["qualified_name"]
+                qn
                 for node in view.nodes().values()
                 if node.labels & {"ExternalClass", "ExternalFunction"}
-                and node.props.get("qualified_name")
+                and isinstance((qn := node.props.get("qualified_name")), str)
+                and qn
             }
         )
         found: Mapping[str, Mapping[str, Any]]

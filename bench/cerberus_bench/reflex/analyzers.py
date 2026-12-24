@@ -24,7 +24,7 @@ from .model.evidence import (
     stable_json,
 )
 from .model.graph.changes import Op, UpsertEdge, UpsertNode
-from .model.graph.records import NodeKey
+from .model.graph.records import NodeKey, prop_int
 from .ports.graph.reader import GraphReader
 from .ports.graph.store import UnstampedSnapshotError
 
@@ -184,8 +184,8 @@ def _bind_endpoint(view: GraphReader, endpoint: EndpointRef) -> EndpointBinding:
         if endpoint.span is None or endpoint.span.start_line is None:
             return EndpointBinding("matched", node_key=keys[0])
         node = view.nodes()[keys[0]]
-        line = int(node.props.get("line_number") or 0)
-        end = int(node.props.get("end_line") or line)
+        line = prop_int(node, "line_number")
+        end = prop_int(node, "end_line", line)
         if line <= endpoint.span.start_line <= max(end, line):
             return EndpointBinding("matched", node_key=keys[0])
     if len(keys) > 1:

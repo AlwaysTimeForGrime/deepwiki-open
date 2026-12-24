@@ -116,8 +116,8 @@ class DeriveCpg(Stage):
             key
             for key, node in nodes.items()
             if ("Function" in node.labels or "Class" in node.labels)
-            and isinstance(node.props.get("path"), str)
-            and node.props["path"].startswith(contains_prefix)
+            and isinstance((path := node.props.get("path")), str)
+            and path.startswith(contains_prefix)
         )
 
         # Type candidates for EVAL_TYPE resolution (graph-wide).
@@ -302,7 +302,7 @@ class DeriveCpg(Stage):
                         else "Class",
                         "tpath": target["path"],
                         "tline": target["line"],
-                        "ann": ret,
+                        "ann": str(ret),
                         "role": role,
                     }
                 )

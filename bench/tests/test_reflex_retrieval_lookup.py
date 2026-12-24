@@ -77,7 +77,7 @@ def _indexed(tmp_path: Path, embedder: Embedder | None = None) -> GraphView:
     return attach_embeddings(view, embedder or _Embedder())
 
 
-def _with_revision_props(view: GraphView, **props: object) -> GraphView:
+def _with_revision_props(view: GraphView, **props: Any) -> GraphView:
     nodes = dict(view.nodes())
     for key, node in nodes.items():
         if "ReflexRevision" in node.labels:
@@ -228,7 +228,7 @@ def test_search_rejects_missing_and_malformed_stored_vectors(tmp_path: Path) -> 
         search(wrong_width, "q", _Embedder(), top_k=1)
 
     for bad in ("not-a-vector", [1.0, "x"], [True, 0.0], [1.0, float("nan")], 3.5):
-        def _bad_vec_fn(node: Node, value: object = bad) -> Node:
+        def _bad_vec_fn(node: Node, value: Any = bad) -> Node:
             return Node(node.labels, {**node.props, "semantic_vector": value})
 
         malformed = _map_chunk(indexed, 0, _bad_vec_fn)

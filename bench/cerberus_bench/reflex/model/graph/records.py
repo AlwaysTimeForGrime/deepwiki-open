@@ -2,9 +2,50 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any
+from math import isfinite
+from typing import Any, TypeGuard
+
+# Cypher property domain enforced by ``is_property_value``/``changes._freeze_property``:
+# bool/int64/finite-float/str scalars and homogeneous lists of them. Public op
+# surfaces accept any scalar sequence; the runtime check is stricter — only
+# ``list`` instances with uniform scalar items pass, and int64 range, float
+# finiteness, and list homogeneity cannot be expressed in the type.
+type ScalarProp = bool | int | float | str
+type PropertyValue = ScalarProp | Sequence[ScalarProp]
+type FrozenPropValue = ScalarProp | tuple[ScalarProp, ...]
+
+
+def _is_scalar_prop(value: object) -> bool:
+    if type(value) in (bool, str):
+        return True
+    if type(value) is int:
+        return -(2**63) <= value < 2**63
+    if type(value) is float:
+        return isfinite(value)
+    return False
+
+
+def is_property_value(value: object) -> TypeGuard[ScalarProp | list[ScalarProp]]:
+    """Whether ``value`` is in the Cypher property domain.
+
+    Scalars (``bool``, ``int`` in the int64 range, finite ``float``,
+    ``str``) and homogeneous lists of valid scalars qualify; everything
+    else — including ``tuple``, ``dict``, and mixed-type lists — does
+    not.
+    """
+    if _is_scalar_prop(value):
+        return True
+    if isinstance(value, list):
+        if not value:
+            return True
+        item_type = type(value[0])
+        return item_type in (bool, str, int, float) and all(
+            type(item) is item_type and _is_scalar_prop(item) for item in value
+        )
+    return False
+
 
 # Node key conventions. Symbol nodes carry their full MERGE identity; File and
 # Repository key on path; ExternalFunction on its qualified name. Key elements
@@ -43,7 +84,7 @@ def external_key(qualified_name: str) -> NodeKey:
 @dataclass(frozen=True)
 class Node:
     labels: frozenset[str]
-    props: Mapping[str, Any]
+    props: Mapping[str, PropertyValue]
 
 
 @dataclass(frozen=True)
@@ -51,7 +92,7 @@ class Edge:
     type: str
     start: NodeKey
     end: NodeKey
-    props: Mapping[str, Any]
+    props: Mapping[str, PropertyValue]
 
 
 def node_labels(node: Node) -> set[str]:
@@ -60,6 +101,22 @@ def node_labels(node: Node) -> set[str]:
 
 def prop(node: Node, name: str, default: Any = None) -> Any:
     return node.props.get(name, default)
+
+
+def prop_str(node: Node, name: str, default: str = "") -> str:
+    """String view of a property; falsy values yield ``default``."""
+    value = node.props.get(name)
+    return default if not value else str(value)
+
+
+def prop_int(node: Node, name: str, default: int = 0) -> int:
+    """Integer view of a scalar property; falsy values yield ``default``."""
+    value = node.props.get(name)
+    if not value:
+        return default
+    if isinstance(value, (bool, int, float, str)):
+        return int(value)
+    raise TypeError(f"property {name!r} is not int-convertible: {value!r}")
 
 
 def node_key_of(labels: Iterable[str], props: Mapping[str, Any]) -> NodeKey:

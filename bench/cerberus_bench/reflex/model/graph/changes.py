@@ -14,52 +14,18 @@ RemoveProp, and the deletes are no-ops.
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field
-from math import isfinite
-from typing import Any, TypeGuard
+from typing import Any
 
 from .idents import safe_cypher_ident
-from .records import EdgeKey, NodeKey
-
-# Cypher property domain enforced by ``is_property_value``/``_freeze_property``:
-# bool/int64/finite-float/str scalars and homogeneous lists of them. Public op
-# surfaces accept any scalar sequence; the runtime check is stricter — only
-# ``list`` instances with uniform scalar items pass, and int64 range, float
-# finiteness, and list homogeneity cannot be expressed in the type.
-type ScalarProp = bool | int | float | str
-type PropertyValue = ScalarProp | Sequence[ScalarProp]
-type FrozenPropValue = ScalarProp | tuple[ScalarProp, ...]
-
-
-def _is_scalar_prop(value: object) -> bool:
-    if type(value) in (bool, str):
-        return True
-    if type(value) is int:
-        return -(2**63) <= value < 2**63
-    if type(value) is float:
-        return isfinite(value)
-    return False
-
-
-def is_property_value(value: object) -> TypeGuard[ScalarProp | list[ScalarProp]]:
-    """Whether ``value`` is in the Cypher property domain.
-
-    Scalars (``bool``, ``int`` in the int64 range, finite ``float``,
-    ``str``) and homogeneous lists of valid scalars qualify; everything
-    else — including ``tuple``, ``dict``, and mixed-type lists — does
-    not.
-    """
-    if _is_scalar_prop(value):
-        return True
-    if isinstance(value, list):
-        if not value:
-            return True
-        item_type = type(value[0])
-        return item_type in (bool, str, int, float) and all(
-            type(item) is item_type and _is_scalar_prop(item) for item in value
-        )
-    return False
+from .records import (
+    EdgeKey,
+    FrozenPropValue,
+    NodeKey,
+    PropertyValue,
+    is_property_value,
+)
 
 
 def _freeze_property(value: object) -> FrozenPropValue:

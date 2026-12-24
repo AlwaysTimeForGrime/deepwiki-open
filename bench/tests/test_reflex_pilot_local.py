@@ -28,6 +28,7 @@ from cerberus_bench.reflex import imports as imports_mod
 from cerberus_bench.reflex import params as params_mod
 from cerberus_bench.reflex import pilot, publish, spans as spans_mod
 from cerberus_bench.reflex.lsp_script import ScriptedLsp
+from cerberus_bench.reflex.model.graph.records import prop_int, prop_str
 from cerberus_bench.reflex.model.scip.index import (
     UTF32_CODE_UNIT_OFFSET_FROM_LINE_START,
     ScipDocument,
@@ -275,7 +276,7 @@ def test_enrich_edges_and_external_class() -> None:
     assert inst[0].props == {"source": "scip-enrich"}
     caller = nodes[inst[0].start]
     assert caller.props["name"] == "make_base"
-    assert caller.props["path"].endswith("gamma.py")
+    assert prop_str(caller, "path").endswith("gamma.py")
     assert nodes[inst[0].end].props["name"] == "Base"
 
     inherits = [e for e in edges.values() if e.type == "INHERITS"]
@@ -306,14 +307,14 @@ def test_imports_and_params_facts() -> None:
     for e in imports:
         pairs.add(
             (
-                nodes[e.start].props["path"].rsplit("/", 1)[-1],
-                nodes[e.end].props["path"].rsplit("/", 1)[-1],
+                prop_str(nodes[e.start], "path").rsplit("/", 1)[-1],
+                prop_str(nodes[e.end], "path").rsplit("/", 1)[-1],
             )
         )
     assert pairs == {("alpha.py", "beta.py"), ("gamma.py", "beta.py")}
 
     funcs = {
-        (n.props.get("path", "").rsplit("/", 1)[-1], n.props.get("line_number")): n
+        (prop_str(n, "path").rsplit("/", 1)[-1], prop_int(n, "line_number")): n
         for n in nodes.values()
         if "Function" in n.labels
     }
@@ -328,7 +329,7 @@ def test_imports_and_params_facts() -> None:
     make_base = funcs[("gamma.py", 6)]
     assert make_base.props["params"] == []
     # sig_spec is the lossless JSON form consumed by arityaudit.
-    assert '"kind": "pos_or_kw"' in caller_one.props["sig_spec"]
+    assert '"kind": "pos_or_kw"' in prop_str(caller_one, "sig_spec")
 
 
 def test_calls_stage_requires_scip() -> None:

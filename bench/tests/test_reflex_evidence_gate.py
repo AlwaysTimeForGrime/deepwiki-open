@@ -72,7 +72,7 @@ def _snapshot_view(
 
     def add(
         labels: list[str],
-        props: dict[str, object],
+        props: dict[str, Any],
         key: NodeKey | None = None,
     ) -> NodeKey:
         node_key = key if key is not None else node_key_of(labels, props)
@@ -437,7 +437,11 @@ def test_end_to_end_capture_apply_index_query_retains_revision(
         if "Chunk" in node.labels
     ]
     assert len(chunks) == 2
-    assert all(len(props["semantic_vector"]) == 2 for props in chunks)
+    assert all(
+        isinstance(vector := props["semantic_vector"], (list, tuple))
+        and len(vector) == 2
+        for props in chunks
+    )
     assert any(edge.type == "CALLS_RUNTIME" for edge in indexed_reader.edges().values())
 
     # Querying uses the recorded metadata, reranks the bounded set, and does
@@ -669,7 +673,9 @@ def test_capture_envelope_exit_status_and_signature_fallback(
     )
     assert evidence_node.props["unresolved_count"] == 0
     assert evidence_node.props["runtime_status"] == "unresolved"
-    assert json.loads(evidence_node.props["payload"]) == saved
+    payload = evidence_node.props["payload"]
+    assert isinstance(payload, str)
+    assert json.loads(payload) == saved
     signed = next(
         node
         for node in opened.nodes().values()
@@ -889,7 +895,9 @@ def test_signature_apply_stamps_evidence_and_runs_arity_audit(
         if "ReflexEvidence" in node.labels
     )
     assert evidence.props["kind"] == "signatures"
-    assert json.loads(evidence.props["payload"]) == artifact
+    payload = evidence.props["payload"]
+    assert isinstance(payload, str)
+    assert json.loads(payload) == artifact
     callable_node = next(
         node
         for node in opened.nodes().values()

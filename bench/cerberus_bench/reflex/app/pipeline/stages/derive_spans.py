@@ -6,7 +6,7 @@ from typing import override
 
 from cerberus_bench.reflex import spans as spans_mod
 from cerberus_bench.reflex.model.graph.changes import Op, SetProp
-from cerberus_bench.reflex.model.graph.records import NodeKey
+from cerberus_bench.reflex.model.graph.records import NodeKey, prop_int
 from cerberus_bench.reflex.model.pipeline.stage import (
     StageContext,
     StageManifest,
@@ -34,7 +34,7 @@ class DeriveSpans(Stage):
         for key, node in graph.nodes().items():
             if {"Function", "Class"} & set(node.labels):
                 by_key.setdefault(
-                    (str(node.props.get("path")), int(node.props.get("line_number") or 0)),
+                    (str(node.props.get("path")), prop_int(node, "line_number")),
                     [],
                 ).append(key)
         ops: list[Op] = []

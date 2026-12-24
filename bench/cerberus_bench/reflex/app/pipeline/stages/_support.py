@@ -6,7 +6,12 @@ from pathlib import Path
 from typing import Any
 
 from cerberus_bench.reflex.model.graph.changes import Op
-from cerberus_bench.reflex.model.graph.records import EdgeKey, Node, NodeKey
+from cerberus_bench.reflex.model.graph.records import (
+    EdgeKey,
+    Node,
+    NodeKey,
+    prop_int,
+)
 from cerberus_bench.reflex.ports.pipeline.stage import GraphReadProtocol
 
 PARAMS_PROPS = (
@@ -34,7 +39,7 @@ def label_nodes_by_path_line(
         if not path.startswith(prefix):
             continue
         out.setdefault(
-            (path, int(node.props.get("line_number") or 0)), []
+            (path, prop_int(node, "line_number")), []
         ).append((key, node))
     return out
 
@@ -52,7 +57,7 @@ def function_rows(graph: GraphReadProtocol, project: Path) -> list[dict[str, Any
     rows = [
         {
             "path": str(node.props.get("path") or ""),
-            "line": int(node.props.get("line_number") or 0),
+            "line": prop_int(node, "line_number"),
             "name": str(node.props.get("name") or ""),
         }
         for node in graph.nodes().values()

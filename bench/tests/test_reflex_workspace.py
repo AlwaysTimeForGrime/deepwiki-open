@@ -483,7 +483,7 @@ def test_seed_uses_cypher_null_property_semantics() -> None:
     path = FIXTURE.resolve().joinpath("beta.py").as_posix()
     first = symbol_key("Function", "first", path, 1, 1)
     second = symbol_key("Function", "second", path, 2, 1)
-    props = {
+    props: dict[str, Any] = {
         "name": "first",
         "path": path,
         "line_number": 1,
@@ -491,12 +491,13 @@ def test_seed_uses_cypher_null_property_semantics() -> None:
         "optional": None,
     }
     second_props = {**props, "name": "second", "line_number": 2}
+    edge_props: dict[str, Any] = {"line_number": 3, "optional": None}
     labels = frozenset({"Function"})
     view = GraphView.from_records(
         {first: Node(labels, props), second: Node(labels, second_props)},
         {
             ("CALLS", first, second, 3, 4, "null-probe"): Edge(
-                "CALLS", first, second, {"line_number": 3, "optional": None}
+                "CALLS", first, second, edge_props
             )
         },
     )

@@ -110,8 +110,12 @@ def test_graph_reads_isolate_maps_and_property_values() -> None:
     source_tags.append("external")
     for records in maps:
         assert not isinstance(records, MutableMapping)
-    view.nodes()[key].props["tags"].append("node reader")
-    view.edges()[edge_key].props["tags"].append("edge reader")
+    node_tags = view.nodes()[key].props["tags"]
+    assert isinstance(node_tags, list)
+    node_tags.append("node reader")
+    edge_tags = view.edges()[edge_key].props["tags"]
+    assert isinstance(edge_tags, list)
+    edge_tags.append("edge reader")
     assert view.nodes()[key].props["tags"] == ["original"]
     assert sibling.nodes()[key].props["tags"] == ["original"]
     assert sibling.edges()[edge_key].props["tags"] == ["original"]
@@ -232,7 +236,9 @@ def test_parallel_stages_share_input_and_merge_in_declared_order() -> None:
     def stage_b(graph: GraphReadProtocol, _ctx: StageContext) -> StageResult:
         barrier.wait(timeout=10)
         seen["b"] = set(graph.nodes())
-        graph.nodes()[base_key].props["tags"].append("sibling write")
+        tags = graph.nodes()[base_key].props["tags"]
+        assert isinstance(tags, list)
+        tags.append("sibling write")
         second_done.set()
         return StageResult(ops=(op_b,), meta={"stage.b": 2})
 

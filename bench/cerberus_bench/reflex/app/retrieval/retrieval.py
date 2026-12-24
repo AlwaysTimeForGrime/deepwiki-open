@@ -112,7 +112,7 @@ def attach_embeddings(view: GraphReader, provider: Embedder) -> GraphView:
     if provider.provider in _GROUPED_PROVIDERS:
         groups: dict[str, list[tuple[NodeKey, str]]] = defaultdict(list)
         for key, props in chunks:
-            groups[props["path"]].append((key, props["text"]))
+            groups[str(props["path"])].append((key, str(props["text"])))
         vectors = _valid_batch(
             provider.embed_document_groups(
                 [[text for _key, text in group] for group in groups.values()]
@@ -140,8 +140,8 @@ def attach_embeddings(view: GraphReader, provider: Embedder) -> GraphView:
     return working.apply(*ops)
 
 
-def _stored_vector(indexed: Any, dimensions: int) -> None:
-    """Reject a stored chunk vector that is malformed or wrongly sized."""
+def _stored_vector(indexed: object, dimensions: int) -> Sequence[int | float]:
+    """Return a validated stored chunk vector or raise ``ValueError``."""
     if not isinstance(indexed, (list, tuple)) or any(
         isinstance(value, bool)
         or not isinstance(value, (int, float))
@@ -153,6 +153,7 @@ def _stored_vector(indexed: Any, dimensions: int) -> None:
         raise ValueError(
             "stored chunk embedding dimensions differ from recorded index metadata"
         )
+    return indexed
 
 
 def _rerank_order(order: Any, size: int) -> list[int]:
@@ -209,9 +210,9 @@ def search(
         if indexed is None:
             missing += 1
             continue
-        _stored_vector(indexed, recorded.dimensions)
+        vector = _stored_vector(indexed, recorded.dimensions)
         score = math.fsum(
-            left * right for left, right in zip(indexed, unit, strict=True)
+            left * right for left, right in zip(vector, unit, strict=True)
         )
         candidates.append((score, key, node.props))
     if missing:

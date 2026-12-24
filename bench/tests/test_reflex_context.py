@@ -446,8 +446,10 @@ def test_derive_context_sibling_windows(tmp_path: Path) -> None:
     a2_none = none.nodes()[("Chunk", a, 2)].props
     assert a2_none["before_names"] == []
     assert a2_none["after_names"] == []
-    assert "# Before:" not in a2_none["context"]
-    assert "# After:" not in a2_none["context"]
+    context_text = a2_none["context"]
+    assert isinstance(context_text, str)
+    assert "# Before:" not in context_text
+    assert "# After:" not in context_text
 
 
 def test_derive_context_rerun_is_idempotent(tmp_path: Path) -> None:

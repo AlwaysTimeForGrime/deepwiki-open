@@ -234,7 +234,7 @@ class DeriveStructure(Stage):
         for node in nodes.values():
             path = node.props.get("path")
             line = node.props.get("line_number")
-            if not path or line is None:
+            if not path or type(line) is not int:
                 continue
             if not str(path).startswith(prefix):
                 continue

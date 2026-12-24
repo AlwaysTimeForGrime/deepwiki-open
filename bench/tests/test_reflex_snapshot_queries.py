@@ -6,7 +6,7 @@ import hashlib
 import subprocess
 import sys
 from pathlib import Path
-from typing import override
+from typing import Any, override
 
 import pytest
 
@@ -73,7 +73,7 @@ def _symbol_view() -> tuple[GraphView, dict[str, NodeKey]]:
     }
     nodes: dict[NodeKey, Node] = {}
 
-    def add(key: NodeKey, label: str, **props: object) -> None:
+    def add(key: NodeKey, label: str, **props: Any) -> None:
         nodes[key] = Node(frozenset({label}), props)
 
     add(keys["helper_a"], "Function", name="helper", path=f"{root}/alpha.py", line_number=4)

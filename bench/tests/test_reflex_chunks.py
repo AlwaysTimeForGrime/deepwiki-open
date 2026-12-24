@@ -40,7 +40,7 @@ from cerberus_bench.reflex.model.graph.changes import (
     UpsertEdge,
     UpsertNode,
 )
-from cerberus_bench.reflex.model.graph.records import NodeKey
+from cerberus_bench.reflex.model.graph.records import NodeKey, prop_int, prop_str
 from cerberus_bench.reflex.model.pipeline.stage import (
     StageContext,
     StageManifest,
@@ -173,7 +173,7 @@ def test_rechunk_reconciles_stale_keys_and_relinks(tmp_path: Path) -> None:
     gamma_posix = (root / "gamma.py").resolve().as_posix()
     beta_posix = (root / "beta.py").resolve().as_posix()
     remaining = {
-        (node.props["path"], node.props["chunk_index"])
+        (prop_str(node, "path"), prop_int(node, "chunk_index"))
         for node in native2.nodes().values()
         if "Chunk" in node.labels
     }
