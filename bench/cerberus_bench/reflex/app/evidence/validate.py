@@ -9,6 +9,7 @@ instead of producing partial evidence.
 from __future__ import annotations
 
 from collections.abc import Mapping
+from dataclasses import dataclass
 from typing import Literal, Never
 
 type TraceIntKey = Literal["caller_line", "callee_line", "hits"]
@@ -16,6 +17,31 @@ type TraceCoordKey = Literal["call_line", "call_col"]
 type Artifact = Mapping[str, object]
 type JsonScalar = str | int | float | bool | None
 type JsonValue = JsonScalar | list[JsonValue] | dict[str, JsonValue]
+type ProposalVerdict = Literal["RECOMMEND", "ABSTAIN"]
+type EndpointIdentity = str | tuple[str | int, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class AbstainProposal:
+    """Validated abstention from null or explicit ABSTAIN proposal."""
+
+    verdict: Literal["ABSTAIN"] = "ABSTAIN"
+
+
+@dataclass(frozen=True, slots=True)
+class RecommendProposal:
+    """Validated RECOMMEND proposal ready for endpoint resolution."""
+
+    subject: EndpointIdentity
+    object: EndpointIdentity
+    predicate: str
+    evidence: tuple[str, ...]
+    counterevidence: tuple[str, ...] = ()
+    context: tuple[str, ...] = ()
+    verdict: Literal["RECOMMEND"] = "RECOMMEND"
+
+
+type ValidatedProposal = AbstainProposal | RecommendProposal
 
 #: Node labels a saved proposal may bind as an endpoint. Provenance and
 #: derived nodes (``ReflexRevision``, ``ReflexEvidence``, ``Chunk``,
@@ -117,15 +143,35 @@ def validate_trace_artifact(artifact: Artifact) -> None:
         _fail("'exit_code' must be an integer")
 
 
-def _citation_list(value: object, field: str) -> None:
+def _citation_list(value: object, field: str) -> tuple[str, ...]:
     if not isinstance(value, list) or not all(
         isinstance(item, str) for item in value
     ):
         _fail(f"'{field}' must be a list of evidence ID strings")
+    return tuple(value)
 
 
-def validate_proposal_artifact(artifact: Artifact) -> None:
-    """Validate a proposal artifact envelope, citations, and endpoint shapes."""
+def _endpoint_identity(value: object, field: str) -> EndpointIdentity:
+    if isinstance(value, str):
+        return value
+    if isinstance(value, (list, tuple)) and value:
+        parts: list[str | int] = []
+        for part in value:
+            if isinstance(part, str):
+                parts.append(part)
+            else:
+                num = _exact_int(part)
+                if num is None:
+                    _fail(
+                        f"proposal '{field}' must be a name string or a node key list"
+                    )
+                parts.append(num)
+        return tuple(parts)
+    _fail(f"proposal '{field}' must be a name string or a node key list")
+
+
+def validate_proposal_artifact(artifact: Artifact) -> ValidatedProposal:
+    """Validate a proposal artifact envelope and return a typed verdict."""
     if not isinstance(artifact, Mapping):
         _fail("artifact must be a JSON object")
     supplied = artifact.get("evidence", {})
@@ -135,36 +181,40 @@ def validate_proposal_artifact(artifact: Artifact) -> None:
         _fail("proposal artifact requires 'proposal'")
     proposal = artifact["proposal"]
     if proposal is None:
-        return  # an explicit null abstains, matching apply_proposal
+        return AbstainProposal()  # an explicit null abstains, matching apply_proposal
     if not isinstance(proposal, Mapping):
         _fail("'proposal' must be an object or null")
     verdict = proposal.get("verdict")
     if verdict == "ABSTAIN":
-        return
+        return AbstainProposal()
     if verdict != "RECOMMEND":
         _fail("proposal verdict must be RECOMMEND or ABSTAIN")
-    for field in ("subject", "object"):
-        identity = proposal.get(field)
-        if isinstance(identity, str):
-            continue
-        if (
-            isinstance(identity, (list, tuple))
-            and identity
-            and all(
-                isinstance(part, str) or _exact_int(part) is not None
-                for part in identity
-            )
-        ):
-            continue
-        _fail(f"proposal '{field}' must be a name string or a node key list")
+    subject = _endpoint_identity(proposal.get("subject"), "subject")
+    obj = _endpoint_identity(proposal.get("object"), "object")
     predicate = proposal.get("predicate")
     if not isinstance(predicate, str) or not predicate:
         _fail("proposal 'predicate' must be a non-empty string")
-    _citation_list(proposal.get("evidence"), "proposal.evidence")
-    for field in ("counterevidence", "context"):
-        value = proposal.get(field)
-        if value is not None:
-            _citation_list(value, f"proposal.{field}")
+    evidence = _citation_list(proposal.get("evidence"), "proposal.evidence")
+    raw_counter = proposal.get("counterevidence")
+    counterevidence = (
+        _citation_list(raw_counter, "proposal.counterevidence")
+        if raw_counter is not None
+        else ()
+    )
+    raw_context = proposal.get("context")
+    context = (
+        _citation_list(raw_context, "proposal.context")
+        if raw_context is not None
+        else ()
+    )
+    return RecommendProposal(
+        subject=subject,
+        object=obj,
+        predicate=predicate,
+        evidence=evidence,
+        counterevidence=counterevidence,
+        context=context,
+    )
 
 
 def validate_signatures_artifact(artifact: Artifact) -> None:

@@ -6,6 +6,7 @@ import json
 import subprocess
 from dataclasses import replace
 from pathlib import Path
+from typing import cast
 
 import pytest
 
@@ -15,12 +16,18 @@ from cerberus_bench.reflex.adapters.runtime import resolve_signatures
 from cerberus_bench.reflex.adapters.runtime.probe import RuntimeProbeAdapter
 from cerberus_bench.reflex.analyzers import (
     EndpointBinding,
+    EndpointBindingStatus,
     EndpointRef,
     EvidenceBatch,
     EvidenceClaim,
     SourceSpan,
     apply_evidence,
     bind_evidence,
+)
+from cerberus_bench.reflex.app.evidence.validate import (
+    AbstainProposal,
+    RecommendProposal,
+    validate_proposal_artifact,
 )
 from cerberus_bench.reflex.app.evidence import (
     apply_proposal,
@@ -169,12 +176,17 @@ def test_proposal_rejects_malformed_envelopes_and_citations(tmp_path):
 
 
 def test_proposal_null_and_abstain_verdict_leave_graph_untouched(tmp_path):
-    view, _root = _snapshot_view(tmp_path)
+    view, root = _snapshot_view(tmp_path)
     for artifact in (
         {"revision": REVISION, "proposal": None},
         {"revision": REVISION, "proposal": {"verdict": "ABSTAIN"}},
     ):
+        assert isinstance(validate_proposal_artifact(artifact), AbstainProposal)
         assert apply_proposal(view, artifact) is view
+    rec = _recommendation(root)
+    validated = validate_proposal_artifact(rec)
+    assert isinstance(validated, RecommendProposal)
+    assert validated.predicate == "MAY_CALL"
 
 
 def test_proposal_rejects_disallowed_endpoint_labels(tmp_path):
@@ -558,14 +570,17 @@ def test_apply_evidence_revalidates_bound_analyzer_result():
     with pytest.raises(UnstampedSnapshotError):
         apply_evidence(unstamped, revision, bound)
 
-    # A binding that never matched imposes no endpoint constraint.
-    loose = replace(
-        bound,
-        bindings={
-            "fn:helper": EndpointBinding("unresolved", reason="no declaration")
-        },
-    )
-    assert apply_evidence(view, revision, loose) is not None
+    # Both unresolved and ambiguous bindings impose no endpoint constraint or edge.
+    for status in ("unresolved", "ambiguous"):
+        loose = replace(
+            bound,
+            bindings={
+                "fn:helper": EndpointBinding(status, reason="non-unique")
+            },
+        )
+        assert apply_evidence(view, revision, loose) is not None
+    with pytest.raises(ValueError, match="invalid endpoint binding status"):
+        EndpointBinding(cast(EndpointBindingStatus, "invalid"))
 
 
 # -- annotation caller mapping ---------------------------

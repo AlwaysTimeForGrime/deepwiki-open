@@ -6,7 +6,7 @@ import hashlib
 import json
 from dataclasses import asdict, dataclass, field
 from pathlib import Path, PurePosixPath
-from typing import Any, Iterable, Mapping
+from typing import Any, Iterable, Literal, Mapping, assert_never
 
 from .app.evidence import indexed_python_files, manifest_fingerprint, revision_of
 from .app.pipeline.working_graph import GraphView
@@ -57,7 +57,10 @@ class SourceSnapshot:
     ) -> SourceSnapshot:
         root = root.resolve()
         paths = []
-        for path in sorted(root.rglob("*.py"), key=lambda item: item.relative_to(root).as_posix()):
+        def _path_sort_key(path: Path) -> str:
+            return path.relative_to(root).as_posix()
+
+        for path in sorted(root.rglob("*.py"), key=_path_sort_key):
             rel = path.relative_to(root)
             if any(part in _SKIP_DIRS for part in rel.parts):
                 continue
@@ -91,7 +94,10 @@ class SourceSnapshot:
         file_selection_policy: str, root_diagnostic: str | None,
     ) -> SourceSnapshot:
         files = []
-        for relative, path in sorted(paths, key=lambda item: item[0]):
+        def _pair_sort_key(entry: tuple[str, Path]) -> str:
+            return entry[0]
+
+        for relative, path in sorted(paths, key=_pair_sort_key):
             payload = path.read_bytes()
             files.append(SourceFile(relative, payload, hashlib.sha256(payload).hexdigest()))
         fingerprint = manifest_fingerprint(
@@ -245,12 +251,33 @@ class EvidenceBatch:
         )
 
 
+type EndpointBindingStatus = Literal["matched", "ambiguous", "unresolved"]
+
+
 @dataclass(frozen=True)
 class EndpointBinding:
-    status: str
+    status: EndpointBindingStatus
     node_key: NodeKey | None = None
     candidates: tuple[NodeKey, ...] = ()
     reason: str | None = None
+
+    def __post_init__(self) -> None:
+        if self.status not in ("matched", "ambiguous", "unresolved"):
+            raise ValueError(f"invalid endpoint binding status: {self.status!r}")
+
+
+def _matched_endpoint_key(binding: EndpointBinding) -> NodeKey | None:
+    """Return the bound key when matched; ambiguous and unresolved carry none."""
+    status = binding.status
+    match status:
+        case "matched":
+            return binding.node_key
+        case "ambiguous":
+            return None
+        case "unresolved":
+            return None
+        case _:
+            assert_never(status)
 
 
 @dataclass(frozen=True)
@@ -384,9 +411,10 @@ def apply_evidence(view: GraphView, revision: str, bound: BoundEvidence) -> Grap
     nodes = view.nodes()
     endpoints = {endpoint.id: endpoint for endpoint in bound.batch.endpoints}
     for endpoint_id, binding in bound.bindings.items():
-        if binding.status != "matched" or binding.node_key is None:
+        node_key = _matched_endpoint_key(binding)
+        if node_key is None:
             continue
-        node = nodes.get(binding.node_key)
+        node = nodes.get(node_key)
         endpoint = endpoints.get(endpoint_id)
         label = _compatible_label(endpoint.kind) if endpoint is not None else None
         if node is None or (label is not None and label not in node.labels):
@@ -435,13 +463,14 @@ def apply_evidence(view: GraphView, revision: str, bound: BoundEvidence) -> Grap
         owner_edges: set[tuple[NodeKey, str]] = set()
         for role, endpoint_id in zip(roles, claim.endpoints, strict=True):
             binding = bound.bindings[endpoint_id]
-            if binding.status == "matched" and binding.node_key is not None:
+            matched_key = _matched_endpoint_key(binding)
+            if matched_key is not None:
                 ops.append(
                     UpsertEdge(
-                        ("EVIDENCE_ENDPOINT", key, binding.node_key, role),
+                        ("EVIDENCE_ENDPOINT", key, matched_key, role),
                         "EVIDENCE_ENDPOINT",
                         key,
-                        binding.node_key,
+                        matched_key,
                         {
                             "role": role,
                             "claim_id": claim.id,
@@ -454,9 +483,9 @@ def apply_evidence(view: GraphView, revision: str, bound: BoundEvidence) -> Grap
             owner_id = endpoints[endpoint_id].owner
             if owner_id is None:
                 continue
-            owner_binding = bound.bindings[owner_id]
-            if owner_binding.status == "matched" and owner_binding.node_key is not None:
-                owner_edges.add((owner_binding.node_key, owner_id))
+            owner_key = _matched_endpoint_key(bound.bindings[owner_id])
+            if owner_key is not None:
+                owner_edges.add((owner_key, owner_id))
         for owner_key, owner_id in sorted(owner_edges):
             ops.append(
                 UpsertEdge(

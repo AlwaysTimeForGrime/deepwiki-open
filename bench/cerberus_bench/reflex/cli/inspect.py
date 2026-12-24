@@ -4,10 +4,16 @@ from __future__ import annotations
 
 import argparse
 from pathlib import Path
-from typing import Any
+from typing import Any, assert_never
 
 from ..adapters.relate.store import RelateStore
-from ..app.exploration.symbols import SymbolCandidate, find_symbols
+from ..app.exploration.symbols import (
+    AmbiguousSymbolLookup,
+    MissingSymbolLookup,
+    SymbolCandidate,
+    UniqueSymbolLookup,
+    find_symbols,
+)
 from ..app.exploration.traversal import traverse
 from ..model.graph.records import NodeKey
 from ..ports.graph.reader import GraphReader
@@ -104,21 +110,24 @@ def main(
         label=args.label,
         external=args.external,
     )
-    if matches.status == "missing":
-        print("no nodes matched")
-        return 1
-    if matches.status == "ambiguous":
-        print(f"{len(matches)} candidates:")
-        for candidate in matches.candidates:
-            identifier = candidate.location or candidate.display_name
-            print(
-                f"  [{_primary_label(candidate)}] {identifier}  "
-                f"({candidate.display_name})"
-            )
-        print("narrow the term or add --label")
-        return 1
-
-    selected = matches.candidates[0]
+    match matches:
+        case MissingSymbolLookup():
+            print("no nodes matched")
+            return 1
+        case AmbiguousSymbolLookup():
+            print(f"{len(matches)} candidates:")
+            for candidate in matches.candidates:
+                identifier = candidate.location or candidate.display_name
+                print(
+                    f"  [{_primary_label(candidate)}] {identifier}  "
+                    f"({candidate.display_name})"
+                )
+            print("narrow the term or add --label")
+            return 1
+        case UniqueSymbolLookup(candidate=selected):
+            pass
+        case _:
+            assert_never(matches)
     selected_location = selected.location
     header = f"[{_primary_label(selected)}] {selected.display_name}"
     if selected_location and selected_location != selected.display_name:
@@ -141,12 +150,17 @@ def main(
 
     if args.depth > 1:
         print(f"  -- nodes within {args.depth} hop(s), by label --")
-        for label in sorted(
-            result.label_summary,
-            key=lambda item: (-result.label_summary[item], item),
+        for label, count in sorted(
+            result.label_summary.items(),
+            key=_label_summary_order,
         ):
-            print(f"    {label}: {result.label_summary[label]}")
+            print(f"    {label}: {count}")
     return 0
+
+
+def _label_summary_order(entry: tuple[str, int]) -> tuple[int, str]:
+    label, count = entry
+    return (-count, label)
 
 
 if __name__ == "__main__":
