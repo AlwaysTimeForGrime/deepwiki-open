@@ -6,7 +6,7 @@ import inspect
 import json
 import re
 from collections.abc import Callable, Mapping
-from typing import Literal, TypedDict
+from typing import Literal, ReadOnly, TypedDict
 
 from ...model.graph.changes import Op, RemoveProp, SetProp, UpsertEdge
 from ...ports.graph.reader import GraphReader
@@ -22,27 +22,27 @@ type PropMap = Mapping[str, object]
 
 
 class _ArityRow(TypedDict):
-    star_args: object
-    arg_count: object
-    kw_names: object
-    r_arity: object
-    r_params: object
-    r_n_defaults: object
-    r_kwonly: object
-    r_kwonly_required: object
-    r_vararg: object
-    r_varkw: object
-    r_posonly: object
-    r_sig_spec: object
-    arity: object
-    n_defaults: object
-    vararg: object
-    varkw: object
-    params: object
-    kwonly: object
-    kwonly_required: object
-    posonly: object
-    sig_spec: object
+    star_args: ReadOnly[object]
+    arg_count: ReadOnly[object]
+    kw_names: ReadOnly[object]
+    r_arity: ReadOnly[object]
+    r_params: ReadOnly[object]
+    r_n_defaults: ReadOnly[object]
+    r_kwonly: ReadOnly[object]
+    r_kwonly_required: ReadOnly[object]
+    r_vararg: ReadOnly[object]
+    r_varkw: ReadOnly[object]
+    r_posonly: ReadOnly[object]
+    r_sig_spec: ReadOnly[object]
+    arity: ReadOnly[object]
+    n_defaults: ReadOnly[object]
+    vararg: ReadOnly[object]
+    varkw: ReadOnly[object]
+    params: ReadOnly[object]
+    kwonly: ReadOnly[object]
+    kwonly_required: ReadOnly[object]
+    posonly: ReadOnly[object]
+    sig_spec: ReadOnly[object]
 
 
 _ALLOWED_PROPS = frozenset(
