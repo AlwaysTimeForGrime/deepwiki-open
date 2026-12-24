@@ -8,20 +8,21 @@ from __future__ import annotations
 
 import ast
 from collections.abc import Iterator
+from typing import Literal
 
-DEF_TYPES = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
+from .sources import DEF_TYPES, DefNode, is_def_node
 
 
 def _enclosing_def_parents(
     tree: ast.Module,
-) -> Iterator[tuple[ast.AST | None, ast.stmt]]:
+) -> Iterator[tuple[DefNode | None, DefNode]]:
     """Yield (parent_node, child_node) for def-in-def AST nesting."""
 
     def visit(
-        node: ast.AST, parent: ast.AST | None
-    ) -> Iterator[tuple[ast.AST | None, ast.stmt]]:
+        node: ast.AST, parent: DefNode | None
+    ) -> Iterator[tuple[DefNode | None, DefNode]]:
         for child in ast.iter_child_nodes(node):
-            if isinstance(child, DEF_TYPES):
+            if is_def_node(child):
                 yield parent, child
                 yield from visit(child, child)
             else:
@@ -119,13 +120,13 @@ def _type_refs_shallow(expr: ast.AST) -> set[str]:
     return set()
 
 
-def _label_of(node: ast.AST) -> str:
+def _label_of(node: DefNode) -> Literal["Class", "Function"]:
     if isinstance(node, ast.ClassDef):
         return "Class"
     return "Function"
 
 
-def _def_line(node: ast.AST) -> int | None:
+def _def_line(node: DefNode) -> int | None:
     """Line number matching the SCIP def occurrence (the ``def``/``class`` line)."""
     return getattr(node, "lineno", None)
 

@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from ..paths import REPO
+from .sources import DefNode, FnNode, is_def_node, is_fn_node
 
 
 SCIP_PREFIX = "scip-python"
@@ -136,10 +137,7 @@ def parse_file(path: Path) -> ast.Module | None:
         return None
 
 
-type _DefNode = ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef
-
-
-def find_def(tree: ast.AST, qual: str) -> tuple[_DefNode, bool] | None:
+def find_def(tree: ast.AST, qual: str) -> tuple[DefNode, bool] | None:
     """Walk ``Class#member``/``func`` segments to the defining AST node.
 
     Args:
@@ -153,27 +151,24 @@ def find_def(tree: ast.AST, qual: str) -> tuple[_DefNode, bool] | None:
     if not segments:
         return None
     current: list[ast.AST] = list(ast.iter_child_nodes(tree))
-    node: _DefNode | None = None
+    node: DefNode | None = None
     is_method = False
     for i, seg in enumerate(segments):  # pyrefly: ignore[internal-error]
-        found: _DefNode | None = None
+        found: DefNode | None = None
         for child in current:
-            if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and child.name == seg:
+            if is_def_node(child) and child.name == seg:
                 found = child
                 break
         if found is None:
             return None
         node = found
-        is_method = (
-            isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
-            and i > 0
-        )
+        is_method = is_fn_node(node) and i > 0
         current = list(ast.iter_child_nodes(node)) if i < len(segments) - 1 else []
     return (node, is_method) if node is not None else None
 
 
 def signature_of(
-    node: ast.FunctionDef | ast.AsyncFunctionDef, is_method: bool
+    node: FnNode, is_method: bool
 ) -> dict[str, object]:
     """Extract signature properties from a function/method def node.
 
@@ -285,7 +280,7 @@ def resolve_stub_nodes(
             }
             # Label follows the resolved def, not the descriptor — a `().`
             # symbol can land on a ClassDef (constructor-callable).
-            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            if is_fn_node(node):
                 props.update(signature_of(node, is_method))
                 label = "ExternalFunction"
             else:

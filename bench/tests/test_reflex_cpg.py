@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import ast
 import json
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -17,6 +19,16 @@ from cerberus_bench.reflex.app.pipeline.runner import (
 )
 from cerberus_bench.reflex.app.pipeline.stages import DeriveCpg
 from cerberus_bench.reflex.app.pipeline.working_graph import GraphView
+from cerberus_bench.reflex.helpers.cpg import (
+    DEF_TYPES,
+    _def_line,
+    _enclosing_def_parents,
+    _label_of,
+)
+from cerberus_bench.reflex.helpers.sources import (
+    DEF_TYPES as SOURCE_DEF_TYPES,
+    DefNode,
+)
 from cerberus_bench.reflex.model.graph.changes import UpsertEdge, UpsertNode
 from cerberus_bench.reflex.model.graph.records import Edge, NodeKey
 from cerberus_bench.reflex.model.pipeline.stage import StageContext, StageResult
@@ -434,6 +446,165 @@ def _run_native(view: GraphView, root: Path) -> GraphView:
 
 def _edges_of(view: GraphView, edge_type: str) -> list[Edge]:
     return [e for e in view.edges().values() if e.type == edge_type]
+
+
+def test_enclosing_def_parents_preserves_traversal_order() -> None:
+    tree = ast.parse(
+        "class Outer:\n"
+        "    async def method(self):\n"
+        "        def inner():\n"
+        "            pass\n"
+        "    class Nested:\n"
+        "        async def deep(self):\n"
+        "            pass\n"
+        "async def top():\n"
+        "    def nested():\n"
+        "        pass\n"
+    )
+
+    def describe(
+        parent: DefNode | None, child: DefNode
+    ) -> tuple[str | None, str | None, str, str | None, int | None]:
+        return (
+            None if parent is None else _label_of(parent),
+            None if parent is None else getattr(parent, "name", None),
+            _label_of(child),
+            getattr(child, "name", None),
+            _def_line(child),
+        )
+
+    assert [
+        describe(parent, child)
+        for parent, child in _enclosing_def_parents(tree)
+    ] == [
+        (None, None, "Class", "Outer", 1),
+        ("Class", "Outer", "Function", "method", 2),
+        ("Function", "method", "Function", "inner", 3),
+        ("Class", "Outer", "Class", "Nested", 5),
+        ("Class", "Nested", "Function", "deep", 6),
+        (None, None, "Function", "top", 8),
+        ("Function", "top", "Function", "nested", 9),
+    ]
+
+
+class _CpgResult(list[dict[str, Any]]):
+    def consume(self) -> None:
+        return None
+
+
+class _RecordingCpgSession:
+    def __init__(self, calls: list[tuple[str, dict[str, Any]]], files: list[str]) -> None:
+        self._calls = calls
+        self._files = files
+
+    def run(self, query: str, **params: Any) -> _CpgResult:
+        self._calls.append((query, params))
+        if "WHERE f.path STARTS WITH $root RETURN f.path AS path" in query:
+            return _CpgResult({"path": path} for path in self._files)
+        return _CpgResult()
+
+    def __enter__(self) -> _RecordingCpgSession:
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        return None
+
+
+class _RecordingCpgDriver:
+    def __init__(self, files: list[str]) -> None:
+        self.calls: list[tuple[str, dict[str, Any]]] = []
+        self._files = files
+
+    def session(self) -> _RecordingCpgSession:
+        return _RecordingCpgSession(self.calls, self._files)
+
+    def close(self) -> None:
+        return None
+
+
+def test_cpg_contains_write_order_matches_native_stage(tmp_path: Path) -> None:
+    root = (tmp_path / "proj").resolve()
+    root.mkdir()
+    path = (root / "sample.py").as_posix()
+    (root / "sample.py").write_text(
+        "class Outer:\n"
+        "    async def method(self):\n"
+        "        def inner():\n"
+        "            pass\n"
+        "    class Nested:\n"
+        "        async def deep(self):\n"
+        "            pass\n",
+        encoding="utf-8",
+    )
+
+    ops: list[UpsertNode | UpsertEdge] = [
+        _file(path),
+        _cls("Outer", path, 1),
+        _fn("method", path, 2),
+        _fn("inner", path, 3),
+        _cls("Nested", path, 5),
+        _fn("deep", path, 6),
+    ]
+    view = GraphView.empty().apply(*ops)
+
+    result = DeriveCpg().run(view, StageContext(root=root))
+    native_pairs = [
+        (op.start, op.end)
+        for op in result.ops
+        if isinstance(op, UpsertEdge) and op.type == "CONTAINS"
+    ]
+    expected_keys = [
+        (("Class", "Outer", path, 1, 0), ("Function", "method", path, 2, 0)),
+        (("Function", "method", path, 2, 0), ("Function", "inner", path, 3, 0)),
+        (("Class", "Outer", path, 1, 0), ("Class", "Nested", path, 5, 0)),
+        (("Class", "Nested", path, 5, 0), ("Function", "deep", path, 6, 0)),
+    ]
+    assert native_pairs == expected_keys
+
+    driver = _RecordingCpgDriver([path])
+    assert cpg_mod.main(["--root", str(root), "--write"], graph_driver=driver) == 0
+    legacy_rows = [
+        (
+            params["ppath"],
+            params["pline"],
+            params["plabel"],
+            params["cpath"],
+            params["cline"],
+            params["clabel"],
+        )
+        for query, params in driver.calls
+        if "MERGE (p)-[e:CONTAINS]" in query
+    ]
+    assert legacy_rows == [
+        (path, 1, "Class", path, 2, "Function"),
+        (path, 2, "Function", path, 3, "Function"),
+        (path, 1, "Class", path, 5, "Class"),
+        (path, 5, "Class", path, 6, "Function"),
+    ]
+
+
+def test_cpg_helpers_tolerate_synthesized_defs_without_lineno() -> None:
+    child = ast.FunctionDef(
+        name="child", args=ast.arguments(), body=[], decorator_list=[]
+    )
+    parent = ast.ClassDef(
+        name="Synth", bases=[], keywords=[], body=[child], decorator_list=[]
+    )
+    tree = ast.Module(body=[parent], type_ignores=[])
+
+    assert DEF_TYPES is SOURCE_DEF_TYPES
+    assert _def_line(parent) is None
+    assert _def_line(child) is None
+
+    rows: list[tuple[int | None, int | None]] = []
+    for parent_node, child_node in _enclosing_def_parents(tree):
+        if parent_node is None:
+            continue
+        pline, cline = _def_line(parent_node), _def_line(child_node)
+        if pline is None or cline is None:
+            continue
+        rows.append((pline, cline))
+    assert rows == []
 
 
 def test_derive_cpg_matches_legacy_writer(tmp_path: Path) -> None:
