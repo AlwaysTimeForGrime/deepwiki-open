@@ -33,7 +33,7 @@ from pathlib import Path
 from typing import Any
 
 from cerberus_bench.reflex._sources import read_python_source
-from cerberus_bench.reflex._verify import (
+from cerberus_bench.reflex.helpers.verify import (
     REQUIRED_EDGE_PROPS,
     imported_modules,
     module_of,

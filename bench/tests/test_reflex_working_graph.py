@@ -11,7 +11,6 @@ from pathlib import Path
 import pytest
 
 from cerberus_bench.reflex import pipeline
-from cerberus_bench.reflex.adapters.legacy.cypher_compat import CypherCompatDriver
 from cerberus_bench.reflex.adapters.relate.store import RelateStore
 from cerberus_bench.reflex.adapters.scip.decode import PyreflyScipDecoder
 from cerberus_bench.reflex.analyzers import (

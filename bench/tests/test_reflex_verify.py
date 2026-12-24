@@ -16,7 +16,7 @@ from cerberus_bench.reflex.app.pipeline.working_graph import GraphView
 from cerberus_bench.reflex.model.graph.changes import UpsertEdge, UpsertNode
 from cerberus_bench.reflex.model.graph.records import NodeKey
 from cerberus_bench.reflex.model.pipeline.stage import StageContext
-from cerberus_bench.reflex.relate_session import connect
+from support.relate_legacy import connect_legacy_relate
 
 _VERIFY_AVAILABLE = SEED_ARTIFACTS | {
     "imports",
@@ -242,7 +242,7 @@ def _run_native(view: GraphView, root: Path):
 
 
 def _run_legacy(view: GraphView, root: Path):
-    with connect(":memory:") as driver:
+    with connect_legacy_relate(":memory:") as driver:
         publish.write_view(view, driver)
         with driver.session() as session:
             reference = {

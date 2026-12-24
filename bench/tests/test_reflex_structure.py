@@ -24,7 +24,7 @@ from cerberus_bench.reflex.model.scip.index import (
     ScipOccurrence,
 )
 from cerberus_bench.reflex.publish import read_view, write_view
-from cerberus_bench.reflex.relate_session import connect
+from support.relate_legacy import connect_legacy_relate
 
 P = "scip-python python . . "
 VALUE_ERROR = "scip-python python python-stdlib 3.14 builtins/ValueError#"
@@ -323,7 +323,7 @@ def _pre_structure_view(root: Path) -> GraphView:
 
 
 def _run_legacy(view: GraphView, root: Path, index: ScipIndex) -> GraphView:
-    with connect(":memory:") as driver:
+    with connect_legacy_relate(":memory:") as driver:
         write_view(view, driver)
         status = structure_mod.main(
             ["--root", str(root), "--write"],

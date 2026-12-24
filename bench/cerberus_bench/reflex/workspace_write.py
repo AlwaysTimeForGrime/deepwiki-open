@@ -14,9 +14,9 @@ from tempfile import TemporaryDirectory
 from typing import Any, Mapping
 from uuid import uuid4
 
+from .adapters.relate.driver import RelateDriver
 from .memory_probe import measure_isolated
 from .publish import normalize_view, publish_view, read_view
-from .relate_session import connect
 from .app.pipeline.working_graph import GraphView
 from .workspace import WorkspaceFactory
 
@@ -71,7 +71,7 @@ def _publish_verified_run(
                 try:
                     target = staged / names[engine]
                     publish_view(view, target)
-                    with connect(target) as db:
+                    with RelateDriver.connect(target) as db:
                         recovered = read_view(db)
                     if normalize_view(recovered) != normalize_view(view):
                         return False, "published snapshots differ"

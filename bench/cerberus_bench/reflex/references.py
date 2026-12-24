@@ -29,7 +29,7 @@ from typing import Any
 
 from neo4j import GraphDatabase
 
-from ._references import reference_rows
+from .helpers.references import reference_rows
 from .adapters.scip.decode import PyreflyScipDecoder
 from .model.scip.index import ScipIndex
 from .indexcheck import require_consistent

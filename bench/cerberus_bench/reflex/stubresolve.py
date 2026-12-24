@@ -30,7 +30,7 @@ from typing import Any
 
 from neo4j import GraphDatabase
 
-from ._stubresolve import (
+from .helpers.stubresolve import (
     DESCRIPTORS,
     SCIP_PREFIX,
     candidate_files,

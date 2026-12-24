@@ -269,9 +269,9 @@ def main() -> int:
     if not args.write:
         return 0
 
-    from .relate_session import connect
+    from ._neo4j import connect_relate
 
-    db_driver = connect(args.db) if args.db else None
+    db_driver = connect_relate(args.db) if args.db else None
     total = 0
     try:
         with open_driver(db_driver) as d:

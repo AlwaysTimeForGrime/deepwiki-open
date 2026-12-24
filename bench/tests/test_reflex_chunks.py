@@ -47,7 +47,7 @@ from cerberus_bench.reflex.model.pipeline.stage import (
 )
 from cerberus_bench.reflex.ports.pipeline.stage import Stage
 from cerberus_bench.reflex.publish import read_view, write_view
-from cerberus_bench.reflex.relate_session import connect
+from support.relate_legacy import connect_legacy_relate
 from support.scip import write_index
 from test_reflex_pilot_local import FIXTURE, make_index
 
@@ -73,7 +73,7 @@ def _pre_chunks_view(tmp_path: Path, root: Path) -> GraphView:
     view, _timings = pilot.run_sequential(seed, _LOCAL_STAGES, ctx)
     root_args = ["--root", str(root)]
     scip_args = ["--scip", str(scip)]
-    with connect(":memory:") as driver:
+    with connect_legacy_relate(":memory:") as driver:
         write_view(view, driver)
         for stage in _PREFIX_STAGES:
             status = stage.main(
@@ -99,7 +99,7 @@ def _native_chunks(view: GraphView, root: Path, budget: int = 800) -> GraphView:
 
 
 def _legacy_chunks(view: GraphView, root: Path, budget: int = 800) -> GraphView:
-    with connect(":memory:") as driver:
+    with connect_legacy_relate(":memory:") as driver:
         write_view(view, driver)
         status = chunks_mod.main(
             ["--root", str(root), "--budget", str(budget), "--write"],
@@ -139,7 +139,7 @@ def test_rechunk_reconciles_stale_keys_and_relinks(tmp_path: Path) -> None:
     root = _copy_fixture(tmp_path / "src")
     view = _pre_chunks_view(tmp_path, root)
 
-    driver = connect(":memory:")
+    driver = connect_legacy_relate(":memory:")
     try:
         # Phase 1: both implementations chunk the untouched fixture.
         write_view(view, driver)

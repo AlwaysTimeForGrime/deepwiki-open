@@ -26,7 +26,7 @@ from typing import Any
 
 from neo4j import GraphDatabase
 
-from ._external_scip import (
+from .helpers.external_scip import (
     LOCAL,
     PARAM_REF,
     SCIP_PREFIX,

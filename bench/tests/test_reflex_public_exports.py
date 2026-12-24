@@ -101,20 +101,10 @@ PACKAGE_EXPORTS = {
         "StaleSnapshotError",
         "UnstampedSnapshotError",
     },
-    "cerberus_bench.reflex.ports.legacy": {
-        "LegacyDriver",
-        "LegacyResult",
-        "LegacySession",
-        "LegacyStageDescriptor",
-    },
     "cerberus_bench.reflex.ports.pipeline": {"Stage"},
     "cerberus_bench.reflex.ports.retrieval": {"Embedder", "Reranker"},
     "cerberus_bench.reflex.ports.runtime": {"RuntimeCapture", "RuntimeProbe"},
     "cerberus_bench.reflex.ports.scip": {"ScipDecoder", "ScipGenerator"},
-    "cerberus_bench.reflex.adapters.legacy": {
-        "CypherCompatDriver",
-        "CypherCompatSession",
-    },
     "cerberus_bench.reflex.adapters.relate": {
         "RelateDriver",
         "RelateRecord",
@@ -210,7 +200,6 @@ COMPATIBILITY_EXPORTS = {
         "read_view",
         "write_view",
     },
-    "cerberus_bench.reflex.relate_session": {"RelateDatabase", "connect"},
     "cerberus_bench.reflex.scipgen": {
         "main",
         "pyrefly_binary",
@@ -300,10 +289,6 @@ COMPATIBILITY_EXPORTS = {
 }
 
 SUPPORTED_IMPORTS = {
-    "cerberus_bench.reflex.adapters.legacy.cypher_compat": {
-        "CypherCompatDriver",
-        "CypherCompatSession",
-    },
     "cerberus_bench.reflex.adapters.relate.driver": {"RelateDriver"},
     "cerberus_bench.reflex.adapters.relate.record": {"RelateRecord"},
     "cerberus_bench.reflex.adapters.relate.store": {
@@ -360,12 +345,6 @@ SUPPORTED_IMPORTS = {
         "UnsupportedProviderError",
     },
     "cerberus_bench.reflex.ports.cypher.record": {"CypherRecord"},
-    "cerberus_bench.reflex.ports.legacy.session": {
-        "LegacyDriver",
-        "LegacyResult",
-        "LegacySession",
-    },
-    "cerberus_bench.reflex.ports.legacy.stage": {"LegacyStageDescriptor"},
     "cerberus_bench.reflex.structure": {"class_literal", "subclass_registry"},
     "cerberus_bench.reflex.verify": {"check_chunks"},
 }

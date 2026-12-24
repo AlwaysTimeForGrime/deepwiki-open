@@ -15,9 +15,9 @@ from cerberus_bench.reflex.app.evidence import (
 from cerberus_bench.reflex.app.retrieval import attach_embeddings, search
 from cerberus_bench.reflex.cli import capture as evidence_cli
 from cerberus_bench.reflex.cli import retrieve as retrieval_cli
+from cerberus_bench.reflex.adapters.relate.driver import RelateDriver
 from cerberus_bench.reflex.adapters.scip.decode import PyreflyScipDecoder
 from cerberus_bench.reflex.lsp_script import ScriptedLsp
-from cerberus_bench.reflex.relate_session import connect
 from cerberus_bench.reflex.app.pipeline.working_graph import GraphView
 from cerberus_bench.reflex.model.graph.changes import UpsertEdge, UpsertNode
 from support.scip import write_index
@@ -35,7 +35,7 @@ def replay_inputs(tmp_path):
 
 
 def load(path):
-    with connect(path) as db:
+    with RelateDriver.connect(path) as db:
         return publish.read_view(db)
 
 

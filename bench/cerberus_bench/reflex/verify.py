@@ -18,7 +18,7 @@ from pathlib import Path
 
 from ._neo4j import GraphDriver, GraphSession, open_driver, safe_cypher_ident
 from ._sources import read_python_source
-from ._verify import (
+from .helpers.verify import (
     REQUIRED_EDGE_PROPS,
     imported_modules,
     module_of,

@@ -13,9 +13,9 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
-from .calls import call_sites, enclosing, ranges
-from .indexcheck import canonical_symbol
-from .positions import ast_col_to_scip
+from ..calls import call_sites, enclosing, ranges
+from ..indexcheck import canonical_symbol
+from ..positions import ast_col_to_scip
 
 
 PARAM_REF = re.compile(r"\.\(\$?[^)]*\)$")

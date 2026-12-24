@@ -15,10 +15,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Iterable, Mapping, override
 
+from .adapters.relate.driver import RelateDriver
 from .comparison import canonical_rows
 from .memory_probe import measure_isolated
 from .publish import read_view, write_view
-from .relate_session import connect
 from .app.pipeline.working_graph import GraphView
 from .model.graph.records import Edge, Node, NodeKey, node_key_of
 
@@ -99,7 +99,7 @@ class RelateWorkspace(Workspace):
     engine = "relate"
 
     def __init__(self) -> None:
-        self._db = connect(":memory:")
+        self._db = RelateDriver.connect(":memory:")
         self._closed = False
 
     @override

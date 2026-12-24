@@ -21,7 +21,7 @@ from cerberus_bench.reflex.model.scip.index import (
     ScipMetadata,
     ScipOccurrence,
 )
-from cerberus_bench.reflex.relate_session import connect
+from support.relate_legacy import connect_legacy_relate
 
 _AVAILABLE = SEED_ARTIFACTS | {"external", "external_scip", "stubresolve"}
 
@@ -259,7 +259,7 @@ def _run_native(view: GraphView, root: Path, index: ScipIndex):
 
 
 def _run_legacy(view: GraphView, root: Path, index: ScipIndex):
-    with connect(":memory:") as driver:
+    with connect_legacy_relate(":memory:") as driver:
         publish.write_view(view, driver)
         status = references_mod.main(
             ["--root", str(root), "--write"],

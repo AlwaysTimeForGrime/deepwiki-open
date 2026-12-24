@@ -330,7 +330,7 @@ def test_scip_consistency_distinguishes_external_refs_from_conflicting_identity(
 def test_reference_resolves_only_the_named_symbol_on_a_shared_line(tmp_path):
     from cerberus_bench.reflex import references
     from cerberus_bench.reflex.publish import write_view
-    from cerberus_bench.reflex.relate_session import connect
+    from support.relate_legacy import connect_legacy_relate
     from cerberus_bench.reflex.app.pipeline.working_graph import GraphView
     from cerberus_bench.reflex.app.pipeline.seed import seed_view
 
@@ -345,7 +345,7 @@ def test_reference_resolves_only_the_named_symbol_on_a_shared_line(tmp_path):
         doc.occurrences.add(symbol=f"scip-python python . . probe/{name}", range=span, symbol_roles=role)
     scip = tmp_path / "index.scip"
     scip.write_bytes(index.SerializeToString())
-    with connect(":memory:") as db:
+    with connect_legacy_relate(":memory:") as db:
         write_view(seed_view(decode_wire(index.SerializeToString()), tmp_path), db)
         assert references.main(["--root", str(tmp_path), "--scip", str(scip), "--write"], graph_driver=db) == 0
         rows = db.execute("MATCH (a)-[:REFERENCES]->(b) RETURN a.name AS src, b.name AS dst")
@@ -353,10 +353,10 @@ def test_reference_resolves_only_the_named_symbol_on_a_shared_line(tmp_path):
 
 
 def test_chunk_verifier_checks_file_and_recorded_overlap():
-    from cerberus_bench.reflex.relate_session import connect
+    from support.relate_legacy import connect_legacy_relate
     from cerberus_bench.reflex.verify import check_chunks
 
-    with connect(":memory:") as db, db.session() as session:
+    with connect_legacy_relate(":memory:") as db, db.session() as session:
         session.run("""
             CREATE (c:Chunk {path: 'a.py', start_line: 1, end_line: 3}),
                    (f:Function {path: 'a.py', line_number: 1, end_line: 2}),
@@ -372,14 +372,14 @@ def test_chunk_verifier_checks_file_and_recorded_overlap():
 
 
 def test_relate_execute_write_rolls_back_if_callback_fails():
-    from cerberus_bench.reflex.relate_session import connect
+    from support.relate_legacy import connect_legacy_relate
 
     def refresh(tx):
         tx.run("MATCH (n:Probe) DELETE n").consume()
         tx.run("CREATE (:Probe {name: 'replacement'})").consume()
         raise ValueError("refresh failed")
 
-    with connect(":memory:") as db, db.session() as session:
+    with connect_legacy_relate(":memory:") as db, db.session() as session:
         session.run("CREATE (:Probe {name: 'original'})").consume()
         with pytest.raises(ValueError, match="refresh failed"):
             session.execute_write(refresh)

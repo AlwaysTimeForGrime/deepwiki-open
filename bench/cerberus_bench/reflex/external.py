@@ -393,9 +393,9 @@ def main() -> int:
     project_uri = project.as_uri()
 
     if args.db:
-        from .relate_session import connect
+        from ._neo4j import connect_relate
 
-        driver = connect(args.db)
+        driver = connect_relate(args.db)
     else:
         from neo4j import GraphDatabase
 

@@ -26,7 +26,7 @@ import ast
 from pathlib import Path
 from typing import Any
 
-from cerberus_bench.reflex._cpg import (
+from cerberus_bench.reflex.helpers.cpg import (
     _def_line,
     _enclosing_def_parents,
     _label_of,

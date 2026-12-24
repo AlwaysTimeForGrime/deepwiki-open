@@ -15,7 +15,7 @@ from functools import cache
 from pathlib import Path
 from typing import Any
 
-from .paths import REPO
+from ..paths import REPO
 
 
 SCIP_PREFIX = "scip-python"

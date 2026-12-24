@@ -36,8 +36,8 @@ import pytest
 from cerberus_bench.reflex import enrich as enrich_mod
 from cerberus_bench.reflex import pipeline
 from cerberus_bench.reflex import publish
-from cerberus_bench.reflex._stubresolve import default_roots
-from cerberus_bench.reflex._verify import imported_modules, package_of
+from cerberus_bench.reflex.helpers.stubresolve import default_roots
+from cerberus_bench.reflex.helpers.verify import imported_modules, package_of
 from cerberus_bench.reflex.adapters.scip.decode import PyreflyScipDecoder
 from cerberus_bench.reflex.app.pipeline.runner import (
     SEED_ARTIFACTS,
@@ -73,7 +73,7 @@ from cerberus_bench.reflex.model.scip.index import (
     ScipMetadata,
     ScipOccurrence,
 )
-from cerberus_bench.reflex.relate_session import connect
+from cerberus_bench.reflex.adapters.relate.driver import RelateDriver
 from cerberus_bench.reflex.paths import REPO
 from support.scip import write_index
 from test_reflex_pilot_local import FIXTURE, make_index
@@ -204,7 +204,7 @@ def test_legacy_enrich_reconciles_with_zero_rows(tmp_path: Path, monkeypatch) ->
     database = tmp_path / "enrich.rl"
     scip_path = tmp_path / "index.scip"
     write_index(scip_path, _empty_index(root))
-    with connect(database) as driver:
+    with RelateDriver.connect(database) as driver:
         publish.write_view(view, driver)
 
     monkeypatch.setattr(
@@ -220,7 +220,7 @@ def test_legacy_enrich_reconciles_with_zero_rows(tmp_path: Path, monkeypatch) ->
     )
     assert enrich_mod.main() == 0
 
-    with connect(database) as driver:
+    with RelateDriver.connect(database) as driver:
         legacy = publish.read_view(driver)
 
     # Stage and legacy agree on the reconciled graph.
@@ -458,7 +458,7 @@ def test_default_roots_finds_both_venv_layouts(
     paths = [p for p, _scoped in candidates]
     assert site in paths
     # Resolution actually lands in the discovered directory.
-    from cerberus_bench.reflex._stubresolve import candidate_files
+    from cerberus_bench.reflex.helpers.stubresolve import candidate_files
 
     found = candidate_files(SLICE15PKG, SLICE15PKG, candidates)
     assert found and site in found[0].parents
@@ -594,7 +594,7 @@ def test_legacy_enrich_replacement_preserves_foreign_provenance(
     database = tmp_path / "enrich.rl"
     scip_path = tmp_path / "index.scip"
     write_index(scip_path, index)
-    with connect(database) as driver:
+    with RelateDriver.connect(database) as driver:
         publish.write_view(view, driver)
 
     monkeypatch.setattr(
@@ -613,7 +613,7 @@ def test_legacy_enrich_replacement_preserves_foreign_provenance(
     )
     assert enrich_mod.main() == 0
 
-    with connect(database) as driver:
+    with RelateDriver.connect(database) as driver:
         legacy = publish.read_view(driver)
 
     inherits = [

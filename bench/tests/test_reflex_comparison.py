@@ -17,10 +17,10 @@ from cerberus_bench.reflex.comparison import (
     portable_normalized_view,
     source_manifest,
 )
+from cerberus_bench.reflex.adapters.relate.driver import RelateDriver
 from cerberus_bench.reflex.adapters.relate.store import RelateStore
 from cerberus_bench.reflex.adapters.scip.decode import PyreflyScipDecoder
 from cerberus_bench.reflex.lsp_script import ScriptedLsp
-from cerberus_bench.reflex.relate_session import connect
 from cerberus_bench.reflex import pipeline, publish
 from support.scip import encode_index, write_index
 from test_reflex_pilot_local import FIXTURE, make_index
@@ -253,7 +253,7 @@ def test_comparison_can_publish_baseline_once_with_separate_publication_time(tmp
     assert inputs.base.is_file()
     assert report["first"]["publication_seconds"] is not None
     assert report["second"]["publication_seconds"] is None
-    with connect(inputs.base) as db:
+    with RelateDriver.connect(inputs.base) as db:
         published = publish.read_view(db)
     rebuilt, _ = pipeline.rebuild(
         inputs.root,

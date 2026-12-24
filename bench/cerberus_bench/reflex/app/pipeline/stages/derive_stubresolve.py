@@ -1,7 +1,7 @@
 """Derive stub-resolved ExternalFunction/ExternalClass signature props.
 
 Graph-native port of ``stubresolve.main --write``. Symbol collection and
-stub-file resolution come from the shared provider-free ``_stubresolve``
+stub-file resolution come from the shared provider-free ``helpers.stubresolve``
 helpers; this stage owns only the graph writes:
 
 - ``ExternalFunction`` nodes merge on ``qualified_name``;
@@ -23,7 +23,7 @@ from collections import defaultdict
 from collections.abc import Sequence
 from pathlib import Path
 
-from cerberus_bench.reflex._stubresolve import (
+from cerberus_bench.reflex.helpers.stubresolve import (
     collect_parsed_symbols,
     default_roots,
     resolve_stub_nodes,

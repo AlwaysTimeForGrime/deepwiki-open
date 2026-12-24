@@ -19,7 +19,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from cerberus_bench.reflex._external_scip import external_call_rows
+from cerberus_bench.reflex.helpers.external_scip import external_call_rows
 from cerberus_bench.reflex.indexcheck import require_consistent
 from cerberus_bench.reflex.model.graph.changes import (
     DeleteEdges,

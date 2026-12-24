@@ -10,7 +10,7 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
-from .paths import REPO
+from ..paths import REPO
 
 
 def module_of(path: Path, root: Path | None = None) -> str:

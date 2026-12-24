@@ -21,7 +21,7 @@ from cerberus_bench.reflex.model.graph.changes import UpsertEdge, UpsertNode
 from cerberus_bench.reflex.model.graph.records import NodeKey
 from cerberus_bench.reflex.model.pipeline.stage import StageContext
 from cerberus_bench.reflex.publish import read_view, write_view
-from cerberus_bench.reflex.relate_session import connect
+from support.relate_legacy import connect_legacy_relate
 from support.scip import write_index
 from test_reflex_pilot_local import FIXTURE, make_index
 
@@ -415,7 +415,7 @@ def _pre_cpg_view(root: Path) -> GraphView:
 
 
 def _run_legacy(view: GraphView, root: Path) -> GraphView:
-    with connect(":memory:") as driver:
+    with connect_legacy_relate(":memory:") as driver:
         write_view(view, driver)
         status = cpg_mod.main(["--root", str(root), "--write"], graph_driver=driver)
         assert status == 0

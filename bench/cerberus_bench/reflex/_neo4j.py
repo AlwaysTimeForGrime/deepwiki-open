@@ -4,9 +4,16 @@ from __future__ import annotations
 
 import os
 import re
-from collections.abc import Generator
+from collections.abc import Callable, Generator, Mapping
 from contextlib import contextmanager
-from typing import Any, Protocol
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, Protocol
+
+if TYPE_CHECKING:
+    from .adapters.relate.driver import RelateDriver
+    from .ports.cypher.driver import CypherDriver
+    from .ports.cypher.result import CypherResult
+    from .ports.cypher.tx import CypherTx
 
 _IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
@@ -43,6 +50,62 @@ def open_driver(graph_driver: GraphDriver | None = None) -> Generator[GraphDrive
         yield driver
     finally:
         driver.close()
+
+
+class _RelateSession:
+    def __init__(
+        self,
+        executor: CypherDriver | CypherTx,
+        driver: CypherDriver | None = None,
+    ) -> None:
+        self._executor = executor
+        self._driver = driver
+
+    def run(self, query: str, **params: Any) -> CypherResult:
+        return self._executor.execute(query, params)
+
+    def execute_write[T](self, fn: Callable[[_RelateSession], T]) -> T:
+        if self._driver is None:
+            return fn(self)
+        return self._driver.transact(
+            lambda tx: fn(_RelateSession(tx, driver=None))
+        )
+
+    def __enter__(self) -> _RelateSession:
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        return None
+
+
+class _RelateGraphDriver:
+    def __init__(self, driver: RelateDriver) -> None:
+        self._driver = driver
+
+    def session(self, *, database: str = "") -> _RelateSession:
+        del database
+        return _RelateSession(self._driver, self._driver)
+
+    def execute(
+        self, query: str, params: Mapping[str, Any] | None = None
+    ) -> CypherResult:
+        return self._driver.execute(query, params)
+
+    def close(self) -> None:
+        self._driver.close()
+
+    def __enter__(self) -> _RelateGraphDriver:
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        self.close()
+
+
+def connect_relate(path: Path | str) -> _RelateGraphDriver:
+    """Open an embedded Relate driver adapted to the standalone writer surface."""
+    from .adapters.relate.driver import RelateDriver
+
+    return _RelateGraphDriver(RelateDriver.connect(path))
 
 
 def safe_cypher_ident(name: str) -> str:

@@ -15,9 +15,9 @@ from cerberus_bench.reflex.analyzers import (
     bind_evidence,
 )
 from cerberus_bench.reflex import pipeline
+from cerberus_bench.reflex.adapters.relate.driver import RelateDriver
 from cerberus_bench.reflex.lsp_script import ScriptedLsp
 from cerberus_bench.reflex.publish import normalize_view, publish_view
-from cerberus_bench.reflex.relate_session import connect
 from cerberus_bench.reflex.model.scip.index import ScipDocument
 from cerberus_bench.reflex.treeloom_adapter import TreeloomAdapter
 from cerberus_bench.reflex.app.pipeline.working_graph import GraphView
@@ -336,7 +336,7 @@ def test_published_evidence_query_explains_def_use_and_projection_is_measured(tm
     target = tmp_path / "enriched.rl"
     publish_view(enriched, target)
 
-    with connect(target) as db:
+    with RelateDriver.connect(target) as db:
         rows = [
             dict(row)
             for row in db.execute(

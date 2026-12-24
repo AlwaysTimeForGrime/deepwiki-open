@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from cerberus_bench.reflex.adapters.relate.driver import RelateDriver
 from cerberus_bench.reflex.adapters.relate.snapshot import (
     read_snapshot,
     write_snapshot,
@@ -17,7 +18,6 @@ from cerberus_bench.reflex.model.graph.snapshot import (
     GraphSnapshot,
     SnapshotTarget,
 )
-from cerberus_bench.reflex.relate_session import connect
 
 
 def _fn(name: str, path: str, line: int, occ, **props: object) -> tuple:
@@ -34,7 +34,7 @@ def _fn(name: str, path: str, line: int, occ, **props: object) -> tuple:
 
 
 def _roundtrip(snapshot: GraphSnapshot) -> GraphSnapshot:
-    with connect(":memory:") as driver:
+    with RelateDriver.connect(":memory:") as driver:
         write_snapshot(snapshot, driver)
         return read_snapshot(driver)
 

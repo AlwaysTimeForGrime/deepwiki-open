@@ -9,10 +9,11 @@ import pytest
 
 from cerberus_bench.reflex import external_scip, pilot, references, stubresolve
 from cerberus_bench.reflex.adapters.scip.decode import PyreflyScipDecoder
+from cerberus_bench.reflex.adapters.relate.driver import RelateDriver
 from cerberus_bench.reflex.callshape import CALLSHAPE_UPDATE, shape_rows
 from cerberus_bench.reflex.lsp_script import ScriptedLsp
 from cerberus_bench.reflex.publish import read_view, write_view
-from cerberus_bench.reflex.relate_session import connect
+from support.relate_legacy import connect_legacy_relate
 from cerberus_bench.reflex import workspace_write
 from cerberus_bench.reflex.app.pipeline.seed import seed_view
 from cerberus_bench.reflex.app.pipeline.working_graph import GraphView
@@ -38,7 +39,7 @@ def pre_callshape_view(tmp_path: Path) -> tuple[GraphView, Path]:
     )
     root_args = ["--root", str(root)]
     scip_args = ["--scip", str(scip)]
-    with connect(":memory:") as driver:
+    with connect_legacy_relate(":memory:") as driver:
         write_view(view, driver)
         for stage in (external_scip, stubresolve, references):
             status = stage.main([*root_args, *scip_args, "--write"], graph_driver=driver)
@@ -152,7 +153,7 @@ def test_post_publish_mismatch_is_not_finalized(tmp_path: Path, monkeypatch: pyt
     def corrupting_publish(published_view: GraphView, target: Path) -> None:
         real_publish(published_view, target)
         if "ocg" in target.name:
-            with connect(target) as db:
+            with RelateDriver.connect(target) as db:
                 db.execute(
                     "CREATE (:File {path: 'post-publish-divergence.py', "
                     "name: 'post-publish-divergence.py', relative_path: 'post-publish-divergence.py', "

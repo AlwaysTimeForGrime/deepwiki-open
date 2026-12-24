@@ -13,12 +13,12 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
-from ._external_scip import PARAM_REF
-from ._stubresolve import parse_symbol
-from .calls import call_sites, enclosing, ranges
-from .indexcheck import canonical_symbol
-from .nodes import label_of, name_of
-from .positions import ast_col_to_scip
+from ..calls import call_sites, enclosing, ranges
+from ..indexcheck import canonical_symbol
+from ..nodes import label_of, name_of
+from ..positions import ast_col_to_scip
+from .external_scip import PARAM_REF
+from .stubresolve import parse_symbol
 
 
 def reference_rows(

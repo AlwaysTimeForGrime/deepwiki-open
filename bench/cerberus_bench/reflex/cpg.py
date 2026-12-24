@@ -34,7 +34,7 @@ from typing import Any
 
 from neo4j import GraphDatabase
 
-from ._cpg import (
+from .helpers.cpg import (
     _def_line,
     _enclosing_def_parents,
     _label_of,
