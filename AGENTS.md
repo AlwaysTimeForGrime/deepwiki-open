@@ -51,6 +51,7 @@ The following CLI tools are installed in this environment (note: repo-level conf
   - `bench.venv` — benchmark evaluation environment (200+ packages)
 
 - **Codemap MCP:** Use its repository-intelligence tools when they help with a task; they are optional navigation aids, not required startup steps. See [the agent workflow](docs/workflow/agent-workflow.myst.md#1-orient-before-editing) for when to use them and how to verify their results.
+- **Codemap task context:** For `prep`/`finalize` dependency snapshots (`_AGENTCTX_<uuid>/`), use `scripts/codemap_ctx.py` per [codemap-task-context](.agents/skills/codemap-task-context/SKILL.md).
 ### Agent Execution Rules
 
 - **Verify config files first:** Check for `Taskfile.yml`, `hk.pkl`, `tach.toml`, or `.cz.toml` before invoking workflow targets; fall back to direct commands if unconfigured.
