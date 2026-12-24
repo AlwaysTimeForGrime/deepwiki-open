@@ -7,10 +7,45 @@ def-in-def nesting, return-annotation parsing, and type-reference roles.
 from __future__ import annotations
 
 import ast
-from collections.abc import Iterator
-from typing import Literal
+from collections.abc import Collection, Iterator
+from typing import Literal, NotRequired, ReadOnly, TypedDict, assert_never
 
 from .sources import DEF_TYPES, DefNode, is_def_node
+
+type DefLabel = Literal["Class", "Function"]
+type TypeNodeLabel = Literal["Class", "ExternalClass"]
+type SourceNodeLabel = Literal["Function", "ExternalFunction", "ExternalClass"]
+type TypeRole = Literal["direct", "union", "type_arg"]
+
+
+class TypeNodeRow(TypedDict):
+    name: ReadOnly[object]
+    labels: ReadOnly[Collection[str]]
+    path: ReadOnly[object]
+    line: ReadOnly[object]
+
+
+class ContainRow(TypedDict):
+    ppath: ReadOnly[str]
+    pline: ReadOnly[int]
+    plabel: ReadOnly[DefLabel]
+    cpath: ReadOnly[str]
+    cline: ReadOnly[int]
+    clabel: ReadOnly[DefLabel]
+
+
+class EvalRow(TypedDict):
+    spath: ReadOnly[object | None]
+    sline: ReadOnly[object | None]
+    sqn: ReadOnly[object | None]
+    slabel: ReadOnly[SourceNodeLabel]
+    sname: NotRequired[ReadOnly[object | None]]
+    tname: ReadOnly[str]
+    tlabel: ReadOnly[TypeNodeLabel]
+    tpath: ReadOnly[object]
+    tline: ReadOnly[object]
+    ann: ReadOnly[str]
+    role: ReadOnly[TypeRole]
 
 
 def _enclosing_def_parents(
@@ -42,7 +77,7 @@ def _return_annotation(signature: str) -> ast.expr | None:
     return getattr(fn, "returns", None)
 
 
-def _type_refs(expr: ast.AST) -> dict[str, str]:
+def _type_refs(expr: ast.AST) -> dict[str, TypeRole]:
     """Type names referenced by an annotation, mapped to their role.
 
     Roles distinguish what an edge may claim: ``direct`` — the annotation is
@@ -52,17 +87,25 @@ def _type_refs(expr: ast.AST) -> dict[str, str]:
     their terminal name only — ``other.Foo`` yields ``Foo``, not ``other``.
     Quoted forward references are parsed and recursed.
     """
-    refs: dict[str, str] = {}
+    refs: dict[str, TypeRole] = {}
 
-    def rank(role: str) -> int:
-        return {"direct": 0, "union": 1, "type_arg": 2}[role]
+    def rank(role: TypeRole) -> int:
+        match role:
+            case "direct":
+                return 0
+            case "union":
+                return 1
+            case "type_arg":
+                return 2
+            case _:
+                assert_never(role)
 
-    def add(name: str, role: str) -> None:
+    def add(name: str, role: TypeRole) -> None:
         if name not in refs or rank(role) < rank(refs[name]):
             refs[name] = role
 
     def collect(node: ast.AST, in_type_arg: bool, in_union: bool) -> None:
-        role = "type_arg" if in_type_arg else ("union" if in_union else "direct")
+        role: TypeRole = "type_arg" if in_type_arg else ("union" if in_union else "direct")
         if isinstance(node, ast.Constant) and isinstance(node.value, str):
             try:
                 inner = ast.parse(node.value, mode="eval")
@@ -120,7 +163,7 @@ def _type_refs_shallow(expr: ast.AST) -> set[str]:
     return set()
 
 
-def _label_of(node: DefNode) -> Literal["Class", "Function"]:
+def _label_of(node: DefNode) -> DefLabel:
     if isinstance(node, ast.ClassDef):
         return "Class"
     return "Function"

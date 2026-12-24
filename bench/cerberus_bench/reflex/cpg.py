@@ -30,11 +30,14 @@ import argparse
 import ast
 import os
 from pathlib import Path
-from typing import Any
+from typing import Any, assert_never
 
 from neo4j import GraphDatabase
 
 from .helpers.cpg import (
+    ContainRow,
+    EvalRow,
+    TypeNodeRow,
     _def_line,
     _enclosing_def_parents,
     _label_of,
@@ -46,11 +49,16 @@ from .helpers.sources import parse_python_ast
 from .paths import REPO
 
 
-def _type_match(row: dict[str, Any]) -> str:
+def _type_match(row: EvalRow) -> str:
     """MATCH clause for the type target, keyed on its label."""
-    if row["tlabel"] == "ExternalClass":
-        return "MATCH (t:ExternalClass {name: $tname})"
-    return "MATCH (t:Class {name: $tname, path: $tpath, line_number: $tline})"
+    label = row["tlabel"]
+    match label:
+        case "ExternalClass":
+            return "MATCH (t:ExternalClass {name: $tname})"
+        case "Class":
+            return "MATCH (t:Class {name: $tname, path: $tpath, line_number: $tline})"
+        case _:
+            assert_never(label)
 
 
 def main(argv: list[str] | None = None, *, graph_driver: Any = None) -> int:
@@ -65,8 +73,8 @@ def main(argv: list[str] | None = None, *, graph_driver: Any = None) -> int:
         auth=(os.environ["NEO4J_USERNAME"], os.environ["NEO4J_PASSWORD"]),
     )
 
-    contain_rows: list[dict[str, Any]] = []
-    eval_rows: list[dict[str, Any]] = []
+    contain_rows: list[ContainRow] = []
+    eval_rows: list[EvalRow] = []
 
     with driver.session() as session:
         files = [
@@ -76,8 +84,13 @@ def main(argv: list[str] | None = None, *, graph_driver: Any = None) -> int:
                 root=root.as_posix(),
             )
         ]
-        type_nodes: list[dict[str, Any]] = [
-            dict(r)
+        type_nodes: list[TypeNodeRow] = [
+            {
+                "name": r["name"],
+                "labels": r["labels"],
+                "path": r["path"],
+                "line": r["line"],
+            }
             for r in session.run(
                 """
                 MATCH (t) WHERE t:Class OR t:ExternalClass
@@ -130,11 +143,11 @@ def main(argv: list[str] | None = None, *, graph_driver: Any = None) -> int:
             )
 
     # --- pass 2: EVAL_TYPE from return annotations -------------------
-    by_name: dict[str, list[dict[str, Any]]] = {}
+    by_name: dict[str, list[TypeNodeRow]] = {}
     for t in type_nodes:
         by_name.setdefault(str(t["name"]), []).append(t)
 
-    def resolve(name: str, src_path: str | None) -> dict[str, Any] | None:
+    def resolve(name: str, src_path: str | None) -> TypeNodeRow | None:
         cands = by_name.get(name, [])
         if not cands:
             return None
@@ -246,6 +259,7 @@ def main(argv: list[str] | None = None, *, graph_driver: Any = None) -> int:
                 root=root.as_posix() + "/",
             ).consume()
             for row in contain_rows:
+                contain_params: dict[str, Any] = dict(row)
                 session.run(
                     f"""
                     MATCH (p:`{row['plabel']}` {{path: $ppath, line_number: $pline}})
@@ -253,9 +267,10 @@ def main(argv: list[str] | None = None, *, graph_driver: Any = None) -> int:
                     MERGE (p)-[e:CONTAINS]->(c)
                     SET e.via = 'ast-cpg'
                     """,
-                    **row,
+                    **contain_params,
                 )
             for row in eval_rows:
+                eval_params: dict[str, Any] = dict(row)
                 if row["spath"] is not None:
                     session.run(
                         """
@@ -267,7 +282,7 @@ def main(argv: list[str] | None = None, *, graph_driver: Any = None) -> int:
                         SET e.annotation = $ann, e.type_role = $role,
                             e.resolution_tier = 1
                         """,
-                        **row,
+                        **eval_params,
                     )
                 elif row["slabel"] == "ExternalClass":
                     session.run(
@@ -280,7 +295,7 @@ def main(argv: list[str] | None = None, *, graph_driver: Any = None) -> int:
                         SET e.annotation = $ann, e.type_role = $role,
                             e.resolution_tier = 1
                         """,
-                        **row,
+                        **eval_params,
                     )
                 else:
                     session.run(
@@ -293,7 +308,7 @@ def main(argv: list[str] | None = None, *, graph_driver: Any = None) -> int:
                         SET e.annotation = $ann, e.type_role = $role,
                             e.resolution_tier = 1
                         """,
-                        **row,
+                        **eval_params,
                     )
         print("written")
     if graph_driver is None:

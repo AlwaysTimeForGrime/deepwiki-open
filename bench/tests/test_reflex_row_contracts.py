@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import json
 import shutil
 import subprocess
@@ -11,6 +12,8 @@ from textwrap import dedent
 from typing import assert_type
 
 from cerberus_bench.reflex.callshape import ShapeRow, shape_rows
+from cerberus_bench.reflex.cpg import _type_match
+from cerberus_bench.reflex.helpers.cpg import ContainRow, EvalRow, TypeRole, _type_refs
 from cerberus_bench.reflex.spans import SpanRow, span_rows
 
 _BENCH = Path(__file__).resolve().parents[1]
@@ -108,4 +111,92 @@ def test_arity_verdict_excludes_unknown_values(tmp_path: Path) -> None:
         verdict: Verdict = classify({})
         """,
         (('verdict = "BAD"', "bad-assignment"),),
+    )
+
+
+def test_cpg_eval_rows_preserve_source_name_presence() -> None:
+    legacy: EvalRow = {
+        "spath": "/src.py",
+        "sline": 1,
+        "sqn": None,
+        "slabel": "Function",
+        "tname": "Target",
+        "tlabel": "Class",
+        "tpath": "/src.py",
+        "tline": 2,
+        "ann": "Target",
+        "role": "direct",
+    }
+    native: EvalRow = {
+        "spath": "/src.py",
+        "sline": 1,
+        "sqn": None,
+        "slabel": "Function",
+        "sname": None,
+        "tname": "Target",
+        "tlabel": "Class",
+        "tpath": "/src.py",
+        "tline": 2,
+        "ann": "Target",
+        "role": "direct",
+    }
+    external: EvalRow = {
+        "spath": None,
+        "sline": None,
+        "sqn": "pkg/f",
+        "slabel": "ExternalFunction",
+        "sname": "f",
+        "tname": "Target",
+        "tlabel": "ExternalClass",
+        "tpath": None,
+        "tline": None,
+        "ann": "Target",
+        "role": "direct",
+    }
+    assert "sname" not in legacy
+    assert native["sname"] is None
+    assert external["sname"] == "f"
+    assert _type_match(legacy) == (
+        "MATCH (t:Class {name: $tname, path: $tpath, line_number: $tline})"
+    )
+    assert _type_match(external) == "MATCH (t:ExternalClass {name: $tname})"
+
+
+def test_cpg_containment_row_and_type_roles() -> None:
+    row = ContainRow(
+        ppath="/src.py",
+        pline=1,
+        plabel="Class",
+        cpath="/src.py",
+        cline=2,
+        clabel="Function",
+    )
+    assert row == {
+        "ppath": "/src.py",
+        "pline": 1,
+        "plabel": "Class",
+        "cpath": "/src.py",
+        "cline": 2,
+        "clabel": "Function",
+    }
+    roles = assert_type(
+        _type_refs(ast.parse("list[Arg] | Other", mode="eval").body), dict[str, TypeRole]
+    )
+    assert roles == {"list": "union", "Arg": "type_arg", "Other": "union"}
+
+
+def test_cpg_discriminators_exclude_unknown_values(tmp_path: Path) -> None:
+    _check_typing(
+        tmp_path,
+        """
+        from cerberus_bench.reflex.helpers.cpg import DefLabel, TypeNodeLabel, TypeRole
+        label: DefLabel = "Function"
+        target: TypeNodeLabel = "ExternalClass"
+        role: TypeRole = "type_arg"
+        """,
+        (
+            ('label = "Module"', "bad-assignment"),
+            ('target = "Function"', "bad-assignment"),
+            ('role = "unknown"', "bad-assignment"),
+        ),
     )

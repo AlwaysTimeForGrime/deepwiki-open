@@ -22,7 +22,7 @@ from cerberus_bench.reflex.app.pipeline.stages import (
     DeriveVerify,
 )
 from cerberus_bench.reflex.app.pipeline.working_graph import GraphView
-from cerberus_bench.reflex.callshape import CALLSHAPE_UPDATE, shape_rows
+from cerberus_bench.reflex.callshape import CALLSHAPE_UPDATE, ShapeRow, shape_rows
 from cerberus_bench.reflex.model.graph.changes import UpsertEdge, UpsertNode
 from cerberus_bench.reflex.model.pipeline.stage import StageContext, StageResult
 from cerberus_bench.reflex.workspace import RelateWorkspace
@@ -35,7 +35,7 @@ _CALLSHAPE_AVAILABLE = SEED_ARTIFACTS | {"calls", "external", "external_scip"}
 
 def _cypher_reference(
     view: GraphView, root: Path
-) -> tuple[GraphView, int, list[dict[str, object]]]:
+) -> tuple[GraphView, int, list[ShapeRow]]:
     """Run the legacy CALLSHAPE_UPDATE against the same graph and source."""
     rows = shape_rows(root)
     workspace = RelateWorkspace()

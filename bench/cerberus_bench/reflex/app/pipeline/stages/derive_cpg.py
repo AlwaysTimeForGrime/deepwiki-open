@@ -27,6 +27,9 @@ from pathlib import Path
 from typing import Any, override
 
 from cerberus_bench.reflex.helpers.cpg import (
+    ContainRow,
+    EvalRow,
+    TypeNodeRow,
     _def_line,
     _enclosing_def_parents,
     _label_of,
@@ -119,7 +122,7 @@ class DeriveCpg(Stage):
         )
 
         # Type candidates for EVAL_TYPE resolution (graph-wide).
-        type_nodes: list[dict[str, Any]] = []
+        type_nodes: list[TypeNodeRow] = []
         for node in nodes.values():
             if "Class" not in node.labels and "ExternalClass" not in node.labels:
                 continue
@@ -131,11 +134,11 @@ class DeriveCpg(Stage):
                     "line": node.props.get("line_number"),
                 }
             )
-        by_name: dict[str, list[dict[str, Any]]] = {}
+        by_name: dict[str, list[TypeNodeRow]] = {}
         for t in type_nodes:
             by_name.setdefault(str(t["name"]), []).append(t)
 
-        def resolve(name: str, src_path: Any) -> dict[str, Any] | None:
+        def resolve(name: str, src_path: object) -> TypeNodeRow | None:
             cands = by_name.get(name, [])
             if not cands:
                 return None
@@ -199,7 +202,7 @@ class DeriveCpg(Stage):
             edge_list.sort(key=repr)
 
         # --- pass 1: AST containment ------------------------------------
-        contain_rows: list[dict[str, Any]] = []
+        contain_rows: list[ContainRow] = []
         for raw_path in file_paths:
             path = Path(raw_path)
             tree = parse_python_ast(path)
@@ -224,7 +227,7 @@ class DeriveCpg(Stage):
 
         # --- pass 2: EVAL_TYPE from return annotations ------------------
         seen_edges: set[tuple[str, str]] = set()
-        eval_rows: list[dict[str, Any]] = []
+        eval_rows: list[EvalRow] = []
         for node in nodes.values():
             if "Function" not in node.labels:
                 continue
@@ -353,14 +356,14 @@ class DeriveCpg(Stage):
                             )
                         )
 
-        def _source_keys(row: dict[str, Any]) -> list[NodeKey]:
+        def _source_keys(row: EvalRow) -> list[NodeKey]:
             if row["spath"] is not None:
                 return func_src.get((row["spath"], row["sline"]), [])
             if row["slabel"] == "ExternalClass":
                 return extclass_src.get(row["sname"], [])
             return extfunc_src.get(row["sqn"], [])
 
-        def _target_keys(row: dict[str, Any]) -> list[NodeKey]:
+        def _target_keys(row: EvalRow) -> list[NodeKey]:
             if row["tlabel"] == "ExternalClass":
                 return extclass_tgt.get(row["tname"], [])
             return class_tgt.get((row["tname"], row["tpath"], row["tline"]), [])
