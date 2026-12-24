@@ -468,8 +468,7 @@ def test_canonical_row_comparison_excludes_ocg_engine_ids(
 
 def test_seed_uses_cypher_null_property_semantics() -> None:
     from cerberus_bench.reflex.app.pipeline.working_graph import GraphView
-    from cerberus_bench.reflex.model.graph.changes import UpsertEdge, UpsertNode
-    from cerberus_bench.reflex.model.graph.records import symbol_key
+    from cerberus_bench.reflex.model.graph.records import Edge, Node, symbol_key
 
     path = FIXTURE.resolve().joinpath("beta.py").as_posix()
     first = symbol_key("Function", "first", path, 1, 1)
@@ -482,16 +481,14 @@ def test_seed_uses_cypher_null_property_semantics() -> None:
         "optional": None,
     }
     second_props = {**props, "name": "second", "line_number": 2}
-    view = GraphView.empty().apply(
-        UpsertNode(first, frozenset({"Function"}), props),
-        UpsertNode(second, frozenset({"Function"}), second_props),
-        UpsertEdge(
-            ("CALLS", first, second, 3, 4, "null-probe"),
-            "CALLS",
-            first,
-            second,
-            {"line_number": 3, "optional": None},
-        ),
+    labels = frozenset({"Function"})
+    view = GraphView.from_records(
+        {first: Node(labels, props), second: Node(labels, second_props)},
+        {
+            ("CALLS", first, second, 3, 4, "null-probe"): Edge(
+                "CALLS", first, second, {"line_number": 3, "optional": None}
+            )
+        },
     )
     outcomes = []
     for engine in ("relate", "ocg"):

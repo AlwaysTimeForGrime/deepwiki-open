@@ -188,6 +188,10 @@ def run_parallel(
     if not stage_list:
         return graph, timings
 
+    if len(stage_list) > 1:
+        # Workers share the same immutable inputs and never race to replay ops.
+        graph.materialize()
+
     def run_one(stage: Stage) -> tuple[StageResult, float]:
         started = time.perf_counter()
         result = stage.run(graph, context)

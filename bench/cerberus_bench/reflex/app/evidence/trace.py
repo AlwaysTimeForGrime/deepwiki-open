@@ -82,7 +82,7 @@ def apply_trace(view: GraphReader, artifact: Mapping[str, Any]) -> Any:
                 end,
                 {
                     "line_number": line,
-                    "call_col": col,
+                    **({"call_col": col} if col is not None else {}),
                     "hits": hits,
                     "source": "sys.monitoring",
                     "callee_name": working.nodes()[end].props["name"],

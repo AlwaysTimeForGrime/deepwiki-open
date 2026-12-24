@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from collections.abc import Iterable, Iterator, Mapping
+from copy import deepcopy
+from dataclasses import dataclass
 from types import MappingProxyType
-from typing import Any, Iterable, Literal, Mapping
+from typing import Any, Literal, assert_never
 
 from ...model.graph.changes import (
     DeleteEdges,
@@ -14,6 +16,7 @@ from ...model.graph.changes import (
     SetProp,
     UpsertEdge,
     UpsertNode,
+    matches_property,
 )
 from ...model.graph.records import Edge, EdgeKey, Node, NodeKey
 from ...model.graph.revision import GraphRevision, GraphSlice, revision_from_nodes
@@ -26,32 +29,79 @@ from ...model.graph.traversal import (
 from ...ports.graph.reader import GraphReader
 
 
-@dataclass
+class _Properties(Mapping[str, Any]):
+    """Own property values and isolate reads of mutable containers."""
+
+    def __init__(self, props: Mapping[str, Any]) -> None:
+        self._values = {key: self._copy(value) for key, value in props.items()}
+
+    @staticmethod
+    def _copy(value: Any) -> Any:
+        if type(value) in (str, int, float, bool, type(None)):
+            return value
+        if isinstance(value, Mapping):
+            return {key: _Properties._copy(item) for key, item in value.items()}
+        if isinstance(value, list):
+            return [_Properties._copy(item) for item in value]
+        if isinstance(value, tuple):
+            return tuple(_Properties._copy(item) for item in value)
+        return deepcopy(value)
+
+    def __getitem__(self, key: str) -> Any:
+        return self._copy(self._values[key])
+
+    def __iter__(self) -> Iterator[str]:
+        return iter(self._values)
+
+    def __len__(self) -> int:
+        return len(self._values)
+
+
+_EMPTY_PROPERTIES = _Properties({})
+
+
+def _owned_properties(props: Mapping[str, Any]) -> _Properties:
+    if isinstance(props, _Properties):
+        return props
+    return _Properties(props) if props else _EMPTY_PROPERTIES
+
+
+@dataclass(frozen=True)
 class _Store:
-    nodes: dict[NodeKey, Node] = field(default_factory=dict)
-    edges: dict[EdgeKey, Edge] = field(default_factory=dict)
+    nodes: Mapping[NodeKey, Node]
+    edges: Mapping[EdgeKey, Edge]
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "nodes", MappingProxyType(self.nodes))
+        object.__setattr__(self, "edges", MappingProxyType(self.edges))
+
+    def __reduce__(self) -> tuple[type[_Store], tuple[dict[NodeKey, Node], dict[EdgeKey, Edge]]]:
+        # The memory probe sends a materialized graph to its child process.
+        return _Store, (dict(self.nodes), dict(self.edges))
 
 
 class GraphView(GraphReader):
     """Base store plus an ordered op log.
 
-    Reads resolve ops over the base store; ``materialize`` folds everything
-    into concrete dicts. ``apply`` returns a new view — cheap, since the base
-    store is shared and only the op tuple grows. ``apply``, ``fork``, and
+    Reads replay pending ops over the closest materialized ancestor.
+    ``apply`` returns a new view sharing the original history and any
+    checkpoint. ``apply``, ``fork``, and
     ``ops_since`` are internal build mechanics for the runner.
     """
 
-    __slots__ = ("_base", "_ops", "_mat", "meta")
+    __slots__ = ("_base", "_ops", "_checkpoint", "meta")
 
     def __init__(
         self,
         base: _Store | None = None,
         ops: tuple[Op, ...] = (),
         meta: Mapping[str, Any] | None = None,
+        *,
+        checkpoint: tuple[int, _Store] | None = None,
     ) -> None:
-        self._base: _Store = base if base is not None else _Store()
+        self._base = base if base is not None else _Store({}, {})
         self._ops: tuple[Op, ...] = ops
-        self._mat: tuple[dict[NodeKey, Node], dict[EdgeKey, Edge]] | None = None
+        self._checkpoint = checkpoint if checkpoint is not None else (0, self._base)
         self.meta: dict[str, object] = dict(meta or {})
 
     @classmethod
@@ -63,58 +113,76 @@ class GraphView(GraphReader):
         cls, nodes: Mapping[NodeKey, Node], edges: Mapping[EdgeKey, Edge]
     ) -> "GraphView":
         """Take a snapshot of an invocation-local Cypher workspace."""
-        return cls(_Store(dict(nodes), dict(edges)))
+        return cls(
+            _Store(
+                {
+                    key: Node(node.labels, _owned_properties(node.props))
+                    for key, node in nodes.items()
+                },
+                {
+                    key: Edge(edge.type, edge.start, edge.end, _owned_properties(edge.props))
+                    for key, edge in edges.items()
+                },
+            )
+        )
 
     @classmethod
     def from_reader(cls, reader: GraphReader) -> "GraphView":
         """Make an application-owned working copy from a stable reader."""
         if isinstance(reader, cls):
             return reader
-        return cls.from_records(dict(reader.nodes()), dict(reader.edges()))
+        return cls.from_records(reader.nodes(), reader.edges())
 
     # -- mutation (internal build mechanics) ------------------------------
 
     def apply(self, *ops: Op) -> "GraphView":
         """Return a new view with ``ops`` appended to the log."""
-        return GraphView(self._base, self._ops + tuple(ops), self.meta)
+        return GraphView(
+            self._base, self._ops + ops, self.meta, checkpoint=self._checkpoint
+        )
 
     # -- GraphReader --------------------------------------------------------
 
     def base_revision(self) -> GraphRevision | None:
         return revision_from_nodes(self.nodes())
 
-    def materialize(self) -> tuple[dict[NodeKey, Node], dict[EdgeKey, Edge]]:
-        """Fold the op log into concrete node/edge dicts."""
-        if self._mat is not None:
-            return self._mat
-        nodes: dict[NodeKey, Node] = dict(self._base.nodes)
-        edges: dict[EdgeKey, Edge] = dict(self._base.edges)
-        for op in self._ops:
+    def materialize(self) -> tuple[Mapping[NodeKey, Node], Mapping[EdgeKey, Edge]]:
+        """Fold pending ops into read-only node and edge maps."""
+        store = self._materialized_store()
+        return store.nodes, store.edges
+
+    def _materialized_store(self) -> _Store:
+        offset, checkpoint = self._checkpoint
+        if offset == len(self._ops):
+            return checkpoint
+        nodes = dict(checkpoint.nodes)
+        edges = dict(checkpoint.edges)
+        for op in self._ops[offset:]:
             if isinstance(op, SetProp):
                 node = nodes.get(op.node)
                 if node is not None:
                     nodes[op.node] = Node(
                         node.labels,
-                        MappingProxyType({**node.props, op.prop: op.value}),
+                        _Properties({**node.props, op.prop: op.value}),
                     )
             elif isinstance(op, RemoveProp):
                 node = nodes.get(op.node)
                 if node is not None and op.prop in node.props:
                     props = dict(node.props)
                     del props[op.prop]
-                    nodes[op.node] = Node(node.labels, MappingProxyType(props))
+                    nodes[op.node] = Node(node.labels, _Properties(props))
             elif isinstance(op, UpsertNode):
                 existing = nodes.get(op.key)
                 labels = op.labels | (existing.labels if existing else frozenset())
                 props: dict[str, Any] = dict(existing.props) if existing else {}
                 props.update(op.props)
-                nodes[op.key] = Node(labels, MappingProxyType(props))
+                nodes[op.key] = Node(labels, _Properties(props))
             elif isinstance(op, UpsertEdge):
                 existing_edge = edges.get(op.key)
                 props = dict(existing_edge.props) if existing_edge else {}
                 props.update(op.props)
                 edges[op.key] = Edge(
-                    op.type, op.start, op.end, MappingProxyType(props)
+                    op.type, op.start, op.end, _Properties(props)
                 )
             elif isinstance(op, DeleteNode):
                 nodes.pop(op.key, None)
@@ -129,19 +197,22 @@ class GraphView(GraphReader):
                     k
                     for k, e in edges.items()
                     if e.type == op.edge_type
-                    and all(e.props.get(p) == v for p, v in op.props.items())
+                    and all(matches_property(e.props.get(p), v) for p, v in op.props.items())
                     and (op.start_in is None or e.start in op.start_in)
                     and (op.end_in is None or e.end in op.end_in)
                 ]:
                     del edges[key]
-        self._mat = (nodes, edges)
-        return self._mat
+            else:
+                assert_never(op)
+        materialized = _Store(nodes, edges)
+        self._checkpoint = (len(self._ops), materialized)
+        return materialized
 
-    def nodes(self) -> dict[NodeKey, Node]:
-        return self.materialize()[0]
+    def nodes(self) -> Mapping[NodeKey, Node]:
+        return self._materialized_store().nodes
 
-    def edges(self) -> dict[EdgeKey, Edge]:
-        return self.materialize()[1]
+    def edges(self) -> Mapping[EdgeKey, Edge]:
+        return self._materialized_store().edges
 
     def node(self, key: NodeKey) -> Node | None:
         return self.nodes().get(key)
@@ -194,7 +265,7 @@ class GraphView(GraphReader):
 
     def fork(self) -> "GraphView":
         """An independent view sharing this view's base and op history."""
-        return GraphView(self._base, self._ops, self.meta)
+        return self.apply()
 
 
 __all__ = ["GraphView"]

@@ -2,11 +2,30 @@
 
 from __future__ import annotations
 
+from collections import defaultdict
 from collections.abc import Iterable, Mapping
 from typing import Literal
 
 from .records import Edge, EdgeKey, Node, NodeKey
 from .revision import GraphRevision, GraphSlice
+
+
+def index_edges(
+    edges: Mapping[EdgeKey, Edge],
+    *,
+    types: frozenset[str] | None = None,
+    direction: Literal["out", "in", "both"] = "out",
+) -> dict[NodeKey, list[tuple[EdgeKey, Edge]]]:
+    """Index keyed incident edges in graph order, including each loop once."""
+    index: defaultdict[NodeKey, list[tuple[EdgeKey, Edge]]] = defaultdict(list)
+    for key, edge in edges.items():
+        if types is not None and edge.type not in types:
+            continue
+        if direction in ("out", "both"):
+            index[edge.start].append((key, edge))
+        if direction == "in" or (direction == "both" and edge.end != edge.start):
+            index[edge.end].append((key, edge))
+    return index
 
 
 def outgoing(
@@ -67,19 +86,14 @@ def subgraph(
     frontier = [seed for seed in seeds if seed in nodes]
     selected_nodes = set(frontier)
     selected_edges: dict[EdgeKey, Edge] = {}
+    index = index_edges(edges, types=types, direction=direction) if depth > 0 and frontier else {}
     for _ in range(max(depth, 0)):
+        if not frontier:
+            break
         next_frontier: list[NodeKey] = []
         for key in frontier:
-            for edge_key, edge in edges.items():
-                if types is not None and edge.type not in types:
-                    continue
-                other = None
-                if direction in ("out", "both") and edge.start == key:
-                    other = edge.end
-                elif direction in ("in", "both") and edge.end == key:
-                    other = edge.start
-                if other is None:
-                    continue
+            for edge_key, edge in index.get(key, ()):
+                other = edge.end if direction in ("out", "both") and edge.start == key else edge.start
                 selected_edges[edge_key] = edge
                 if other in nodes and other not in selected_nodes:
                     selected_nodes.add(other)

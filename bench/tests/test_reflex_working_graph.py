@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, MutableMapping
 import hashlib
 import json
 import os
@@ -26,7 +26,7 @@ from cerberus_bench.reflex.app.pipeline.runner import (
 )
 from cerberus_bench.reflex.app.pipeline.working_graph import GraphView
 from cerberus_bench.reflex.model.graph.canonical import normalize_view
-from cerberus_bench.reflex.model.graph.changes import SetProp, UpsertEdge, UpsertNode
+from cerberus_bench.reflex.model.graph.changes import DeleteNode, SetProp, UpsertEdge, UpsertNode
 from cerberus_bench.reflex.model.graph.records import (
     Edge,
     EdgeKey,
@@ -94,6 +94,46 @@ def _node(name: str, line: int = 1) -> tuple[NodeKey, UpsertNode]:
 def _base_graph() -> tuple[GraphView, NodeKey]:
     key, op = _node("base")
     return GraphView.empty().apply(op), key
+
+
+def test_graph_reads_isolate_maps_and_property_values() -> None:
+    key, upsert = _node("base")
+    source_tags = ["original"]
+    edge_key = ("CALLS", key, key, "first")
+    source = GraphView.from_records(
+        {key: Node(upsert.labels, dict(upsert.props))},
+        {edge_key: Edge("CALLS", key, key, {"tags": source_tags})},
+    )
+    view = source.apply(SetProp(key, "tags", source_tags))
+    maps = view.materialize()
+    sibling = view.fork()
+    source_tags.append("external")
+    for records in maps:
+        assert not isinstance(records, MutableMapping)
+    view.nodes()[key].props["tags"].append("node reader")
+    view.edges()[edge_key].props["tags"].append("edge reader")
+    assert view.nodes()[key].props["tags"] == ["original"]
+    assert sibling.nodes()[key].props["tags"] == ["original"]
+    assert sibling.edges()[edge_key].props["tags"] == ["original"]
+
+
+def test_checkpoint_preserves_detach_order_and_edge_identities() -> None:
+    left, left_op = _node("left", 1)
+    right, right_op = _node("right", 2)
+    first = UpsertEdge(("CALLS", left, right, "one"), "CALLS", left, right, {})
+    second = UpsertEdge(("CALLS", left, right, "two"), "CALLS", left, right, {})
+    loop = UpsertEdge(("CALLS", right, right, "self"), "CALLS", right, right, {})
+    inputs = (left_op, right_op, first, second, loop)
+    updates = (DeleteNode(right), right_op, second, SetProp(right, "restored", True))
+    cached = GraphView.empty().apply(*inputs)
+    assert set(cached.edges()) == {first.key, second.key, loop.key}
+    result = cached.apply(*updates)
+    uncached = GraphView.empty().apply(*inputs, *updates)
+    assert result.materialize() == uncached.materialize()
+    assert result.ops_since(cached) == updates
+    assert tuple(result.edges()) == (second.key,)
+    assert result.nodes()[right].props["restored"] is True
+    assert set(cached.edges()) == {first.key, second.key, loop.key}
 
 
 # --- stage runner semantics --------------------------------------------------
@@ -170,25 +210,30 @@ def test_stages_get_stable_input_and_sequential_stages_see_prior_changes() -> No
 
 
 def test_parallel_stages_share_input_and_merge_in_declared_order() -> None:
-    base, _base_key = _base_graph()
+    base, base_key = _base_graph()
+    base = base.apply(SetProp(base_key, "tags", ["original"]))
     base_norm = normalize_view(base)
+    # Give the runner a pending operation after the reference read.
+    base = base.apply(SetProp(base_key, "tags", ["original"]))
     context = StageContext(root=Path("/repo"))
     barrier = threading.Barrier(2)
-    first_done = threading.Event()
+    second_done = threading.Event()
     seen: dict[str, set[NodeKey]] = {}
     key_a, op_a = _node("part_a", 3)
     key_b, op_b = _node("part_b", 4)
 
     def stage_a(graph: GraphView, _ctx: StageContext) -> StageResult:
         barrier.wait(timeout=10)
+        assert second_done.wait(timeout=10)
         seen["a"] = set(graph.nodes())
-        assert first_done.wait(timeout=10)
+        assert graph.nodes()[base_key].props["tags"] == ["original"]
         return StageResult(ops=(op_a,), meta={"stage.a": 1})
 
     def stage_b(graph: GraphView, _ctx: StageContext) -> StageResult:
         barrier.wait(timeout=10)
         seen["b"] = set(graph.nodes())
-        first_done.set()
+        graph.nodes()[base_key].props["tags"].append("sibling write")
+        second_done.set()
         return StageResult(ops=(op_b,), meta={"stage.b": 2})
 
     result, _timings = run_parallel(

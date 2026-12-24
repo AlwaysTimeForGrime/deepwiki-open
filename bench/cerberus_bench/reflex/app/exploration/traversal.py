@@ -5,7 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Literal
 
-from ...model.graph.records import EdgeKey, NodeKey
+from ...model.graph.records import Edge, EdgeKey, NodeKey
+from ...model.graph.traversal import index_edges
 from ...ports.graph.reader import GraphReader
 
 _Direction = Literal["out", "in", "both"]
@@ -75,57 +76,33 @@ def traverse(
     if start not in nodes_map:
         return _empty()
 
-    bounded = graph.subgraph(
-        [start],
-        types=type_filter,
-        direction=direction,
-        depth=depth,
+    index = index_edges(
+        graph.edges(), types=type_filter, direction=direction
     )
-    if not bounded.edges:
-        return _empty()
-
-    ordered_bounded_keys = sorted(bounded.edges, key=_stable_key)
-    keys_by_object: dict[int, list[EdgeKey]] = {}
-    for bounded_key in ordered_bounded_keys:
-        keys_by_object.setdefault(id(bounded.edges[bounded_key]), []).append(
-            bounded_key
-        )
-
     visited: set[NodeKey] = {start}
     frontier: list[NodeKey] = [start]
     recorded: dict[EdgeKey, TraversalEdge] = {}
-
-    def resolve_key(edge: Any) -> EdgeKey | None:
-        for candidate_key in keys_by_object.get(id(edge), ()):
-            if candidate_key not in recorded:
-                return candidate_key
-        for candidate_key in ordered_bounded_keys:
-            if candidate_key in recorded:
-                continue
-            if bounded.edges[candidate_key] == edge:
-                return candidate_key
-        return None
 
     for level in range(1, depth + 1):
         if not frontier:
             break
         next_frontier: list[NodeKey] = []
         for node_key in frontier:
-            moves: list[tuple[Literal["out", "in"], Any]] = []
+            incident = index.get(node_key, ())
+            moves: list[tuple[Literal["out", "in"], EdgeKey, Edge]] = []
             if direction in ("out", "both"):
                 moves.extend(
-                    ("out", edge)
-                    for edge in graph.outgoing(node_key, types=type_filter)
+                    ("out", key, edge)
+                    for key, edge in incident
+                    if edge.start == node_key
                 )
             if direction in ("in", "both"):
                 moves.extend(
-                    ("in", edge)
-                    for edge in graph.incoming(node_key, types=type_filter)
+                    ("in", key, edge)
+                    for key, edge in incident
+                    if edge.end == node_key
                 )
-            for move_direction, edge in moves:
-                edge_key = resolve_key(edge)
-                if edge_key is None or edge_key not in bounded.edges:
-                    continue
+            for move_direction, edge_key, edge in moves:
                 if edge_key in recorded:
                     continue
                 target = edge.end if move_direction == "out" else edge.start
