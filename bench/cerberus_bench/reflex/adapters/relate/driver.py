@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from pathlib import Path
-from typing import Any, TypeVar
+from typing import Any
 
 import relate
 
@@ -15,8 +15,6 @@ from ...ports.cypher.result import CypherResult
 from ...ports.cypher.tx import CypherTx
 from .result import RelateResult
 from .tx import RelateTx
-
-T = TypeVar("T")
 
 
 class RelateDriver(CypherDriver):
@@ -50,7 +48,7 @@ class RelateDriver(CypherDriver):
             raise RuntimeError("Relate driver is closed")
         return RelateResult(self._connection.execute(query, dict(params or {})))
 
-    def transact(self, fn: Callable[[CypherTx], T]) -> T:
+    def transact[T](self, fn: Callable[[CypherTx], T]) -> T:
         if self._closed:
             raise RuntimeError("Relate driver is closed")
         self._connection.begin()

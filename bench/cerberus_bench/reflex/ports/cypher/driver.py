@@ -4,13 +4,11 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Mapping
-from typing import Any, ClassVar, TypeVar
+from typing import Any, ClassVar
 
 from .capabilities import CypherCapabilities
 from .result import CypherResult
 from .tx import CypherTx
-
-T = TypeVar("T")
 
 
 class CypherDriver(ABC):
@@ -26,7 +24,7 @@ class CypherDriver(ABC):
         """Execute query text and parameters in autocommit mode."""
 
     @abstractmethod
-    def transact(self, fn: Callable[[CypherTx], T]) -> T:
+    def transact[T](self, fn: Callable[[CypherTx], T]) -> T:
         """Run ``fn`` against one transaction.
 
         Commits on success, rolls back on failure, and propagates the failure.

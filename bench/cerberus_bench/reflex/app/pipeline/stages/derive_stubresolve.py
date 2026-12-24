@@ -112,7 +112,7 @@ class DeriveStubResolve(Stage):
             else:
                 # ExternalClass identity is the bare name so LSP-created
                 # class nodes are enriched rather than duplicated.
-                key = ("ExternalClass", row["name"])
+                key = ("ExternalClass", str(row["name"]))
             existing = graph_nodes.get(key)
             upsert: dict[str, object] = {}
             for prop in SET_PROPS:

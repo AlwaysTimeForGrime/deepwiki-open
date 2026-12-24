@@ -2,15 +2,13 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
-from typing import Any, Callable, TypeVar
+from collections.abc import Callable, Mapping
+from typing import Any
 
 from ...ports.cypher.driver import CypherDriver
 from ...ports.cypher.result import CypherResult
 from ...ports.cypher.tx import CypherTx
 from ...ports.legacy.session import LegacyDriver, LegacySession
-
-T = TypeVar("T")
 
 _Executor = CypherDriver | CypherTx
 
@@ -30,7 +28,7 @@ class CypherCompatSession(LegacySession):
         # Keyword parameters are forwarded as one mapping, unchanged.
         return self._executor.execute(query, params)
 
-    def execute_write(self, fn: Callable[[LegacySession], T]) -> T:
+    def execute_write[T](self, fn: Callable[[LegacySession], T]) -> T:
         if self._driver is None:
             # Already inside a transaction: keep using the same transaction.
             return fn(self)

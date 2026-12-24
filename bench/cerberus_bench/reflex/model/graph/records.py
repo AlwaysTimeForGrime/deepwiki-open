@@ -7,9 +7,12 @@ from dataclasses import dataclass
 from typing import Any
 
 # Node key conventions. Symbol nodes carry their full MERGE identity; File and
-# Repository key on path; ExternalFunction on its qualified name.
-NodeKey = tuple[Any, ...]
-EdgeKey = tuple[Any, ...]
+# Repository key on path; ExternalFunction on its qualified name. Key elements
+# are JSON-ish scalars; edge keys additionally embed whole node keys — one
+# level of nesting, since edges reference nodes and never other edges.
+type KeyScalar = str | int | float | bool | None
+type NodeKey = tuple[KeyScalar, ...]
+type EdgeKey = tuple[KeyScalar | NodeKey, ...]
 
 
 def symbol_key(label: str, name: str, path: str, line: int, occ: int) -> NodeKey:

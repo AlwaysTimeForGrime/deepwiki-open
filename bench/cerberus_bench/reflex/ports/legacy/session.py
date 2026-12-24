@@ -8,10 +8,8 @@ callers use the Cypher driver port directly.
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from collections.abc import Iterator, Mapping
-from typing import Any, Callable, Protocol, TypeVar
-
-T = TypeVar("T")
+from collections.abc import Callable, Iterator, Mapping
+from typing import Any, Protocol
 
 
 class LegacyResult(Protocol):
@@ -30,7 +28,7 @@ class LegacySession(ABC):
         """Run one query, forwarding keyword parameters unchanged."""
 
     @abstractmethod
-    def execute_write(self, fn: Callable[["LegacySession"], T]) -> T:
+    def execute_write[T](self, fn: Callable[["LegacySession"], T]) -> T:
         """Run ``fn`` against a transaction-backed session for one transaction."""
 
     @abstractmethod
