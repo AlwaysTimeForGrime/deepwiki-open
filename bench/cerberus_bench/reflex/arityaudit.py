@@ -35,6 +35,8 @@ from typing import Any
 
 from neo4j import GraphDatabase, Record
 
+from .app.evidence.signatures import Verdict
+
 QUERY = """
 MATCH (a:Function)-[r]->(b)
 WHERE type(r) IN ['CALLS', 'CALLS_EXTERNAL'] AND r.arg_count IS NOT NULL
@@ -106,7 +108,7 @@ def _signature_from_spec(spec_json: str) -> inspect.Signature | None:
 _ANY_DEFAULT = object()
 
 
-def _bind_verdict(sig: inspect.Signature, arg_count: int, kws: list[str]) -> str:
+def _bind_verdict(sig: inspect.Signature, arg_count: int, kws: list[str]) -> Verdict:
     """Classify a call by actually binding it against ``sig``.
 
     ``bind`` raises ``TypeError`` with CPython's own diagnostics; the verdict
@@ -130,7 +132,7 @@ def _bind_verdict(sig: inspect.Signature, arg_count: int, kws: list[str]) -> str
     return "OK"
 
 
-def _classify_legacy(row: Mapping[str, Any]) -> str:
+def _classify_legacy(row: Mapping[str, Any]) -> Verdict:
     """Flat-prop heuristic for callees without a ``sig_spec``."""
     if row["star_args"]:
         return "UNVERIFIABLE"
@@ -192,7 +194,7 @@ def _classify_legacy(row: Mapping[str, Any]) -> str:
     return "OK"
 
 
-def classify(row: Mapping[str, Any]) -> str:
+def classify(row: Mapping[str, Any]) -> Verdict:
     """Classify one joined edge row into an arity verdict.
 
     Prefers ``inspect.Signature.bind`` over the flat-prop heuristic whenever
@@ -229,8 +231,8 @@ def main(argv: list[str] | None = None, *, graph_driver: Any = None) -> int:
         os.environ["NEO4J_URI"],
         auth=(os.environ["NEO4J_USERNAME"], os.environ["NEO4J_PASSWORD"]),
     )
-    verdicts: Counter[str] = Counter()
-    flagged: list[tuple[str, Record]] = []
+    verdicts: Counter[Verdict] = Counter()
+    flagged: list[tuple[Verdict, Record]] = []
     with d.session(database="neo4j") as s:
         rows = list(s.run(QUERY))
         scored = [(r, classify(r)) for r in rows]

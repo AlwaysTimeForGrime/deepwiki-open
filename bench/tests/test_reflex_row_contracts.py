@@ -97,3 +97,15 @@ def test_ast_row_views_reject_mutations(tmp_path: Path) -> None:
             ('shape["kw_names"].append("x")', "missing-attribute"),
         ),
     )
+
+
+def test_arity_verdict_excludes_unknown_values(tmp_path: Path) -> None:
+    _check_typing(
+        tmp_path,
+        """
+        from cerberus_bench.reflex.app.evidence.signatures import Verdict
+        from cerberus_bench.reflex.arityaudit import classify
+        verdict: Verdict = classify({})
+        """,
+        (('verdict = "BAD"', "bad-assignment"),),
+    )
