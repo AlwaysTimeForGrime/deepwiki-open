@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from pathlib import Path
-from typing import Any
+from typing import Any, override
 
 import relate
 
@@ -42,6 +42,7 @@ class RelateDriver(CypherDriver):
         """Whether :meth:`close` has run."""
         return self._closed
 
+    @override
     def execute(
         self, query: str, params: Mapping[str, Any] | None = None
     ) -> CypherResult:
@@ -49,6 +50,7 @@ class RelateDriver(CypherDriver):
             raise CypherDriverError("Relate driver is closed")
         return RelateResult(self._connection.execute(query, dict(params or {})))
 
+    @override
     def transact[T](self, fn: Callable[[CypherTx], T]) -> T:
         if self._closed:
             raise CypherDriverError("Relate driver is closed")
@@ -64,6 +66,7 @@ class RelateDriver(CypherDriver):
             tx.invalidate()
         return result
 
+    @override
     def close(self) -> None:
         if not self._closed:
             self._connection.close()

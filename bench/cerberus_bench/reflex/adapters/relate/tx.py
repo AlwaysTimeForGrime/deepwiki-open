@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any
+from typing import Any, override
 
 from ...ports.cypher.errors import CypherDriverError
 from ...ports.cypher.result import CypherResult
@@ -27,6 +27,7 @@ class RelateTx(CypherTx):
         """Close this handle after its callback ends (commit or rollback)."""
         self._active = False
 
+    @override
     def execute(
         self, query: str, params: Mapping[str, Any] | None = None
     ) -> CypherResult:
