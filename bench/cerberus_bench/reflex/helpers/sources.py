@@ -4,9 +4,22 @@ from __future__ import annotations
 
 import ast
 from pathlib import Path
-from typing import Any, TypeIs
+from typing import Any, NewType, TypeIs
 
 SKIP_DIRS: frozenset[str] = frozenset({".venv", "__pycache__", "_build", "data"})
+
+AbsPosixPath = NewType("AbsPosixPath", str)
+RelPosixPath = NewType("RelPosixPath", str)
+
+
+def abs_posix(path: Path) -> AbsPosixPath:
+    """Render an absolute POSIX path without resolving symlinks."""
+    return AbsPosixPath(path.absolute().as_posix())
+
+
+def rel_posix(path: Path, root: Path) -> RelPosixPath:
+    """Render a path relative to its repository root with POSIX separators."""
+    return RelPosixPath(path.relative_to(root).as_posix())
 
 
 def iter_python_files(
@@ -26,10 +39,10 @@ def iter_python_files(
             continue
         files.append(path)
 
-    def _rel_posix(path: Path) -> str:
-        return path.relative_to(resolved).as_posix()
+    def _relative_sort_key(path: Path) -> RelPosixPath:
+        return rel_posix(path, resolved)
 
-    files.sort(key=_rel_posix)
+    files.sort(key=_relative_sort_key)
     return files
 
 

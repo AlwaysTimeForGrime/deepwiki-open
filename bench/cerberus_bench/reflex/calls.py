@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import Any, LiteralString
 
 from ._neo4j import open_driver, single_int
-from .helpers.sources import is_fn_node, parse_python_ast
+from .helpers.sources import RelPosixPath, abs_posix, is_fn_node, parse_python_ast
 
 from .indexcheck import InconsistentIndexError, canonical_symbol, require_consistent
 from .nodes import label_of, name_of
@@ -151,11 +151,14 @@ def call_rows(
     # keeping every occurrence — not deduplicating by (symbol, file) — means
     # same-file redefinitions (overloads, conditional defs) surface as
     # ambiguous instead of silently resolving to the last one.
-    uniq: dict[str, list[tuple[str, int, int]]] = defaultdict(list)
+    uniq: dict[str, list[tuple[RelPosixPath, int, int]]] = defaultdict(list)
     seen_occ: dict[tuple[str | int | None, ...], int] = {}
     for doc in index.documents:
-        rel = doc.relative_path
-        path = (root / rel).as_posix()
+        rel = RelPosixPath(doc.relative_path)
+        source_path = root / rel
+        path = (
+            abs_posix(source_path) if source_path.is_absolute() else source_path.as_posix()
+        )
         for occ in doc.occurrences:
             if not (occ.symbol_roles & 1):  # Definition
                 continue
@@ -172,7 +175,7 @@ def call_rows(
     rows = []
     skipped_unknown = 0
     for doc in index.documents:
-        rel = doc.relative_path
+        rel = RelPosixPath(doc.relative_path)
         path = root / rel
         try:
             text = path.read_text(encoding="utf-8")
@@ -210,7 +213,7 @@ def call_rows(
             callee_rel, callee_line, callee_occ = targets[0]
             rows.append(
                 {
-                    "caller_path": str((root / rel).as_posix()),
+                    "caller_path": path.as_posix(),
                     "caller_name": caller[0],
                     "caller_line": caller[1],
                     "callee_path": (root / callee_rel).as_posix(),

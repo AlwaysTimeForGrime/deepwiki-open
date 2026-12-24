@@ -9,6 +9,7 @@ from typing import Any, Iterable, Mapping, assert_never
 
 from .app.evidence import indexed_python_files, manifest_fingerprint, revision_of
 from .app.pipeline.working_graph import GraphView
+from .helpers.sources import RelPosixPath
 from .model.evidence import (
     AnalyzerArtifact,
     BoundEvidence,
@@ -146,7 +147,7 @@ def _matched_endpoint_key(binding: EndpointBinding) -> NodeKey | None:
             assert_never(status)
 
 
-def _path_matches(props: Mapping[str, Any], relative_path: str) -> bool:
+def _path_matches(props: Mapping[str, Any], relative_path: RelPosixPath) -> bool:
     rel = props.get("relative_path")
     if rel == relative_path:
         return True
@@ -162,11 +163,12 @@ def _bind_endpoint(view: GraphReader, endpoint: EndpointRef) -> EndpointBinding:
     label = _compatible_label(endpoint.kind)
     if label is None or endpoint.name is None:
         return EndpointBinding("unresolved", reason="no canonical declaration kind")
+    relative_path = RelPosixPath(endpoint.span.path) if endpoint.span is not None else None
     nodes = []
     for key, node in view.nodes().items():
         if label not in node.labels or node.props.get("name") != endpoint.name:
             continue
-        if endpoint.span is not None and not _path_matches(node.props, endpoint.span.path):
+        if relative_path is not None and not _path_matches(node.props, relative_path):
             continue
         nodes.append((key, node))
     if endpoint.span is not None and endpoint.span.start_line is not None:
