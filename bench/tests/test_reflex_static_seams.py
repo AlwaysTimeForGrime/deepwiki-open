@@ -53,6 +53,45 @@ def test_node_props_reject_non_property_values(typing_dir: Path) -> None:
     )
 
 
+def test_canonical_entry_points_reject_non_graph_sources(typing_dir: Path) -> None:
+    check_typing(
+        typing_dir,
+        """
+        from cerberus_bench.reflex.app.pipeline.working_graph import GraphView
+        from cerberus_bench.reflex.model.graph.canonical import (
+            canonical_rows,
+            normalize_view,
+        )
+
+        view = GraphView.empty()
+        normalized = normalize_view(view)
+        rows = canonical_rows([{"path": "a.py", "bytes": 1}])
+        """,
+        (
+            ("normalize_view(42)", "bad-argument-type"),
+            ('normalize_view({"nodes": {}, "edges": {}})', "bad-argument-type"),
+            ("canonical_rows(42)", "bad-argument-type"),
+        ),
+    )
+
+
+def test_canonical_typeguard_narrows_node_values(typing_dir: Path) -> None:
+    check_typing(
+        typing_dir,
+        """
+        from cerberus_bench.reflex.model.graph.canonical import (
+            _canonical_node,
+            _is_node_value,
+        )
+
+        def accepts_node(value: object) -> None:
+            if _is_node_value(value):
+                _canonical_node(value)
+        """,
+        (("_canonical_node(object())", "bad-argument-type"),),
+    )
+
+
 def test_graph_read_protocol_accepts_snapshot_reader(typing_dir: Path) -> None:
     check_typing(
         typing_dir,

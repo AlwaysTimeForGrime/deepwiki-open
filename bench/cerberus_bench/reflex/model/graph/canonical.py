@@ -5,19 +5,55 @@ from __future__ import annotations
 import json
 from collections.abc import Iterable, Mapping
 from operator import itemgetter
-from typing import Any
+from pathlib import Path
+from typing import Protocol, TypeGuard, runtime_checkable
 
-from .records import Edge, Node, node_key_of
+from .records import Edge, EdgeKey, Node, NodeKey, node_key_of
 
-Normalized = tuple[tuple[tuple[object, ...], ...], tuple[tuple[object, ...], ...]]
+type _TaggedProps = tuple[tuple[str, tuple[object, ...]], ...]
+type _NormalizedNode = tuple[tuple[str, ...], _TaggedProps]
+type _NormalizedEdge = tuple[
+    str, tuple[object, ...], tuple[object, ...], _TaggedProps
+]
+Normalized = tuple[tuple[_NormalizedNode, ...], tuple[_NormalizedEdge, ...]]
 
 _ENGINE_ID_KEYS = {"engine_id", "element_id", "elementid"}
 
 
-def _graph_records(graph: Any) -> tuple[Mapping[Any, Any], Mapping[Any, Any]]:
-    materialize = getattr(graph, "materialize", None)
-    if callable(materialize):
-        return materialize()
+@runtime_checkable
+class _MaterializableGraph(Protocol):
+    def materialize(self) -> tuple[Mapping[NodeKey, Node], Mapping[EdgeKey, Edge]]: ...
+
+
+@runtime_checkable
+class _CallableRecords(Protocol):
+    def nodes(self) -> Mapping[NodeKey, Node]: ...
+
+    def edges(self) -> Mapping[EdgeKey, Edge]: ...
+
+
+@runtime_checkable
+class _AttributeRecords(Protocol):
+    @property
+    def nodes(self) -> Mapping[NodeKey, Node]: ...
+
+    @property
+    def edges(self) -> Mapping[EdgeKey, Edge]: ...
+
+
+type _GraphRecordsSource = (
+    _MaterializableGraph | _CallableRecords | _AttributeRecords
+)
+
+
+def _graph_records(
+    graph: _GraphRecordsSource,
+) -> tuple[Mapping[NodeKey, Node], Mapping[EdgeKey, Edge]]:
+    if isinstance(graph, _MaterializableGraph):
+        return graph.materialize()
+    # ``nodes``/``edges`` arrive either as bound methods (graph readers) or
+    # as plain mappings (GraphSlice/GraphSnapshot records); the union cannot
+    # express callable-vs-value, so this stays a deliberately small shim.
     nodes_attr = getattr(graph, "nodes")
     edges_attr = getattr(graph, "edges")
     nodes = nodes_attr() if callable(nodes_attr) else nodes_attr
@@ -25,7 +61,7 @@ def _graph_records(graph: Any) -> tuple[Mapping[Any, Any], Mapping[Any, Any]]:
     return nodes, edges
 
 
-def _canonical_prop_value(value: Any) -> tuple[Any, ...]:
+def _canonical_prop_value(value: object) -> tuple[object, ...]:
     """Type-tagged property value with deterministic total ordering."""
     if value is None:
         return ("null",)
@@ -40,20 +76,27 @@ def _canonical_prop_value(value: Any) -> tuple[Any, ...]:
     if isinstance(value, Mapping):
         return (
             "map",
-            tuple(sorted((str(key), _canonical_prop_value(item)) for key, item in value.items())),
+            tuple(
+                sorted(
+                    (str(key), _canonical_prop_value(item))
+                    for key, item in value.items()
+                )
+            ),
         )
     if isinstance(value, (list, tuple)):
         return ("sequence", tuple(_canonical_prop_value(item) for item in value))
     return (type(value).__name__, repr(value))
 
 
-def _canonical_props(props: Mapping[str, Any]) -> tuple[tuple[str, Any], ...]:
+def _canonical_props(props: Mapping[str, object]) -> _TaggedProps:
     return tuple(
-        sorted((k, _canonical_prop_value(v)) for k, v in props.items() if v is not None)
+        sorted(
+            (k, _canonical_prop_value(v)) for k, v in props.items() if v is not None
+        )
     )
 
 
-def normalize_view(view: Any) -> Normalized:
+def normalize_view(view: _GraphRecordsSource) -> Normalized:
     """Canonical (nodes, edges) tuples from a graph value or reader."""
     nodes, edges = _graph_records(view)
     n_out = tuple(
@@ -83,7 +126,7 @@ _STUB_ROOT_MARKERS = (
 )
 
 
-def portable_normalized_view(view: Any, root: Any) -> Any:
+def portable_normalized_view(view: _GraphRecordsSource, root: str | Path) -> object:
     """JSON-compatible normalized graph with checkout-root placeholders.
 
     ``stub_path`` properties additionally collapse stub-root prefixes
@@ -92,8 +135,6 @@ def portable_normalized_view(view: Any, root: Any) -> Any:
     source paths that happen to contain those segments (for example
     ``first/typings/x.py`` vs ``second/typings/x.py``) must stay distinct.
     """
-    from pathlib import Path
-
     root_text = Path(root).resolve().as_posix()
 
     def scrub_str(value: str, *, stub_path: bool) -> str:
@@ -108,11 +149,17 @@ def portable_normalized_view(view: Any, root: Any) -> Any:
             return "<root>/" + value[len(root_text) + 1 :]
         return value
 
-    def scrub_tagged(tagged: Any, *, stub_path: bool) -> Any:
+    def scrub_tagged(tagged: tuple[object, ...], *, stub_path: bool) -> tuple[object, ...]:
         tag = tagged[0]
         if tag == "str":
-            return ("str", scrub_str(tagged[1], stub_path=stub_path))
+            text = tagged[1]
+            if isinstance(text, str):
+                return ("str", scrub_str(text, stub_path=stub_path))
+            return tagged
         if tag == "map":
+            entries = tagged[1]
+            if not isinstance(entries, tuple):
+                return tagged
             return (
                 "map",
                 tuple(
@@ -122,23 +169,26 @@ def portable_normalized_view(view: Any, root: Any) -> Any:
                         else key,
                         scrub_tagged(item, stub_path=stub_path),
                     )
-                    for key, item in tagged[1]
+                    for key, item in entries
                 ),
             )
         if tag == "sequence":
+            items = tagged[1]
+            if not isinstance(items, tuple):
+                return tagged
             return (
                 "sequence",
-                tuple(scrub_tagged(item, stub_path=stub_path) for item in tagged[1]),
+                tuple(scrub_tagged(item, stub_path=stub_path) for item in items),
             )
         return tagged
 
-    def scrub_key(key: Any) -> Any:
+    def scrub_key(key: tuple[object, ...]) -> tuple[object, ...]:
         return tuple(
             scrub_str(item, stub_path=False) if isinstance(item, str) else item
             for item in key
         )
 
-    def scrub_props(props: Any) -> Any:
+    def scrub_props(props: _TaggedProps) -> _TaggedProps:
         return tuple(
             (name, scrub_tagged(tagged, stub_path=(name == "stub_path")))
             for name, tagged in props
@@ -157,7 +207,7 @@ def portable_normalized_view(view: Any, root: Any) -> Any:
 # --- canonical query row comparison ---------------------------------------
 
 
-def _canonical_scalar(value: Any) -> tuple[Any, ...]:
+def _canonical_scalar(value: object) -> tuple[object, ...]:
     """Type-tagged scalar with a deterministic total ordering."""
     if value is None:
         return ("null",)
@@ -172,29 +222,53 @@ def _canonical_scalar(value: Any) -> tuple[Any, ...]:
     return (type(value).__name__, repr(value))
 
 
-def _is_node_value(value: Any) -> bool:
+class _NodeObject(Protocol):
+    labels: Iterable[object]
+    properties: Mapping[str, object]
+
+
+class _RelationshipObject(Protocol):
+    type: object
+    properties: Mapping[str, object]
+
+
+type _NodeLike = Mapping[str, object] | _NodeObject
+type _RelationshipLike = Mapping[str, object] | _RelationshipObject
+
+
+def _is_node_value(value: object) -> TypeGuard[_NodeLike]:
     if isinstance(value, Mapping):
-        return {"labels", "properties"} <= value.keys() and ("id" in value or "element_id" in value)
+        return {"labels", "properties"} <= value.keys() and (
+            "id" in value or "element_id" in value
+        )
     return hasattr(value, "labels") and hasattr(value, "properties")
 
 
-def _is_relationship_value(value: Any) -> bool:
+def _is_relationship_value(value: object) -> TypeGuard[_RelationshipLike]:
     if isinstance(value, Mapping):
         return "type" in value and "properties" in value and any(
-            key in value for key in ("start_node", "end_node", "start_node_id", "end_node_id")
+            key in value
+            for key in ("start_node", "end_node", "start_node_id", "end_node_id")
         )
-    return hasattr(value, "type") and hasattr(value, "properties") and (
-        hasattr(value, "start_node") or hasattr(value, "start_node_id")
+    return (
+        hasattr(value, "type")
+        and hasattr(value, "properties")
+        and (hasattr(value, "start_node") or hasattr(value, "start_node_id"))
     )
 
 
-def _node_parts(value: Any) -> tuple[Any, Mapping[str, Any]]:
+def _node_parts(value: _NodeLike) -> tuple[Iterable[object], Mapping[str, object]]:
     if isinstance(value, Mapping):
-        return value.get("labels") or (), value.get("properties") or {}
+        labels = value.get("labels")
+        props = value.get("properties")
+        return (
+            labels if isinstance(labels, Iterable) else (),
+            props if isinstance(props, Mapping) else {},
+        )
     return value.labels, value.properties
 
 
-def _canonical_node(value: Any) -> tuple[Any, ...]:
+def _canonical_node(value: _NodeLike) -> tuple[object, ...]:
     labels, props = _node_parts(value)
     return (
         "node",
@@ -203,24 +277,27 @@ def _canonical_node(value: Any) -> tuple[Any, ...]:
     )
 
 
-def _node_tokens(value: Any) -> tuple[Any, ...]:
-    tokens = []
+def _node_tokens(value: _NodeLike) -> tuple[object, ...]:
+    tokens: list[object] = []
     if isinstance(value, Mapping):
         candidates = (value.get("element_id"), value.get("id"))
     else:
-        candidates = (getattr(value, "element_id", None), getattr(value, "id", None))
+        candidates = (
+            getattr(value, "element_id", None),
+            getattr(value, "id", None),
+        )
     for token in candidates:
         if token is not None and token not in tokens:
             tokens.append(token)
     return tuple(tokens)
 
 
-def _node_index(rows: list[dict[str, Any]]) -> dict[Any, Any]:
+def _node_index(rows: list[dict[str, object]]) -> dict[object, object]:
     """Map workspace-local node tokens to semantic nodes within one result."""
     ambiguous = object()
-    index: dict[Any, Any] = {}
+    index: dict[object, object] = {}
 
-    def visit(value: Any) -> None:
+    def visit(value: object) -> None:
         if _is_node_value(value):
             semantic = _canonical_node(value)
             for token in _node_tokens(value):
@@ -241,7 +318,9 @@ def _node_index(rows: list[dict[str, Any]]) -> dict[Any, Any]:
     return {token: value for token, value in index.items() if value is not ambiguous}
 
 
-def _endpoint_semantic(raw: Any, nodes: Mapping[Any, Any]) -> tuple[Any, ...]:
+def _endpoint_semantic(
+    raw: object, nodes: Mapping[object, object]
+) -> tuple[object, ...]:
     if _is_node_value(raw):
         return ("endpoint", _canonical_node(raw))
     if isinstance(raw, Mapping):
@@ -249,25 +328,35 @@ def _endpoint_semantic(raw: Any, nodes: Mapping[Any, Any]) -> tuple[Any, ...]:
     elif isinstance(raw, (str, int)):
         tokens = (raw,)
     else:
-        tokens = (getattr(raw, "element_id", None), getattr(raw, "id", None))
+        tokens = (
+            getattr(raw, "element_id", None),
+            getattr(raw, "id", None),
+        )
     for token in tokens:
         if token is not None and token in nodes:
             return ("endpoint", nodes[token])
     return ("endpoint-unresolved",)
 
 
-def _relationship_endpoint(value: Any, side: str, nodes: Mapping[Any, Any]) -> tuple[Any, ...]:
+def _relationship_endpoint(
+    value: object, side: str, nodes: Mapping[object, object]
+) -> tuple[object, ...]:
     if isinstance(value, Mapping):
         raw = value.get(f"{side}_node", value.get(f"{side}_node_id"))
     else:
-        raw = getattr(value, f"{side}_node", getattr(value, f"{side}_node_id", None))
+        raw = getattr(
+            value, f"{side}_node", getattr(value, f"{side}_node_id", None)
+        )
     return _endpoint_semantic(raw, nodes)
 
 
-def _canonical_relationship(value: Any, nodes: Mapping[Any, Any]) -> tuple[Any, ...]:
+def _canonical_relationship(
+    value: _RelationshipLike, nodes: Mapping[object, object]
+) -> tuple[object, ...]:
     if isinstance(value, Mapping):
         kind = value.get("type")
-        props = value.get("properties") or {}
+        raw_props = value.get("properties")
+        props = raw_props if isinstance(raw_props, Mapping) else {}
     else:
         kind = value.type
         props = value.properties
@@ -280,7 +369,7 @@ def _canonical_relationship(value: Any, nodes: Mapping[Any, Any]) -> tuple[Any, 
     )
 
 
-def _canon_props(props: Mapping[str, Any]) -> tuple[tuple[str, Any], ...]:
+def _canon_props(props: Mapping[str, object]) -> tuple[tuple[str, object], ...]:
     return tuple(
         sorted(
             (key, _canonical_value(value))
@@ -290,30 +379,38 @@ def _canon_props(props: Mapping[str, Any]) -> tuple[tuple[str, Any], ...]:
 
 
 def _canonical_value(
-    value: Any,
+    value: object,
     *,
     unordered: bool = False,
-    nodes: Mapping[Any, Any] | None = None,
-) -> Any:
+    nodes: Mapping[object, object] | None = None,
+) -> tuple[object, ...]:
     """Convert engine values to immutable, type-distinct semantic values."""
     if _is_node_value(value):
         return _canonical_node(value)
     if _is_relationship_value(value):
         return _canonical_relationship(value, nodes or {})
     if isinstance(value, Mapping):
-        items = ((_canonical_scalar(key), _canonical_value(item, nodes=nodes)) for key, item in value.items())
+        items = (
+            (_canonical_scalar(key), _canonical_value(item, nodes=nodes))
+            for key, item in value.items()
+        )
         return ("map", tuple(sorted(items)))
     if isinstance(value, (list, tuple)):
         items = tuple(_canonical_value(item, nodes=nodes) for item in value)
         return ("unordered", tuple(sorted(items))) if unordered else ("sequence", items)
     if isinstance(value, (set, frozenset)):
-        return ("set", tuple(sorted(_canonical_value(item, nodes=nodes) for item in value)))
+        return (
+            "set",
+            tuple(sorted(_canonical_value(item, nodes=nodes) for item in value)),
+        )
     return _canonical_scalar(value)
 
 
 def canonical_rows(
-    rows: Iterable[Mapping[str, Any]], *, unordered_columns: frozenset[str] = frozenset(),
-) -> tuple[tuple[tuple[str, Any], ...], ...]:
+    rows: Iterable[Mapping[str, object]],
+    *,
+    unordered_columns: frozenset[str] = frozenset(),
+) -> tuple[tuple[tuple[str, object], ...], ...]:
     """Compare typed row multisets, reordering only explicitly declared columns."""
     materialized = [dict(row) for row in rows]
     nodes = _node_index(materialized)
@@ -323,6 +420,8 @@ def canonical_rows(
         for key, value in row.items():
             if key.lower() in _ENGINE_ID_KEYS:
                 continue
-            items.append((key, _canonical_value(value, unordered=key in unordered_columns, nodes=nodes)))
+            items.append(
+                (key, _canonical_value(value, unordered=key in unordered_columns, nodes=nodes))
+            )
         canonical.append(tuple(sorted(items, key=itemgetter(0))))
     return tuple(sorted(canonical))
