@@ -783,7 +783,7 @@ def test_proposal_abstention_replay_and_failures_leave_targets_unchanged(
         for node in applied.nodes().values()
         if "ReflexEvidence" in node.labels
     )
-    assert json.loads(evidence_node.props["payload"]) == recommendation
+    assert json.loads(str(evidence_node.props["payload"])) == recommendation
     assert inferred[0].props["evidence_id"] == evidence_node.props["id"]
 
     proposal_path = tmp_path / "proposal.json"

@@ -499,7 +499,7 @@ def test_per_run_evidence_coexists_and_revision_status_is_last_write(
         node for node in unresolved.nodes().values() if "ReflexEvidence" in node.labels
     ]
     assert len(evidence) == 3
-    assert sorted(node.props["runtime_status"] for node in evidence) == [
+    assert sorted(str(node.props["runtime_status"]) for node in evidence) == [
         "observed",
         "observed",
         "unresolved",

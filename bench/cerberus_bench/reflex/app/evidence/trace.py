@@ -4,19 +4,19 @@ from __future__ import annotations
 
 from collections import defaultdict
 from collections.abc import Mapping
-from typing import Any
 
 from ...model.graph.changes import DeleteEdges, Op, SetProp, UpsertEdge
 from ...model.graph.records import NodeKey
 from ...ports.graph.reader import GraphReader
+from ..pipeline.working_graph import GraphView
 from .binding import evidence_record, require_revision, working_copy
-from .validate import validate_trace_artifact
+from .validate import Artifact, validate_trace_artifact
 
 #: How far a decorator block may push ``co_firstlineno`` above the ``def`` line.
 LINE_TOLERANCE = 15
 
 
-def apply_trace(view: GraphReader, artifact: Mapping[str, Any]) -> Any:
+def apply_trace(view: GraphReader, artifact: Artifact) -> GraphView:
     """Apply one trace artifact to a working copy bound to its base revision.
 
     Each artifact becomes its own ``ReflexEvidence`` node (keyed by a digest
@@ -33,20 +33,34 @@ def apply_trace(view: GraphReader, artifact: Mapping[str, Any]) -> Any:
     validate_trace_artifact(artifact)
     revision = require_revision(working, artifact)
     record = evidence_record("runtime", artifact)
-    functions: dict[str, list[tuple[NodeKey, Mapping[str, Any]]]] = defaultdict(list)
+    functions: dict[str, list[tuple[NodeKey, int, str]]] = defaultdict(list)
     for key, node in working.nodes().items():
-        if "Function" in node.labels:
-            path = node.props.get("path")
-            if isinstance(path, str):
-                functions[path].append((key, node.props))
+        if "Function" not in node.labels:
+            continue
+        path = node.props.get("path")
+        line_number = node.props.get("line_number")
+        name = node.props.get("name")
+        if (
+            isinstance(path, str)
+            and type(line_number) is int
+            and isinstance(name, str)
+        ):
+            functions[path].append((key, line_number, name))
 
-    def endpoint(row: Mapping[str, Any], side: str) -> NodeKey | None:
+    def endpoint(row: Mapping[str, object], side: str) -> NodeKey | None:
         line = row[f"{side}_line"]
+        name = row[f"{side}_name"]
+        path = row[f"{side}_path"]
+        if (
+            type(line) is not int
+            or not isinstance(name, str)
+            or not isinstance(path, str)
+        ):
+            return None
         candidates = [
-            (abs(props["line_number"] - line), key)
-            for key, props in functions[row[f"{side}_path"]]
-            if props["name"] == row[f"{side}_name"]
-            and abs(props["line_number"] - line) <= LINE_TOLERANCE
+            (abs(fn_line - line), key)
+            for key, fn_line, fn_name in functions[path]
+            if fn_name == name and abs(fn_line - line) <= LINE_TOLERANCE
         ]
         candidates.sort()
         if candidates and (
@@ -56,19 +70,28 @@ def apply_trace(view: GraphReader, artifact: Mapping[str, Any]) -> Any:
         return None
 
     identifier = str(record.props["id"])
+    artifact_revision = artifact["revision"]
+    if not isinstance(artifact_revision, str):
+        raise ValueError("invalid evidence artifact: 'revision' must be a string")
     ops: list[Op] = [
         record,
         DeleteEdges("CALLS_RUNTIME", {"evidence_id": identifier}),
     ]
     unresolved = 0
-    observations: dict[tuple[NodeKey, NodeKey, int, int], int] = defaultdict(int)
-    for row in artifact["rows"]:
+    observations: dict[tuple[NodeKey, NodeKey, int, int | None], int] = defaultdict(int)
+    rows = artifact["rows"]
+    if not isinstance(rows, list):
+        raise ValueError("invalid evidence artifact: 'rows' must be a list")
+    for row in rows:
+        if not isinstance(row, Mapping):
+            raise ValueError("invalid evidence artifact: row must be an object")
         start, end = endpoint(row, "caller"), endpoint(row, "callee")
         line, col, hits = row["call_line"], row["call_col"], row["hits"]
         if (
             start is None
             or end is None
             or type(line) is not int
+            or not (col is None or type(col) is int)
             or type(hits) is not int
             or hits <= 0
         ):
@@ -91,7 +114,7 @@ def apply_trace(view: GraphReader, artifact: Mapping[str, Any]) -> Any:
                     "observations": 1,
                     "run_id": identifier,
                     "evidence_id": identifier,
-                    "revision": artifact["revision"],
+                    "revision": artifact_revision,
                 },
             )
         )

@@ -3,15 +3,17 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any, assert_never
+from typing import assert_never
 
 from ...model.graph.changes import DeleteEdges, UpsertEdge
 from ...model.graph.records import NodeKey
 from ...ports.graph.reader import GraphReader
+from ..pipeline.working_graph import GraphView
 from .binding import evidence_record, require_revision, working_copy
 from .validate import (
     PROPOSAL_ENDPOINT_LABELS,
     AbstainProposal,
+    Artifact,
     EndpointIdentity,
     RecommendProposal,
     validate_proposal_artifact,
@@ -43,7 +45,7 @@ def _proposal_endpoint(view: GraphReader, identity: EndpointIdentity) -> NodeKey
     return key
 
 
-def apply_proposal(view: GraphReader, artifact: Mapping[str, Any]) -> Any:
+def apply_proposal(view: GraphReader, artifact: Artifact) -> GraphView:
     """Apply a RECOMMEND proposal; abstentions leave the input untouched."""
     working = working_copy(view)
     validated = validate_proposal_artifact(artifact)
@@ -55,13 +57,15 @@ def apply_proposal(view: GraphReader, artifact: Mapping[str, Any]) -> Any:
             start = _proposal_endpoint(working, proposal.subject)
             end = _proposal_endpoint(working, proposal.object)
             supplied = artifact.get("evidence", {})
+            if not isinstance(supplied, Mapping):
+                raise ValueError("proposal 'evidence' must be an object")
             cited = proposal.evidence
             references = (
                 set(cited)
                 | set(proposal.counterevidence)
                 | set(proposal.context)
             )
-            if not cited or references - supplied.keys():
+            if not cited or references - set(supplied):
                 raise ValueError("proposal requires evidence IDs present in the capture")
             record = evidence_record("proposal", artifact)
             identifier = str(record.props["id"])

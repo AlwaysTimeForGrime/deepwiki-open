@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from math import isfinite
-from typing import Any, TypeGuard
+from typing import TypeGuard
 
 # Cypher property domain enforced by ``is_property_value``/``changes._freeze_property``:
 # bool/int64/finite-float/str scalars and homogeneous lists of them. Public op
@@ -99,7 +99,7 @@ def node_labels(node: Node) -> set[str]:
     return set(node.labels)
 
 
-def prop(node: Node, name: str, default: Any = None) -> Any:
+def prop(node: Node, name: str, default: object = None) -> object:
     return node.props.get(name, default)
 
 
@@ -119,22 +119,48 @@ def prop_int(node: Node, name: str, default: int = 0) -> int:
     raise TypeError(f"property {name!r} is not int-convertible: {value!r}")
 
 
-def node_key_of(labels: Iterable[str], props: Mapping[str, Any]) -> NodeKey:
+def _key_part(value: object, field: str) -> NodeKeyPart:
+    """Narrow an untrusted property to a legal node-key component."""
+    if isinstance(value, str):
+        return value
+    if type(value) is int:
+        return value
+    raise ValueError(
+        f"node key part {field!r} must be a string or integer, got {value!r}"
+    )
+
+
+def _prop_int(props: Mapping[str, object], name: str) -> int:
+    """``int(props.get(name) or 0)`` with the same scalar coercions."""
+    value = props.get(name) or 0
+    if isinstance(value, (bool, int, float, str, bytes, bytearray)):
+        return int(value)
+    raise TypeError(
+        "int() argument must be a string, a bytes-like object or a real "
+        f"number, not '{type(value).__name__}'"
+    )
+
+
+def node_key_of(labels: Iterable[str], props: Mapping[str, object]) -> NodeKey:
     """Derive a node's identity key from its labels and properties."""
     label_set = set(labels)
     for label in ("ExternalFunction", "ExternalClass", "Module"):
         if label in label_set:
-            name: Any = props.get("name")
+            name = _key_part(props.get("name"), "name")
             if label == "ExternalFunction":
                 qn = props.get("qualified_name")
                 return external_key(str(qn)) if qn else (label, "name", name)
             return (label, name)
     if "Chunk" in label_set:
-        return ("Chunk", props["path"], props["chunk_index"])
+        return (
+            "Chunk",
+            _key_part(props["path"], "path"),
+            _key_part(props["chunk_index"], "chunk_index"),
+        )
     if "ReflexRevision" in label_set:
-        return ("ReflexRevision", props["revision"])
+        return ("ReflexRevision", _key_part(props["revision"], "revision"))
     if "ReflexEvidence" in label_set:
-        return ("ReflexEvidence", props["id"])
+        return ("ReflexEvidence", _key_part(props["id"], "id"))
     if "File" in label_set:
         path = props.get("path")
         if not path:
@@ -155,7 +181,7 @@ def node_key_of(labels: Iterable[str], props: Mapping[str, Any]) -> NodeKey:
                 label,
                 str(name),
                 str(path),
-                int(props.get("line_number") or 0),
-                int(props.get("occurrence_index") or 0),
+                _prop_int(props, "line_number"),
+                _prop_int(props, "occurrence_index"),
             )
     raise ValueError(f"no graph identity for labels {sorted(label_set)}")

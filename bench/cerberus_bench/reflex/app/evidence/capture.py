@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import sys
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from operator import itemgetter
 from pathlib import Path
 from typing import Any
@@ -28,19 +28,33 @@ from .signatures import apply_signatures, audit_arity
 from .trace import apply_trace
 
 
-def manifest_fingerprint(entries: list[dict[str, Any]]) -> str:
+def _int_field(value: object) -> int:
+    """``int(value)`` restricted to the scalar types ``int()`` accepts."""
+    if isinstance(value, (bool, int, float, str, bytes, bytearray)):
+        return int(value)
+    raise TypeError(
+        "int() argument must be a string, a bytes-like object or a real "
+        f"number, not '{type(value).__name__}'"
+    )
+
+
+def manifest_fingerprint(entries: Sequence[Mapping[str, object]]) -> str:
     """Fingerprint root-relative source manifest entries portably."""
-    canonical = sorted(
+    rows = sorted(
         (
-            {
-                "path": str(entry["path"]).replace("\\", "/"),
-                "sha256": entry["sha256"],
-                "bytes": int(entry["bytes"]),
-            }
+            (
+                str(entry["path"]).replace("\\", "/"),
+                entry["sha256"],
+                _int_field(entry["bytes"]),
+            )
             for entry in entries
         ),
-        key=itemgetter("path"),
+        key=itemgetter(0),
     )
+    canonical = [
+        {"path": path, "sha256": digest, "bytes": size}
+        for path, digest, size in rows
+    ]
     payload = json.dumps(
         canonical,
         sort_keys=True,
@@ -99,8 +113,8 @@ def source_fingerprint(view: GraphReader) -> str:
 
 
 def _trace_capture(
-    runtime_probe: Any, root: Path, workload: Sequence[str]
-) -> tuple[list[dict[str, Any]], int]:
+    runtime_probe: RuntimeProbe, root: Path, workload: Sequence[str]
+) -> tuple[list[dict[str, object]], int]:
     for name in ("capture_trace", "capture"):
         capture = getattr(runtime_probe, name, None)
         if callable(capture):
@@ -109,8 +123,8 @@ def _trace_capture(
 
 
 def _signature_probe(
-    runtime_probe: Any, python: str, names: Sequence[str]
-) -> Mapping[str, Mapping[str, Any]]:
+    runtime_probe: RuntimeProbe, python: str, names: Sequence[str]
+) -> Mapping[str, Mapping[str, object]]:
     for name in ("resolve_signatures", "probe_signatures", "worker_resolve"):
         resolve = getattr(runtime_probe, name, None)
         if callable(resolve):
@@ -160,7 +174,7 @@ def capture_artifact(
                 and qn
             }
         )
-        found: Mapping[str, Mapping[str, Any]]
+        found: Mapping[str, Mapping[str, object]]
         if names:
             if probe is None:
                 raise ValueError("signature capture requires a runtime probe")
@@ -186,9 +200,12 @@ capture = capture_artifact
 def apply_evidence(
     view: GraphReader,
     *,
-    trace_artifact: Mapping[str, Any] | None = None,
-    proposal_artifact: Mapping[str, Any] | None = None,
-    apply_signatures_fn: Any = None,
+    trace_artifact: Mapping[str, object] | None = None,
+    proposal_artifact: Mapping[str, object] | None = None,
+    apply_signatures_fn: Callable[
+        [GraphView, Mapping[str, object]], GraphView
+    ]
+    | None = None,
 ) -> GraphView:
     """Apply a runtime trace/signatures artifact and optional proposal."""
     working = working_copy(view)

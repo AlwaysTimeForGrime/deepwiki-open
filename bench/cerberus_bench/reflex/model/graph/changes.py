@@ -16,7 +16,6 @@ from __future__ import annotations
 
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field
-from typing import Any
 
 from .idents import safe_cypher_ident
 from .records import (
@@ -58,7 +57,7 @@ class _OpProperties(Mapping[str, PropertyValue]):
         return len(self._values)
 
 
-def matches_property(actual: Any, expected: PropertyValue) -> bool:
+def matches_property(actual: object, expected: PropertyValue) -> bool:
     """Compare a property without Python's boolean/integer equivalence."""
     if isinstance(actual, bool) or isinstance(expected, bool):
         return type(actual) is type(expected) and actual == expected
@@ -69,7 +68,7 @@ def matches_property(actual: Any, expected: PropertyValue) -> bool:
     return actual == expected
 
 
-def _check_key_scalar(part: Any) -> None:
+def _check_key_scalar(part: object) -> None:
     # Graph keys use ordinary Python tuples. Restrict numeric components to
     # integers, so False, 0 and 0.0 cannot silently identify the same record.
     if (type(part) is str and part) or (type(part) is int and -(2**63) <= part < 2**63):

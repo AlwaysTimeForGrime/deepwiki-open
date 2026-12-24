@@ -227,7 +227,7 @@ def test_proposal_abstains_and_inference_keeps_evidence(
     assert publish.normalize_view(
         apply_proposal(saved, recommendation)
     ) == publish.normalize_view(saved)
-    payload = saved.nodes()[("ReflexEvidence", edge.props["evidence_id"])].props[
+    payload = saved.nodes()[("ReflexEvidence", str(edge.props["evidence_id"]))].props[
         "payload"
     ]
     assert isinstance(payload, str)

@@ -6,9 +6,13 @@ import json
 from collections.abc import Iterable, Mapping
 from operator import itemgetter
 from pathlib import Path
-from typing import Protocol, TypeGuard, runtime_checkable
+from typing import Protocol, TypeGuard
 
-from .records import Edge, EdgeKey, Node, NodeKey, node_key_of
+from .records import node_key_of
+from .revision import (
+    _GraphRecordsSource,
+    _graph_records,
+)
 
 type _TaggedProps = tuple[tuple[str, tuple[object, ...]], ...]
 type _NormalizedNode = tuple[tuple[str, ...], _TaggedProps]
@@ -18,47 +22,6 @@ type _NormalizedEdge = tuple[
 Normalized = tuple[tuple[_NormalizedNode, ...], tuple[_NormalizedEdge, ...]]
 
 _ENGINE_ID_KEYS = {"engine_id", "element_id", "elementid"}
-
-
-@runtime_checkable
-class _MaterializableGraph(Protocol):
-    def materialize(self) -> tuple[Mapping[NodeKey, Node], Mapping[EdgeKey, Edge]]: ...
-
-
-@runtime_checkable
-class _CallableRecords(Protocol):
-    def nodes(self) -> Mapping[NodeKey, Node]: ...
-
-    def edges(self) -> Mapping[EdgeKey, Edge]: ...
-
-
-@runtime_checkable
-class _AttributeRecords(Protocol):
-    @property
-    def nodes(self) -> Mapping[NodeKey, Node]: ...
-
-    @property
-    def edges(self) -> Mapping[EdgeKey, Edge]: ...
-
-
-type _GraphRecordsSource = (
-    _MaterializableGraph | _CallableRecords | _AttributeRecords
-)
-
-
-def _graph_records(
-    graph: _GraphRecordsSource,
-) -> tuple[Mapping[NodeKey, Node], Mapping[EdgeKey, Edge]]:
-    if isinstance(graph, _MaterializableGraph):
-        return graph.materialize()
-    # ``nodes``/``edges`` arrive either as bound methods (graph readers) or
-    # as plain mappings (GraphSlice/GraphSnapshot records); the union cannot
-    # express callable-vs-value, so this stays a deliberately small shim.
-    nodes_attr = getattr(graph, "nodes")
-    edges_attr = getattr(graph, "edges")
-    nodes = nodes_attr() if callable(nodes_attr) else nodes_attr
-    edges = edges_attr() if callable(edges_attr) else edges_attr
-    return nodes, edges
 
 
 def _canonical_prop_value(value: object) -> tuple[object, ...]:

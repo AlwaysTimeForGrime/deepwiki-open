@@ -4,9 +4,14 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
 
-from .revision import GraphRevision, GraphSlice, revision_from_nodes
+from .revision import (
+    GraphRevision,
+    GraphSlice,
+    _GraphRecordsSource,
+    _graph_records,
+    revision_from_nodes,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -51,18 +56,11 @@ class GraphSnapshot(GraphSlice):
     @classmethod
     def from_graph(
         cls,
-        graph: Any,
+        graph: _GraphRecordsSource,
         base_revision: GraphRevision | None = None,
     ) -> "GraphSnapshot":
         """Materialize a working graph/snapshot value into a snapshot."""
-        materialize = getattr(graph, "materialize", None)
-        if callable(materialize):
-            nodes, edges = materialize()
-        else:
-            nodes_attr = getattr(graph, "nodes")
-            edges_attr = getattr(graph, "edges")
-            nodes = nodes_attr() if callable(nodes_attr) else nodes_attr
-            edges = edges_attr() if callable(edges_attr) else edges_attr
+        nodes, edges = _graph_records(graph)
         nodes = dict(nodes)
         edges = dict(edges)
         revision = base_revision
@@ -70,7 +68,7 @@ class GraphSnapshot(GraphSlice):
             candidate = getattr(graph, "base_revision", None)
             if callable(candidate):
                 candidate = candidate()
-            if candidate is not None:
+            if isinstance(candidate, GraphRevision):
                 revision = candidate
         if revision is None:
             revision = revision_from_nodes(nodes)

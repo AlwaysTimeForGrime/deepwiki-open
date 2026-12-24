@@ -4,14 +4,13 @@ from __future__ import annotations
 
 import hashlib
 import json
-from collections.abc import Mapping
-from typing import Any
 
 from ...model.graph.changes import UpsertNode
-from ...model.graph.records import Node, NodeKey
+from ...model.graph.records import Node, NodeKey, PropertyValue
 from ...ports.graph.reader import GraphReader
 from ...ports.graph.store import UnstampedSnapshotError
 from ..pipeline.working_graph import GraphView
+from .validate import Artifact
 
 
 def working_copy(view: GraphReader) -> GraphView:
@@ -39,9 +38,7 @@ def revision_of(view: GraphReader) -> tuple[NodeKey, Node]:
     return revisions[0]
 
 
-def require_revision(
-    view: GraphReader, artifact: Mapping[str, Any]
-) -> NodeKey:
+def require_revision(view: GraphReader, artifact: Artifact) -> NodeKey:
     """Bind an artifact to the snapshot's stamped matching base revision."""
     base = view.base_revision()
     if base is None:
@@ -59,21 +56,25 @@ def require_revision(
 _require_revision = require_revision
 
 
-def evidence_record(kind: str, artifact: Mapping[str, Any]) -> UpsertNode:
+def evidence_record(kind: str, artifact: Artifact) -> UpsertNode:
     """Build the deterministic ReflexEvidence node for an artifact envelope."""
     payload = json.dumps(
         artifact, sort_keys=True, ensure_ascii=False, allow_nan=False
     )
     identifier = f"{kind}:{hashlib.sha256(payload.encode()).hexdigest()}"
+    revision = artifact["revision"]
+    if not isinstance(revision, str):
+        raise ValueError("evidence artifact 'revision' must be a string")
+    props: dict[str, PropertyValue] = {
+        "id": identifier,
+        "kind": kind,
+        "revision": revision,
+        "payload": payload,
+    }
     return UpsertNode(
         ("ReflexEvidence", identifier),
         frozenset({"ReflexEvidence"}),
-        {
-            "id": identifier,
-            "kind": kind,
-            "revision": artifact["revision"],
-            "payload": payload,
-        },
+        props,
     )
 
 
