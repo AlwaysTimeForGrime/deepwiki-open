@@ -78,7 +78,7 @@ class _OpProperties(Mapping[str, PropertyValue]):
     """Freeze validated values and return lists in the public property view."""
 
     def __init__(self, props: Mapping[str, PropertyValue]) -> None:
-        self._values = {
+        self._values: dict[str, FrozenPropValue] = {
             safe_cypher_ident(name): _freeze_property(value) for name, value in props.items()
         }
 

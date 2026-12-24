@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 from collections.abc import Iterator
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -9,6 +10,7 @@ from typing import assert_type
 
 import pytest
 
+from cerberus_bench.reflex.calls import scip_call_sites
 from cerberus_bench.reflex.cypher.idents import CypherIdent, safe_cypher_ident
 from cerberus_bench.reflex.helpers.sources import (
     AbsPosixPath,
@@ -16,6 +18,12 @@ from cerberus_bench.reflex.helpers.sources import (
     abs_posix,
     rel_posix,
 )
+from cerberus_bench.reflex.model.scip.index import (
+    UTF8_CODE_UNIT_OFFSET_FROM_LINE_START,
+    UTF16_CODE_UNIT_OFFSET_FROM_LINE_START,
+    UTF32_CODE_UNIT_OFFSET_FROM_LINE_START,
+)
+from cerberus_bench.reflex.positions import AstByteCol, ScipCol, ast_col_to_scip
 from support.typing_probe import check_typing
 
 
@@ -63,4 +71,43 @@ def test_path_match_requires_a_relative_posix_path(typing_dir: Path) -> None:
         _path_matches({}, rel_posix(path, root))
         """,
         (("_path_matches({}, abs_posix(path))", "bad-argument-type"),),
+    )
+
+
+@pytest.mark.parametrize(
+    ("encoding", "column"),
+    [
+        (UTF8_CODE_UNIT_OFFSET_FROM_LINE_START, 5),
+        (UTF16_CODE_UNIT_OFFSET_FROM_LINE_START, 3),
+        (UTF32_CODE_UNIT_OFFSET_FROM_LINE_START, 2),
+    ],
+)
+def test_ast_column_converts_to_document_encoding(encoding: int, column: int) -> None:
+    converted = assert_type(ast_col_to_scip("a😀.call()", AstByteCol(5), encoding), ScipCol)
+    assert converted == column
+    assert type(converted) is int
+
+
+def test_scip_call_sites_preserve_fallback_without_source_line() -> None:
+    tree = ast.parse("def run():\n    target()\n")
+    assert scip_call_sites(tree, [], UTF16_CODE_UNIT_OFFSET_FROM_LINE_START) == {(2, 4)}
+
+
+def test_call_ownership_keeps_ast_and_scip_columns_distinct(typing_dir: Path) -> None:
+    check_typing(
+        typing_dir,
+        """
+        import ast
+        from cerberus_bench.reflex.calls import enclosing
+        from cerberus_bench.reflex.positions import AstByteCol, LineNumber, ast_col_to_scip
+        line = LineNumber(1)
+        byte_col = AstByteCol(0)
+        scip_col = ast_col_to_scip("", byte_col, 0)
+        owner = enclosing(ast.parse(""), [], 0)
+        owner(line, scip_col)
+        """,
+        (
+            ("owner(line, byte_col)", "bad-argument-type"),
+            ('ast_col_to_scip("", scip_col, 0)', "bad-argument-type"),
+        ),
     )

@@ -29,7 +29,7 @@ from ._neo4j import open_driver, single_int
 from .ports.cypher.session import GraphDriver
 from .helpers.sources import is_fn_node, iter_python_files, parse_python_ast
 from .paths import REPO
-from .positions import callee_token_pos
+from .positions import AstPosition, callee_token_pos
 
 ROOT = REPO / "bench"  # overridden by --root
 
@@ -95,7 +95,7 @@ class ShapeRow(CallShape):
     call_col: ReadOnly[int]
 
 
-def call_shapes(tree: ast.AST) -> dict[tuple[int, int], CallShape]:
+def call_shapes(tree: ast.AST) -> dict[AstPosition, CallShape]:
     """Map ``(line, callee-column)`` to call-shape facts for one file.
 
     The column convention matches ``calls.py``: for attribute calls the
@@ -107,7 +107,7 @@ def call_shapes(tree: ast.AST) -> dict[tuple[int, int], CallShape]:
     Returns:
         Dict keyed by ``(lineno, col)`` of the callee token.
     """
-    shapes: dict[tuple[int, int], CallShape] = {}
+    shapes: dict[AstPosition, CallShape] = {}
     for node in ast.walk(tree):
         if not isinstance(node, ast.Call):
             continue

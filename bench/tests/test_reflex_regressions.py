@@ -236,6 +236,7 @@ def test_enclosing_owner_body_only_and_lambda_shadow() -> None:
     # Defaults/annotations evaluate in the enclosing scope; a lambda body is
     # not the enclosing function's call and has no node of its own.
     from cerberus_bench.reflex.calls import enclosing
+    from cerberus_bench.reflex.positions import LineNumber, ScipCol
 
     src = (
         "def helper():\n"          # 1
@@ -252,12 +253,12 @@ def test_enclosing_owner_body_only_and_lambda_shadow() -> None:
     lines = str(src).splitlines()
     owner = enclosing(ast.parse(src), lines, 0)  # 0 = UTF-8/ASCII units
 
-    assert owner(5, 20) == ("outer", 4)    # inner's default -> outer
-    assert owner(6, 15) == ("inner", 5)    # inner's body -> inner
-    assert owner(7, 19) is None            # lambda body -> unresolved
-    assert owner(9, 10) is None            # module-level default -> unresolved
+    assert owner(LineNumber(5), ScipCol(20)) == ("outer", 4)  # inner's default
+    assert owner(LineNumber(6), ScipCol(15)) == ("inner", 5)  # inner's body
+    assert owner(LineNumber(7), ScipCol(19)) is None  # lambda body
+    assert owner(LineNumber(9), ScipCol(10)) is None  # module-level default
     # Ordinary call in outer's own body still attributes to outer.
-    assert owner(7, 4) == ("outer", 4)     # `return` line belongs to outer
+    assert owner(LineNumber(7), ScipCol(4)) == ("outer", 4)
 
 
 @pytest.fixture

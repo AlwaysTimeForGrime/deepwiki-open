@@ -17,14 +17,14 @@ import os
 from pathlib import Path
 from typing import Any
 
-from .calls import call_sites, enclosing
+from .calls import enclosing, scip_call_sites
 from .indexcheck import InconsistentIndexError, require_consistent
 from .nodes import name_of as parent_name_of
 from .paths import REPO
-from .positions import ast_col_to_scip
+from .positions import LineNumber, ScipCol, ScipPosition
 
 
-def ranges(occ: Any) -> tuple[int, int]:
+def ranges(occ: Any) -> ScipPosition:
     """Convert a SCIP occurrence range to a 1-based ``(line, col)`` pair.
 
     SCIP ranges are 0-based lines with 1-based inclusive end columns; the
@@ -38,7 +38,7 @@ def ranges(occ: Any) -> tuple[int, int]:
         The 1-based ``(start_line, start_col)`` of the occurrence.
     """
     r = list(occ.range)
-    return (r[0] + 1, r[1])
+    return LineNumber(r[0] + 1), ScipCol(r[1])
 
 
 def enrich_rows(
@@ -74,15 +74,7 @@ def enrich_rows(
         owner = enclosing(tree, lines, enc)
         # Convert AST call positions to SCIP columns for this document's
         # encoding so they can be compared directly against occurrences.
-        sites = {
-            (
-                line,
-                ast_col_to_scip(lines[line - 1], col, enc)
-                if line <= len(lines)
-                else col,
-            )
-            for line, col in call_sites(tree)
-        }
+        sites = scip_call_sites(tree, lines, enc)
         for occ in doc.occurrences:
             if occ.symbol_roles & 1:
                 continue

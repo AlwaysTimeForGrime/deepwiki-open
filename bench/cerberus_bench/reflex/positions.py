@@ -10,6 +10,8 @@ edges. Pyrefly emits UTF-8 today, but the conversion is cheap insurance.
 from __future__ import annotations
 
 import ast
+from collections.abc import Sequence
+from typing import NewType
 
 from .model.scip.index import (
     UNSPECIFIED_POSITION_ENCODING,
@@ -18,8 +20,15 @@ from .model.scip.index import (
     UTF32_CODE_UNIT_OFFSET_FROM_LINE_START,
 )
 
+LineNumber = NewType("LineNumber", int)
+AstByteCol = NewType("AstByteCol", int)
+ScipCol = NewType("ScipCol", int)
 
-def callee_token_pos(node: ast.AST) -> tuple[int, int] | None:
+type AstPosition = tuple[LineNumber, AstByteCol]
+type ScipPosition = tuple[LineNumber, ScipCol]
+
+
+def callee_token_pos(node: ast.AST) -> AstPosition | None:
     """``(line, byte-col)`` of the terminal name token in a call expression.
 
     For ``obj.méthode()`` the position points at ``méthode`` — the token SCIP
@@ -42,15 +51,15 @@ def callee_token_pos(node: ast.AST) -> tuple[int, int] | None:
         if node.end_col_offset is None:
             return None
         return (
-            node.end_lineno or node.lineno,
-            node.end_col_offset - len(node.attr.encode("utf-8")),
+            LineNumber(node.end_lineno or node.lineno),
+            AstByteCol(node.end_col_offset - len(node.attr.encode("utf-8"))),
         )
     if isinstance(node, ast.Name):
-        return node.lineno, node.col_offset
+        return LineNumber(node.lineno), AstByteCol(node.col_offset)
     return None
 
 
-def ast_col_to_scip(line_text: str, byte_col: int, encoding: int) -> int:
+def ast_col_to_scip(line_text: str, byte_col: AstByteCol, encoding: int) -> ScipCol:
     """Convert an AST column offset into SCIP position units.
 
     ``ast`` reports ``col_offset`` as a UTF-8 byte offset measured from the
@@ -75,16 +84,26 @@ def ast_col_to_scip(line_text: str, byte_col: int, encoding: int) -> int:
         UNSPECIFIED_POSITION_ENCODING,
         UTF8_CODE_UNIT_OFFSET_FROM_LINE_START,
     ):
-        return byte_col
+        return ScipCol(byte_col)
     # Decode only the bytes preceding the column so multi-byte characters are
     # counted by their character value rather than their byte length.
     encoded = line_text.encode("utf-8")
     prefix = encoded[slice(0, byte_col)].decode("utf-8", errors="ignore")
     if encoding == UTF16_CODE_UNIT_OFFSET_FROM_LINE_START:
         # Each UTF-16 code unit is two bytes; surrogate pairs count as two.
-        return len(prefix.encode("utf-16-le")) // 2
+        return ScipCol(len(prefix.encode("utf-16-le")) // 2)
     if encoding == UTF32_CODE_UNIT_OFFSET_FROM_LINE_START:
         # Each UTF-32 code unit is one code point, so the character count
         # of the decoded prefix is already the desired offset.
-        return len(prefix)
-    return byte_col
+        return ScipCol(len(prefix))
+    return ScipCol(byte_col)
+
+
+def ast_pos_to_scip(
+    pos: AstPosition, lines: Sequence[str], encoding: int
+) -> ScipPosition:
+    """Convert a position, preserving the byte column if its source line is missing."""
+    line, col = pos
+    if line <= len(lines):
+        return line, ast_col_to_scip(lines[line - 1], col, encoding)
+    return line, ScipCol(col)

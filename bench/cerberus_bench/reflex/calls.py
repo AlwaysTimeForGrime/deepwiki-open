@@ -26,19 +26,28 @@ from .helpers.sources import RelPosixPath, abs_posix, is_fn_node, parse_python_a
 from .indexcheck import InconsistentIndexError, canonical_symbol, require_consistent
 from .nodes import label_of, name_of
 from .paths import REPO
-from .positions import ast_col_to_scip, callee_token_pos
+from .positions import (
+    AstByteCol,
+    AstPosition,
+    LineNumber,
+    ScipCol,
+    ScipPosition,
+    ast_pos_to_scip,
+    callee_token_pos,
+)
 
 ROOT = REPO / "bench"  # overridden by --root
 
 
-def ranges(occ: Any) -> tuple[int, int, int]:
+def ranges(occ: Any) -> tuple[LineNumber, ScipCol, ScipCol]:
     r = list(occ.range)
-    return (r[0] + 1, r[1], r[2]) if len(r) == 3 else (r[0] + 1, r[1], r[3])
+    end = r[2] if len(r) == 3 else r[3]
+    return LineNumber(r[0] + 1), ScipCol(r[1]), ScipCol(end)
 
 
 def enclosing(
     tree: ast.AST, lines: list[str], enc: int
-) -> Callable[[int, int], tuple[str, int] | None]:
+) -> Callable[[LineNumber, ScipCol], tuple[str, LineNumber] | None]:
     """Return ``owner(line, col) -> (function name, def line) | None``.
 
     Positions are SCIP ``(line, col)`` units. A function owns only its body:
@@ -49,13 +58,13 @@ def enclosing(
     resolve to ``None`` instead of the function that merely constructs it.
     Ordinary calls in a function body keep that function as caller.
     """
-    funcs: list[tuple[tuple[int, int], tuple[int, int], str, int]] = []
-    shadows: list[tuple[tuple[int, int], tuple[int, int]]] = []
+    funcs: list[tuple[ScipPosition, ScipPosition, str, LineNumber]] = []
+    shadows: list[tuple[ScipPosition, ScipPosition]] = []
 
-    def conv(line: int, col: int) -> tuple[int, int]:
-        if 1 <= line <= len(lines):
-            return line, ast_col_to_scip(lines[line - 1], col, enc)
-        return line, col
+    def conv(line: int, col: int) -> ScipPosition:
+        if line >= 1:
+            return ast_pos_to_scip((LineNumber(line), AstByteCol(col)), lines, enc)
+        return LineNumber(line), ScipCol(col)
 
     for node in ast.walk(tree):
         if isinstance(node, ast.Lambda):
@@ -79,11 +88,11 @@ def enclosing(
                         getattr(node, "end_col_offset", None) or (1 << 30),
                     ),
                     node.name,
-                    node.lineno,
+                    LineNumber(node.lineno),
                 )
             )
 
-    def owner(line: int, col: int) -> tuple[str, int] | None:
+    def owner(line: LineNumber, col: ScipCol) -> tuple[str, LineNumber] | None:
         pos = (line, col)
         for start, end in shadows:
             if start <= pos < end:
@@ -97,8 +106,8 @@ def enclosing(
     return owner
 
 
-def call_sites(tree: ast.AST) -> set[tuple[int, int]]:
-    """(line, column) of the callee's *name*, matching SCIP's occurrence.
+def call_sites(tree: ast.AST) -> set[AstPosition]:
+    """AST positions of callee tokens corresponding to SCIP occurrences.
 
     For ``self.rank(...)`` the attribute token is what SCIP resolves; using the
     start of the whole expression lands on the ``self`` parameter instead.
@@ -108,13 +117,18 @@ def call_sites(tree: ast.AST) -> set[tuple[int, int]]:
     treating it as one would swallow the REFERENCES edge without producing a
     CALLS edge (the write query requires a Function callee).
     """
-    sites: set[tuple[int, int]] = set()
+    sites: set[AstPosition] = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.Call):
             pos = callee_token_pos(node.func)
             if pos is not None:
                 sites.add(pos)
     return sites
+
+
+def scip_call_sites(tree: ast.AST, lines: list[str], encoding: int) -> set[ScipPosition]:
+    """Return the callee positions in the document's SCIP encoding."""
+    return {ast_pos_to_scip(pos, lines, encoding) for pos in call_sites(tree)}
 
 
 # Module-level so the graph-view stage and tests share the write shape.
@@ -151,7 +165,7 @@ def call_rows(
     # keeping every occurrence — not deduplicating by (symbol, file) — means
     # same-file redefinitions (overloads, conditional defs) surface as
     # ambiguous instead of silently resolving to the last one.
-    uniq: dict[str, list[tuple[RelPosixPath, int, int]]] = defaultdict(list)
+    uniq: dict[str, list[tuple[RelPosixPath, LineNumber, int]]] = defaultdict(list)
     seen_occ: dict[tuple[str | int | None, ...], int] = {}
     for doc in index.documents:
         rel = RelPosixPath(doc.relative_path)
@@ -185,15 +199,7 @@ def call_rows(
         lines = text.splitlines()
         enc = doc.position_encoding
         owner = enclosing(tree, lines, enc)
-        sites = {
-            (
-                line,
-                ast_col_to_scip(lines[line - 1], col, enc)
-                if line <= len(lines)
-                else col,
-            )
-            for line, col in call_sites(tree)
-        }
+        sites = scip_call_sites(tree, lines, enc)
         for occ in doc.occurrences:
             if occ.symbol_roles & 1:
                 continue

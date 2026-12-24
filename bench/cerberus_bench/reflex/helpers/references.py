@@ -13,10 +13,9 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
-from ..calls import call_sites, enclosing, ranges
+from ..calls import enclosing, ranges, scip_call_sites
 from ..indexcheck import canonical_symbol
 from ..nodes import label_of, name_of
-from ..positions import ast_col_to_scip
 from .external_scip import PARAM_REF
 from .stubresolve import parse_symbol
 
@@ -85,15 +84,7 @@ def reference_rows(
         lines = text.splitlines()
         enc = doc.position_encoding
         owner = enclosing(tree, lines, enc)
-        sites = {
-            (
-                line,
-                ast_col_to_scip(lines[line - 1], col, enc)
-                if line <= len(lines)
-                else col,
-            )
-            for line, col in call_sites(tree)
-        }
+        sites = scip_call_sites(tree, lines, enc)
         for occ in doc.occurrences:
             if occ.symbol_roles & 1:
                 continue

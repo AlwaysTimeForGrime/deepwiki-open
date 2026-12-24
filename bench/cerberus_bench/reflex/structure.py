@@ -31,7 +31,7 @@ from .helpers.sources import (
     read_python_source,
 )
 from .paths import REPO, module_of
-from .positions import ast_col_to_scip, callee_token_pos
+from .positions import AstPosition, ScipPosition, ast_pos_to_scip, callee_token_pos
 
 
 def _names_self(expr: ast.AST, cls_name: str, receiver: str | None) -> bool:
@@ -294,7 +294,7 @@ def derive_dispatch(session: Any, root: Path) -> tuple[int, int]:
     return len(rows), len(rows)
 
 
-def expr_position(node: ast.AST) -> tuple[int, int] | None:
+def expr_position(node: ast.AST) -> AstPosition | None:
     """Return the source position of the name a decorator/exception resolves through.
 
     For a call like ``@dec(...)`` or ``raise ValueError(...)`` the position of
@@ -313,9 +313,7 @@ def expr_position(node: ast.AST) -> tuple[int, int] | None:
     return callee_token_pos(node)
 
 
-def scip_key(
-    pos: tuple[int, int], lines: list[str], encoding: int
-) -> tuple[int, int]:
+def scip_key(pos: AstPosition, lines: list[str], encoding: int) -> ScipPosition:
     """Convert an AST position into the ``(line, char)`` key used in ``refs``.
 
     AST columns are UTF-8 byte offsets; SCIP occurrence positions are counted
@@ -330,10 +328,7 @@ def scip_key(
     Returns:
         A ``(line, col)`` tuple with ``col`` expressed in SCIP character units.
     """
-    line, col = pos
-    if line <= len(lines):
-        col = ast_col_to_scip(lines[line - 1], col, encoding)
-    return (line, col)
+    return ast_pos_to_scip(pos, lines, encoding)
 
 
 def name_of(symbol: str) -> str:
