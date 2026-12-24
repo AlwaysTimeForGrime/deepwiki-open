@@ -23,7 +23,13 @@ from typing import Any, LiteralString, cast
 from ._neo4j import single_int
 from .indexcheck import InconsistentIndexError, require_consistent
 from .model.scip.index import ScipIndex
-from .helpers.sources import iter_python_files, parse_python_ast, read_python_source
+from .helpers.sources import (
+    is_def_node,
+    is_fn_node,
+    iter_python_files,
+    parse_python_ast,
+    read_python_source,
+)
 from .paths import REPO, module_of
 from .positions import ast_col_to_scip, callee_token_pos
 
@@ -76,7 +82,7 @@ def subclass_registry(cls: ast.ClassDef) -> tuple[str, int, str, str] | None:
     guard = None
     # pyrefly: ignore[internal-error]
     for node in cls.body:
-        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+        if not is_fn_node(node):
             continue
         if node.name != "__init_subclass__":
             continue
@@ -122,7 +128,7 @@ def subclass_registry(cls: ast.ClassDef) -> tuple[str, int, str, str] | None:
 
     factory = None
     for node in cls.body:
-        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+        if not is_fn_node(node):
             continue
         if node.name == "__init_subclass__":
             continue  # writes the registry; it does not dispatch through it
@@ -496,13 +502,11 @@ def main(
         )
 
         for node in ast.walk(tree):
-            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            if is_def_node(node):
                 if not node.decorator_list:
                     continue
                 owner_label = (
-                    "Function"
-                    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
-                    else "Class"
+                    "Function" if is_fn_node(node) else "Class"
                 )
                 owner_ok = (abs_path, node.lineno) in (
                     functions if owner_label == "Function" else classes
@@ -546,7 +550,7 @@ def main(
                 line = pos[0] if pos else 0
                 for cand in ast.walk(tree):
                     if (
-                        isinstance(cand, (ast.FunctionDef, ast.AsyncFunctionDef))
+                        is_fn_node(cand)
                         and cand.lineno <= line <= (cand.end_lineno or cand.lineno)
                         and (enclosing is None or cand.lineno > enclosing.lineno)
                     ):

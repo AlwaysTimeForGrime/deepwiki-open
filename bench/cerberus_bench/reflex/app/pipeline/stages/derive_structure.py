@@ -13,7 +13,12 @@ from types import MappingProxyType
 from typing import Any
 
 from cerberus_bench.reflex import structure as structure_mod
-from cerberus_bench.reflex.helpers.sources import iter_python_files, parse_python_ast
+from cerberus_bench.reflex.helpers.sources import (
+    is_def_node,
+    is_fn_node,
+    iter_python_files,
+    parse_python_ast,
+)
 from cerberus_bench.reflex.indexcheck import require_consistent
 from cerberus_bench.reflex.model.graph.changes import (
     DeleteEdges,
@@ -290,15 +295,9 @@ class DeriveStructure(Stage):
             )
             doc_refs = refs.get(doc.relative_path, {})
             for node in ast.walk(tree):
-                if isinstance(
-                    node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
-                ) and node.decorator_list:
+                if is_def_node(node) and node.decorator_list:
                     owner_label = (
-                        "Function"
-                        if isinstance(
-                            node, (ast.FunctionDef, ast.AsyncFunctionDef)
-                        )
-                        else "Class"
+                        "Function" if is_fn_node(node) else "Class"
                     )
                     owner_ok = (abs_path, node.lineno) in (
                         functions if owner_label == "Function" else classes
@@ -345,9 +344,7 @@ class DeriveStructure(Stage):
                     line = pos[0] if pos else 0
                     for cand in ast.walk(tree):
                         if (
-                            isinstance(
-                                cand, (ast.FunctionDef, ast.AsyncFunctionDef)
-                            )
+                            is_fn_node(cand)
                             and cand.lineno <= line <= (cand.end_lineno or cand.lineno)
                             and (
                                 enclosing is None
