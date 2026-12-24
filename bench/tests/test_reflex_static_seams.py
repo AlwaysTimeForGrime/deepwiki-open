@@ -92,6 +92,40 @@ def test_canonical_typeguard_narrows_node_values(typing_dir: Path) -> None:
     )
 
 
+def test_graph_driver_session_returns_graph_session(typing_dir: Path) -> None:
+    check_typing(
+        typing_dir,
+        """
+        import neo4j
+
+        from cerberus_bench.reflex.adapters.relate.session import RelateGraphDriver
+        from cerberus_bench.reflex.ports.cypher.session import (
+            GraphDriver,
+            GraphSession,
+        )
+
+        def accepts(driver: GraphDriver) -> GraphSession:
+            return driver.session(database="neo4j")
+
+        def check_neo4j(driver: neo4j.Driver) -> None:
+            accepts(driver)
+
+        def check_relate(driver: RelateGraphDriver) -> None:
+            accepts(driver)
+
+        class BadDriver:
+            def session(self, *, database: str = "") -> int:
+                return 1
+
+            def close(self) -> None: ...
+        """,
+        (
+            ("accepts(object())", "bad-argument-type"),
+            ("accepts(BadDriver())", "bad-argument-type"),
+        ),
+    )
+
+
 def test_graph_read_protocol_accepts_snapshot_reader(typing_dir: Path) -> None:
     check_typing(
         typing_dir,

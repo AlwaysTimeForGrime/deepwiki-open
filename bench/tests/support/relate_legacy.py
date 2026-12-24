@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from pathlib import Path
-from typing import Any
+from typing import Any, Concatenate
 
 from cerberus_bench.reflex.adapters.relate.driver import RelateDriver
 from cerberus_bench.reflex.ports.cypher.driver import CypherDriver
@@ -24,19 +24,29 @@ class _CompatSession:
     def run(self, query: str, **params: Any) -> CypherResult:
         return self._executor.execute(query, params)
 
-    def execute_write[T](self, fn: Callable[[_CompatSession], T]) -> T:
+    def execute_write[**P, T](
+        self,
+        fn: Callable[Concatenate[_CompatSession, P], T],
+        *args: P.args,
+        **kwargs: P.kwargs,
+    ) -> T:
         if self._driver is None:
-            return fn(self)
+            return fn(self, *args, **kwargs)
 
         def _in_tx(tx: CypherTx) -> T:
-            return fn(_CompatSession(tx, driver=None))
+            return fn(_CompatSession(tx, driver=None), *args, **kwargs)
 
         return self._driver.transact(_in_tx)
 
     def __enter__(self) -> _CompatSession:
         return self
 
-    def __exit__(self, *exc: object) -> None:
+    def __exit__(
+        self,
+        exception_type: object,
+        exception_value: object,
+        traceback: object,
+    ) -> None:
         return None
 
 
@@ -61,7 +71,12 @@ class RelateLegacyDriver:
     def __enter__(self) -> RelateLegacyDriver:
         return self
 
-    def __exit__(self, *exc: object) -> None:
+    def __exit__(
+        self,
+        exception_type: object,
+        exception_value: object,
+        traceback: object,
+    ) -> None:
         self.close()
 
 

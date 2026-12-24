@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from pathlib import Path
-from typing import Any
+from typing import Any, Concatenate
 
 from ...ports.cypher.driver import CypherDriver
 from ...ports.cypher.result import CypherResult
@@ -26,17 +26,27 @@ class RelateSession:
     def run(self, query: str, **params: Any) -> CypherResult:
         return self._executor.execute(query, params)
 
-    def execute_write[T](self, fn: Callable[[RelateSession], T]) -> T:
+    def execute_write[**P, T](
+        self,
+        fn: Callable[Concatenate[RelateSession, P], T],
+        *args: P.args,
+        **kwargs: P.kwargs,
+    ) -> T:
         if self._driver is None:
-            return fn(self)
+            return fn(self, *args, **kwargs)
         return self._driver.transact(
-            lambda tx: fn(RelateSession(tx, driver=None))
+            lambda tx: fn(RelateSession(tx, driver=None), *args, **kwargs)
         )
 
     def __enter__(self) -> RelateSession:
         return self
 
-    def __exit__(self, *exc: object) -> None:
+    def __exit__(
+        self,
+        exception_type: object,
+        exception_value: object,
+        traceback: object,
+    ) -> None:
         return None
 
 
@@ -61,7 +71,12 @@ class RelateGraphDriver:
     def __enter__(self) -> RelateGraphDriver:
         return self
 
-    def __exit__(self, *exc: object) -> None:
+    def __exit__(
+        self,
+        exception_type: object,
+        exception_value: object,
+        traceback: object,
+    ) -> None:
         self.close()
 
 
