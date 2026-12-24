@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Sequence
 from pathlib import Path
 
+import pytest
 from click.testing import CliRunner
 from cerberus_bench.pipeline import PipelineResult
 from cerberus_bench.report import BenchmarkReport, ReportProvenance, StageReport
@@ -16,11 +18,15 @@ class _FakeProvider:
     requests = 1
     input_tokens = 1
 
-    def embed_documents(self, texts) -> list[list[float]]:
+    def embed_documents(self, texts: Sequence[str]) -> list[list[float]]:
         return [[1.0, 0.0] for _ in texts]
 
-    def embed_queries(self, texts) -> list[list[float]]:
+    def embed_queries(self, texts: Sequence[str]) -> list[list[float]]:
         return [[1.0, 0.0] for _ in texts]
+
+
+def _fake_provider(*_args: object, **_kwargs: object) -> _FakeProvider:
+    return _FakeProvider()
 
 
 def _fixture(tmp_path: Path) -> tuple[Path, Path]:
@@ -66,11 +72,13 @@ def _pipeline_result(repo: Path, stages: tuple[StageReport, ...]) -> PipelineRes
 
 
 def _patch_pipeline(
-    monkeypatch, repo: Path, stages: tuple[StageReport, ...]
+    monkeypatch: pytest.MonkeyPatch, repo: Path, stages: tuple[StageReport, ...]
 ) -> PipelineResult:
     result = _pipeline_result(repo, stages)
 
-    def fake_run_pipeline(config, *, workspace, provider, **kwargs):
+    def fake_run_pipeline(
+        config: object, *, workspace: Path, provider: object, **kwargs: object
+    ) -> PipelineResult:
         assert workspace.is_dir()
         return result
 
@@ -78,7 +86,9 @@ def _patch_pipeline(
     return result
 
 
-def test_run_prints_one_summary_line_and_writes_no_files(tmp_path: Path, monkeypatch) -> None:
+def test_run_prints_one_summary_line_and_writes_no_files(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     repo, questions = _fixture(tmp_path)
     stages = (StageReport(name="retrieve", metrics={"recall@5": 1.0}),)
     _patch_pipeline(monkeypatch, repo, stages)
@@ -116,10 +126,12 @@ def test_run_help_lists_output_contract_options() -> None:
         assert option in result.output
 
 
-def test_run_dry_run_prepares_without_provider_or_files(tmp_path: Path, monkeypatch) -> None:
+def test_run_dry_run_prepares_without_provider_or_files(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     repo, questions = _fixture(tmp_path)
 
-    def unexpected(*args, **kwargs):
+    def unexpected(*args: object, **kwargs: object) -> None:
         raise AssertionError("dry-run must not call the provider or the pipeline")
 
     monkeypatch.setattr(cli_run, "build_embedding_provider", unexpected)
@@ -159,7 +171,9 @@ def test_run_rejects_unsupported_stage(tmp_path: Path) -> None:
     assert "bogus" in result.output
 
 
-def test_run_accepts_rerank_stage(tmp_path: Path, monkeypatch) -> None:
+def test_run_accepts_rerank_stage(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     repo, questions = _fixture(tmp_path)
     stages = (
         StageReport(name="retrieve", metrics={"recall@5": 1.0}),
@@ -188,7 +202,9 @@ def test_run_accepts_rerank_stage(tmp_path: Path, monkeypatch) -> None:
     assert "rerank" in result.output
 
 
-def test_run_accepts_purity_stage(tmp_path: Path, monkeypatch) -> None:
+def test_run_accepts_purity_stage(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     repo, questions = _fixture(tmp_path)
     stages = (
         StageReport(name="retrieve", metrics={"recall@5": 1.0}),
@@ -217,7 +233,9 @@ def test_run_accepts_purity_stage(tmp_path: Path, monkeypatch) -> None:
     assert "purity" in result.output
 
 
-def test_run_accepts_generate_stage(tmp_path: Path, monkeypatch) -> None:
+def test_run_accepts_generate_stage(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     repo, questions = _fixture(tmp_path)
     stages = (
         StageReport(name="retrieve", metrics={"recall@5": 1.0}),
@@ -247,7 +265,9 @@ def test_run_accepts_generate_stage(tmp_path: Path, monkeypatch) -> None:
     assert "generate" in result.output
 
 
-def test_run_rerank_requires_voyage_key(tmp_path: Path, monkeypatch) -> None:
+def test_run_rerank_requires_voyage_key(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     repo, questions = _fixture(tmp_path)
     monkeypatch.setenv("OPENAI_API_KEY", "test-key")
     monkeypatch.delenv("VOYAGE_API_KEY", raising=False)
@@ -272,7 +292,9 @@ def test_run_rerank_requires_voyage_key(tmp_path: Path, monkeypatch) -> None:
     assert "VOYAGE_API_KEY" in result.output
 
 
-def test_run_generate_requires_openai_key(tmp_path: Path, monkeypatch) -> None:
+def test_run_generate_requires_openai_key(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     repo, questions = _fixture(tmp_path)
     monkeypatch.setenv("VOYAGE_API_KEY", "test-key")
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
@@ -320,7 +342,9 @@ def test_run_output_with_dry_run_is_usage_error(tmp_path: Path) -> None:
     assert not target.exists()
 
 
-def test_output_writes_exactly_one_myst_file(tmp_path: Path, monkeypatch) -> None:
+def test_output_writes_exactly_one_myst_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     repo, questions = _fixture(tmp_path)
     stages = (StageReport(name="retrieve", metrics={"recall@5": 1.0}),)
     _patch_pipeline(monkeypatch, repo, stages)
@@ -351,7 +375,9 @@ def test_output_writes_exactly_one_myst_file(tmp_path: Path, monkeypatch) -> Non
         assert sorted(path.name for path in target.parent.iterdir()) == ["report.myst.md"]
 
 
-def test_output_dash_prints_report_only(tmp_path: Path, monkeypatch) -> None:
+def test_output_dash_prints_report_only(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     repo, questions = _fixture(tmp_path)
     stages = (StageReport(name="retrieve", metrics={"recall@5": 1.0}),)
     _patch_pipeline(monkeypatch, repo, stages)
@@ -421,11 +447,13 @@ def test_json_with_output_dash_is_usage_error(tmp_path: Path) -> None:
     assert "cannot be combined" in result.output
 
 
-def test_failure_writes_no_report(tmp_path: Path, monkeypatch) -> None:
+def test_failure_writes_no_report(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     repo, questions = _fixture(tmp_path)
     target = tmp_path / "report.myst.md"
 
-    def failing_pipeline(*args, **kwargs):
+    def failing_pipeline(*args: object, **kwargs: object) -> None:
         raise RuntimeError("boom")
 
     monkeypatch.setattr(cli_run, "run_pipeline", failing_pipeline)
@@ -474,7 +502,7 @@ def test_run_rejects_jsonl_and_csv_formats(tmp_path: Path) -> None:
 
 
 def test_quiet_with_output_path_writes_file_silently(
-    tmp_path: Path, monkeypatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     repo, questions = _fixture(tmp_path)
     stages = (StageReport(name="retrieve", metrics={"recall@5": 1.0}),)
@@ -505,7 +533,7 @@ def test_quiet_with_output_path_writes_file_silently(
 
 
 def test_json_with_output_path_writes_file_and_summary(
-    tmp_path: Path, monkeypatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     repo, questions = _fixture(tmp_path)
     stages = (StageReport(name="retrieve", metrics={"recall@5": 1.0}),)
@@ -578,13 +606,17 @@ def test_usage_errors_precede_cost_preflight(tmp_path: Path) -> None:
     assert "cannot be combined" in conflict_result.output
 
 
-def test_run_workspace_is_temporary(tmp_path: Path, monkeypatch) -> None:
+def test_run_workspace_is_temporary(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     repo, questions = _fixture(tmp_path)
     stages = (StageReport(name="retrieve", metrics={"recall@5": 1.0}),)
     result = _pipeline_result(repo, stages)
     seen: dict[str, Path] = {}
 
-    def fake_run_pipeline(config, *, workspace, provider, **kwargs):
+    def fake_run_pipeline(
+        config: object, *, workspace: Path, provider: object, **kwargs: object
+    ) -> PipelineResult:
         seen["workspace"] = workspace
         return result
 
@@ -603,7 +635,9 @@ def test_run_workspace_is_temporary(tmp_path: Path, monkeypatch) -> None:
     assert not seen["workspace"].exists()
 
 
-def test_run_json_encodes_the_summary_without_details(tmp_path: Path, monkeypatch) -> None:
+def test_run_json_encodes_the_summary_without_details(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     repo, questions = _fixture(tmp_path)
     stages = (
         StageReport(
@@ -629,7 +663,9 @@ def test_run_json_encodes_the_summary_without_details(tmp_path: Path, monkeypatc
     assert "per_query" not in payload["stages"][0]
 
 
-def test_run_quiet_suppresses_stdout(tmp_path: Path, monkeypatch) -> None:
+def test_run_quiet_suppresses_stdout(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     repo, questions = _fixture(tmp_path)
     stages = (StageReport(name="retrieve", metrics={"recall@5": 1.0}),)
     _patch_pipeline(monkeypatch, repo, stages)
@@ -646,7 +682,9 @@ def test_run_quiet_suppresses_stdout(tmp_path: Path, monkeypatch) -> None:
     assert result.output == ""
 
 
-def test_run_fail_under_gate_exits_one(tmp_path: Path, monkeypatch) -> None:
+def test_run_fail_under_gate_exits_one(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     repo, questions = _fixture(tmp_path)
     stages = (StageReport(name="retrieve", metrics={"recall@5": 0.4}),)
     _patch_pipeline(monkeypatch, repo, stages)
@@ -676,7 +714,9 @@ def test_run_fail_under_gate_exits_one(tmp_path: Path, monkeypatch) -> None:
     assert not target.exists()
 
 
-def test_run_fail_under_passes(tmp_path: Path, monkeypatch) -> None:
+def test_run_fail_under_passes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     repo, questions = _fixture(tmp_path)
     stages = (StageReport(name="retrieve", metrics={"recall@5": 0.6}),)
     _patch_pipeline(monkeypatch, repo, stages)
@@ -702,7 +742,9 @@ def test_run_fail_under_passes(tmp_path: Path, monkeypatch) -> None:
     assert "retrieve |" in result.output
 
 
-def test_run_fail_under_rejects_unknown_metric(tmp_path: Path, monkeypatch) -> None:
+def test_run_fail_under_rejects_unknown_metric(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     repo, questions = _fixture(tmp_path)
     stages = (StageReport(name="retrieve", metrics={"recall@5": 0.6}),)
     _patch_pipeline(monkeypatch, repo, stages)
@@ -727,11 +769,11 @@ def test_run_fail_under_rejects_unknown_metric(tmp_path: Path, monkeypatch) -> N
 
 
 def test_run_fail_under_validates_before_pipeline(
-    tmp_path: Path, monkeypatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     repo, questions = _fixture(tmp_path)
 
-    def unexpected(*args, **kwargs):
+    def unexpected(*args: object, **kwargs: object) -> None:
         raise AssertionError("pipeline must not run for invalid gates")
 
     monkeypatch.setattr(cli_run, "run_pipeline", unexpected)
@@ -757,7 +799,7 @@ def test_run_fail_under_validates_before_pipeline(
 
 
 def test_run_fail_under_rejects_ambiguous_metric(
-    tmp_path: Path, monkeypatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     repo, questions = _fixture(tmp_path)
     stages = (
@@ -800,7 +842,7 @@ def test_run_fail_under_rejects_ambiguous_metric(
 
 
 def test_run_fail_under_rejects_non_finite_metric(
-    tmp_path: Path, monkeypatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     repo, questions = _fixture(tmp_path)
     stages = (StageReport(name="retrieve", metrics={"recall@5": float("nan")}),)
@@ -826,13 +868,13 @@ def test_run_fail_under_rejects_non_finite_metric(
 
 
 def test_default_real_pipeline_writes_no_files(
-    tmp_path: Path, monkeypatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     repo, questions = _fixture(tmp_path)
     monkeypatch.setattr(
         cli_run,
         "build_embedding_provider",
-        lambda *args, **kwargs: _FakeProvider(),
+        _fake_provider,
     )
     monkeypatch.setenv("VOYAGE_API_KEY", "test-key")
 
@@ -848,13 +890,13 @@ def test_default_real_pipeline_writes_no_files(
 
 
 def test_output_real_pipeline_writes_one_file(
-    tmp_path: Path, monkeypatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     repo, questions = _fixture(tmp_path)
     monkeypatch.setattr(
         cli_run,
         "build_embedding_provider",
-        lambda *args, **kwargs: _FakeProvider(),
+        _fake_provider,
     )
     monkeypatch.setenv("VOYAGE_API_KEY", "test-key")
     target = tmp_path / "out" / "report.myst.md"

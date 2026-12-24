@@ -9,6 +9,7 @@ import argparse
 import ast
 import json
 from pathlib import Path
+from typing import Any
 
 from ._neo4j import open_driver, single_int
 from ._sources import iter_python_files, parse_python_ast
@@ -16,7 +17,6 @@ from .paths import REPO
 
 
 def positional_params(
-    # pyrefly: ignore[missing-attribute]
     node: ast.FunctionDef | ast.AsyncFunctionDef, is_method: bool
 ) -> list[str]:
     """Parameters the caller supplies, without the implicit receiver.
@@ -39,14 +39,13 @@ def positional_params(
         The ordered names of positional parameters, with the receiver removed
         for bound methods.
     """
-    names = [a.arg for a in node.args.posonlyargs] + [a.arg for a in node.args.args]  # pyrefly: ignore[missing-attribute]
+    names = [a.arg for a in node.args.posonlyargs] + [a.arg for a in node.args.args]
     if is_method and names:
         # Drop the implicit receiver regardless of what it is named.
         names = names[1:]
     return names
 
 
-# pyrefly: ignore[missing-attribute]
 def method_flags(tree: ast.AST) -> dict[int, bool]:
     """Map each method definition node to whether it is a bound method.
 
@@ -63,17 +62,13 @@ def method_flags(tree: ast.AST) -> dict[int, bool]:
         bound methods and ``False`` for ``@staticmethod`` members.
     """
     flags: dict[int, bool] = {}
-    # pyrefly: ignore[missing-attribute]
     for cls in ast.walk(tree):
-        # pyrefly: ignore[missing-attribute]
         if not isinstance(cls, ast.ClassDef):
             continue
         for member in cls.body:
-            # pyrefly: ignore[missing-attribute]
             if not isinstance(member, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 continue
             static = any(
-                # pyrefly: ignore[missing-attribute]
                 isinstance(dec, ast.Name) and dec.id == "staticmethod"
                 for dec in member.decorator_list
             )
@@ -81,8 +76,7 @@ def method_flags(tree: ast.AST) -> dict[int, bool]:
     return flags
 
 
-# pyrefly: ignore[missing-attribute]
-def sig_spec(node, is_method: bool) -> str:  # pyrefly: ignore[implicit-any-parameter]
+def sig_spec(node: ast.FunctionDef | ast.AsyncFunctionDef, is_method: bool) -> str:
     """JSON list of ``{name, kind, default}`` for every parameter, in order.
 
     This is the lossless form the flat ``params``/``arity``/``kwonly`` props
@@ -111,8 +105,7 @@ def sig_spec(node, is_method: bool) -> str:  # pyrefly: ignore[implicit-any-para
     return json.dumps(entries)
 
 
-# pyrefly: ignore[implicit-any-type-argument]
-def rows_for(root: Path) -> list[dict]:
+def rows_for(root: Path) -> list[dict[str, Any]]:
     """Collect parameter metadata for every function and method under ``root``.
 
     Each row carries the file path, definition line, the caller-supplied
@@ -130,16 +123,14 @@ def rows_for(root: Path) -> list[dict]:
         if tree is None:
             continue
         methods = method_flags(tree)
-        # pyrefly: ignore[missing-attribute]
         for node in ast.walk(tree):
-            # pyrefly: ignore[missing-attribute]
             if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 continue
             names = positional_params(node, methods.get(id(node), False))
-            n_posonly = len(node.args.posonlyargs)  # pyrefly: ignore[missing-attribute]
+            n_posonly = len(node.args.posonlyargs)
             # `names`/`arity` now include posonlyargs, so defaults align to the
             # tail of the full positional list — count them directly.
-            n_defaults = len(node.args.defaults)  # pyrefly: ignore[missing-attribute]
+            n_defaults = len(node.args.defaults)
             rows.append(
                 {
                     "path": path.as_posix(),
@@ -147,18 +138,18 @@ def rows_for(root: Path) -> list[dict]:
                     "params": names,
                     "arity": len(names),
                     "n_defaults": n_defaults,
-                    "kwonly": [a.arg for a in node.args.kwonlyargs],  # pyrefly: ignore[missing-attribute]
+                    "kwonly": [a.arg for a in node.args.kwonlyargs],
                     # kw_defaults is parallel to kwonlyargs; None = required.
                     "kwonly_required": [
                         a.arg
                         for a, d in zip(
-                            node.args.kwonlyargs, node.args.kw_defaults  # pyrefly: ignore[missing-attribute]
+                            node.args.kwonlyargs, node.args.kw_defaults
                         )
                         if d is None
                     ],
-                    "vararg": node.args.vararg is not None,  # pyrefly: ignore[missing-attribute]
-                    "varkw": node.args.kwarg is not None,  # pyrefly: ignore[missing-attribute]
-                    "posonly": n_posonly,  # pyrefly: ignore[missing-attribute]
+                    "vararg": node.args.vararg is not None,
+                    "varkw": node.args.kwarg is not None,
+                    "posonly": n_posonly,
                     "sig_spec": sig_spec(node, methods.get(id(node), False)),
                 }
             )

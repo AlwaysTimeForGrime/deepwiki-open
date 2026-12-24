@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 import json
 from pathlib import Path
 
+import pytest
 from click.testing import CliRunner
 from cerberus_bench_cli import cli_experiment
 from cerberus_bench_cli.cli import cli
@@ -27,7 +29,7 @@ def test_experiment_tools_help_and_options() -> None:
 
 
 def test_experiment_tools_forwards_paths_and_reports_run(
-    tmp_path: Path, monkeypatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     repo = tmp_path / "repo"
     repo.mkdir()
@@ -36,7 +38,14 @@ def test_experiment_tools_forwards_paths_and_reports_run(
     output = tmp_path / "out"
     seen: dict[str, object] = {}
 
-    def fake_run(repo_arg, query_arg, output_arg, *, executables, ast_cpu_percent) -> dict[str, list[int] | str]:
+    def fake_run(
+        repo_arg: Path,
+        query_arg: Path,
+        output_arg: Path,
+        *,
+        executables: Mapping[str, str],
+        ast_cpu_percent: int,
+    ) -> dict[str, list[int] | str]:
         seen.update(
             repo=repo_arg,
             queries=query_arg,

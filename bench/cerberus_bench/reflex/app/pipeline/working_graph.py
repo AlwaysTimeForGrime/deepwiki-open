@@ -190,7 +190,7 @@ class GraphView(GraphReader):
         """Ops this view added on top of ``other``'s log."""
         if self._base is not other._base or self._ops[: len(other._ops)] != other._ops:
             raise ValueError("views do not share a common base/history")
-        return self._ops[len(other._ops) :]
+        return tuple(self._ops[len(other._ops) :])
 
     def fork(self) -> "GraphView":
         """An independent view sharing this view's base and op history."""

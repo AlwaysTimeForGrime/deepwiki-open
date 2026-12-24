@@ -33,7 +33,9 @@ from test_reflex_workspace_write import pre_callshape_view
 _CALLSHAPE_AVAILABLE = SEED_ARTIFACTS | {"calls", "external", "external_scip"}
 
 
-def _cypher_reference(view: GraphView, root: Path):
+def _cypher_reference(
+    view: GraphView, root: Path
+) -> tuple[GraphView, int, list[dict[str, object]]]:
     """Run the legacy CALLSHAPE_UPDATE against the same graph and source."""
     rows = shape_rows(root)
     workspace = RelateWorkspace()
@@ -66,8 +68,10 @@ def test_derive_call_shapes_matches_cypher_update(tmp_path: Path) -> None:
     assert publish.normalize_view(result) == publish.normalize_view(reference)
 
 
-def _shape_row(call_line: int, call_col: int, **overrides):
-    row = {
+def _shape_row(
+    call_line: int, call_col: int, **overrides: object
+) -> dict[str, object]:
+    row: dict[str, object] = {
         "path": "a.py",
         "caller_line": 1,
         "call_line": call_line,
@@ -127,13 +131,19 @@ def _callers_view() -> GraphView:
     )
 
 
-def test_stage_matches_edges_by_caller_and_call_site(monkeypatch, tmp_path: Path) -> None:
+def test_stage_matches_edges_by_caller_and_call_site(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
     rows = [
         _shape_row(2, 4),
         _shape_row(7, 1),
         _shape_row(3, 9),  # no edge at these coordinates
     ]
-    monkeypatch.setattr(callshape_mod, "shape_rows", lambda root: rows)
+
+    def _shape_rows(_root: Path) -> list[dict[str, object]]:
+        return rows
+
+    monkeypatch.setattr(callshape_mod, "shape_rows", _shape_rows)
     view = _callers_view()
     stage = DeriveCallShapes()
     result = stage.run(view, StageContext(root=tmp_path))
@@ -178,7 +188,9 @@ def test_references_stage_failure_leaves_target_untouched(
 ) -> None:
     args, target = _publish_args(tmp_path)
 
-    def boom(self, graph, context):
+    def boom(
+        self: DeriveReferences, graph: GraphView, context: StageContext
+    ) -> StageResult:
         raise RuntimeError("reference derivation failed")
 
     monkeypatch.setattr(DeriveReferences, "run", boom)
@@ -196,7 +208,7 @@ def test_callshape_stage_failure_leaves_target_untouched(
 ) -> None:
     args, target = _publish_args(tmp_path)
 
-    def boom(root):
+    def boom(root: Path) -> list[dict[str, object]]:
         raise RuntimeError("source extraction failed")
 
     monkeypatch.setattr(callshape_mod, "shape_rows", boom)
@@ -215,7 +227,9 @@ def test_verify_failure_leaves_target_untouched(
     """A failing verify report rejects the build before stamp or publish."""
     args, target = _publish_args(tmp_path)
 
-    def failing_run(self, graph, context):
+    def failing_run(
+        self: DeriveVerify, graph: GraphView, context: StageContext
+    ) -> StageResult:
         return StageResult(
             meta={
                 "verify": {

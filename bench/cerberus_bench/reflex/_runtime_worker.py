@@ -20,8 +20,6 @@ from pathlib import Path
 # This file lives in <repo>/bench/cerberus_bench/reflex/ — put bench/ on the
 # path so ``cerberus_bench.reflex.runtime_probe`` imports under any Python.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-
-# pyrefly: ignore[missing-import] - resolved by sys.path bootstrap at runtime
 from cerberus_bench.reflex.runtime_probe import probe  # noqa: E402
 
 

@@ -2,7 +2,9 @@
 
 import hashlib
 import json
+from collections.abc import Sequence
 from pathlib import Path
+from typing import Any
 
 import pytest
 from cerberus_bench.reflex import build, pipeline, publish
@@ -20,12 +22,13 @@ from cerberus_bench.reflex.adapters.scip.decode import PyreflyScipDecoder
 from cerberus_bench.reflex.lsp_script import ScriptedLsp
 from cerberus_bench.reflex.app.pipeline.working_graph import GraphView
 from cerberus_bench.reflex.model.graph.changes import UpsertEdge, UpsertNode
+from cerberus_bench.reflex.model.graph.records import NodeKey
 from support.scip import write_index
 from test_reflex_pilot_local import FIXTURE, make_index
 
 
 @pytest.fixture
-def replay_inputs(tmp_path):
+def replay_inputs(tmp_path: Path) -> tuple[Path, Path, Path]:
     root = FIXTURE.resolve()
     index = tmp_path / "index.scip"
     write_index(index, make_index(root))
@@ -34,12 +37,14 @@ def replay_inputs(tmp_path):
     return root, index, script
 
 
-def load(path):
+def load(path: Path) -> GraphView:
     with RelateDriver.connect(path) as db:
         return publish.read_view(db)
 
 
-def test_legacy_revision_can_capture_runtime_evidence_until_sources_change(tmp_path):
+def test_legacy_revision_can_capture_runtime_evidence_until_sources_change(
+    tmp_path: Path,
+) -> None:
     source = tmp_path / "module.py"
     source.write_text("answer = 42\n", encoding="utf-8")
     path = source.as_posix()
@@ -65,7 +70,7 @@ def test_legacy_revision_can_capture_runtime_evidence_until_sources_change(tmp_p
 
 
 @pytest.fixture
-def base(tmp_path, replay_inputs):
+def base(tmp_path: Path, replay_inputs: tuple[Path, Path, Path]) -> Path:
     root, index, script = replay_inputs
     target = tmp_path / "base.rl"
     measure = tmp_path / "base.json"
@@ -91,13 +96,19 @@ def base(tmp_path, replay_inputs):
     return target
 
 
-def test_full_rebuild_is_replayable(base, replay_inputs):
+def test_full_rebuild_is_replayable(
+    base: Path, replay_inputs: tuple[Path, Path, Path]
+) -> None:
     root, index_path, script = replay_inputs
     index = PyreflyScipDecoder().decode(index_path, expected_root=root)
+
+    def _lsp_factory() -> ScriptedLsp:
+        return ScriptedLsp(script)
+
     view, times = pipeline.rebuild(
         root,
         index,
-        lambda: ScriptedLsp(script),
+        _lsp_factory,
         parallel=True,
     )
     stamped, _ = pipeline.stamp_revision(view, root)
@@ -120,12 +131,14 @@ def test_full_rebuild_is_replayable(base, replay_inputs):
     assert any("signature" in n.props for n in view.nodes().values())
 
 
-def test_trace_replay_is_revision_scoped_and_preserves_base(base, tmp_path):
+def test_trace_replay_is_revision_scoped_and_preserves_base(
+    base: Path, tmp_path: Path
+) -> None:
     view = load(base)
     _, rev = revision_of(view)
     assert rev.props["runtime_status"] == "pending"
-    root = Path(rev.props["root"])
-    row = {
+    root = Path(str(rev.props["root"]))
+    row: dict[str, object] = {
         "caller_path": (root / "alpha.py").as_posix(),
         "caller_name": "caller_one",
         "caller_line": 7,
@@ -136,7 +149,7 @@ def test_trace_replay_is_revision_scoped_and_preserves_base(base, tmp_path):
         "call_col": 11,
         "hits": 2,
     }
-    artifact = {"revision": rev.props["revision"], "rows": [row]}
+    artifact: dict[str, Any] = {"revision": rev.props["revision"], "rows": [row]}
     trace = tmp_path / "trace.json"
     trace.write_text(json.dumps(artifact))
     out = tmp_path / "runtime.rl"
@@ -175,16 +188,18 @@ def test_trace_replay_is_revision_scoped_and_preserves_base(base, tmp_path):
     assert publish.normalize_view(load(out)) == publish.normalize_view(updated)
 
 
-def _wrong_revision(path, artifact):
+def _wrong_revision(path: Path, artifact: dict[str, Any]) -> Path:
     path.write_text(json.dumps(artifact | {"revision": "other"}))
     return path
 
 
-def test_proposal_abstains_and_inference_keeps_evidence(base, tmp_path):
+def test_proposal_abstains_and_inference_keeps_evidence(
+    base: Path, tmp_path: Path
+) -> None:
     view = load(base)
     _, rev = revision_of(view)
     nodes = [key for key, node in view.nodes().items() if "Function" in node.labels]
-    artifact = {
+    artifact: dict[str, Any] = {
         "revision": rev.props["revision"],
         "evidence": {"ev:1": {"path": "alpha.py", "line": 8}},
     }
@@ -192,7 +207,7 @@ def test_proposal_abstains_and_inference_keeps_evidence(base, tmp_path):
         apply_proposal(view, artifact | {"proposal": {"verdict": "ABSTAIN"}})
         is view
     )
-    recommendation = artifact | {
+    recommendation: dict[str, Any] = artifact | {
         "proposal": {
             "verdict": "RECOMMEND",
             "subject": nodes[0],
@@ -215,14 +230,15 @@ def test_proposal_abstains_and_inference_keeps_evidence(base, tmp_path):
     payload = saved.nodes()[("ReflexEvidence", edge.props["evidence_id"])].props[
         "payload"
     ]
+    assert isinstance(payload, str)
     assert json.loads(payload)["evidence"]["ev:1"]["line"] == 8
 
 
-def test_delayed_runtime_signatures_drive_existing_arity_audit(base):
+def test_delayed_runtime_signatures_drive_existing_arity_audit(base: Path) -> None:
     view = load(base)
     _, rev = revision_of(view)
     start = next(k for k, n in view.nodes().items() if "Function" in n.labels)
-    target = ("ExternalFunction", "test.callable")
+    target: NodeKey = ("ExternalFunction", "test.callable")
     view = view.apply(
         UpsertNode(
             target,
@@ -242,7 +258,7 @@ def test_delayed_runtime_signatures_drive_existing_arity_audit(base):
             },
         ),
     )
-    artifact = {
+    artifact: dict[str, Any] = {
         "revision": rev.props["revision"],
         "signatures": {
             target[1]: {
@@ -258,22 +274,31 @@ def test_delayed_runtime_signatures_drive_existing_arity_audit(base):
     assert edge.props["arity_check"] == "POSITIONAL"
 
 
-def test_optional_semantic_index_and_query(base, tmp_path, monkeypatch, capsys):
+def test_optional_semantic_index_and_query(
+    base: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
     class Embedder:
         provider = "fixture"
         model = "fixture-1"
 
-        def embed_documents(self, documents):
-            return [[1.0, float(i)] for i, _ in enumerate(documents)]
+        def embed_documents(self, texts: Sequence[str]) -> list[list[float]]:
+            return [[1.0, float(i)] for i, _ in enumerate(texts)]
 
-        def embed_document_groups(self, groups):
+        def embed_document_groups(
+            self, groups: Sequence[Sequence[str]]
+        ) -> list[list[float]]:
             return self.embed_documents([text for group in groups for text in group])
 
-        def embed_queries(self, queries):
-            return [[1.0, 0.0] for _ in queries]
+        def embed_queries(self, texts: Sequence[str]) -> list[list[float]]:
+            return [[1.0, 0.0] for _ in texts]
 
     class Reranker:
-        def rank(self, query, candidates, *, top_k):
+        def rank(
+            self, query: str, candidates: Sequence[str], *, top_k: int
+        ) -> list[int]:
             return list(reversed(range(top_k)))
 
     view = load(base)
@@ -288,12 +313,19 @@ def test_optional_semantic_index_and_query(base, tmp_path, monkeypatch, capsys):
         search(stored, "helper", Embedder(), top_k=2, reranker=Reranker())
         == hits[::-1]
     )
+
+    def _embedder_factory(*_args: object, **_kwargs: object) -> Embedder:
+        return Embedder()
+
+    def _reranker_factory(_model: str) -> Reranker:
+        return Reranker()
+
     monkeypatch.setattr(
         retrieval_cli,
         "build_embedding_provider",
-        lambda *args, **kwargs: Embedder(),
+        _embedder_factory,
     )
-    monkeypatch.setattr(retrieval_cli, "LiveReranker", lambda _: Reranker())
+    monkeypatch.setattr(retrieval_cli, "LiveReranker", _reranker_factory)
     assert (
         retrieval_cli.main(
             [

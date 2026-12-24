@@ -84,6 +84,7 @@ def test_unsupported_citations_counts_only_citations_outside_cached_context() ->
 
 def test_generation_aggregate_metrics_are_stable_and_empty_inputs_are_defined() -> None:
     evaluator = GenerationEvaluator()
+    empty_context: dict[str, object] = {}
     rows = [
         {
             "answer": "Widget [src/lib.rs:2]",
@@ -95,7 +96,7 @@ def test_generation_aggregate_metrics_are_stable_and_empty_inputs_are_defined() 
             "answer": "No evidence.",
             "expected_symbols": [{"name": "Other"}],
             "expected_citations": [{"file": "src/other.rs", "start": 1, "end": 1}],
-            "cached_context": {},
+            "cached_context": empty_context,
         },
     ]
 

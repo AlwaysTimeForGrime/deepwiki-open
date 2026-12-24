@@ -10,6 +10,8 @@ import pytest
 
 from cerberus_bench.reflex.analyzers import (
     AnalyzerRequest,
+    EvidenceBatch,
+    EvidenceClaim,
     SourceSnapshot,
     apply_evidence,
     bind_evidence,
@@ -22,7 +24,7 @@ from cerberus_bench.reflex.model.scip.index import ScipDocument
 from cerberus_bench.reflex.treeloom_adapter import TreeloomAdapter
 from cerberus_bench.reflex.app.pipeline.working_graph import GraphView
 from cerberus_bench.reflex.model.graph.changes import UpsertEdge, UpsertNode
-from cerberus_bench.reflex.model.graph.records import Node, file_key, repo_key, symbol_key
+from cerberus_bench.reflex.model.graph.records import Node, NodeKey, file_key, repo_key, symbol_key
 from support.scip import write_index
 from test_reflex_pilot_local import FIXTURE as PILOT_FIXTURE, make_index
 
@@ -55,13 +57,13 @@ def function_rows() -> list[tuple[str, int]]:
 def base_view() -> tuple[GraphView, str]:
     root = FIXTURE.resolve()
     source = snapshot()
-    nodes = {
+    nodes: dict[NodeKey, Node] = {
         repo_key(root.as_posix()): Node(
             frozenset({"Repository"}),
             {"path": root.as_posix(), "name": root.name, "is_dependency": False},
         )
     }
-    ops = []
+    ops: list[UpsertNode | UpsertEdge] = []
     for item in source.files:
         absolute = (root / item.path).as_posix()
         key = file_key(absolute)
@@ -75,10 +77,13 @@ def base_view() -> tuple[GraphView, str]:
                 "is_dependency": False,
             },
         )
-    rows = sorted(function_rows(), key=lambda item: (item[1], item[0]))
+    def _fn_row_key(item: tuple[str, int]) -> tuple[int, str]:
+        return (item[1], item[0])
+
+    rows = sorted(function_rows(), key=_fn_row_key)
     rel = "flow.py"
     absolute = (root / rel).as_posix()
-    function_keys = {}
+    function_keys: dict[tuple[str, int], NodeKey] = {}
     for occ, (name, line) in enumerate(rows, start=1):
         key = symbol_key("Function", name, absolute, line, occ)
         function_keys[(name, line)] = key
@@ -124,7 +129,9 @@ def base_view() -> tuple[GraphView, str]:
     return GraphView.from_records(nodes, {}).apply(*ops), revision
 
 
-def claim(batch, relation, detail=None):
+def claim(
+    batch: EvidenceBatch, relation: str, detail: str | None = None
+) -> EvidenceClaim:
     return next(
         claim
         for claim in batch.claims
@@ -150,12 +157,14 @@ def test_capture_is_source_bound_portable_and_reports_partial_coverage() -> None
     assert "flow.py" in serialized
 
 
-def test_saved_artifact_replays_without_treeloom_and_projects_source_spans(monkeypatch) -> None:
+def test_saved_artifact_replays_without_treeloom_and_projects_source_spans(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     adapter = TreeloomAdapter()
     artifact = adapter.capture(request())
     replay = type(artifact).from_dict(json.loads(json.dumps(artifact.to_dict())))
 
-    def explode(*args, **kwargs):  # pragma: no cover - must never be called
+    def explode(*args: object, **kwargs: object) -> None:  # pragma: no cover - must never be called
         raise AssertionError("replay invoked upstream Treeloom")
 
     monkeypatch.setattr("cerberus_bench.reflex.treeloom_adapter.CPGBuilder", explode)
@@ -172,11 +181,15 @@ def test_saved_artifact_replays_without_treeloom_and_projects_source_spans(monke
         for endpoint in batch.endpoints
         if endpoint.kind == "call" and endpoint.name == "helper" and endpoint.span and endpoint.span.end_line == 12
     )
+    assert multiline_call.span is not None
     assert multiline_call.span.start_line == 10
+    assert multiline_call.span.end_byte is not None and multiline_call.span.start_byte is not None
     assert multiline_call.span.end_byte > multiline_call.span.start_byte
 
     source_bytes = FLOW.read_bytes()
     variable = next(endpoint for endpoint in batch.endpoints if endpoint.kind == "variable" and endpoint.name == "xé")
+    assert variable.span is not None
+    assert variable.span.start_byte is not None and variable.span.end_byte is not None
     assert source_bytes[variable.span.start_byte : variable.span.end_byte] == "xé".encode()
     outer = next(endpoint for endpoint in batch.endpoints if endpoint.kind == "function" and endpoint.name == "outer")
     assert variable.owner == outer.id
@@ -243,17 +256,17 @@ def test_apply_evidence_is_idempotent_and_preserves_base_facts() -> None:
     assert evidence_nodes
     assert all(node.props["producer"] == "treeloom" for node in evidence_nodes)
     assert all(node.props["revision"] == revision for node in evidence_nodes)
-    assert not any("broken" in node.props.get("name", "") for node in enriched.nodes().values())
+    assert not any("broken" in str(node.props.get("name", "")) for node in enriched.nodes().values())
     endpoint_edges = [edge for edge in enriched.edges().values() if edge.type == "EVIDENCE_ENDPOINT"]
     assert endpoint_edges
     assert {edge.props["role"] for edge in endpoint_edges} >= {"subject", "object", "owner"}
 
-    payload = json.loads(evidence_nodes[0].props["payload"])
+    payload = json.loads(str(evidence_nodes[0].props["payload"]))
     assert payload["raw_ref"]
     explanations = [
         node
         for node in evidence_nodes
-        if node.props["relation"] == "DEF_USE" and "xé" in node.props["payload"]
+        if node.props["relation"] == "DEF_USE" and "xé" in str(node.props["payload"])
     ]
     assert explanations
 
@@ -276,10 +289,14 @@ def test_bind_evidence_accepts_a_real_pipeline_stamped_revision(tmp_path: Path) 
     write_index(scip, index)
     lsp = tmp_path / "lsp.json"
     lsp.write_text(json.dumps({"functions": {}}), encoding="utf-8")
+
+    def _lsp_factory() -> ScriptedLsp:
+        return ScriptedLsp(lsp)
+
     rebuilt, _timings = pipeline.rebuild(
         root,
         index,
-        lambda: ScriptedLsp(lsp),
+        _lsp_factory,
         parallel=False,
     )
     stamped, revision = pipeline.stamp_revision(rebuilt, root)

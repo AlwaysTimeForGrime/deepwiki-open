@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 from ..models import Chunk, MetricResult, Query, RankedResult
 
-Tokenizer = Callable[[str], Iterable[str]]
+Tokenizer = Callable[[str], Iterable[object]]
 
 
 def whitespace_tokenizer(text: str) -> tuple[str, ...]:

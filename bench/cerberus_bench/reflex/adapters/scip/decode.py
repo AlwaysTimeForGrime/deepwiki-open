@@ -28,8 +28,8 @@ def _project_root_path(project_root: str) -> Path | None:
 def _to_domain(proto: scip_pb2.Index) -> ScipIndex:
     metadata = ScipMetadata(
         project_root=proto.metadata.project_root,
-        protocol_version=int(proto.metadata.version),
-        text_document_encoding=int(proto.metadata.text_document_encoding),
+        protocol_version=proto.metadata.version,
+        text_document_encoding=proto.metadata.text_document_encoding,
         tool_name=proto.metadata.tool_info.name,
         tool_version=proto.metadata.tool_info.version,
     )

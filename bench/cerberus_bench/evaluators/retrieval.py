@@ -41,7 +41,6 @@ class RetrievalEvaluator:
     ) -> tuple[MetricResult, RetrievalRunMetadata]:
         """Score the supplied ranked results and return metrics with run metadata."""
         result = metrics.evaluate_ranked_results(
-            # pyrefly: ignore[bad-argument-type]
             queries, ranked, k_values=self.k_values
         )
         metadata = RetrievalRunMetadata(
@@ -49,5 +48,4 @@ class RetrievalEvaluator:
             query_count=len(queries),
             k_values=self.k_values,
         )
-        # pyrefly: ignore[bad-return]
         return result, metadata

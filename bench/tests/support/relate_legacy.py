@@ -27,9 +27,11 @@ class _CompatSession:
     def execute_write[T](self, fn: Callable[[_CompatSession], T]) -> T:
         if self._driver is None:
             return fn(self)
-        return self._driver.transact(
-            lambda tx: fn(_CompatSession(tx, driver=None))
-        )
+
+        def _in_tx(tx: CypherTx) -> T:
+            return fn(_CompatSession(tx, driver=None))
+
+        return self._driver.transact(_in_tx)
 
     def __enter__(self) -> _CompatSession:
         return self

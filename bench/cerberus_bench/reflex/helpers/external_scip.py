@@ -97,7 +97,6 @@ def external_call_rows(
         path = root / rel
         try:
             text = path.read_text(encoding="utf-8")
-            # pyrefly: ignore[missing-attribute]
             tree = ast.parse(text)
         except (OSError, SyntaxError):
             continue

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 import json
 from pathlib import Path
 
@@ -15,12 +16,12 @@ class FakeProvider:
         self.requests = 0
         self.input_tokens = 0
 
-    def embed_documents(self, texts) -> list[list[float]]:
+    def embed_documents(self, texts: Sequence[str]) -> list[list[float]]:
         self.calls += 1
         self.requests += 1
         return [[float(len(text) % 17 + 1), 1.0, 0.5] for text in texts]
 
-    def embed_queries(self, texts) -> list[list[float]]:
+    def embed_queries(self, texts: Sequence[str]) -> list[list[float]]:
         self.calls += 1
         self.requests += 1
         return [[float(len(text) % 17 + 1), 0.5, 1.0] for text in texts]

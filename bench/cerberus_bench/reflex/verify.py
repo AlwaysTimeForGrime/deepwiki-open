@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 from pathlib import Path
+from typing import Any
 
 from ._neo4j import GraphDriver, GraphSession, open_driver, safe_cypher_ident
 from ._sources import read_python_source
@@ -26,8 +27,9 @@ from .helpers.verify import (
 )
 
 
-# pyrefly: ignore[implicit-any-parameter]
-def check_imports(session, cache: dict[Path, set[str]], root: Path | None = None):
+def check_imports(
+    session: GraphSession, cache: dict[Path, set[str]], root: Path | None = None
+) -> list[dict[str, Any]]:
     """Verify each ``IMPORTS`` edge against the source file's AST imports.
 
     For every ``(File)-[IMPORTS]->(File)`` edge, parses the source file once
@@ -139,8 +141,7 @@ def check_typed_props(session: GraphSession) -> list[dict[str, object]]:
     return violations
 
 
-# pyrefly: ignore[implicit-any-parameter]
-def check_chunks(session):
+def check_chunks(session: GraphSession) -> list[dict[str, Any]]:
     """Verify each ``CHUNK_OF`` edge by comparing chunk and function line spans.
 
     An edge passes when both endpoints are in the same file and the recorded
@@ -218,7 +219,6 @@ def main(argv: list[str] | None = None, *, graph_driver: GraphDriver | None = No
             f"({len(bad_imports) / max(len(imports), 1) * 100:.1f}%)"
         )
         for r in bad_imports[:5]:
-            # pyrefly: ignore[bad-argument-type]
             print(f"   {Path(r['src']).name} -> {Path(r['dst']).name}")
         print(
             f"CHUNK_OF {len(chunks)} edges  invalid {len(bad_chunks)} "

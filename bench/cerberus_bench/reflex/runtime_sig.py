@@ -102,7 +102,10 @@ def main() -> int:
 
     ok = sum(1 for v in results.values() if v.get("runtime_status") == "ok")
     print(f"external nodes: {len(rows)}  resolved: {ok}  failed: {len(rows) - ok}")
-    top_failures = sorted(failures.items(), key=lambda x: -x[1])[:8]  # pyrefly: ignore[implicit-any-lambda]
+    def _failure_count(item: tuple[str, int]) -> int:
+        return -item[1]
+
+    top_failures = sorted(failures.items(), key=_failure_count)[:8]
     print("top failure modules:", top_failures)
 
     # stub-vs-runtime arity disagreements
@@ -133,8 +136,7 @@ def main() -> int:
                 }
                 for r in rows[i : i + 200]
             ]
-            # pyrefly: ignore[unsupported-operation]
-            stamped += s.run(
+            record = s.run(
                 """
                 UNWIND $rows AS row
                 MATCH (e) WHERE e.qualified_name = row.qn
@@ -156,7 +158,9 @@ def main() -> int:
                 RETURN count(e) AS n
                 """,
                 rows=batch,
-            ).single()["n"]
+            ).single()
+            if record is not None:
+                stamped += int(record["n"])
     print("nodes stamped:", stamped)
     d.close()
     return 0

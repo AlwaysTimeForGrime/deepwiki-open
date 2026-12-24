@@ -5,6 +5,8 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+import pytest
+
 from cerberus_bench.python_tool_measure import measure_command, measure_jsonl
 
 
@@ -67,7 +69,7 @@ def test_jsonl_primes_sequence_then_measures_repeated_final_request(
 
 
 def test_memory_unavailable_is_explicit_without_psutil_or_helper(
-    tmp_path: Path, monkeypatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from cerberus_bench import python_tool_measure as measure
 
@@ -87,7 +89,7 @@ def test_memory_unavailable_is_explicit_without_psutil_or_helper(
 
 
 def test_tooling_interpreter_supplies_memory_sampler(
-    tmp_path: Path, monkeypatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from cerberus_bench import python_tool_measure as measure
 

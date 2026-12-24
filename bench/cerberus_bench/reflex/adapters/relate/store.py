@@ -7,7 +7,7 @@ import os
 import tempfile
 from collections.abc import Iterable, Mapping
 from pathlib import Path
-from typing import Literal
+from typing import Literal, override
 
 import relate
 
@@ -70,18 +70,35 @@ class _SnapshotReader(GraphReader):
     def edges(self) -> Mapping[EdgeKey, Edge]:
         return self._snapshot.edges
 
-    def outgoing(self, key, *, types=None):
+    def outgoing(
+        self, key: NodeKey, *, types: frozenset[str] | None = None
+    ) -> tuple[Edge, ...]:
         return _outgoing(self._snapshot.edges, key, types=types)
 
-    def incoming(self, key, *, types=None):
+    def incoming(
+        self, key: NodeKey, *, types: frozenset[str] | None = None
+    ) -> tuple[Edge, ...]:
         return _incoming(self._snapshot.edges, key, types=types)
 
-    def neighbors(self, key, *, types=None, direction="out"):
+    def neighbors(
+        self,
+        key: NodeKey,
+        *,
+        types: frozenset[str] | None = None,
+        direction: Literal["out", "in", "both"] = "out",
+    ) -> tuple[NodeKey, ...]:
         return _neighbors(
             self._snapshot.edges, key, types=types, direction=direction
         )
 
-    def subgraph(self, seeds, *, types=None, direction="out", depth=1):
+    def subgraph(
+        self,
+        seeds: Iterable[NodeKey],
+        *,
+        types: frozenset[str] | None = None,
+        direction: Literal["out", "in", "both"] = "out",
+        depth: int = 1,
+    ) -> GraphSlice:
         return _subgraph(
             self._snapshot.nodes,
             self._snapshot.edges,
@@ -119,13 +136,17 @@ class RelateStore(GraphStore):
             os.replace(tmp, path)
         return SnapshotRef(target=SnapshotTarget(path=path), artifact_id=digest)
 
+    @override
     def reference_for_path(
         self, target: Path | str | SnapshotTarget
     ) -> SnapshotRef:
         """Obtain a snapshot reference for an already-published artifact."""
         return reference_for_path(target)
 
-    reference = reference_for_path
+    def reference(
+        self, target: Path | str | SnapshotTarget
+    ) -> SnapshotRef:
+        return self.reference_for_path(target)
 
     def open(self, reference: SnapshotRef) -> GraphReader:
         path = Path(reference.target.path)

@@ -1,3 +1,4 @@
+from pathlib import Path
 from subprocess import CompletedProcess
 import subprocess
 
@@ -46,8 +47,8 @@ def test_path_token_cache_is_bounded_and_reused() -> None:
     assert info.maxsize == 8192
 
 
-def test_source_batch_matches_git_show_and_reports_missing(tmp_path) -> None:
-    def git(*args) -> CompletedProcess[bytes]:
+def test_source_batch_matches_git_show_and_reports_missing(tmp_path: Path) -> None:
+    def git(*args: str) -> CompletedProcess[bytes]:
         return subprocess.run(["git", "-C", str(tmp_path), *args], check=True, capture_output=True)
 
     _ = git("init", "-q")

@@ -18,8 +18,8 @@ from cerberus_bench.reflex.app.pipeline.runner import (
 from cerberus_bench.reflex.app.pipeline.stages import DeriveCpg
 from cerberus_bench.reflex.app.pipeline.working_graph import GraphView
 from cerberus_bench.reflex.model.graph.changes import UpsertEdge, UpsertNode
-from cerberus_bench.reflex.model.graph.records import NodeKey
-from cerberus_bench.reflex.model.pipeline.stage import StageContext
+from cerberus_bench.reflex.model.graph.records import Edge, NodeKey
+from cerberus_bench.reflex.model.pipeline.stage import StageContext, StageResult
 from cerberus_bench.reflex.publish import read_view, write_view
 from support.relate_legacy import connect_legacy_relate
 from support.scip import write_index
@@ -120,8 +120,8 @@ def _file(path: str) -> UpsertNode:
     )
 
 
-def _fn(name: str, path: str, line: int, occ: int = 0, **props) -> UpsertNode:
-    key = ("Function", name, path, line, occ)
+def _fn(name: str, path: str, line: int, occ: int = 0, **props: object) -> UpsertNode:
+    key: NodeKey = ("Function", name, path, line, occ)
     return UpsertNode(
         key,
         frozenset({"Function"}),
@@ -136,8 +136,8 @@ def _fn(name: str, path: str, line: int, occ: int = 0, **props) -> UpsertNode:
     )
 
 
-def _cls(name: str, path: str, line: int, occ: int = 0, **props) -> UpsertNode:
-    key = ("Class", name, path, line, occ)
+def _cls(name: str, path: str, line: int, occ: int = 0, **props: object) -> UpsertNode:
+    key: NodeKey = ("Class", name, path, line, occ)
     return UpsertNode(
         key,
         frozenset({"Class"}),
@@ -159,9 +159,9 @@ def _pre_cpg_view(root: Path) -> GraphView:
     g = (root / "gamma.py").as_posix()
     d = (root / "delta.py").as_posix()
 
-    ops: list = []
+    ops: list[UpsertNode | UpsertEdge] = []
 
-    def add(op) -> None:
+    def add(op: UpsertNode | UpsertEdge) -> None:
         ops.append(op)
 
     for path in (a, b, g, d):
@@ -432,7 +432,7 @@ def _run_native(view: GraphView, root: Path) -> GraphView:
     return result
 
 
-def _edges_of(view: GraphView, edge_type: str) -> list:
+def _edges_of(view: GraphView, edge_type: str) -> list[Edge]:
     return [e for e in view.edges().values() if e.type == edge_type]
 
 
@@ -631,7 +631,7 @@ def test_derive_cpg_failure_applies_no_stage_changes(
     _write_fixture(root)
     view = _pre_cpg_view(root)
 
-    def boom(_path):
+    def boom(_path: Path) -> None:
         raise RuntimeError("ast parse failed")
 
     monkeypatch.setattr(derive_cpg, "parse_python_ast", boom)
@@ -672,7 +672,9 @@ def test_cpg_stage_failure_leaves_target_untouched(
 ) -> None:
     args, target = _publish_args(tmp_path)
 
-    def boom(self, graph, context):
+    def boom(
+        self: DeriveCpg, graph: GraphView, context: StageContext
+    ) -> StageResult:
         raise RuntimeError("cpg derivation failed")
 
     monkeypatch.setattr(DeriveCpg, "run", boom)

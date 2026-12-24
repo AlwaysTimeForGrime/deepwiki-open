@@ -106,7 +106,7 @@ class GenerateRunner:
             for query in selected:
                 context = _context_chunks(results_by_query.get(query.id, ()), budget=CONTEXT_CHAR_BUDGET)
                 prompt = build_prompt(query, context)
-                answer = str(generator(prompt))
+                answer = generator(prompt)
                 expected_citations = (
                     {
                         "file": query.target.file.replace("\\", "/"),

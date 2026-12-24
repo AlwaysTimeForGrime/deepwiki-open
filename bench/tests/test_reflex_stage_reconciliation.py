@@ -30,6 +30,7 @@ import json
 import shutil
 import sys
 from pathlib import Path
+from typing import override
 
 import pytest
 
@@ -196,7 +197,9 @@ def test_enrich_stage_reconciles_with_zero_rows(tmp_path: Path) -> None:
     assert has_edge("INHERITS", peer_cls, cls_a, "scip-enrich")
 
 
-def test_legacy_enrich_reconciles_with_zero_rows(tmp_path: Path, monkeypatch) -> None:
+def test_legacy_enrich_reconciles_with_zero_rows(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """The legacy writer must delete unconditionally like the stage."""
     root = (tmp_path / "proj").resolve()
     root.mkdir()
@@ -255,7 +258,9 @@ def test_top_level_relative_import_resolves_packageless() -> None:
     }
 
 
-def test_stage_context_resolves_relative_root(tmp_path: Path, monkeypatch) -> None:
+def test_stage_context_resolves_relative_root(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     monkeypatch.chdir(tmp_path)
     (tmp_path / "proj").mkdir()
     context = StageContext(root=Path("proj"))
@@ -264,7 +269,7 @@ def test_stage_context_resolves_relative_root(tmp_path: Path, monkeypatch) -> No
 
 
 def test_boundary_stage_reads_files_via_normalized_root(
-    tmp_path: Path, monkeypatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A relative root reaches stages resolved, not REPO-joined."""
     proj = tmp_path / "proj"
@@ -279,10 +284,14 @@ def test_boundary_stage_reads_files_via_normalized_root(
         StageContext(root=Path("proj")),
         available=SEED_ARTIFACTS | {"calls", "external", "external_scip"},
     )
-    assert view.meta["callshape"]["rows"] > 0  # pyrefly: ignore[index]
+    callshape_meta = view.meta["callshape"]
+    assert isinstance(callshape_meta, dict)
+    assert callshape_meta["rows"] > 0
 
 
-def test_rebuild_normalizes_relative_root(tmp_path: Path, monkeypatch) -> None:
+def test_rebuild_normalizes_relative_root(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """``rebuild`` accepts a cwd-relative root and resolves it once."""
     proj = tmp_path / "proj"
     shutil.copytree(FIXTURE, proj, ignore=shutil.ignore_patterns("__pycache__"))
@@ -294,10 +303,14 @@ def test_rebuild_normalizes_relative_root(tmp_path: Path, monkeypatch) -> None:
     index = PyreflyScipDecoder().decode(scip_path, expected_root=proj)
 
     monkeypatch.chdir(tmp_path)
+
+    def _lsp_factory() -> ScriptedLsp:
+        return ScriptedLsp(script)
+
     view, times = pipeline.rebuild(
         Path("proj"),
         index,
-        lambda: ScriptedLsp(script),
+        _lsp_factory,
     )
 
     prefix = proj.as_posix() + "/"
@@ -309,7 +322,9 @@ def test_rebuild_normalizes_relative_root(tmp_path: Path, monkeypatch) -> None:
     assert "verify" in times and "references" in times
 
 
-def test_cli_build_accepts_relative_root(tmp_path: Path, monkeypatch) -> None:
+def test_cli_build_accepts_relative_root(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """``pipeline.main`` resolves a cwd-relative ``--root`` at entry."""
     proj = tmp_path / "proj"
     shutil.copytree(FIXTURE, proj, ignore=shutil.ignore_patterns("__pycache__"))
@@ -398,14 +413,14 @@ def test_stage_manifests_declare_graph_read_artifacts() -> None:
     ],
 )
 def test_runner_rejects_missing_declared_inputs(
-    stage: object, available: frozenset[str]
+    stage: Stage, available: frozenset[str]
 ) -> None:
     """Missing declared inputs fail before the stage writes anything."""
     view = GraphView.empty().apply()
     with pytest.raises(ValueError, match="missing inputs"):
         run_sequential(
             view,
-            [stage],  # pyrefly: ignore[list-item]
+            [stage],
             StageContext(root=Path("/nonexistent")),
             available=available,
         )
@@ -570,18 +585,18 @@ def test_enrich_replacement_preserves_foreign_edge_provenance() -> None:
         for e in result.edges().values()
         if e.type == "INSTANTIATES" and e.start == func and e.end == parent
     ]
-    assert sorted(e.props.get("source") for e in inherits) == [
+    assert sorted(str(e.props.get("source")) for e in inherits) == [
         "ast-cpg",
         "scip-enrich",
     ]
-    assert sorted(e.props.get("source") for e in instantiates) == [
+    assert sorted(str(e.props.get("source")) for e in instantiates) == [
         "ast-cpg",
         "scip-enrich",
     ]
 
 
 def test_legacy_enrich_replacement_preserves_foreign_provenance(
-    tmp_path: Path, monkeypatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The legacy ``MERGE`` must scope to ``scip-enrich`` like the stage."""
     root = FIXTURE.resolve()
@@ -626,11 +641,11 @@ def test_legacy_enrich_replacement_preserves_foreign_provenance(
         for e in legacy.edges().values()
         if e.type == "INSTANTIATES" and e.start == func and e.end == parent
     ]
-    assert sorted(e.props.get("source") for e in inherits) == [
+    assert sorted(str(e.props.get("source")) for e in inherits) == [
         "ast-cpg",
         "scip-enrich",
     ]
-    assert sorted(e.props.get("source") for e in instantiates) == [
+    assert sorted(str(e.props.get("source")) for e in instantiates) == [
         "ast-cpg",
         "scip-enrich",
     ]
@@ -724,6 +739,7 @@ class _MetaProbe(Stage):
         self.meta_key = meta_key
         self.ran = False
 
+    @override
     def run(self, graph: GraphView, context: StageContext) -> StageResult:
         self.ran = True
         return StageResult(meta={self.meta_key: {"ok": True}})

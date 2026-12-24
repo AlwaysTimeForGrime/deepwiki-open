@@ -19,6 +19,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from collections.abc import Iterator
 from urllib.parse import unquote, urlparse
 from urllib.request import url2pathname
 
@@ -31,8 +32,7 @@ from .reflex.nodes import extract_nodes, occ_range
 CHUNK = 500
 
 
-# pyrefly: ignore[implicit-any-parameter]
-def project_root(index) -> Path:
+def project_root(index: ScipIndex) -> Path:
     """Resolve the filesystem root recorded in a SCIP index's metadata.
 
     The SCIP ``project_root`` field is a URI (typically ``file://``). This
@@ -59,8 +59,7 @@ def project_root(index) -> Path:
     return Path(url2pathname(unquote(uri.path))).resolve()
 
 
-# pyrefly: ignore[implicit-any-parameter]
-def q(value) -> str:
+def q(value: object) -> str:
     """Render a Python value as a Cypher literal.
 
     Cypher uses single-quoted strings with ``''`` as the escape for a literal
@@ -106,7 +105,7 @@ def row_literal(row: dict[str, object]) -> str:
     return "{" + ", ".join(f"{k}: {q(v)}" for k, v in row.items()) + "}"
 
 
-def chunks(rows: list[dict[str, object]], size: int = CHUNK):
+def chunks(rows: list[dict[str, object]], size: int = CHUNK) -> Iterator[list[dict[str, object]]]:
     """Yield successive ``size``-length slices of ``rows``.
 
     Args:
@@ -141,7 +140,7 @@ def emit_unwind(rows: list[dict[str, object]], body: str) -> str:
     return ";\n".join(out)
 
 
-def build_graph(indexes: list[tuple[Path, object]]) -> tuple[str, dict[str, int]]:
+def build_graph(indexes: list[tuple[Path, ScipIndex]]) -> tuple[str, dict[str, int]]:
     """Build a Cypher script and statistics from parsed SCIP indexes.
 
     For each ``(path, index)`` pair this function:
@@ -164,8 +163,11 @@ def build_graph(indexes: list[tuple[Path, object]]) -> tuple[str, dict[str, int]
         and ``stats`` maps entity names (``repos``, ``files``, ``symbols``,
         ``references``, ``imports``, ``symbol_defs``) to their counts.
     """
-    # pyrefly: ignore[implicit-any-empty-container]
-    repos, files, symbol_rows, ref_rows, import_rows = [], [], [], [], []
+    repos: list[dict[str, object]] = []
+    files: list[dict[str, object]] = []
+    symbol_rows: list[dict[str, object]] = []
+    ref_rows: list[dict[str, object]] = []
+    import_rows: list[dict[str, object]] = []
     symbol_defs: dict[str, list[dict[str, object]]] = {}
 
     for scip_path, index in indexes:
@@ -196,7 +198,6 @@ def build_graph(indexes: list[tuple[Path, object]]) -> tuple[str, dict[str, int]
         # this edge is File-scoped and includes call sites, while reflex's
         # REFERENCES is Function-scoped and excludes them — same predicate
         # name would mean different things on the two loaders.
-        # pyrefly: ignore[missing-attribute]
         for doc in index.documents:
             src = (root / doc.relative_path).as_posix()
             for occ in doc.occurrences:
@@ -238,7 +239,7 @@ def build_graph(indexes: list[tuple[Path, object]]) -> tuple[str, dict[str, int]
 
     by_label: dict[str, list[dict[str, object]]] = {}
     for row in symbol_rows:
-        by_label.setdefault(row["label"], []).append(row)
+        by_label.setdefault(str(row["label"]), []).append(row)
     for label, rows in by_label.items():
         statements.append(
             emit_unwind(

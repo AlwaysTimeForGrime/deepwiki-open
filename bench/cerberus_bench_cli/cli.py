@@ -6,32 +6,23 @@ import json
 import os
 import sys
 import tomllib
+from collections.abc import Callable
 from contextlib import suppress
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Any, ClassVar
+from typing import Any, ClassVar, override
 
 import click
-# pyrefly: ignore[missing-import]
 from cerberus_bench.logging_setup import setup_logging
 from rich.panel import Panel
 from rich.text import Text
-
-# pyrefly: ignore[missing-import]
 from cerberus_bench_cli import cli_render
-# pyrefly: ignore[missing-import]
 from cerberus_bench_cli.cli_bootstrap import register_bootstrap_commands
-# pyrefly: ignore[missing-import]
 from cerberus_bench_cli.cli_corpus import register_corpus_commands
-# pyrefly: ignore[missing-import]
 from cerberus_bench_cli.cli_environment import register_environment_commands
-# pyrefly: ignore[missing-import]
 from cerberus_bench_cli.cli_inspect import register_inspect_commands
-# pyrefly: ignore[missing-import]
 from cerberus_bench_cli.cli_questions import register_questions_commands
-# pyrefly: ignore[missing-import]
 from cerberus_bench_cli.cli_experiment import register_experiment_command
-# pyrefly: ignore[missing-import]
 from cerberus_bench_cli.cli_run import register_run_command
 
 FORMATS = ("table", "json", "jsonl", "csv")
@@ -57,12 +48,12 @@ class CliError(click.ClickException):
         # Click declares a class default but reads this override from the instance.
         self.__dict__["exit_code"] = exit_code
 
-    # pyrefly: ignore[missing-override-decorator]
+    @override
     def show(self, file: Any = None) -> None:
         _ = file  # Click-compatible signature; Rich chooses the error stream.
         plain = "--plain" in sys.argv or "--no-color" in sys.argv
         console = cli_render.error_console(plain=plain)
-        body = Text(str(self.message), style="" if plain else "bold red")
+        body = Text(self.message, style="" if plain else "bold red")
         if self.hint:
             _ = body.append("\n")
             _ = body.append(self.hint, style=None if plain else "dim")
@@ -164,10 +155,8 @@ def _build_settings(
         config_path = Path("bench.toml")
     raw = _load_config(config_path, required=config_required)
     selected_profile = profile or str(_cfg(raw, "bench.profile", "default"))
-    profile_data = _cfg(raw, f"profiles.{selected_profile}", {})
-    if not isinstance(profile_data, dict):
-        # pyrefly: ignore[implicit-any-empty-container]
-        profile_data = {}
+    raw_profile = _cfg(raw, f"profiles.{selected_profile}", {})
+    profile_data: dict[str, Any] = raw_profile if isinstance(raw_profile, dict) else {}
     merged = _deep_merge(raw, profile_data)
     base = config_path.parent.resolve() if config_path.parent != Path("") else Path.cwd()
 
@@ -295,8 +284,7 @@ def _emit_cli_error_json(code: str, message: str, hint: str | None) -> None:
 # shared command options
 
 
-# pyrefly: ignore[implicit-any-parameter]
-def common_options(func):
+def common_options(func: Callable[..., Any]) -> Callable[..., Any]:
     func = click.option("--json", "json_flag", is_flag=True, help="Emit JSON on stdout.")(func)
     func = click.option("--format", "format_value", type=click.Choice(FORMATS), help="Output format.")(func)
     func = click.option("--plain", "plain_flag", is_flag=True, help="Disable styling.")(func)
@@ -337,7 +325,7 @@ class BenchGroup(click.Group):
         "Explore": ("inspect",),
         "Utility": ("completion",),
     }
-    # pyrefly: ignore[missing-override-decorator]
+    @override
     def format_commands(self, ctx: click.Context, formatter: click.HelpFormatter) -> None:
         commands = {name: self.get_command(ctx, name) for name in self.list_commands(ctx)}
         seen: set[str] = set()
@@ -539,7 +527,7 @@ def main(argv: list[str] | None = None) -> int:
     debug = "--debug" in args
     try:
         result = cli.main(args=args, standalone_mode=False, prog_name="cerberus-bench")
-        return int(result) if isinstance(result, int) else 0
+        return result if isinstance(result, int) else 0
     except click.ClickException as exc:
         if json_requested:
             _emit_cli_error_json(
@@ -554,9 +542,9 @@ def main(argv: list[str] | None = None) -> int:
                 click.echo(f"hint: {hint}", err=True)
         else:
             exc.show()
-        return int(exc.exit_code)
+        return exc.exit_code
     except click.exceptions.Exit as exc:
-        return int(exc.exit_code)
+        return exc.exit_code
     except click.Abort:
         return 130
     except KeyboardInterrupt:

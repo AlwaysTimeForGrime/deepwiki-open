@@ -6,6 +6,7 @@ import json
 import subprocess
 import sys
 from pathlib import Path
+from typing import override
 
 import pytest
 
@@ -46,7 +47,9 @@ def _pinned_index() -> ScipIndex:
     )
 
 
-def test_build_target_dispatch_publishes_real_snapshot(tmp_path, capsys):
+def test_build_target_dispatch_publishes_real_snapshot(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     """``build --target`` composes the pipeline with production adapters."""
     scip = tmp_path / "index.scip"
     write_index(scip, _pinned_index())
@@ -79,19 +82,27 @@ def test_build_target_dispatch_publishes_real_snapshot(tmp_path, capsys):
 
 
 def test_pipeline_main_dispatches_injected_generator_and_store(
-    tmp_path, monkeypatch
-):
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """Without ``--scip``, pipeline.main uses the injected generator."""
     index = _pinned_index()
     generated: list[Path] = []
 
-    class Generator:
+    class Generator(ScipGenerator):
+        @override
         def generate(self, root: Path) -> ScipIndex:
             generated.append(root)
             return index
 
-    class Decoder:
-        def decode(self, *args, **kwargs):
+    class Decoder(ScipDecoder):
+        @override
+        def decode(
+            self,
+            path: Path,
+            *,
+            root_rebind: Path | None = None,
+            expected_root: Path | None = None,
+        ) -> ScipIndex:
             raise AssertionError("decoder must not run without --scip")
 
     class Store(GraphStore):
@@ -99,20 +110,31 @@ def test_pipeline_main_dispatches_injected_generator_and_store(
             self.inner = RelateStore()
             self.targets: list[SnapshotTarget] = []
 
-        def publish(self, snapshot: GraphSnapshot, target: SnapshotTarget):
+        @override
+        def publish(self, snapshot: GraphSnapshot, target: SnapshotTarget) -> SnapshotRef:
             self.targets.append(target)
             return self.inner.publish(snapshot, target)
 
+        @override
         def open(self, reference: SnapshotRef) -> GraphReader:
             return self.inner.open(reference)
 
-        def reference_for_path(self, target):
+        @override
+        def reference_for_path(self, target: Path | str | SnapshotTarget) -> SnapshotRef:
             return self.inner.reference_for_path(target)
 
-    def fake_rebuild(root, idx, lsp_factory, *, budget=800, parallel=False):
+    def fake_rebuild(
+        root: Path,
+        idx: ScipIndex,
+        lsp_factory: object,
+        *,
+        budget: int = 800,
+        parallel: bool = False,
+    ) -> tuple[GraphView, dict[str, float]]:
         assert idx is index
         view = GraphView.empty()
-        view.meta["external"] = {}
+        external_meta: dict[str, object] = {}
+        view.meta["external"] = external_meta
         return view, {"fake": 0.0}
 
     monkeypatch.setattr(pipeline, "rebuild", fake_rebuild)
@@ -128,7 +150,7 @@ def test_pipeline_main_dispatches_injected_generator_and_store(
             str(WORKLOAD / "lsp.json"),
         ],
         generator=Generator(),
-        decoder=Decoder(),  # pyrefly: ignore[bad-argument-type]
+        decoder=Decoder(),
         graph_store=store,
     )
     assert rc == 0
@@ -144,16 +166,20 @@ class _FailingStore(GraphStore):
         self.error = error
         self.at = at
 
-    def publish(self, snapshot: GraphSnapshot, target: SnapshotTarget):
+    @override
+    def publish(self, snapshot: GraphSnapshot, target: SnapshotTarget) -> SnapshotRef:
         raise AssertionError("inspection commands must not publish")
 
-    def reference_for_path(self, target):
+    @override
+    def reference_for_path(self, target: Path | str | SnapshotTarget) -> SnapshotRef:
         if self.at == "reference":
             raise self.error
-        return SnapshotRef(
-            target=SnapshotTarget(Path(target)), artifact_id="test-ref"
+        snap_target = (
+            target if isinstance(target, SnapshotTarget) else SnapshotTarget(Path(target))
         )
+        return SnapshotRef(target=snap_target, artifact_id="test-ref")
 
+    @override
     def open(self, reference: SnapshotRef) -> GraphReader:
         if self.at == "open":
             raise self.error
@@ -170,7 +196,12 @@ _SNAPSHOT_ERRORS = [
 
 @pytest.mark.parametrize("error", _SNAPSHOT_ERRORS)
 @pytest.mark.parametrize("at", ["reference", "open"])
-def test_capture_reports_every_snapshot_error(error, at, tmp_path, capsys):
+def test_capture_reports_every_snapshot_error(
+    error: GraphStoreError,
+    at: str,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
     store = _FailingStore(error, at=at)
     with pytest.raises(SystemExit) as exc:
         capture_cli.main(
@@ -192,7 +223,12 @@ def test_capture_reports_every_snapshot_error(error, at, tmp_path, capsys):
 
 @pytest.mark.parametrize("error", _SNAPSHOT_ERRORS)
 @pytest.mark.parametrize("at", ["reference", "open"])
-def test_retrieve_reports_every_snapshot_error(error, at, tmp_path, capsys):
+def test_retrieve_reports_every_snapshot_error(
+    error: GraphStoreError,
+    at: str,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
     store = _FailingStore(error, at=at)
     with pytest.raises(SystemExit) as exc:
         retrieve_cli.main(
@@ -212,7 +248,12 @@ def test_retrieve_reports_every_snapshot_error(error, at, tmp_path, capsys):
 
 @pytest.mark.parametrize("error", _SNAPSHOT_ERRORS)
 @pytest.mark.parametrize("at", ["reference", "open"])
-def test_inspect_reports_every_snapshot_error(error, at, tmp_path, capsys):
+def test_inspect_reports_every_snapshot_error(
+    error: GraphStoreError,
+    at: str,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
     store = _FailingStore(error, at=at)
     rc = inspect_cli.main(
         ["--base", str(tmp_path / "base.rl"), "term"], graph_store=store
@@ -222,7 +263,7 @@ def test_inspect_reports_every_snapshot_error(error, at, tmp_path, capsys):
     assert f"error: {error}" in out
 
 
-def test_corrupt_snapshot_translates_to_store_error(tmp_path):
+def test_corrupt_snapshot_translates_to_store_error(tmp_path: Path) -> None:
     """``RelateStore.open`` maps native read failures to ``GraphStoreError``."""
     bad = tmp_path / "bad.rl"
     bad.write_bytes(b"this is not a relate database")
@@ -232,7 +273,9 @@ def test_corrupt_snapshot_translates_to_store_error(tmp_path):
         store.open(ref)
 
 
-def test_inspect_reports_corrupt_snapshot(tmp_path, capsys):
+def test_inspect_reports_corrupt_snapshot(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     """A corrupt ``.rl`` surfaces through the CLI error contract, not a traceback."""
     bad = tmp_path / "bad.rl"
     bad.write_bytes(b"this is not a relate database")
@@ -241,7 +284,7 @@ def test_inspect_reports_corrupt_snapshot(tmp_path, capsys):
     assert "error:" in capsys.readouterr().out
 
 
-def test_publish_rejects_missing_target_directory(tmp_path):
+def test_publish_rejects_missing_target_directory(tmp_path: Path) -> None:
     stamped, _revision = stamp_revision(GraphView.empty(), tmp_path)
     snapshot = GraphSnapshot.from_graph(stamped)
     missing = tmp_path / "missing" / "base.rl"
@@ -257,10 +300,12 @@ def test_publish_rejects_missing_target_directory(tmp_path):
     assert RelateStore().open(ref).base_revision() is not None
 
 
-def test_gate_write_requires_context_before_creating_provider(monkeypatch):
+def test_gate_write_requires_context_before_creating_provider(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     created: list[object] = []
 
-    def provider_spy(*args, **kwargs):
+    def provider_spy(*args: object, **kwargs: object) -> None:
         created.append(args)
         raise AssertionError("provider must not be created for invalid args")
 
@@ -278,7 +323,7 @@ def test_gate_write_requires_context_before_creating_provider(monkeypatch):
     assert created == []
 
 
-def test_pipeline_and_cli_build_module_commands():
+def test_pipeline_and_cli_build_module_commands() -> None:
     for module in (
         "cerberus_bench.reflex.pipeline",
         "cerberus_bench.reflex.cli.build",

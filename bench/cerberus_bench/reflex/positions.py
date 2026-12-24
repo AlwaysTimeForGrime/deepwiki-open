@@ -19,7 +19,6 @@ from .model.scip.index import (
 )
 
 
-# pyrefly: ignore[missing-attribute]
 def callee_token_pos(node: ast.AST) -> tuple[int, int] | None:
     """``(line, byte-col)`` of the terminal name token in a call expression.
 
@@ -37,10 +36,8 @@ def callee_token_pos(node: ast.AST) -> tuple[int, int] | None:
         ``(lineno, col_offset)`` in AST coordinates, or ``None`` when the
         expression has no terminal name token (subscripts, lambdas, ...).
     """
-    # pyrefly: ignore[missing-attribute]
     if isinstance(node, ast.Call):
         node = node.func
-    # pyrefly: ignore[missing-attribute]
     if isinstance(node, ast.Attribute):
         if node.end_col_offset is None:
             return None
@@ -48,7 +45,6 @@ def callee_token_pos(node: ast.AST) -> tuple[int, int] | None:
             node.end_lineno or node.lineno,
             node.end_col_offset - len(node.attr.encode("utf-8")),
         )
-    # pyrefly: ignore[missing-attribute]
     if isinstance(node, ast.Name):
         return node.lineno, node.col_offset
     return None
@@ -82,7 +78,8 @@ def ast_col_to_scip(line_text: str, byte_col: int, encoding: int) -> int:
         return byte_col
     # Decode only the bytes preceding the column so multi-byte characters are
     # counted by their character value rather than their byte length.
-    prefix = line_text.encode("utf-8")[:byte_col].decode("utf-8", errors="ignore")
+    encoded = line_text.encode("utf-8")
+    prefix = encoded[slice(0, byte_col)].decode("utf-8", errors="ignore")
     if encoding == UTF16_CODE_UNIT_OFFSET_FROM_LINE_START:
         # Each UTF-16 code unit is two bytes; surrogate pairs count as two.
         return len(prefix.encode("utf-16-le")) // 2

@@ -44,7 +44,6 @@ RETURN count(r) AS n
 """
 
 
-# pyrefly: ignore[missing-attribute]
 def receiver_kind(func: ast.expr) -> str:
     """Classify the receiver expression of a call's func node.
 
@@ -59,35 +58,26 @@ def receiver_kind(func: ast.expr) -> str:
     Returns:
         Short kind string for the edge property.
     """
-    # pyrefly: ignore[missing-attribute]
     if isinstance(func, ast.Attribute):
         inner = func.value
-        # pyrefly: ignore[missing-attribute]
         if isinstance(inner, ast.Name):
             return "attribute:name"
-        # pyrefly: ignore[missing-attribute]
         if isinstance(inner, ast.Attribute):
             return "attribute:attribute"
-        # pyrefly: ignore[missing-attribute]
         if isinstance(inner, ast.Call):
             return "attribute:call"
-        # pyrefly: ignore[missing-attribute]
         if isinstance(inner, ast.Subscript):
             return "attribute:subscript"
         return "attribute:other"
-    # pyrefly: ignore[missing-attribute]
     if isinstance(func, ast.Name):
         return "name"
-    # pyrefly: ignore[missing-attribute]
     if isinstance(func, ast.Subscript):
         return "subscript"
-    # pyrefly: ignore[missing-attribute]
     if isinstance(func, ast.Call):
         return "call"
     return type(func).__name__.lower()
 
 
-# pyrefly: ignore[missing-attribute]
 def call_shapes(tree: ast.AST) -> dict[tuple[int, int], dict[str, object]]:
     """Map ``(line, callee-column)`` to call-shape facts for one file.
 
@@ -101,9 +91,7 @@ def call_shapes(tree: ast.AST) -> dict[tuple[int, int], dict[str, object]]:
         Dict keyed by ``(lineno, col)`` of the callee token.
     """
     shapes: dict[tuple[int, int], dict[str, object]] = {}
-    # pyrefly: ignore[missing-attribute]
     for node in ast.walk(tree):
-        # pyrefly: ignore[missing-attribute]
         if not isinstance(node, ast.Call):
             continue
         func = node.func
@@ -111,13 +99,12 @@ def call_shapes(tree: ast.AST) -> dict[tuple[int, int], dict[str, object]]:
         if key is None:
             continue  # subscript/conditional/lambda callable — no CALLS edge
         star = any(
-            # pyrefly: ignore[missing-attribute]
             isinstance(a, ast.Starred) for a in node.args
         ) or any(kw.arg is None for kw in node.keywords)
         shapes[key] = {
             "arg_count": len(node.args),
             "kw_count": len(node.keywords),
-            "kw_names": sorted(kw.arg for kw in node.keywords if kw.arg),  # pyrefly: ignore[missing-attribute]
+            "kw_names": sorted(kw.arg for kw in node.keywords if kw.arg),
             "star_args": star,
             "receiver_kind": receiver_kind(func),
         }
@@ -132,9 +119,7 @@ def shape_rows(root: Path) -> list[dict[str, Any]]:
         if tree is None:
             continue
         spans: dict[int, int] = {}
-        # pyrefly: ignore[missing-attribute]
         for node in ast.walk(tree):
-            # pyrefly: ignore[missing-attribute]
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 end = getattr(node, "end_lineno", node.lineno) or node.lineno
                 for line in range(node.lineno, end + 1):
@@ -161,16 +146,15 @@ def shape_rows(root: Path) -> list[dict[str, Any]]:
 
 def main(argv: list[str] | None = None, *, graph_driver: GraphDriver | None = None) -> int:
     """Walk the tree, compute call shapes, and stamp them on CALLS edges."""
-    global ROOT
     ap = argparse.ArgumentParser()
     ap.add_argument("--root", type=Path, default=None)
     ap.add_argument("--write", action="store_true")
     args = ap.parse_args(argv)
+    root = ROOT
     if args.root:
-        # pyrefly: ignore[bad-assignment]
-        ROOT = args.root if args.root.is_absolute() else REPO / args.root
+        root = args.root if args.root.is_absolute() else REPO / args.root
 
-    rows = shape_rows(ROOT)
+    rows = shape_rows(root)
     print(f"call sites with shapes: {len(rows)}")
     if not args.write:
         return 0

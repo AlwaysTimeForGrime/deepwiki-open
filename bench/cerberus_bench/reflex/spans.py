@@ -37,9 +37,7 @@ def span_rows(root: Path) -> list[dict[str, Any]]:
         tree = parse_python_ast(path)
         if tree is None:
             continue
-        # pyrefly: ignore[missing-attribute]
         for node in ast.walk(tree):
-            # pyrefly: ignore[missing-attribute]
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
                 rows.append(
                     {

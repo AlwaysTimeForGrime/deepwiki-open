@@ -208,7 +208,11 @@ def test_agents_root_and_chain_caps() -> None:
 def test_root_agents_cap_is_enforced(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     checker = load_script("check_agents_md_size")
     (tmp_path / "AGENTS.md").write_text("x" * 12_101, encoding="utf-8")
-    monkeypatch.setattr(checker, "tracked_agents_files", lambda _repo: ["AGENTS.md"])
+
+    def _root_only(_repo: Path) -> list[str]:
+        return ["AGENTS.md"]
+
+    monkeypatch.setattr(checker, "tracked_agents_files", _root_only)
 
     assert any("AGENTS.md" in violation for violation in checker.check(tmp_path))
 
@@ -219,9 +223,11 @@ def test_agents_chain_cap_is_enforced(tmp_path: Path, monkeypatch: pytest.Monkey
     child = tmp_path / "bench" / "AGENTS.md"
     child.parent.mkdir()
     child.write_text("x" * 19_000, encoding="utf-8")
-    monkeypatch.setattr(
-        checker, "tracked_agents_files", lambda _repo: ["AGENTS.md", "bench/AGENTS.md"]
-    )
+
+    def _chain(_repo: Path) -> list[str]:
+        return ["AGENTS.md", "bench/AGENTS.md"]
+
+    monkeypatch.setattr(checker, "tracked_agents_files", _chain)
 
     violations = checker.check(tmp_path)
     assert any("chain cap" in violation for violation in violations)
@@ -236,7 +242,11 @@ def test_agents_chain_cap_includes_intermediate_ancestor(
         path = tmp_path / rel
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("x" * size, encoding="utf-8")
-    monkeypatch.setattr(checker, "tracked_agents_files", lambda _repo: list(sizes))
+
+    def _nested(_repo: Path) -> list[str]:
+        return list(sizes)
+
+    monkeypatch.setattr(checker, "tracked_agents_files", _nested)
 
     assert checker.check(tmp_path) == [
         "AGENTS.md + area/AGENTS.md + area/nested/AGENTS.md: 31,000 chars > 30,600 chain cap"

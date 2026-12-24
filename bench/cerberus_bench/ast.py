@@ -53,10 +53,9 @@ class RustAstIndex:
             if kind is None:
                 continue
             name_node = node.child_by_field_name("name") or node.child_by_field_name("type")
-            if name_node is None:
+            if name_node is None or name_node.text is None:
                 continue
             yield SymbolRecord(
-                # pyrefly: ignore[missing-attribute]
                 name=name_node.text.decode("utf-8", errors="replace"),
                 kind=kind,
                 start_line=node.start_point.row + 1,

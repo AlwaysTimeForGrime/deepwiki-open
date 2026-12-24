@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import ast
 import base64
-import binascii
 import hashlib
 import json
 import os
@@ -159,7 +158,7 @@ def _zoekt_evidence(raw: Any, root: Path) -> list[dict[str, Any]]:
                 continue
             try:
                 line = base64.b64decode(encoded, validate=True)
-            except (ValueError, binascii.Error):
+            except ValueError:
                 continue
             if line != lines[number - 1] or not isinstance(fragments, list):
                 continue
@@ -571,13 +570,21 @@ def _consumer(
     )
 
 
-# pyrefly: ignore[missing-attribute]
+def _ast_positions(node: ast.AST) -> tuple[int, int, int, int]:
+    lineno = getattr(node, "lineno", None)
+    col_offset = getattr(node, "col_offset", None)
+    end_lineno = getattr(node, "end_lineno", None)
+    end_col_offset = getattr(node, "end_col_offset", None)
+    assert isinstance(lineno, int) and isinstance(col_offset, int)
+    resolved_end_line = end_lineno if isinstance(end_lineno, int) else lineno
+    resolved_end_col = end_col_offset if isinstance(end_col_offset, int) else col_offset
+    return lineno, col_offset, resolved_end_line, resolved_end_col
+
+
 def _ast_anchor(root: Path, path: str, node: ast.AST) -> dict[str, Any]:
     lines = (root / path).read_text(encoding="utf-8").splitlines()
-    line = node.lineno
-    end_line = node.end_lineno or line
-    start = len(lines[line - 1].encode("utf-8")[: node.col_offset].decode("utf-8"))
-    end_offset = node.end_col_offset or node.col_offset
+    line, col_offset, end_line, end_offset = _ast_positions(node)
+    start = len(lines[line - 1].encode("utf-8")[:col_offset].decode("utf-8"))
     end = len(lines[end_line - 1].encode("utf-8")[:end_offset].decode("utf-8"))
     return {
         "path": path,
@@ -593,13 +600,10 @@ def _definition_anchor(
 ) -> dict[str, Any] | None:
     try:
         source = (root / path).read_text(encoding="utf-8")
-        # pyrefly: ignore[missing-attribute]
         tree = ast.parse(source)
         nodes = [
             node
-            # pyrefly: ignore[missing-attribute]
             for node in ast.walk(tree)
-            # pyrefly: ignore[missing-attribute]
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
             and node.name == name
             and (line is None or node.lineno == line)
@@ -608,7 +612,6 @@ def _definition_anchor(
             return None
         node = nodes[0]
         start = source.splitlines()[node.lineno - 1]
-        # pyrefly: ignore[missing-attribute]
         keyword = "class" if isinstance(node, ast.ClassDef) else "def"
         offset = start.find(name, start.find(keyword) + len(keyword))
         if offset < 0:
@@ -624,15 +627,11 @@ def _definition_anchor(
         return None
 
 
-# pyrefly: ignore[missing-attribute]
 def _call_name(node: ast.Call) -> str:
     func = node.func
-    # pyrefly: ignore[missing-attribute]
     while isinstance(func, ast.Call):
         func = func.func
-    # pyrefly: ignore[missing-attribute]
     if isinstance(func, (ast.Name, ast.Attribute)):
-        # pyrefly: ignore[missing-attribute]
         return func.id if isinstance(func, ast.Name) else func.attr
     return ""
 
@@ -642,13 +641,10 @@ def _call_anchor(
 ) -> dict[str, Any] | None:
     try:
         source = (root / path).read_text(encoding="utf-8")
-        # pyrefly: ignore[missing-attribute]
         tree = ast.parse(source)
         calls = [
             node
-            # pyrefly: ignore[missing-attribute]
             for node in ast.walk(tree)
-            # pyrefly: ignore[missing-attribute]
             if isinstance(node, ast.Call)
             and node.lineno <= line <= (node.end_lineno or node.lineno)
         ]
@@ -709,12 +705,11 @@ def _hierarchy_edges(
         and result.get("complete") is not False
         and not bool(result.get("isIncomplete", result.get("incomplete", False)))
     )
-    for direction, calls in (
-        # pyrefly: ignore[implicit-any-empty-container]
-        ("incoming", incoming or []),
-        # pyrefly: ignore[implicit-any-empty-container]
-        ("outgoing", outgoing or []),
-    ):
+    call_directions: tuple[tuple[str, list[Any]], ...] = (
+        ("incoming", incoming if isinstance(incoming, list) else []),
+        ("outgoing", outgoing if isinstance(outgoing, list) else []),
+    )
+    for direction, calls in call_directions:
         for call in calls:
             if not isinstance(call, dict):
                 complete = False
@@ -787,14 +782,11 @@ def _call_for_location(root: Path, location: dict[str, Any]) -> dict[str, Any] |
     if not isinstance(path, str):
         return None
     try:
-        # pyrefly: ignore[missing-attribute]
         tree = ast.parse((root / path).read_text(encoding="utf-8"))
         line, column = location["line"], location["column"]
         finish = (location.get("end_line", line), location.get("end_column", column))
         candidates = []
-        # pyrefly: ignore[missing-attribute]
         for node in ast.walk(tree):
-            # pyrefly: ignore[missing-attribute]
             if not isinstance(node, ast.Call):
                 continue
             anchor = _ast_anchor(root, path, node)
@@ -1098,8 +1090,7 @@ def _ast_grep(root: Path, symbol: str, query_dir: Path) -> dict[str, Any]:
         "warm": {
             "status": "unsupported",
             "reason": "CLI-only ast-grep operation",
-            # pyrefly: ignore[implicit-any-empty-container]
-            "samples": [],
+            "samples": list[Any](),
             "median_elapsed_seconds": None,
         },
         "cold_definition": "five fresh capped processes; filesystem cache not flushed",
@@ -1221,23 +1212,19 @@ def _tree_sitter(
 
 def run_operations(
     root: Path,
-    # pyrefly: ignore[implicit-any-type-argument]
-    query: dict,
+    query: dict[str, Any],
     output: Path,
     interpreter: Path,
-    # pyrefly: ignore[implicit-any-type-argument]
-    descriptor: dict,
+    descriptor: dict[str, Any],
     scip_bindings: Path,
     tier: str,
-# pyrefly: ignore[implicit-any-type-argument]
-) -> dict[str, dict]:
+) -> dict[str, dict[str, Any]]:
     root, output, interpreter = root.resolve(), output.resolve(), interpreter.resolve()
     state = _setup(root, output, interpreter, descriptor, tier)
     env = _env(output)
     analysis_root = output / "index-source"
     definition, symbol = query["definition"], query["symbol"]
-    # pyrefly: ignore[implicit-any-type-argument]
-    results: dict[str, dict] = {}
+    results: dict[str, dict[str, Any]] = {}
     query_dir = output / "queries" / str(query["id"])
     query_dir.mkdir(parents=True, exist_ok=True)
     results["ast-grep.references"] = _ast_grep(analysis_root, symbol, query_dir)

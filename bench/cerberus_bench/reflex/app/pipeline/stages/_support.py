@@ -59,7 +59,10 @@ def function_rows(graph: GraphReader, project: Path) -> list[dict[str, Any]]:
         if "Function" in node.labels
         and str(node.props.get("path") or "").startswith(prefix)
     ]
-    rows.sort(key=lambda r: (r["path"], r["line"]))
+    def _row_key(row: dict[str, Any]) -> tuple[str, int]:
+        return (row["path"], row["line"])
+
+    rows.sort(key=_row_key)
     return rows
 
 

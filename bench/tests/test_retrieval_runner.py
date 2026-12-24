@@ -1,3 +1,4 @@
+from collections.abc import Sequence
 import json
 from pathlib import Path
 
@@ -9,10 +10,10 @@ class FakeProvider:
     requests = 1
     input_tokens = 42
 
-    def embed_documents(self, texts) -> list[list[float]]:
+    def embed_documents(self, texts: Sequence[str]) -> list[list[float]]:
         return [[float(len(text) % 17 + 1), 1.0, 0.5] for text in texts]
 
-    def embed_queries(self, texts) -> list[list[float]]:
+    def embed_queries(self, texts: Sequence[str]) -> list[list[float]]:
         return [[float(len(text) % 17 + 1), 0.5, 1.0] for text in texts]
 
 
@@ -21,17 +22,18 @@ class GroupProvider:
     input_tokens = 10
 
     def __init__(self) -> None:
-        self.groups = []
+        self.groups: list[list[str]] = []
 
-    @staticmethod
-    def _vector(text: str) -> list[float]:
+    def _vector(self, text: str) -> list[float]:
         return [1.0, 0.0] if "zeta" in text or "where is zeta" in text else [0.0, 1.0]
 
-    def embed_document_groups(self, groups) -> list[list[float]]:
+    def embed_document_groups(
+        self, groups: Sequence[Sequence[str]]
+    ) -> list[list[float]]:
         self.groups = [list(group) for group in groups]
         return [self._vector(text) for group in groups for text in group]
 
-    def embed_queries(self, texts) -> list[list[float]]:
+    def embed_queries(self, texts: Sequence[str]) -> list[list[float]]:
         return [self._vector(text) for text in texts]
 
 

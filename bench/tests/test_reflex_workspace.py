@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 from types import MappingProxyType
+from typing import Any
 
 import pytest
 
@@ -13,6 +14,7 @@ from cerberus_bench.reflex.comparison import canonical_rows
 from cerberus_bench.reflex.lsp_script import ScriptedLsp
 from cerberus_bench.reflex.app.pipeline.working_graph import GraphView
 from cerberus_bench.reflex.model.graph.changes import UpsertEdge, UpsertNode
+from cerberus_bench.reflex.model.graph.records import NodeKey
 from cerberus_bench.reflex.workspace import (
     EDGE_LOOKUP_FAMILY,
     ReadQueryFamily,
@@ -26,14 +28,14 @@ from support.scip import write_index
 from test_reflex_pilot_local import FIXTURE, make_index
 
 
-def test_read_memory_probe_accepts_read_only_parameters():
+def test_read_memory_probe_accepts_read_only_parameters() -> None:
     family = ReadQueryFamily("parameter", "RETURN $value AS value", MappingProxyType({"value": 42}))
     report = evaluate_read_parity(GraphView.empty(), [family], engines=("relate",))
     assert report["families"]["parameter"]["row_count"] == 1
     assert report["engines"]["relate"]["memory_probe_error"] is None
 
 
-def test_reference_and_inheritance_probes_use_workload_identities(tmp_path):
+def test_reference_and_inheritance_probes_use_workload_identities(tmp_path: Path) -> None:
     root = tmp_path.resolve()
     prefix = root.as_posix()
     caller, first, second, base, child = ((name,) for name in ("caller", "first", "second", "base", "child"))
@@ -68,7 +70,9 @@ def test_reference_and_inheritance_probes_use_workload_identities(tmp_path):
 
 
 @pytest.fixture(scope="module")
-def rebuilt_view(tmp_path_factory, replay_typeshed):
+def rebuilt_view(
+    tmp_path_factory: pytest.TempPathFactory, replay_typeshed: None
+) -> GraphView:
     temporary = tmp_path_factory.mktemp("workspace-inputs")
     root = FIXTURE.resolve()
     index = make_index(root)
@@ -76,10 +80,14 @@ def rebuilt_view(tmp_path_factory, replay_typeshed):
     write_index(scip, index)
     lsp = temporary / "lsp.json"
     lsp.write_text(json.dumps({"functions": {}}), encoding="utf-8")
+
+    def _lsp_factory() -> ScriptedLsp:
+        return ScriptedLsp(lsp)
+
     view, _timings = pipeline.rebuild(
         root,
         index,
-        lambda: ScriptedLsp(lsp),
+        _lsp_factory,
         parallel=False,
     )
     stamped, _revision = pipeline.stamp_revision(view, root)
@@ -91,7 +99,9 @@ def test_workspace_factory_rejects_unknown_engines() -> None:
         WorkspaceFactory().open("not-an-engine")
 
 
-def test_seed_and_snapshot_roundtrip_preserves_parallel_edges(rebuilt_view) -> None:
+def test_seed_and_snapshot_roundtrip_preserves_parallel_edges(
+    rebuilt_view: GraphView,
+) -> None:
     functions = sorted(
         key
         for key, node in rebuilt_view.nodes().items()
@@ -128,7 +138,9 @@ def test_seed_and_snapshot_roundtrip_preserves_parallel_edges(rebuilt_view) -> N
         assert all(edge.start == functions[0] and edge.end == functions[1] for edge in parallel)
 
 
-def test_execute_returns_named_rows_for_a_parameterized_read(rebuilt_view) -> None:
+def test_execute_returns_named_rows_for_a_parameterized_read(
+    rebuilt_view: GraphView,
+) -> None:
     workspace = WorkspaceFactory().open("ocg")
     try:
         workspace.seed(rebuilt_view)
@@ -145,7 +157,9 @@ def test_execute_returns_named_rows_for_a_parameterized_read(rebuilt_view) -> No
     assert {tuple(row["params"]) for row in outcome.rows} == {("x",)}
 
 
-def test_read_parity_report_compares_actual_reflex_query_families(rebuilt_view, tmp_path: Path) -> None:
+def test_read_parity_report_compares_actual_reflex_query_families(
+    rebuilt_view: GraphView, tmp_path: Path
+) -> None:
     reference = tmp_path / "reference.rl"
     publish.publish_view(rebuilt_view, reference)
     reference_bytes = reference.read_bytes()
@@ -217,7 +231,7 @@ def test_read_parity_report_compares_actual_reflex_query_families(rebuilt_view, 
     assert report["capability_failures"]["ocg"]
 
 
-def _portable_query_value(value, root_text: str):
+def _portable_query_value(value: object, root_text: str) -> object:
     if isinstance(value, str):
         if "/typeshed/" in value:
             return "<typeshed>/" + value.rsplit("/typeshed/", 1)[1]
@@ -233,7 +247,9 @@ def _portable_query_value(value, root_text: str):
     return value
 
 
-def test_workspace_query_outputs_match_saved_baseline(rebuilt_view) -> None:
+def test_workspace_query_outputs_match_saved_baseline(
+    rebuilt_view: GraphView,
+) -> None:
     workload = (
         Path(__file__).parent
         / "fixtures"
@@ -288,7 +304,9 @@ def test_variable_length_inheritance_semantics_are_nonvacuous() -> None:
     from cerberus_bench.reflex.model.graph.records import Node, symbol_key
 
     path = FIXTURE.resolve().joinpath("beta.py").as_posix()
-    def class_node(name, line):
+    def class_node(
+        name: str, line: int
+    ) -> tuple[NodeKey, frozenset[str], dict[str, object]]:
         key = symbol_key("Class", name, path, line, 1)
         return key, frozenset({"Class"}), {
             "name": name,
@@ -329,7 +347,9 @@ def test_variable_length_inheritance_semantics_are_nonvacuous() -> None:
     assert {row["line"] for row in outcomes[1]} == {20, 24}
 
 
-def test_canonical_row_comparison_excludes_ocg_engine_ids(rebuilt_view) -> None:
+def test_canonical_row_comparison_excludes_ocg_engine_ids(
+    rebuilt_view: GraphView,
+) -> None:
     workspace = WorkspaceFactory().open("ocg")
     try:
         workspace.seed(rebuilt_view)

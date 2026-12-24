@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -75,9 +76,9 @@ def _write_fixture(root: Path) -> None:
         path.write_text(text, encoding="utf-8")
 
 
-def _fn(name: str, path: str, line: int, **props) -> tuple[NodeKey, UpsertNode]:
-    key = ("Function", name, path, line, 0)
-    node_props = {
+def _fn(name: str, path: str, line: int, **props: object) -> tuple[NodeKey, UpsertNode]:
+    key: NodeKey = ("Function", name, path, line, 0)
+    node_props: dict[str, object] = {
         "name": name,
         "path": path,
         "line_number": line,
@@ -88,7 +89,7 @@ def _fn(name: str, path: str, line: int, **props) -> tuple[NodeKey, UpsertNode]:
 
 
 def _cls(name: str, path: str, line: int, end: int) -> UpsertNode:
-    key = ("Class", name, path, line, 0)
+    key: NodeKey = ("Class", name, path, line, 0)
     return UpsertNode(
         key,
         frozenset({"Class"}),
@@ -97,10 +98,10 @@ def _cls(name: str, path: str, line: int, end: int) -> UpsertNode:
 
 
 def _chunk(
-    path: str, index: int, start: int, end: int, text: str, **props
+    path: str, index: int, start: int, end: int, text: str, **props: object
 ) -> UpsertNode:
-    key = ("Chunk", path, index)
-    node_props = {
+    key: NodeKey = ("Chunk", path, index)
+    node_props: dict[str, object] = {
         "path": path,
         "chunk_index": index,
         "start_line": start,
@@ -153,19 +154,19 @@ def _pre_context_view(root: Path) -> GraphView:
 
     # Function nodes. beta's ghost has no AST row (line 3 is ``return 1``)
     # so its pre-set signature/docstring must survive untouched.
-    hello = ("Function", "hello", a, 5, 0)
-    wave = ("Function", "wave", a, 9, 0)
-    top = ("Function", "top_level", a, 12, 0)
-    inner = ("Function", "inner", a, 14, 0)
-    helper_b = ("Function", "helper", b, 1, 0)
-    ghost = ("Function", "ghost", b, 3, 0)
-    caller = ("Function", "caller", b, 5, 0)
-    helper_g = ("Function", "helper", g, 1, 0)
-    stub_keys = []
+    hello: NodeKey = ("Function", "hello", a, 5, 0)
+    wave: NodeKey = ("Function", "wave", a, 9, 0)
+    top: NodeKey = ("Function", "top_level", a, 12, 0)
+    inner: NodeKey = ("Function", "inner", a, 14, 0)
+    helper_b: NodeKey = ("Function", "helper", b, 1, 0)
+    ghost: NodeKey = ("Function", "ghost", b, 3, 0)
+    caller: NodeKey = ("Function", "caller", b, 5, 0)
+    helper_g: NodeKey = ("Function", "helper", g, 1, 0)
+    stub_keys: list[NodeKey] = []
 
-    ops: list = []
+    ops: list[UpsertNode | UpsertEdge] = []
 
-    def add(op) -> None:
+    def add(op: UpsertNode | UpsertEdge) -> None:
         ops.append(op)
 
     for key, node in (
@@ -204,7 +205,7 @@ def _pre_context_view(root: Path) -> GraphView:
 
     # ExternalFunction stubs for CALLS_EXTERNAL endpoints.
     for qn in ("json.dumps", "ext.ghost", "ext.thing"):
-        key = ("ExternalFunction", qn)
+        key: NodeKey = ("ExternalFunction", qn)
         add(
             UpsertNode(
                 key,
@@ -214,12 +215,12 @@ def _pre_context_view(root: Path) -> GraphView:
         )
 
     # Chunks: four in alpha (sibling windows), one each in beta/gamma.
-    a0 = ("Chunk", a, 0)
-    a1 = ("Chunk", a, 1)
-    a2 = ("Chunk", a, 2)
-    a3 = ("Chunk", a, 3)
-    b0 = ("Chunk", b, 0)
-    g0 = ("Chunk", g, 0)
+    a0: NodeKey = ("Chunk", a, 0)
+    a1: NodeKey = ("Chunk", a, 1)
+    a2: NodeKey = ("Chunk", a, 2)
+    a3: NodeKey = ("Chunk", a, 3)
+    b0: NodeKey = ("Chunk", b, 0)
+    g0: NodeKey = ("Chunk", g, 0)
     for op in (
         _chunk(a, 0, 1, 2, "alpha header"),
         _chunk(a, 1, 6, 7, "hello body"),
@@ -258,8 +259,8 @@ def _pre_context_view(root: Path) -> GraphView:
     add(_calls_external(inner, ("ExternalFunction", "ext.ghost"), 26, 8, "ext"))
 
     # Foreign-root facts that must survive untouched.
-    foreign_chunk = ("Chunk", "/peer/other.py", 0)
-    foreign_func = ("Function", "f", "/peer/x.py", 1, 0)
+    foreign_chunk: NodeKey = ("Chunk", "/peer/other.py", 0)
+    foreign_func: NodeKey = ("Function", "f", "/peer/x.py", 1, 0)
     add(
         UpsertNode(
             foreign_chunk,
@@ -350,7 +351,7 @@ def test_derive_context_writes_expected_properties(tmp_path: Path) -> None:
     b = (root / "beta.py").as_posix()
     g = (root / "gamma.py").as_posix()
 
-    def props(path: str, index: int) -> dict:
+    def props(path: str, index: int) -> dict[str, Any]:
         return dict(nodes[("Chunk", path, index)].props)
 
     # Signatures and docstrings landed on matched Function nodes.
@@ -418,6 +419,7 @@ def test_derive_context_writes_expected_properties(tmp_path: Path) -> None:
     assert foreign_func["docstring"] == "old"
 
     meta = result.meta["context"]
+    assert isinstance(meta, dict)
     assert meta["signatures"] == 7
     assert meta["chunks"] == 6
     assert meta["defines"] == 3
@@ -517,7 +519,7 @@ def test_context_stage_failure_leaves_target_untouched(
 ) -> None:
     args, target = _publish_args(tmp_path)
 
-    def boom(self, graph, context):
+    def boom(self: DeriveContext, graph: GraphView, context: StageContext) -> None:
         raise RuntimeError("context derivation failed")
 
     monkeypatch.setattr(DeriveContext, "run", boom)

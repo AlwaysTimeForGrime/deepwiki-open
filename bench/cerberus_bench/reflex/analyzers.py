@@ -12,6 +12,7 @@ from .app.evidence import indexed_python_files, manifest_fingerprint, revision_o
 from .app.pipeline.working_graph import GraphView
 from .model.graph.changes import Op, UpsertEdge, UpsertNode
 from .model.graph.records import NodeKey
+from .ports.graph.reader import GraphReader
 from .ports.graph.store import UnstampedSnapshotError
 
 _SKIP_DIRS = {".venv", "__pycache__", "_build", "data"}
@@ -299,7 +300,7 @@ def _compatible_label(kind: str) -> str | None:
     return {"function": "Function", "class": "Class"}.get(kind)
 
 
-def _bind_endpoint(view: GraphView, endpoint: EndpointRef) -> EndpointBinding:
+def _bind_endpoint(view: GraphReader, endpoint: EndpointRef) -> EndpointBinding:
     label = _compatible_label(endpoint.kind)
     if label is None or endpoint.name is None:
         return EndpointBinding("unresolved", reason="no canonical declaration kind")
@@ -333,7 +334,7 @@ def _bind_endpoint(view: GraphView, endpoint: EndpointRef) -> EndpointBinding:
 
 
 def bind_evidence(
-    view: GraphView,
+    view: GraphReader,
     revision: str,
     source: SourceSnapshot,
     batch: EvidenceBatch,

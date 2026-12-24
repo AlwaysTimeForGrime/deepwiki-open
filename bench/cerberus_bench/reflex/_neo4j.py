@@ -18,10 +18,15 @@ if TYPE_CHECKING:
 _IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 
-class GraphSession(Protocol):
-    """Minimal session surface shared by Neo4j and RelateDatabase."""
+class QuerySession(Protocol):
+    """Minimal query-only surface shared by Neo4j/Relate sessions and test doubles."""
 
     def run(self, query: str, **params: Any) -> Any: ...
+
+
+class GraphSession(QuerySession, Protocol):
+    """Minimal session surface shared by Neo4j and RelateDatabase."""
+
     def execute_write(self, fn: Any) -> Any: ...
     def __enter__(self) -> GraphSession: ...
     def __exit__(self, *exc: Any) -> Any: ...

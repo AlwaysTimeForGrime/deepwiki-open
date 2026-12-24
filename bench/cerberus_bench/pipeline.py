@@ -133,7 +133,6 @@ def run_pipeline(
             out_dir=workspace,
             provider="perplexity",
             model=config.decider_model,
-            # pyrefly: ignore[bad-argument-type]
             mode=config.decider_mode,
             top_k=config.decider_top_k,
             pack_size=config.decider_pack_size,

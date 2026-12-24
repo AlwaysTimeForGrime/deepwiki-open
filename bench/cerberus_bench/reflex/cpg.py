@@ -45,8 +45,6 @@ from .helpers.cpg import (
 from ._sources import parse_python_ast
 from .paths import REPO
 
-# pyrefly: ignore[bad-assignment]
-
 
 def _type_match(row: dict[str, Any]) -> str:
     """MATCH clause for the type target, keyed on its label."""
@@ -115,8 +113,10 @@ def main(argv: list[str] | None = None, *, graph_driver: Any = None) -> int:
         if tree is None:
             continue
         for parent, child in _enclosing_def_parents(tree):
+            if parent is None:
+                continue
             pline, cline = _def_line(parent), _def_line(child)
-            if parent is None or pline is None or cline is None:
+            if pline is None or cline is None:
                 continue
             contain_rows.append(
                 {
@@ -191,7 +191,6 @@ def main(argv: list[str] | None = None, *, graph_driver: Any = None) -> int:
         if not ret:
             continue
         try:
-            # pyrefly: ignore[missing-attribute]
             ann = ast.parse(str(ret), mode="eval")
         except (SyntaxError, ValueError):
             continue

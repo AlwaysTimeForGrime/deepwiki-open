@@ -205,8 +205,10 @@ class DeriveCpg(Stage):
             if tree is None:
                 continue
             for parent, child in _enclosing_def_parents(tree):
+                if parent is None:
+                    continue
                 pline, cline = _def_line(parent), _def_line(child)
-                if parent is None or pline is None or cline is None:
+                if pline is None or cline is None:
                     continue
                 contain_rows.append(
                     {

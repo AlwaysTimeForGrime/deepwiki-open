@@ -29,6 +29,7 @@ from typing import Any
 
 from neo4j import GraphDatabase
 
+from ._neo4j import single_int
 from .helpers.references import reference_rows
 from .adapters.scip.decode import PyreflyScipDecoder
 from .model.scip.index import ScipIndex
@@ -36,7 +37,6 @@ from .indexcheck import require_consistent
 from .paths import REPO
 
 
-# pyrefly: ignore[missing-attribute]
 def main(
     argv: list[str] | None = None,
     *,
@@ -118,12 +118,10 @@ def main(
         ).consume()
         for i in range(0, len(rows), 1000):
             chunk = rows[i : i + 1000]
-            # pyrefly: ignore[unsupported-operation]
-            total += s.run(cypher, rows=chunk).single()["written"]
+            total += single_int(s.run(cypher, rows=chunk), key="written")
         for i in range(0, len(ext_rows), 1000):
             chunk = ext_rows[i : i + 1000]
-            # pyrefly: ignore[unsupported-operation]
-            ext_total += s.run(cypher_ext, rows=chunk).single()["written"]
+            ext_total += single_int(s.run(cypher_ext, rows=chunk), key="written")
         print(f"internal written: {total}/{len(rows)}  external written: {ext_total}/{len(ext_rows)}")
     print("done:", total + ext_total)
     return 0

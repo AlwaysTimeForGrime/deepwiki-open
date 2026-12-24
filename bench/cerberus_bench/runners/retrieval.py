@@ -142,7 +142,6 @@ class RetrievalRunner:
                 progress("score", len(prepared.queries), len(prepared.queries))
 
             metric_result = metric_helpers.evaluate_ranked_results_with_first_line(
-                # pyrefly: ignore[bad-argument-type]
                 prepared.queries, ranked, k_values=spec.k_values
             )
             metrics = metric_result.metrics
@@ -215,7 +214,7 @@ def _extensions(spec: RunSpec) -> tuple[str, ...]:
     raw = spec.parameters.get("extensions", ".rs")
     values = (raw,) if isinstance(raw, str) else tuple(raw) if isinstance(raw, (list, tuple)) else ()
     suffixes = tuple(
-        value if str(value).startswith(".") else f".{value}"
+        value if value.startswith(".") else f".{value}"
         for value in (str(item).strip().lower() for item in values)
         if value
     )
@@ -374,7 +373,6 @@ def _write_artifacts(
     baseline_metrics: Mapping[str, float],
     usage: Usage,
 ) -> list[dict[str, Any]]:
-    # pyrefly: ignore[bad-argument-type]
     runio.write_config_snapshot(run_dir, spec)
     runio.write_jsonl(run_dir / "chunks.jsonl", (chunk.model_dump(mode="json") for chunk in prepared.chunks))
     runio.write_jsonl(run_dir / "queries.jsonl", (query.model_dump(mode="json") for query in prepared.queries))

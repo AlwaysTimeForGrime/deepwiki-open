@@ -17,6 +17,7 @@ import random
 import re
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from typing import Any
 
 from neo4j import GraphDatabase
 from openai import OpenAI
@@ -51,8 +52,7 @@ def sha() -> str:
     return hashlib.sha256(PROMPT.encode("utf-8")).hexdigest()[:16]
 
 
-# pyrefly: ignore[implicit-any-type-argument]
-def parse_json(text: str) -> dict:
+def parse_json(text: str) -> dict[str, Any]:
     match = re.search(r"\{.*\}", text, re.DOTALL)
     if not match:
         raise ValueError("no json")
@@ -102,7 +102,7 @@ def main() -> int:
         ]
         # One dependency = (caller, callee, line, col); parallel edges differ
         # only by source, so group them and keep the sources as evidence.
-        external = [
+        external: list[dict[str, Any]] = [
             dict(r)
             for r in s.run(
                 """
@@ -131,11 +131,9 @@ def main() -> int:
     client = OpenAI()
     cache: dict[Path, list[str]] = {}
     prompt_sha = sha()
-    # pyrefly: ignore[implicit-any-type-argument]
-    verdicts: list[dict] = []
+    verdicts: list[dict[str, Any]] = []
 
-    # pyrefly: ignore[implicit-any-type-argument]
-    def judge(kind: str, row: dict) -> dict | None:
+    def judge(kind: str, row: dict[str, Any]) -> dict[str, Any] | None:
         lines = read_lines(Path(row["apath"]), cache)
         start, end = row["aline"], row["aend"] or row["aline"]
         body = "\n".join(lines[start - 1 : min(end, start + 120)])
@@ -199,10 +197,12 @@ def main() -> int:
             "sha": prompt_sha,
         }
 
+    def _run_job(job: tuple[str, dict[str, Any]]) -> dict[str, Any] | None:
+        return judge(*job)
+
     jobs = [("CALLS", r) for r in calls] + [("CALLS_EXTERNAL", r) for r in external]
     with ThreadPoolExecutor(max_workers=args.workers) as pool:
-        # pyrefly: ignore[implicit-any-lambda]
-        for item in pool.map(lambda job: judge(*job), jobs):
+        for item in pool.map(_run_job, jobs):
             if item:
                 verdicts.append(item)
 

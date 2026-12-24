@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 import json
 from pathlib import Path
 
@@ -88,7 +89,7 @@ def test_pinned_repository_workload_has_saved_inputs_and_relate_baseline(tmp_pat
     assert report["equal_content"] is True
     assert report["equal_coverage"] is True
 
-    def strings(value):
+    def strings(value: object) -> Iterator[str]:
         if isinstance(value, str):
             yield value
         elif isinstance(value, list):

@@ -641,7 +641,10 @@ class DeriveStructure(Stage):
                 candidates.append((k_line, k_key))
             if not candidates:
                 continue
-            candidates.sort(key=lambda item: (-item[0], repr(item[1])))
+            def _cand_key(item: tuple[int, NodeKey]) -> tuple[int, str]:
+                return (-item[0], repr(item[1]))
+
+            candidates.sort(key=_cand_key)
             class_key = candidates[0][1]
             nested = any(
                 other_key != f_key

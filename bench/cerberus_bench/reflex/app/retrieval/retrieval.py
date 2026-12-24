@@ -95,13 +95,16 @@ def attach_embeddings(view: GraphReader, provider: Embedder) -> GraphView:
     if not isinstance(provider.model, str) or not provider.model:
         raise ValueError("embedding model identity must be a non-empty string")
     revision, _ = revision_of(working)
+    def _chunk_sort_key(item: tuple[NodeKey, Mapping[str, Any]]) -> NodeKey:
+        return item[0]
+
     chunks = sorted(
         (
             (key, node.props)
             for key, node in working.nodes().items()
             if "Chunk" in node.labels
         ),
-        key=lambda item: item[0],
+        key=_chunk_sort_key,
     )
     if not chunks:
         raise ValueError("snapshot has no chunks to embed")
@@ -218,7 +221,12 @@ def search(
         )
     if not candidates:
         raise ValueError("snapshot has indexed metadata but no chunk vectors")
-    candidates.sort(key=lambda item: (-item[0], item[1]))
+    def _candidate_key(
+        item: tuple[float, NodeKey, Mapping[str, Any]],
+    ) -> tuple[float, NodeKey]:
+        return (-item[0], item[1])
+
+    candidates.sort(key=_candidate_key)
     best = candidates[:top_k]
     if reranker is not None and best:
         order = reranker.rank(

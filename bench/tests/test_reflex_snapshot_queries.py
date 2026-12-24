@@ -6,6 +6,7 @@ import hashlib
 import subprocess
 import sys
 from pathlib import Path
+from typing import override
 
 import pytest
 
@@ -30,7 +31,9 @@ from cerberus_bench.reflex.lsp_script import ScriptedLsp
 from cerberus_bench.reflex.model.graph.changes import UpsertNode
 from cerberus_bench.reflex.model.graph.records import (
     Edge,
+    EdgeKey,
     Node,
+    NodeKey,
     external_key,
     file_key,
     repo_key,
@@ -55,9 +58,9 @@ from test_reflex_pilot_local import FIXTURE
 # --- symbol lookup -----------------------------------------------------------
 
 
-def _symbol_view() -> tuple[GraphView, dict[str, tuple]]:
+def _symbol_view() -> tuple[GraphView, dict[str, NodeKey]]:
     root = "/repo"
-    keys = {
+    keys: dict[str, NodeKey] = {
         "helper_a": symbol_key("Function", "helper", f"{root}/alpha.py", 4, 0),
         "helper_a_dup": symbol_key("Function", "helper", f"{root}/alpha.py", 4, 1),
         "helper_b": symbol_key("Function", "helper", f"{root}/beta.py", 7, 0),
@@ -68,9 +71,9 @@ def _symbol_view() -> tuple[GraphView, dict[str, tuple]]:
         "file_alpha": file_key(f"{root}/alpha.py"),
         "file_beta": file_key(f"{root}/beta.py"),
     }
-    nodes: dict[tuple, Node] = {}
+    nodes: dict[NodeKey, Node] = {}
 
-    def add(key, label, **props):
+    def add(key: NodeKey, label: str, **props: object) -> None:
         nodes[key] = Node(frozenset({label}), props)
 
     add(keys["helper_a"], "Function", name="helper", path=f"{root}/alpha.py", line_number=4)
@@ -170,21 +173,21 @@ def test_symbol_lookup_internal_filters_external_missing_and_ambiguous() -> None
 # --- traversal ---------------------------------------------------------------
 
 
-def _traversal_view() -> tuple[GraphView, dict[str, tuple]]:
+def _traversal_view() -> tuple[GraphView, dict[str, NodeKey]]:
     root = "/repo"
-    keys = {
+    keys: dict[str, NodeKey] = {
         "a": symbol_key("Function", "same", f"{root}/a.py", 1, 0),
         "b": symbol_key("Function", "same", f"{root}/b.py", 2, 0),
         "c": symbol_key("Function", "other", f"{root}/c.py", 3, 0),
         "d": symbol_key("Function", "tail", f"{root}/d.py", 4, 0),
     }
-    nodes = {
+    nodes: dict[NodeKey, Node] = {
         keys["a"]: Node(frozenset({"Function"}), {"name": "same", "path": f"{root}/a.py", "line_number": 1}),
         keys["b"]: Node(frozenset({"Function"}), {"name": "same", "path": f"{root}/b.py", "line_number": 2}),
         keys["c"]: Node(frozenset({"Function"}), {"name": "other", "path": f"{root}/c.py", "line_number": 3}),
         keys["d"]: Node(frozenset({"Function"}), {"name": "tail", "path": f"{root}/d.py", "line_number": 4}),
     }
-    edges = {
+    edges: dict[EdgeKey, Edge] = {
         ("CALLS", keys["a"], keys["b"], 1, 2): Edge(
             "CALLS",
             keys["a"],
@@ -318,7 +321,7 @@ def _stamped_snapshot(revision: str) -> GraphSnapshot:
     repo = repo_key(root)
     path = f"{root}/target.py"
     fn = symbol_key("Function", "target", path, 1, 0)
-    nodes = {
+    nodes: dict[NodeKey, Node] = {
         repo: Node(frozenset({"Repository"}), {"path": root, "name": "repo"}),
         file_key(path): Node(frozenset({"File"}), {"path": path, "relative_path": "target.py"}),
         fn: Node(
@@ -335,7 +338,9 @@ def _stamped_snapshot(revision: str) -> GraphSnapshot:
             },
         ),
     }
-    edges = {("CONTAINS", repo, file_key(path)): Edge("CONTAINS", repo, file_key(path), {})}
+    edges: dict[EdgeKey, Edge] = {
+        ("CONTAINS", repo, file_key(path)): Edge("CONTAINS", repo, file_key(path), {})
+    }
     return GraphSnapshot(nodes=nodes, edges=edges, base_revision=revision_from_nodes(nodes))
 
 
@@ -352,7 +357,9 @@ def test_reference_for_existing_artifact_and_stale_error_on_open(tmp_path: Path)
     assert ref.artifact_id == expected_id
     assert reference_for_path(target) == ref
     opened = store.open(ref)
-    assert opened.base_revision().revision == "rev-a"
+    opened_rev = opened.base_revision()
+    assert opened_rev is not None
+    assert opened_rev.revision == "rev-a"
 
     # Replace destination between obtaining the reference and opening it.
     replacement = other.read_bytes()
@@ -376,20 +383,23 @@ class _RecordingStore(GraphStore):
         self.reader = reader
         self.opens = 0
 
+    @override
     def publish(self, snapshot: GraphSnapshot, target: SnapshotTarget) -> SnapshotRef:
         raise AssertionError("inspection must not publish")
 
+    @override
     def reference_for_path(self, target: Path | str | SnapshotTarget) -> SnapshotRef:
         path = Path(target.path if isinstance(target, SnapshotTarget) else target)
         return SnapshotRef(target=SnapshotTarget(path), artifact_id="test-ref")
 
+    @override
     def open(self, reference: SnapshotRef) -> GraphReader:
         self.opens += 1
         return self.reader
 
 
 def test_cli_inspect_reuses_one_opened_reader_and_prints_snapshot_results(
-    capsys, tmp_path: Path
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
     view, keys = _traversal_view()
     store = _RecordingStore(view)
@@ -405,17 +415,17 @@ def test_cli_inspect_reuses_one_opened_reader_and_prints_snapshot_results(
     assert "IMPORTS" in out
     assert "-- nodes within 2 hop(s), by label --" in out
     assert "Function: 3" in out
-    assert keys["a"][1] in out or str(keys["a"][1]) in out or "same" in out
+    assert str(keys["a"][1]) in out or "same" in out
 
 
 def test_cli_inspect_multihop_rows_show_both_endpoints(
-    capsys, tmp_path: Path
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
     root = "/repo"
     start_node = symbol_key("Function", "start_node", f"{root}/a.py", 1, 0)
     mid_node = symbol_key("Function", "mid_node", f"{root}/b.py", 2, 0)
     far_node = symbol_key("Function", "far_node", f"{root}/c.py", 3, 0)
-    nodes = {
+    nodes: dict[NodeKey, Node] = {
         start_node: Node(
             frozenset({"Function"}),
             {"name": "start_node", "path": f"{root}/a.py", "line_number": 1},
@@ -429,7 +439,7 @@ def test_cli_inspect_multihop_rows_show_both_endpoints(
             {"name": "far_node", "path": f"{root}/c.py", "line_number": 3},
         ),
     }
-    edges = {
+    edges: dict[EdgeKey, Edge] = {
         ("CALLS", start_node, mid_node, 0): Edge(
             "CALLS", start_node, mid_node, {"line_number": 1}
         ),
@@ -470,15 +480,21 @@ def test_cli_inspect_multihop_rows_show_both_endpoints(
         assert any(left in row and right in row for row in rows), (left, right, rows)
 
 
-def test_cli_inspect_pinned_workload_and_module_forwarder(capsys, tmp_path: Path) -> None:
+def test_cli_inspect_pinned_workload_and_module_forwarder(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
     workload = Path(__file__).parent / "fixtures" / "reflex_comparison_workload"
     inputs = pinned_comparison_inputs(
         workload, FIXTURE.resolve(), tmp_path / "inputs", decoder=PyreflyScipDecoder()
     )
+
+    def _lsp_factory() -> ScriptedLsp:
+        return ScriptedLsp(inputs.lsp_script)
+
     view, _ = pipeline.rebuild(
         inputs.root,
         inputs.index,
-        lambda: ScriptedLsp(inputs.lsp_script),
+        _lsp_factory,
         parallel=False,
     )
     stamped, revision = pipeline.stamp_revision(view, inputs.root)
@@ -560,7 +576,7 @@ def test_cli_inspect_pinned_workload_and_module_forwarder(capsys, tmp_path: Path
 
 
 def test_cli_inspect_reports_missing_unstamped_and_stale_artifacts(
-    capsys, tmp_path: Path, monkeypatch
+    capsys: pytest.CaptureFixture[str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     missing = tmp_path / "missing.rl"
     rc = inspect_cli.main(["--base", str(missing), "target"])
@@ -591,7 +607,9 @@ def test_cli_inspect_reports_missing_unstamped_and_stale_artifacts(
     replacement = other.read_bytes()
     original_reference = RelateStore.reference_for_path
 
-    def racing_reference(self, path):
+    def racing_reference(
+        self: RelateStore, path: Path | str | SnapshotTarget
+    ) -> SnapshotRef:
         ref = original_reference(self, path)
         target.write_bytes(replacement)
         return ref

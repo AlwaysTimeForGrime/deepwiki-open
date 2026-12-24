@@ -51,7 +51,7 @@ def _wire_index() -> scip_pb2.Index:
     return index
 
 
-def test_decoder_preserves_domain_fields_and_encodes_roundtrip(tmp_path):
+def test_decoder_preserves_domain_fields_and_encodes_roundtrip(tmp_path: Path) -> None:
     path = tmp_path / "index.scip"
     path.write_bytes(_wire_index().SerializeToString())
     rebound = tmp_path / "rebound"
@@ -69,7 +69,7 @@ def test_decoder_preserves_domain_fields_and_encodes_roundtrip(tmp_path):
     assert encode_index(decoded)
 
 
-def test_decoder_rejects_wrong_expected_root(tmp_path):
+def test_decoder_rejects_wrong_expected_root(tmp_path: Path) -> None:
     path = tmp_path / "index.scip"
     path.write_bytes(_wire_index().SerializeToString())
     with pytest.raises(SystemExit, match="refusing to build edges"):
@@ -77,7 +77,9 @@ def test_decoder_rejects_wrong_expected_root(tmp_path):
 
 
 @pytest.mark.usefixtures("replay_typeshed")
-def test_replayed_pinned_inputs_match_baseline_after_checkout_relocation(tmp_path):
+def test_replayed_pinned_inputs_match_baseline_after_checkout_relocation(
+    tmp_path: Path,
+) -> None:
     workload = Path(__file__).parent / "fixtures" / "reflex_comparison_workload"
     relocated = tmp_path / "different" / "checkout" / FIXTURE.name
     relocated.mkdir(parents=True)
@@ -108,7 +110,9 @@ def test_replayed_pinned_inputs_match_baseline_after_checkout_relocation(tmp_pat
     assert portable == baseline
 
 
-def test_call_join_uses_document_position_encoding_for_non_ascii_columns(tmp_path):
+def test_call_join_uses_document_position_encoding_for_non_ascii_columns(
+    tmp_path: Path,
+) -> None:
     source = (
         "def callee():\n"
         "    return 1\n"

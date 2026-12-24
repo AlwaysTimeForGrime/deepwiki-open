@@ -24,8 +24,7 @@ from .paths import REPO
 from .positions import ast_col_to_scip
 
 
-# pyrefly: ignore[implicit-any-parameter]
-def ranges(occ) -> tuple[int, int]:
+def ranges(occ: Any) -> tuple[int, int]:
     """Convert a SCIP occurrence range to a 1-based ``(line, col)`` pair.
 
     SCIP ranges are 0-based lines with 1-based inclusive end columns; the
@@ -65,7 +64,6 @@ def enrich_rows(
         path = root / doc.relative_path
         try:
             text = path.read_text(encoding="utf-8", errors="replace")
-            # pyrefly: ignore[missing-attribute]
             tree = ast.parse(text)
         except (OSError, SyntaxError):
             continue
@@ -247,7 +245,6 @@ def main() -> int:
     )
     for row in rows[:3]:
         print(
-            # pyrefly: ignore[missing-attribute]
             f"  {row['caller_path'].rsplit('/', 1)[-1]}:{row['call_line']} -> "
             f"{row['class_path'].rsplit('/', 1)[-1]}:{row['class_line']}"
         )

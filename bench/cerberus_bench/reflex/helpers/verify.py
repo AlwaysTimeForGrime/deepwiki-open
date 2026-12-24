@@ -74,18 +74,14 @@ def imported_modules(source: str, package: str) -> set[str]:
         source fails to parse.
     """
     try:
-        # pyrefly: ignore[missing-attribute]
         tree = ast.parse(source)
     except SyntaxError:
         return set()
     found: set[str] = set()
-    # pyrefly: ignore[missing-attribute]
     for node in ast.walk(tree):
-        # pyrefly: ignore[missing-attribute]
         if isinstance(node, ast.Import):
             for alias in node.names:
                 found.add(alias.name)
-        # pyrefly: ignore[missing-attribute]
         elif isinstance(node, ast.ImportFrom):
             base = node.module or ""
             if node.level:

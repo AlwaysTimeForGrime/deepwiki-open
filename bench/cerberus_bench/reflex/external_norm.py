@@ -21,6 +21,8 @@ from collections import defaultdict
 
 from neo4j import GraphDatabase
 
+from ._neo4j import single_int
+
 
 def split_qual(q: str) -> tuple[str, str]:
     """Split a qualified name into ``(module_path, leaf_name)``.
@@ -102,9 +104,9 @@ def main() -> int:
     moved = 0
     with d.session(database="neo4j") as s:
         for old, new in merges.items():
-            # pyrefly: ignore[unsupported-operation]
-            moved += s.run(
-                """
+            moved += single_int(
+                s.run(
+                    """
                 MATCH (old:ExternalFunction {qualified_name: $old})
                 MATCH (new:ExternalFunction {qualified_name: $new})
                 MATCH (f:Function)-[r:CALLS_EXTERNAL]->(old)
@@ -115,9 +117,10 @@ def main() -> int:
                 DELETE r
                 RETURN count(*) AS n
             """,
-                old=old,
-                new=new,
-            ).single()["n"]
+                    old=old,
+                    new=new,
+                )
+            )
             s.run(
                 "MATCH (e:ExternalFunction {qualified_name: $old}) DETACH DELETE e",
                 old=old,

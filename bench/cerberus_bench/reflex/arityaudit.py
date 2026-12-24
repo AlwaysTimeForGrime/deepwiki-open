@@ -29,6 +29,7 @@ import json
 import os
 import re
 from collections import Counter
+from collections.abc import Mapping
 
 from typing import Any
 
@@ -129,7 +130,7 @@ def _bind_verdict(sig: inspect.Signature, arg_count: int, kws: list[str]) -> str
     return "OK"
 
 
-def _classify_legacy(row: Record) -> str:
+def _classify_legacy(row: Mapping[str, Any]) -> str:
     """Flat-prop heuristic for callees without a ``sig_spec``."""
     if row["star_args"]:
         return "UNVERIFIABLE"
@@ -191,7 +192,7 @@ def _classify_legacy(row: Record) -> str:
     return "OK"
 
 
-def classify(row: Record) -> str:
+def classify(row: Mapping[str, Any]) -> str:
     """Classify one joined edge row into an arity verdict.
 
     Prefers ``inspect.Signature.bind`` over the flat-prop heuristic whenever
@@ -262,8 +263,7 @@ def main(argv: list[str] | None = None, *, graph_driver: Any = None) -> int:
                 for r, v in scored
             ]
             for i in range(0, len(batch), 500):
-                # pyrefly: ignore[unsupported-operation]
-                total += s.run(
+                record = s.run(
                     """
                     UNWIND $rows AS row
                     MATCH ()-[r]->() WHERE elementId(r) = row.edge_id
@@ -271,7 +271,9 @@ def main(argv: list[str] | None = None, *, graph_driver: Any = None) -> int:
                     RETURN count(r) AS n
                     """,
                     rows=batch[i : i + 500],
-                ).single()["n"]
+                ).single()
+                if record is not None:
+                    total += int(record["n"])
             print(f"edges stamped: {total}")
     if graph_driver is None:
         d.close()

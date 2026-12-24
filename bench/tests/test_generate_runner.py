@@ -1,6 +1,7 @@
 import csv
 import json
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -8,7 +9,7 @@ from cerberus_bench.models import Usage
 from cerberus_bench.runners.generate import GENERATION_METRICS, GenerateRunner
 
 
-def _chunk(file: str, start: int, end: int, text: str, symbols: list[str]) -> dict:
+def _chunk(file: str, start: int, end: int, text: str, symbols: list[str]) -> dict[str, object]:
     return {
         "text": text,
         "file": file,
@@ -21,7 +22,9 @@ def _chunk(file: str, start: int, end: int, text: str, symbols: list[str]) -> di
     }
 
 
-def _query(query_id: str, text: str, start: int, end: int, file: str = "lib.rs") -> dict:
+def _query(
+    query_id: str, text: str, start: int, end: int, file: str = "lib.rs"
+) -> dict[str, object]:
     return {
         "id": query_id,
         "text": text,
@@ -30,7 +33,7 @@ def _query(query_id: str, text: str, start: int, end: int, file: str = "lib.rs")
     }
 
 
-def _write_jsonl(path: Path, records: list[dict]) -> None:
+def _write_jsonl(path: Path, records: list[dict[str, object]]) -> None:
     path.write_text(
         "\n".join(json.dumps(record) for record in records) + "\n",
         encoding="utf-8",
@@ -44,7 +47,9 @@ def _parent_run(tmp_path: Path) -> tuple[Path, Path]:
 
     parent = tmp_path / "runs" / "20261126T000000Z-retrieval-repo"
     parent.mkdir(parents=True)
-    manifest = {
+    artifacts: list[dict[str, object]] = []
+    errors: list[str] = []
+    manifest: dict[str, Any] = {
         "schema_version": 1,
         "run_id": "parent-run",
         "recipe": "retrieval",
@@ -61,8 +66,8 @@ def _parent_run(tmp_path: Path) -> tuple[Path, Path]:
         "usage": {"requests": 2, "input_tokens": 10, "output_tokens": 0, "cost_usd": 0.0},
         "metrics": {"recall@1": 1.0},
         "intervals": {"recall@1": [1.0, 1.0]},
-        "artifacts": [],
-        "errors": [],
+        "artifacts": artifacts,
+        "errors": errors,
     }
     (parent / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
     (parent / "config.toml").write_text("[bench]\nrepo = \"repo\"\n", encoding="utf-8")

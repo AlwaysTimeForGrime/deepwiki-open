@@ -31,7 +31,9 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from neo4j import GraphDatabase
+from neo4j import GraphDatabase, ManagedTransaction
+
+from ._neo4j import single_int
 
 from .paths import REPO
 
@@ -77,8 +79,7 @@ def _write_edges(
     written = unmatched = 0
     stamped = datetime.now(UTC).isoformat()
 
-    # pyrefly: ignore[implicit-any-parameter]
-    def work(tx) -> None:
+    def work(tx: ManagedTransaction) -> None:
         nonlocal written, unmatched
         # A trace run is authoritative for the paths it covers: clear this
         # root's prior runtime edges so call sites that moved or vanished
@@ -118,8 +119,7 @@ def _write_edges(
                 run=run_id,
                 ts=stamped,
             )
-            # pyrefly: ignore[unsupported-operation]
-            if res.single()["n"]:
+            if single_int(res):
                 written += 1
             else:
                 unmatched += 1

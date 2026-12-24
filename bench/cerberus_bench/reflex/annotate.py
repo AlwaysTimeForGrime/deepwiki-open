@@ -16,10 +16,12 @@ import re
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from typing import Any
 
 from neo4j import GraphDatabase
 from openai import OpenAI
 
+from ._neo4j import QuerySession
 from .paths import REPO
 
 ROLES = (
@@ -63,8 +65,7 @@ def prompt_sha() -> str:
     return hashlib.sha256(PROMPT.encode("utf-8")).hexdigest()[:16]
 
 
-# pyrefly: ignore[implicit-any-parameter]
-def node_rows(session, prefix: str):
+def node_rows(session: QuerySession, prefix: str) -> list[dict[str, Any]]:
     return [
         dict(r)
         for r in session.run(
@@ -80,8 +81,13 @@ def node_rows(session, prefix: str):
     ]
 
 
-# pyrefly: ignore[implicit-any-parameter]
-def edges(session, prefix: str):
+def edges(
+    session: QuerySession, prefix: str
+) -> tuple[
+    dict[tuple[str, int], list[str]],
+    dict[tuple[str, int], list[str]],
+    dict[tuple[str, int], list[str]],
+]:
     calls: dict[tuple[str, int], list[str]] = {}
     callers: dict[tuple[str, int], list[str]] = {}
     external: dict[tuple[str, int], list[str]] = {}
@@ -108,8 +114,7 @@ def edges(session, prefix: str):
     return calls, callers, external
 
 
-# pyrefly: ignore[implicit-any-type-argument]
-def parse_json(text: str) -> dict:
+def parse_json(text: str) -> dict[str, Any]:
     match = re.search(r"\{.*\}", text, re.DOTALL)
     if not match:
         raise ValueError("no json object in response")
@@ -154,8 +159,7 @@ def main() -> int:
     sources: dict[Path, list[str]] = {}
     sha = prompt_sha()
 
-    # pyrefly: ignore[implicit-any-type-argument]
-    def annotate(row: dict) -> dict | None:
+    def annotate(row: dict[str, Any]) -> dict[str, Any] | None:
         path = Path(row["path"])
         if path not in sources:
             try:

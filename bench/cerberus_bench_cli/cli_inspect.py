@@ -10,10 +10,7 @@ import click
 from rich.panel import Panel
 from rich.syntax import Syntax
 from rich.text import Text
-
-# pyrefly: ignore[missing-import]
 from cerberus_bench.inspection import inspect_chunk, inspect_query, source_excerpt
-# pyrefly: ignore[missing-import]
 from cerberus_bench_cli import cli_render
 
 

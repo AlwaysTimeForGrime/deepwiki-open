@@ -258,7 +258,10 @@ class DeriveChunks(Stage):
                 if overlap <= 0:
                     continue
                 pairs.append((chunk_key, function_key, overlap))
-        pairs.sort(key=lambda pair: (repr(pair[0]), repr(pair[1])))
+        def _pair_key(pair: tuple[NodeKey, NodeKey, int]) -> tuple[str, str]:
+            return (repr(pair[0]), repr(pair[1]))
+
+        pairs.sort(key=_pair_key)
         for chunk_key, function_key, overlap in pairs:
             existing: list[EdgeKey] = (
                 []
@@ -326,7 +329,10 @@ class DeriveChunks(Stage):
             (chunk["path"], chunk["index"]): key
             for key, chunk in effective.items()
         }
-        for row in sorted(scored, key=lambda r: (r["path"], r["index"])):
+        def _scored_key(row: dict[str, Any]) -> tuple[Any, Any]:
+            return (row["path"], row["index"])
+
+        for row in sorted(scored, key=_scored_key):
             chunk_key = key_by_identity.get((row["path"], row["index"]))
             if chunk_key is None:
                 continue

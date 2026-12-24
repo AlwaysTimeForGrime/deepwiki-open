@@ -172,10 +172,10 @@ def _index(root: Path) -> ScipIndex:
 
 
 def _fn(
-    name: str, path: str, line: int, end: int, **props
+    name: str, path: str, line: int, end: int, **props: object
 ) -> tuple[NodeKey, UpsertNode]:
-    key = ("Function", name, path, line, 0)
-    node_props = {
+    key: NodeKey = ("Function", name, path, line, 0)
+    node_props: dict[str, object] = {
         "name": name,
         "path": path,
         "line_number": line,
@@ -188,7 +188,7 @@ def _fn(
 def _cls(
     name: str, path: str, line: int, end: int
 ) -> tuple[NodeKey, UpsertNode]:
-    key = ("Class", name, path, line, 0)
+    key: NodeKey = ("Class", name, path, line, 0)
     return key, UpsertNode(
         key,
         frozenset({"Class"}),
@@ -208,9 +208,9 @@ def _inherits(child: NodeKey, parent: NodeKey) -> UpsertEdge:
 
 def _pre_structure_view(root: Path) -> GraphView:
     """Graph state immediately before the structure writer runs."""
-    ops: list = []
+    ops: list[UpsertNode | UpsertEdge] = []
 
-    def add(op) -> None:
+    def add(op: UpsertNode | UpsertEdge) -> None:
         ops.append(op)
 
     # File nodes for every indexed document.
@@ -230,8 +230,8 @@ def _pre_structure_view(root: Path) -> GraphView:
     leaf = (root / "pkg/sub/leaf.py").as_posix()
 
     # pkg/decor.py functions.
-    for args in (("logged", 1, 2), ("mark", 5, 6)):
-        _k, op = _fn(*args, decor)
+    for fn_name, line, end in (("logged", 1, 2), ("mark", 5, 6)):
+        _k, op = _fn(fn_name, decor, line, end)
         add(op)
 
     # pkg/base.py: Registry class + methods.
@@ -266,11 +266,11 @@ def _pre_structure_view(root: Path) -> GraphView:
         ("inner", 41, 42, 0, None),
     ]
     for name, line, end, arity, params in func_specs:
-        props = {}
+        props: dict[str, object] = {}
         if arity:
             props["arity"] = arity
             props["params"] = params
-        key = ("Function", name, impl, line, 0)
+        key: NodeKey = ("Function", name, impl, line, 0)
         add(
             UpsertNode(
                 key,

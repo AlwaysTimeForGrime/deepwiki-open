@@ -10,6 +10,7 @@ import importlib
 import inspect
 import json
 import typing
+from typing import Any
 
 
 def sig_props(obj: object) -> dict[str, object]:
@@ -23,8 +24,10 @@ def sig_props(obj: object) -> dict[str, object]:
         Property dict mirroring the stub signature schema, plus
         ``runtime_sig``/``runtime_status``.
     """
+    if not callable(obj):
+        return {"runtime_status": f"no-signature: {obj!r} is not a callable object"}
     try:
-        sig = inspect.signature(obj)  # pyrefly: ignore[bad-argument-type]
+        sig = inspect.signature(obj)
     except (TypeError, ValueError) as e:
         return {"runtime_status": f"no-signature: {e}"}
     params = []
@@ -100,9 +103,9 @@ def hint_props(obj: object, *, is_class: bool) -> dict[str, object]:
         ``runtime_return_type`` plus ``runtime_param_types`` (JSON object
         mapping parameter name to annotation string), when resolvable.
     """
-    target = obj.__init__ if is_class else obj  # pyrefly: ignore[missing-attribute]
+    target: Any = getattr(obj, "__init__") if is_class else obj
     try:
-        hints = typing.get_type_hints(target)  # pyrefly: ignore[bad-argument-type]
+        hints = typing.get_type_hints(target)
     except Exception:
         return {}
     def fmt(hint: object) -> str:
@@ -150,12 +153,14 @@ def probe(qn: str) -> dict[str, object]:
                 # The dropped receiver may itself be positional-only or
                 # defaulted; keep the counts consistent with the spec.
                 if spec_list[0].get("kind") == "posonly":
+                    posonly = props.get("runtime_posonly")
                     props["runtime_posonly"] = max(
-                        0, int(props.get("runtime_posonly") or 0) - 1
+                        0, (posonly if isinstance(posonly, int) else 0) - 1
                     )
                 if spec_list[0].get("default"):
+                    n_defaults = props.get("runtime_n_defaults")
                     props["runtime_n_defaults"] = max(
-                        0, int(props.get("runtime_n_defaults") or 0) - 1
+                        0, (n_defaults if isinstance(n_defaults, int) else 0) - 1
                     )
                 props["runtime_sig_spec"] = json.dumps(spec_list[1:])
         ptypes = props.get("runtime_param_types")

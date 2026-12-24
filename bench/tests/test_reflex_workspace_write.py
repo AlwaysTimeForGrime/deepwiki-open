@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -18,10 +19,15 @@ from cerberus_bench.reflex import workspace_write
 from cerberus_bench.reflex.app.pipeline.seed import seed_view
 from cerberus_bench.reflex.app.pipeline.working_graph import GraphView
 from cerberus_bench.reflex.model.graph.changes import UpsertEdge, UpsertNode
+from cerberus_bench.reflex.model.graph.records import NodeKey
 from cerberus_bench.reflex.workspace import OcgWorkspace
 from cerberus_bench.reflex.workspace_write import evaluate_write_segment
 from support.scip import write_index
 from test_reflex_pilot_local import FIXTURE, make_index
+
+
+def _no_isolated_metrics(_payload: object) -> dict[str, object]:
+    return {}
 
 
 def pre_callshape_view(tmp_path: Path) -> tuple[GraphView, Path]:
@@ -33,7 +39,11 @@ def pre_callshape_view(tmp_path: Path) -> tuple[GraphView, Path]:
     lsp.write_text(json.dumps({"functions": {}}), encoding="utf-8")
     index = pilot.load_index(scip, root, decoder=PyreflyScipDecoder())
     seed = seed_view(index, root)
-    ctx = pilot.Ctx(root=root, lsp_factory=lambda: ScriptedLsp(lsp), scip=index)
+
+    def _lsp_factory() -> ScriptedLsp:
+        return ScriptedLsp(lsp)
+
+    ctx = pilot.Ctx(root=root, lsp_factory=_lsp_factory, scip=index)
     view, _timings = pilot.run_sequential(
         seed, ["spans", "calls", "enrich", "imports", "params", "external"], ctx
     )
@@ -176,19 +186,21 @@ def test_post_publish_mismatch_is_not_finalized(tmp_path: Path, monkeypatch: pyt
     assert not list(target.glob("*.rl"))
 
 
-def test_finalization_failure_keeps_previous_run_and_cleans_staging(tmp_path, monkeypatch):
+def test_finalization_failure_keeps_previous_run_and_cleans_staging(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     prior = tmp_path / "prior-run"
     prior.mkdir()
     (prior / "relate.rl").write_bytes(b"previous result")
     (prior / "ocg.rl").write_bytes(b"previous result")
 
-    def fail_rename(path, destination):
+    def fail_rename(path: Path, destination: Path) -> None:
         assert path.name == "snapshots"
         assert {file.name for file in path.glob("*.rl")} == {"probe-relate.rl", "probe-ocg.rl"}
         raise PermissionError("final destination blocked")
 
     monkeypatch.setattr(Path, "rename", fail_rename)
-    monkeypatch.setattr(workspace_write, "measure_isolated", lambda _payload: {})
+    monkeypatch.setattr(workspace_write, "measure_isolated", _no_isolated_metrics)
     report = evaluate_write_segment(GraphView.empty(), "probe", "RETURN 0 AS n", {}, directory=tmp_path)
     assert report["verified"] is False
     assert report["published"] is False
@@ -199,9 +211,13 @@ def test_finalization_failure_keeps_previous_run_and_cleans_staging(tmp_path, mo
     assert (prior / "ocg.rl").read_bytes() == b"previous result"
 
 
-def test_unmatched_callshape_respects_shared_callers_and_null_columns(monkeypatch):
-    monkeypatch.setattr(workspace_write, "measure_isolated", lambda _payload: {})
-    caller, other, target = (("Function", name) for name in ("caller", "other", "target"))
+def test_unmatched_callshape_respects_shared_callers_and_null_columns(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(workspace_write, "measure_isolated", _no_isolated_metrics)
+    caller: NodeKey = ("Function", "caller")
+    other: NodeKey = ("Function", "other")
+    target: NodeKey = ("Function", "target")
     labels = frozenset({"Function"})
     view = GraphView.empty().apply(
         UpsertNode(caller, labels, {"name": "caller", "path": "a.py", "line_number": 1}),
@@ -210,7 +226,7 @@ def test_unmatched_callshape_respects_shared_callers_and_null_columns(monkeypatc
         UpsertEdge(("match",), "CALLS", caller, target, {"line_number": 2, "call_col": 0}),
         UpsertEdge(("missing",), "CALLS", caller, target, {"line_number": 3}),
     )
-    rows = [
+    rows: list[dict[str, object]] = [
         {"path": "a.py", "caller_line": 1, "call_line": line, "call_col": 0,
          "arg_count": 1, "kw_count": 0, "kw_names": [], "star_args": False, "receiver_kind": "name"}
         for line in (2, 3)
@@ -221,6 +237,6 @@ def test_unmatched_callshape_respects_shared_callers_and_null_columns(monkeypatc
         assert engine["unmatched_input_rows"] == [rows[1]]
 
 
-def test_write_segment_rejects_output_path_as_segment_name(tmp_path):
+def test_write_segment_rejects_output_path_as_segment_name(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="single output name"):
         evaluate_write_segment(GraphView.empty(), "C:elsewhere", "RETURN 0 AS n", {}, directory=tmp_path)

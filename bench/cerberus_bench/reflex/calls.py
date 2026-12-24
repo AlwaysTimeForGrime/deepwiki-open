@@ -16,6 +16,7 @@ import ast
 import os
 import re
 from collections import defaultdict
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -30,16 +31,14 @@ from .positions import ast_col_to_scip, callee_token_pos
 ROOT = REPO / "bench"  # overridden by --root
 
 
-# pyrefly: ignore[implicit-any-parameter]
-def ranges(occ) -> tuple[int, int, int]:
+def ranges(occ: Any) -> tuple[int, int, int]:
     r = list(occ.range)
     return (r[0] + 1, r[1], r[2]) if len(r) == 3 else (r[0] + 1, r[1], r[3])
 
 
-# pyrefly: ignore[missing-attribute]
-def enclosing(  # pyrefly: ignore[missing-attribute]
-    tree: ast.AST, lines: list[str], enc: int  # pyrefly: ignore[missing-attribute]
-):
+def enclosing(
+    tree: ast.AST, lines: list[str], enc: int
+) -> Callable[[int, int], tuple[str, int] | None]:
     """Return ``owner(line, col) -> (function name, def line) | None``.
 
     Positions are SCIP ``(line, col)`` units. A function owns only its body:
@@ -58,9 +57,7 @@ def enclosing(  # pyrefly: ignore[missing-attribute]
             return line, ast_col_to_scip(lines[line - 1], col, enc)
         return line, col
 
-    # pyrefly: ignore[missing-attribute]
     for node in ast.walk(tree):
-        # pyrefly: ignore[missing-attribute]
         if isinstance(node, ast.Lambda):
             b = node.body
             shadows.append(
@@ -72,7 +69,6 @@ def enclosing(  # pyrefly: ignore[missing-attribute]
                     ),
                 )
             )
-        # pyrefly: ignore[missing-attribute]
         elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             first = node.body[0] if node.body else node
             funcs.append(
@@ -96,13 +92,11 @@ def enclosing(  # pyrefly: ignore[missing-attribute]
         for start, end, name, def_line in funcs:
             if start <= pos < end and (best is None or start > best[0]):
                 best = (start, end, name, def_line)
-        # pyrefly: ignore[missing-attribute]
         return (best[2], best[3]) if best is not None else None
 
     return owner
 
 
-# pyrefly: ignore[missing-attribute]
 def call_sites(tree: ast.AST) -> set[tuple[int, int]]:
     """(line, column) of the callee's *name*, matching SCIP's occurrence.
 
@@ -115,9 +109,7 @@ def call_sites(tree: ast.AST) -> set[tuple[int, int]]:
     CALLS edge (the write query requires a Function callee).
     """
     sites: set[tuple[int, int]] = set()
-    # pyrefly: ignore[missing-attribute]
     for node in ast.walk(tree):
-        # pyrefly: ignore[missing-attribute]
         if isinstance(node, ast.Call):
             pos = callee_token_pos(node.func)
             if pos is not None:
@@ -184,7 +176,6 @@ def call_rows(
         path = root / rel
         try:
             text = path.read_text(encoding="utf-8")
-            # pyrefly: ignore[missing-attribute]
             tree = ast.parse(text)
         except (OSError, SyntaxError):
             continue
@@ -233,7 +224,6 @@ def call_rows(
 
 
 def main() -> int:
-    global ROOT
     ap = argparse.ArgumentParser()
     ap.add_argument(
         "--scip",
@@ -254,16 +244,16 @@ def main() -> int:
         help="embedded relate .rl target; default is the NEO4J_* driver",
     )
     args = ap.parse_args()
+    root = ROOT
     if args.root:
-        # pyrefly: ignore[bad-assignment]
-        ROOT = args.root if args.root.is_absolute() else REPO / args.root
+        root = args.root if args.root.is_absolute() else REPO / args.root
 
     from .adapters.scip.decode import PyreflyScipDecoder
 
     index = PyreflyScipDecoder().decode(args.scip)
     require_consistent(index, str(args.scip))
 
-    rows, skipped_unknown = call_rows(index, ROOT)
+    rows, skipped_unknown = call_rows(index, root)
 
     print(f"call edges: {len(rows)}   skipped ambiguous/unknown: {skipped_unknown}")
     if not args.write:
@@ -279,7 +269,7 @@ def main() -> int:
                 # CALLS is fully re-derived from the SCIP index each run; delete this
                 # root's prior edges so a changed call target cannot leave the old
                 # edge behind. Scoped by caller path — other roots keep their facts.
-                s.run(CALLS_DELETE, root=ROOT.as_posix() + "/").consume()
+                s.run(CALLS_DELETE, root=root.as_posix() + "/").consume()
                 for i in range(0, len(rows), 1000):
                     chunk = rows[i : i + 1000]
                     total += single_int(s.run(CALLS_MERGE, rows=chunk), "written")

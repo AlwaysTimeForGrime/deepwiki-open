@@ -148,9 +148,11 @@ class DeriveVerify(Stage):
                 continue
             src, dst = start.props.get("path"), end.props.get("path")
             # Path(None) raising TypeError mirrors the legacy writer.
-            src_path = Path(src)  # pyrefly: ignore[bad-argument-type]
-            dst_path = Path(dst)  # pyrefly: ignore[bad-argument-type]
-            src_key = str(src)
+            if not isinstance(src, str) or not isinstance(dst, str):
+                raise TypeError("expected string path on File node")
+            src_path = Path(src)
+            dst_path = Path(dst)
+            src_key = src
             if src_key not in import_cache:
                 try:
                     import_cache[src_key] = imported_modules(
@@ -196,18 +198,18 @@ class DeriveVerify(Stage):
             if (
                 cpath
                 and cpath == fpath
-                and all(
-                    type(line) is int for line in (start, end, fstart, fend)
-                )
+                and type(start) is int
+                and type(end) is int
+                and type(fstart) is int
+                and type(fend) is int
             ):
-                # The guard above proves all four are ints.
-                overlap = min(end, fend) - max(start, fstart) + 1  # pyrefly: ignore[unsupported-operation, bad-specialization]
+                overlap = min(end, fend) - max(start, fstart) + 1
                 valid = (
                     overlap > 0
                     and type(recorded) is int
                     and recorded == overlap
                 )
-                contained = valid and start <= fstart and fend <= end  # pyrefly: ignore[unsupported-operation]
+                contained = valid and start <= fstart and fend <= end
             chunk_rows.append((edge_key, valid, contained))
 
         bad_chunks = [row for row in chunk_rows if not row[1]]
@@ -229,7 +231,10 @@ class DeriveVerify(Stage):
                         candidates.append((_order_key(edge_key, edge, nodes), edge_key))
                 if total:
                     typed_totals[(rel_type, prop)] = total
-                candidates.sort(key=lambda item: item[0])
+                def _cand_item_key(item: tuple[tuple[Any, ...], EdgeKey]) -> tuple[Any, ...]:
+                    return item[0]
+
+                candidates.sort(key=_cand_item_key)
                 for _key, edge_key in candidates[:100]:
                     typed_bad.append(
                         {
@@ -247,8 +252,11 @@ class DeriveVerify(Stage):
         # the last family wins prop conflicts, preserving precedence. Ops
         # are emitted even on a failing report, matching ``verify --write``.
         ops: list[Op] = []
+        def _edge_repr_key(row: tuple[Any, ...]) -> str:
+            return repr(row[0])
+
         for edge_key, _src, _dst, ok in sorted(
-            import_rows, key=lambda row: repr(row[0])
+            import_rows, key=_edge_repr_key
         ):
             edge = edges[edge_key]
             ops.append(
@@ -265,7 +273,7 @@ class DeriveVerify(Stage):
                 )
             )
         for edge_key, ok, _contained in sorted(
-            chunk_rows, key=lambda row: repr(row[0])
+            chunk_rows, key=_edge_repr_key
         ):
             edge = edges[edge_key]
             ops.append(

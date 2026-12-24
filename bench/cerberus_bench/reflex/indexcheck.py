@@ -14,6 +14,7 @@ after parsing, before deriving anything.
 from __future__ import annotations
 
 from pathlib import PurePosixPath
+from typing import Any
 from urllib.parse import unquote, urlparse
 
 
@@ -53,8 +54,7 @@ def canonical_symbol(symbol: str) -> str:
     return symbol[:i] + replacement + symbol[j + 1 :]
 
 
-# pyrefly: ignore[implicit-any-parameter]
-def ref_def_overlap(index) -> tuple[int, int, int]:
+def ref_def_overlap(index: Any) -> tuple[int, int, int]:
     """Count symbol definitions, references, and their overlap.
 
     Walks every occurrence in every document of the SCIP ``index`` and splits
@@ -85,8 +85,7 @@ def ref_def_overlap(index) -> tuple[int, int, int]:
     return len(defs), len(refs), len(refs & defs)
 
 
-# pyrefly: ignore[implicit-any-parameter]
-def require_consistent(index, scip: str) -> None:
+def require_consistent(index: Any, scip: str) -> None:
     """Refuse indexes with conflicting identities for in-project references.
 
     Consider references with a descriptor matching an indexed definition,

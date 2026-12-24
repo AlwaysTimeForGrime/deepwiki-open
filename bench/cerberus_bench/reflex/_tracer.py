@@ -25,15 +25,13 @@ from pathlib import Path
 
 from .paths import REPO
 
-# pyrefly: ignore[bad-assignment]
-ROOT = ""
+_trace_root = ""
 EDGES: dict[tuple[str | int | None, ...], int] = {}
 _POSITIONS: dict[
     types.CodeType, dict[int, tuple[int | None, int | None]]
 ] = {}
 
 
-# pyrefly: ignore[implicit-any-parameter]
 def _positions(code: types.CodeType) -> dict[int, tuple[int | None, int | None]]:
     """Lazily disassemble a code object: instruction offset -> (line, col)."""
     if code not in _POSITIONS:
@@ -83,7 +81,7 @@ def _on_call(
             return
         if caller_file == _SELF or callee_file == _SELF:
             return  # don't trace the tracer
-        if not caller_file.startswith(ROOT) or not callee_file.startswith(ROOT):
+        if not caller_file.startswith(_trace_root) or not callee_file.startswith(_trace_root):
             return  # only edges inside the indexed tree
         line = col = None
         pos = _positions(code).get(offset)
@@ -125,7 +123,7 @@ def _run(cmd: list[str]) -> None:
 
 
 def main() -> int:
-    global ROOT
+    global _trace_root
     ap = argparse.ArgumentParser()
     ap.add_argument("--root", required=True)
     ap.add_argument("--out", type=Path, required=True)
@@ -138,8 +136,7 @@ def main() -> int:
     root = Path(args.root)
     if not root.is_absolute():
         root = REPO / root
-    # pyrefly: ignore[bad-assignment]
-    ROOT = root.resolve().as_posix()
+    _trace_root = root.resolve().as_posix()
 
     _install()
     try:

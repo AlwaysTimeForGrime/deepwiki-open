@@ -10,11 +10,8 @@ from pathlib import Path
 from typing import Any
 
 import click
-# pyrefly: ignore[missing-import]
 from cerberus_bench import cost
-# pyrefly: ignore[missing-import]
 from cerberus_bench.pipeline import run_pipeline
-# pyrefly: ignore[missing-import]
 from cerberus_bench.providers.live_transports import (
     LiveDecisionProvider,
     LiveGenerator,
@@ -22,14 +19,9 @@ from cerberus_bench.providers.live_transports import (
     ProviderAuthError,
     build_embedding_provider,
 )
-# pyrefly: ignore[missing-import]
 from cerberus_bench.report import StageReport, render_myst, write_report
-# pyrefly: ignore[missing-import]
 from cerberus_bench.run_config import RunConfig
-# pyrefly: ignore[missing-import]
 from cerberus_bench.runners.retrieval import RetrievalRunner
-
-# pyrefly: ignore[missing-import]
 from cerberus_bench_cli.summary import format_summary, summary_payload
 
 _SUPPORTED_STAGES: tuple[str, ...] = ("retrieve", "rerank", "decider", "purity", "generate")

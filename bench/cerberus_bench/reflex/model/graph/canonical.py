@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Iterable, Mapping
+from operator import itemgetter
 from typing import Any
 
 from .records import Edge, Node, node_key_of
@@ -323,5 +324,5 @@ def canonical_rows(
             if key.lower() in _ENGINE_ID_KEYS:
                 continue
             items.append((key, _canonical_value(value, unordered=key in unordered_columns, nodes=nodes)))
-        canonical.append(tuple(sorted(items, key=lambda item: item[0])))
+        canonical.append(tuple(sorted(items, key=itemgetter(0))))
     return tuple(sorted(canonical))

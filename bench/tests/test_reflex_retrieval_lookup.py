@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable, Sequence
 from pathlib import Path
+from typing import Any, cast, override
 
 import pytest
 
@@ -19,10 +21,18 @@ from cerberus_bench.reflex.app.retrieval.retrieval import (
     search,
 )
 from cerberus_bench.reflex.cli import retrieve as retrieval_cli
-from cerberus_bench.reflex.model.graph.records import Edge, Node, symbol_key
+from cerberus_bench.reflex.model.graph.records import (
+    Edge,
+    EdgeKey,
+    Node,
+    NodeKey,
+    symbol_key,
+)
+from cerberus_bench.reflex.model.graph.revision import GraphRevision
 from cerberus_bench.reflex.model.graph.snapshot import GraphSnapshot, SnapshotTarget
 from cerberus_bench.reflex.model.retrieval.retrieval import IndexMetadata
 from cerberus_bench.reflex.ports.graph.store import UnstampedSnapshotError
+from cerberus_bench.reflex.ports.retrieval.embedder import Embedder
 from test_reflex_evidence_gate import REVISION, _snapshot_view
 
 CHUNKS = [
@@ -35,35 +45,39 @@ class _Embedder:
     provider = "fixture"
     model = "fixture-1"
 
-    def __init__(self, query_vector=None):
-        self.query_vector = query_vector or [1.0, 0.0]
+    def __init__(self, query_vector: Sequence[float] | None = None) -> None:
+        self.query_vector = list(query_vector) if query_vector is not None else [1.0, 0.0]
 
-    def embed_documents(self, texts):
+    def embed_documents(self, texts: Sequence[str]) -> list[list[float]]:
         return [[1.0, float(index)] for index, _ in enumerate(texts)]
 
-    def embed_document_groups(self, groups):
+    def embed_document_groups(
+        self, groups: Sequence[Sequence[str]]
+    ) -> list[list[float]]:
         return self.embed_documents([text for group in groups for text in group])
 
-    def embed_queries(self, texts):
+    def embed_queries(self, texts: Sequence[str]) -> list[list[float]]:
         return [list(self.query_vector) for _ in texts]
 
 
 class _Reranker:
-    def __init__(self, order):
+    def __init__(self, order: Any) -> None:
         self.order = order
-        self.calls = []
+        self.calls: list[tuple[str, list[str], int]] = []
 
-    def rank(self, query, candidates, *, top_k):
+    def rank(
+        self, query: str, candidates: Sequence[str], *, top_k: int
+    ) -> list[int]:
         self.calls.append((query, list(candidates), top_k))
         return self.order
 
 
-def _indexed(tmp_path: Path, embedder=None) -> GraphView:
+def _indexed(tmp_path: Path, embedder: Embedder | None = None) -> GraphView:
     view, _root = _snapshot_view(tmp_path, chunks=list(CHUNKS))
     return attach_embeddings(view, embedder or _Embedder())
 
 
-def _with_revision_props(view: GraphView, **props) -> GraphView:
+def _with_revision_props(view: GraphView, **props: object) -> GraphView:
     nodes = dict(view.nodes())
     for key, node in nodes.items():
         if "ReflexRevision" in node.labels:
@@ -73,7 +87,7 @@ def _with_revision_props(view: GraphView, **props) -> GraphView:
     return GraphView.from_records(nodes, view.edges())
 
 
-def _map_chunk(view: GraphView, index: int, fn) -> GraphView:
+def _map_chunk(view: GraphView, index: int, fn: Callable[[Node], Node]) -> GraphView:
     nodes = dict(view.nodes())
     seen = 0
     for key, node in nodes.items():
@@ -157,7 +171,8 @@ def test_attach_requires_stamped_graph(tmp_path: Path) -> None:
     view, _root = _snapshot_view(tmp_path, chunks=CHUNKS)
 
     class Unstamped(GraphView):
-        def base_revision(self):
+        @override
+        def base_revision(self) -> GraphRevision | None:
             return None
 
     unstamped = Unstamped.from_records(view.nodes(), view.edges())
@@ -174,12 +189,12 @@ def test_attach_rejects_invalid_provider_identity(tmp_path: Path) -> None:
 
     class NoModel:
         provider = "fixture"
-        model = None
+        model: str | None = None
 
     with pytest.raises(ValueError, match="provider identity"):
-        attach_embeddings(view, NoProvider())
+        attach_embeddings(view, cast(Embedder, NoProvider()))
     with pytest.raises(ValueError, match="model identity"):
-        attach_embeddings(view, NoModel())
+        attach_embeddings(view, cast(Embedder, NoModel()))
 
 
 # --- search validation --------------------------------------------------------
@@ -205,24 +220,18 @@ def test_search_rejects_missing_and_malformed_stored_vectors(tmp_path: Path) -> 
     with pytest.raises(ValueError, match="incomplete"):
         search(missing, "q", _Embedder(), top_k=1)
 
-    wrong_width = _map_chunk(
-        indexed,
-        1,
-        lambda node: Node(
-            node.labels, {**node.props, "semantic_vector": [1.0, 0.0, 0.0]}
-        ),
-    )
+    def _wrong_width_fn(node: Node) -> Node:
+        return Node(node.labels, {**node.props, "semantic_vector": [1.0, 0.0, 0.0]})
+
+    wrong_width = _map_chunk(indexed, 1, _wrong_width_fn)
     with pytest.raises(ValueError, match="dimensions differ"):
         search(wrong_width, "q", _Embedder(), top_k=1)
 
     for bad in ("not-a-vector", [1.0, "x"], [True, 0.0], [1.0, float("nan")], 3.5):
-        malformed = _map_chunk(
-            indexed,
-            0,
-            lambda node, value=bad: Node(
-                node.labels, {**node.props, "semantic_vector": value}
-            ),
-        )
+        def _bad_vec_fn(node: Node, value: object = bad) -> Node:
+            return Node(node.labels, {**node.props, "semantic_vector": value})
+
+        malformed = _map_chunk(indexed, 0, _bad_vec_fn)
         with pytest.raises(ValueError, match="malformed"):
             search(malformed, "q", _Embedder(), top_k=1)
 
@@ -326,11 +335,14 @@ def test_cli_query_failure_preserves_snapshot_artifact(
     store.publish(GraphSnapshot.from_graph(broken), SnapshotTarget(target))
     before = target.read_bytes()
 
+    def _embedder_factory(*_args: object, **_kwargs: object) -> _Embedder:
+        return _Embedder()
+
     with pytest.raises(ValueError, match="incomplete"):
         retrieval_cli.main(
             ["query", "--base", str(target), "q"],
             graph_store=store,
-            embedder_factory=lambda *args, **kwargs: _Embedder(),
+            embedder_factory=_embedder_factory,
         )
     assert target.read_bytes() == before
 
@@ -339,7 +351,7 @@ def test_cli_query_failure_preserves_snapshot_artifact(
 
 
 def _lookup_view(root: str = "/checkout-one") -> GraphView:
-    def fn(name, qname, rel, line):
+    def fn(name: str, qname: str, rel: str, line: int) -> tuple[NodeKey, Node]:
         path = f"{root}/{rel}"
         return symbol_key("Function", name, path, line, 0), Node(
             frozenset({"Function"}),
@@ -352,7 +364,7 @@ def _lookup_view(root: str = "/checkout-one") -> GraphView:
             },
         )
 
-    nodes = dict(
+    nodes: dict[NodeKey, Node] = dict(
         [
             fn("alpha", "pkg.a.alpha", "pkg/a.py", 1),
             fn("alpha", "pkg.b.alpha", "pkg/b.py", 2),
@@ -446,8 +458,8 @@ def test_relocated_published_snapshot_preserves_lookup_and_node_key_traversal(
     other_key = symbol_key("Function", "alpha", f"{root}/pkg/b.py", 2, 0)
     callee_a = symbol_key("Function", "callee_a", f"{root}/pkg/a.py", 10, 0)
     callee_b = symbol_key("Function", "callee_b", f"{root}/pkg/b.py", 20, 0)
-    rev_key = ("ReflexRevision", "rev-1")
-    nodes = {
+    rev_key: NodeKey = ("ReflexRevision", "rev-1")
+    nodes: dict[NodeKey, Node] = {
         rev_key: Node(
             frozenset({"ReflexRevision"}),
             {
@@ -496,7 +508,7 @@ def test_relocated_published_snapshot_preserves_lookup_and_node_key_traversal(
             },
         ),
     }
-    edges = {
+    edges: dict[EdgeKey, Edge] = {
         ("CALLS", target_key, callee_a): Edge("CALLS", target_key, callee_a, {}),
         ("CALLS", other_key, callee_b): Edge("CALLS", other_key, callee_b, {}),
     }

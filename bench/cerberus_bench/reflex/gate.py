@@ -13,15 +13,12 @@ from __future__ import annotations
 import argparse
 import json
 import tempfile
+from collections.abc import Iterable
 from pathlib import Path
-
-# pyrefly: ignore[missing-import]
+from typing import Any
 from cerberus_bench.config import RunSpec
-# pyrefly: ignore[missing-import]
 from cerberus_bench.providers.live_transports import build_embedding_provider
-# pyrefly: ignore[missing-import]
 from cerberus_bench.queries import QueryDataset
-# pyrefly: ignore[missing-import]
 from cerberus_bench.runners.retrieval import RetrievalRunner
 
 from .paths import REPO
@@ -52,8 +49,9 @@ def context_map(path: Path | None) -> dict[tuple[str, int], str] | None:
     }
 
 
-# pyrefly: ignore[implicit-any-parameter]
-def recall_at(ranked, queries, k: int) -> dict[str, float]:
+def recall_at(
+    ranked: Iterable[Any], queries: Iterable[Any], k: int
+) -> dict[str, float]:
     """Compute per-query recall@k over ranked retrieval results.
 
     A query scores 1.0 when at least one retrieved chunk in the top-k overlaps
@@ -69,8 +67,7 @@ def recall_at(ranked, queries, k: int) -> dict[str, float]:
     Returns:
         Mapping of ``query_id`` to a 0.0/1.0 recall score.
     """
-    # pyrefly: ignore[implicit-any-type-argument]
-    by_query: dict[str, list] = {}
+    by_query: dict[str, list[Any]] = {}
     for item in ranked:
         if item.rank <= k:
             by_query.setdefault(item.query_id, []).append(item)
@@ -145,9 +142,7 @@ def main() -> int:
     if args.decider:
         # Decider arm: compare raw retrieval (with context) against
         # retrieval followed by a Decider rerank/filter pass.
-        # pyrefly: ignore[missing-import]
         from cerberus_bench.providers.live_transports import LiveDecisionProvider
-        # pyrefly: ignore[missing-import]
         from cerberus_bench.runners.decider import DeciderRunner
 
         decider = LiveDecisionProvider(provider="perplexity", model=args.decider_model)

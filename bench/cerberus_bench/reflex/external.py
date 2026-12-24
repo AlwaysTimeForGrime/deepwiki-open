@@ -18,6 +18,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from ._neo4j import single_int
 from .paths import REPO
 
 REPO_URI = REPO.as_uri()
@@ -84,8 +85,7 @@ class Lsp:
         for _ in self.proc.stderr:
             pass
 
-    # pyrefly: ignore[implicit-any-type-argument]
-    def _write(self, payload: dict) -> None:
+    def _write(self, payload: dict[str, Any]) -> None:
         """Send one JSON-RPC message framed with a Content-Length header."""
         if self.proc.stdin is None:
             raise RuntimeError("lsp stdin is closed")
@@ -93,8 +93,7 @@ class Lsp:
         self.proc.stdin.write(b"Content-Length: %d\r\n\r\n" % len(body) + body)
         self.proc.stdin.flush()
 
-    # pyrefly: ignore[implicit-any-type-argument]
-    def _read(self) -> dict:
+    def _read(self) -> dict[str, Any]:
         """Read one framed JSON-RPC message from the server.
 
         Returns:
@@ -116,8 +115,7 @@ class Lsp:
             raise ValueError("missing Content-Length header from lsp")
         return json.loads(self.proc.stdout.read(length))
 
-    # pyrefly: ignore[implicit-any-type-argument]
-    def request(self, method: str, params: dict):
+    def request(self, method: str, params: dict[str, Any]) -> Any:
         """Send a JSON-RPC request and block until its response arrives.
 
         Interleaved server-to-client requests are answered with ``null``.
@@ -144,8 +142,7 @@ class Lsp:
                     raise RuntimeError(msg["error"])
                 return msg.get("result")
 
-    # pyrefly: ignore[implicit-any-type-argument]
-    def notify(self, method: str, params: dict) -> None:
+    def notify(self, method: str, params: dict[str, Any]) -> None:
         """Send a JSON-RPC notification (no response expected)."""
         self._write({"jsonrpc": "2.0", "method": method, "params": params})
 
@@ -338,11 +335,12 @@ def write_external(tx: Any, result: Harvest) -> int:
         ).consume()
     written = 0
     for i in range(0, len(result.edges), 500):
-        # pyrefly: ignore[unsupported-operation]
-        written += tx.run(
-            LSP_CALL_MERGE,
-            rows=result.edges[i : i + 500],
-        ).single()["n"]
+        written += single_int(
+            tx.run(
+                LSP_CALL_MERGE,
+                rows=result.edges[i : i + 500],
+            )
+        )
     return written
 
 

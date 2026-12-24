@@ -6,10 +6,11 @@ import json
 import os
 import sys
 from pathlib import Path
+from typing import Any
 
 import pytest
 from cerberus_bench import tool_experiment
-from cerberus_bench.tool_experiment import ARMS, Evidence, ToolResult, run_experiment
+from cerberus_bench.tool_experiment import ARMS, Adapter, Evidence, ToolResult, run_experiment
 
 
 def test_experiment_preserves_order_failures_and_verifies_evidence(
@@ -42,10 +43,10 @@ def test_experiment_preserves_order_failures_and_verifies_evidence(
         ),
         encoding="utf-8",
     )
-    calls: list[tuple[str, dict]] = []
+    calls: list[tuple[str, dict[str, Any]]] = []
 
-    def adapter(tool: str):
-        def run(query: dict, _repo: Path) -> ToolResult:
+    def adapter(tool: str) -> Adapter:
+        def run(query: dict[str, Any], repo: Path) -> ToolResult:
             calls.append((tool, query))
             if tool == "codemap":
                 raise RuntimeError("simulated unavailable index")
@@ -94,7 +95,7 @@ def test_experiment_preserves_order_failures_and_verifies_evidence(
 
 
 def test_external_tool_targets_do_not_come_from_expected_evidence(
-    tmp_path: Path, monkeypatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from cerberus_bench import tool_experiment
 
@@ -162,8 +163,14 @@ def test_stale_revision_marks_anchors_invalid_but_keeps_query(tmp_path: Path) ->
         ),
         encoding="utf-8",
     )
-    adapters = {
-        tool: (lambda q, r, t=tool: ToolResult(tool=t, status="available"))
+    def _make_stub(tool: str) -> Adapter:
+        def _stub(query: dict[str, Any], repo: Path) -> ToolResult:
+            return ToolResult(tool=tool, status="available")
+
+        return _stub
+
+    adapters: dict[str, Adapter] = {
+        tool: _make_stub(tool)
         for tool in ("zoekt", "ast-grep", "codemap", "repowise")
     }
 
@@ -188,7 +195,9 @@ def test_experiment_refuses_output_inside_source_repo(tmp_path: Path) -> None:
         raise AssertionError("in-repository output must be rejected")
 
 
-def test_ast_adapter_passes_requested_cpu_cap(tmp_path: Path, monkeypatch) -> None:
+def test_ast_adapter_passes_requested_cpu_cap(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     seen: dict[str, int | None] = {}
 
     def fake_run(
@@ -204,6 +213,7 @@ def test_ast_adapter_passes_requested_cpu_cap(tmp_path: Path, monkeypatch) -> No
 
     result = adapter({"pattern": "fn $F() { $$$BODY }"}, tmp_path)
 
+    assert isinstance(result, ToolResult)
     assert result.status == "available"
     assert seen["percent"] == 10
 
@@ -276,7 +286,7 @@ def test_ast_grep_nonzero_is_error_but_empty_success_is_available() -> None:
 
 
 def test_ast_adapter_selects_python_and_uses_rule_file_for_definition(
-    tmp_path: Path, monkeypatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     captured: dict[str, object] = {}
 
@@ -297,7 +307,9 @@ def test_ast_adapter_selects_python_and_uses_rule_file_for_definition(
     argv = captured["argv"]
     assert isinstance(argv, list)
     assert argv[:3] == ["sg", "scan", "--rule"]
-    assert captured["rule"]["rule"] == {
+    rule = captured["rule"]
+    assert isinstance(rule, dict)
+    assert rule["rule"] == {
         "kind": "function_definition",
         "has": {"field": "name", "regex": "^target$"},
     }
@@ -330,6 +342,8 @@ def test_real_ast_grep_python_control(tmp_path: Path) -> None:
         },
         tmp_path,
     )
+    assert isinstance(definitions, ToolResult)
+    assert isinstance(calls, ToolResult)
     assert definitions.status == "available", definitions.error
     normalized_definitions = [
         tool_experiment._source_verify(item, tmp_path) for item in definitions.evidence
@@ -341,6 +355,7 @@ def test_real_ast_grep_python_control(tmp_path: Path) -> None:
     unannotated = adapters["ast-grep"](
         {"language": "python", "ast_definition": "plain"}, tmp_path
     )
+    assert isinstance(unannotated, ToolResult)
     assert unannotated.status == "available", unannotated.error
     normalized_unannotated = [
         tool_experiment._source_verify(item, tmp_path) for item in unannotated.evidence

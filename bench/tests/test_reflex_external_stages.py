@@ -240,7 +240,9 @@ def _pre_stage_view(root: Path) -> GraphView:
     return GraphView.empty().apply(*ops)
 
 
-def _run_native(view: GraphView, root: Path, index: ScipIndex, site: Path):
+def _run_native(
+    view: GraphView, root: Path, index: ScipIndex, site: Path
+) -> tuple[GraphView, dict[str, float]]:
     return run_sequential(
         view,
         [
@@ -252,7 +254,9 @@ def _run_native(view: GraphView, root: Path, index: ScipIndex, site: Path):
     )
 
 
-def _run_legacy(view: GraphView, root: Path, index: ScipIndex, site: Path, typeshed: Path):
+def _run_legacy(
+    view: GraphView, root: Path, index: ScipIndex, site: Path, typeshed: Path
+) -> GraphView:
     with connect_legacy_relate(":memory:") as driver:
         publish.write_view(view, driver)
         status = external_scip_mod.main(
@@ -294,12 +298,14 @@ def test_both_stages_match_legacy_writers(tmp_path: Path) -> None:
 
     # Meta reports carry the legacy counters.
     scip_meta = result.meta["external_scip"]
+    assert isinstance(scip_meta, dict)
     assert scip_meta["symbols"] == 2  # ext_fn + Widget#render
     assert scip_meta["call_sites"] == 3
     assert scip_meta["skipped_noncall"] == 1  # Widget# class descriptor
     # 2 callers x 2 caller-rows + 1 other_caller row.
     assert scip_meta["written"] == 5
     stub_meta = result.meta["stubresolve"]
+    assert isinstance(stub_meta, dict)
     assert stub_meta["parsed"] == 5
     assert stub_meta["resolved"] == 4
     assert stub_meta["by_label"] == {"ExternalFunction": 2, "ExternalClass": 2}
@@ -464,7 +470,7 @@ def test_prefix_stage_failure_leaves_target_untouched(
     """A native prefix-stage failure leaves the published snapshot alone."""
     args, target = _publish_args(tmp_path)
 
-    def boom(self, graph, context):
+    def boom(self: object, graph: GraphView, context: StageContext) -> None:
         raise RuntimeError("scip exploded")
 
     monkeypatch.setattr(stage_cls, "run", boom)

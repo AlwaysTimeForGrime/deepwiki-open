@@ -1,5 +1,7 @@
+from collections.abc import Sequence
 import json
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -13,10 +15,10 @@ class FakeEmbeddingProvider:
     requests = 1
     input_tokens = 42
 
-    def embed_documents(self, texts) -> list[list[float]]:
+    def embed_documents(self, texts: Sequence[str]) -> list[list[float]]:
         return [[float(len(text) % 17 + 1), 1.0, 0.5] for text in texts]
 
-    def embed_queries(self, texts) -> list[list[float]]:
+    def embed_queries(self, texts: Sequence[str]) -> list[list[float]]:
         return [[float(len(text) % 17 + 1), 0.5, 1.0] for text in texts]
 
 
@@ -27,16 +29,20 @@ class ReversingReranker:
     def __init__(self) -> None:
         self.calls: list[tuple[str, list[str], int]] = []
 
-    def rank(self, query, candidates, *, top_k) -> list[int]:
+    def rank(
+        self, query: str, candidates: Sequence[str], *, top_k: int
+    ) -> list[int]:
         self.calls.append((query, list(candidates), top_k))
         return list(reversed(range(len(candidates))))
 
 
 class StaticReranker:
-    def __init__(self, order) -> None:
+    def __init__(self, order: Any) -> None:
         self.order = order
 
-    def rank(self, query, candidates, *, top_k):
+    def rank(
+        self, query: str, candidates: Sequence[str], *, top_k: int
+    ) -> list[int]:
         return self.order
 
 
@@ -84,6 +90,10 @@ def _write_parent(tmp_path: Path) -> Path:
         "first_line_recall@5": 1.0,
         "first_line_recall@10": 1.0,
     }
+    intervals: dict[str, object] = {}
+    baseline: dict[str, object] = {}
+    artifacts: list[dict[str, object]] = []
+    errors: list[str] = []
     manifest = {
         "schema_version": 1,
         "run_id": "parent",
@@ -100,10 +110,10 @@ def _write_parent(tmp_path: Path) -> Path:
         "python_version": "3.12.0",
         "usage": {"requests": 1, "input_tokens": 42, "output_tokens": 0, "cost_usd": 0.0},
         "metrics": parent_metrics,
-        "intervals": {},
-        "baseline": {},
-        "artifacts": [],
-        "errors": [],
+        "intervals": intervals,
+        "baseline": baseline,
+        "artifacts": artifacts,
+        "errors": errors,
     }
 
     (run_dir / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
@@ -245,7 +255,7 @@ def test_rerank_runner_supports_baseline(tmp_path: Path, kind: str) -> None:
         [0, 1, 2],
     ],
 )
-def test_rerank_runner_rejects_invalid_indices(tmp_path: Path, order) -> None:
+def test_rerank_runner_rejects_invalid_indices(tmp_path: Path, order: object) -> None:
     parent_dir = _write_parent(tmp_path)
     out_dir = tmp_path / "rerank-runs"
 

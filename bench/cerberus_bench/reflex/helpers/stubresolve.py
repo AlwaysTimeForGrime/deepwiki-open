@@ -128,17 +128,18 @@ def candidate_files(module: str, dist: str, roots: list[tuple[Path, bool]]) -> l
     return out
 
 
-def parse_file(path: Path):
+def parse_file(path: Path) -> ast.Module | None:
     """Parse one stub or source file."""
     try:
-        # pyrefly: ignore[missing-attribute]
         return ast.parse(path.read_text(encoding="utf-8", errors="replace"))
     except (OSError, SyntaxError, ValueError):
         return None
 
 
-# pyrefly: ignore[missing-attribute]
-def find_def(tree: ast.AST, qual: str):
+type _DefNode = ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef
+
+
+def find_def(tree: ast.AST, qual: str) -> tuple[_DefNode, bool] | None:
     """Walk ``Class#member``/``func`` segments to the defining AST node.
 
     Args:
@@ -151,14 +152,12 @@ def find_def(tree: ast.AST, qual: str):
     segments = [s for s in re.split(r"[#.]", qual) if s and s != "__init__"]  # pyrefly: ignore[internal-error]
     if not segments:
         return None
-    # pyrefly: ignore[missing-attribute]
     current: list[ast.AST] = list(ast.iter_child_nodes(tree))
-    node = None
+    node: _DefNode | None = None
     is_method = False
     for i, seg in enumerate(segments):  # pyrefly: ignore[internal-error]
-        found = None
+        found: _DefNode | None = None
         for child in current:
-            # pyrefly: ignore[missing-attribute]
             if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and child.name == seg:
                 found = child
                 break
@@ -166,18 +165,14 @@ def find_def(tree: ast.AST, qual: str):
             return None
         node = found
         is_method = (
-            # pyrefly: ignore[missing-attribute]
             isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
             and i > 0
         )
-        # pyrefly: ignore[missing-attribute]
         current = list(ast.iter_child_nodes(node)) if i < len(segments) - 1 else []
     return (node, is_method) if node is not None else None
 
 
-# pyrefly: ignore[missing-attribute]
 def signature_of(
-    # pyrefly: ignore[missing-attribute]
     node: ast.FunctionDef | ast.AsyncFunctionDef, is_method: bool
 ) -> dict[str, object]:
     """Extract signature properties from a function/method def node.
@@ -190,23 +185,22 @@ def signature_of(
     Returns:
         Property dict for the ExternalFunction node.
     """
-    a = node.args  # pyrefly: ignore[missing-attribute]
-    names = [x.arg for x in a.posonlyargs] + [x.arg for x in a.args]  # pyrefly: ignore[missing-attribute]
+    a = node.args
+    names = [x.arg for x in a.posonlyargs] + [x.arg for x in a.args]
     if is_method and names:
         names = names[1:]
     return {
         "params": names,
         "arity": len(names),
-        "n_defaults": len(a.defaults),  # pyrefly: ignore[missing-attribute]
-        "kwonly": [x.arg for x in a.kwonlyargs],  # pyrefly: ignore[missing-attribute]
-        "vararg": a.vararg is not None,  # pyrefly: ignore[missing-attribute]
-        "varkw": a.kwarg is not None,  # pyrefly: ignore[missing-attribute]
-        "posonly": len(a.posonlyargs),  # pyrefly: ignore[missing-attribute]
-        "returns": ast.unparse(node.returns) if node.returns else None,  # pyrefly: ignore[missing-attribute]
+        "n_defaults": len(a.defaults),
+        "kwonly": [x.arg for x in a.kwonlyargs],
+        "vararg": a.vararg is not None,
+        "varkw": a.kwarg is not None,
+        "posonly": len(a.posonlyargs),
+        "returns": ast.unparse(node.returns) if node.returns else None,
     }
 
 
-# pyrefly: ignore[missing-attribute]
 def class_signature(node: ast.ClassDef) -> dict[str, object]:
     """Extract base classes from a ``ast.ClassDef``.
 
@@ -217,9 +211,9 @@ def class_signature(node: ast.ClassDef) -> dict[str, object]:
         Property dict for the ExternalClass node.
     """
     bases = []
-    for b in node.bases:  # pyrefly: ignore[missing-attribute]
+    for b in node.bases:
         try:
-            bases.append(ast.unparse(b))  # pyrefly: ignore[missing-attribute]
+            bases.append(ast.unparse(b))
         except Exception:
             pass
     return {"bases": bases}
@@ -291,7 +285,7 @@ def resolve_stub_nodes(
             }
             # Label follows the resolved def, not the descriptor — a `().`
             # symbol can land on a ClassDef (constructor-callable).
-            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):  # pyrefly: ignore[missing-attribute]
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 props.update(signature_of(node, is_method))
                 label = "ExternalFunction"
             else:

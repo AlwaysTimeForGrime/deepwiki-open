@@ -117,7 +117,7 @@ class DeciderRunner:
         out_dir: Path,
         provider: str = "perplexity",
         model: str = "pplx-decider-v1.3",
-        mode: ScoringMode = "pointwise",
+        mode: ScoringMode | str = "pointwise",
         top_k: int = 100,
         pack_size: int = 25,
         min_score: float | None = None,
@@ -237,7 +237,6 @@ class DeciderRunner:
                 decisions_out=decisions_out,
             )
             metric_result = metric_helpers.evaluate_ranked_results_with_first_line(
-                # pyrefly: ignore[bad-argument-type]
                 bundle.queries, ranked, k_values=selected_k
             )
             metrics = metric_result.metrics

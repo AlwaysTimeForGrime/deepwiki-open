@@ -86,7 +86,10 @@ def main(
         by_label[str(n["label"])] += 1
     print(f"external symbols parsed: {len(parsed)}")
     print(f"nodes resolved: {len(nodes)}  {dict(by_label)}")
-    top_misses = sorted(misses.items(), key=lambda x: -x[1])[:8]  # pyrefly: ignore[implicit-any-lambda]
+    def _miss_count(item: tuple[str, int]) -> int:
+        return -item[1]
+
+    top_misses = sorted(misses.items(), key=_miss_count)[:8]
     print(f"misses: {sum(misses.values())}  top: {top_misses}")
     if not args.write:
         for q in list(nodes)[:8]:

@@ -25,7 +25,11 @@ def iter_python_files(
         if not include_tests and rel.name.startswith("test_"):
             continue
         files.append(path)
-    files.sort(key=lambda p: p.relative_to(resolved).as_posix())
+
+    def _rel_posix(path: Path) -> str:
+        return path.relative_to(resolved).as_posix()
+
+    files.sort(key=_rel_posix)
     return files
 
 
@@ -38,12 +42,10 @@ def parse_python_ast(
     path: Path,
     *,
     diagnostics: list[str] | None = None,
-    # pyrefly: ignore[missing-attribute]
 ) -> ast.Module | None:
     """Parse ``path`` into an ``ast.Module``, recording any IO/syntax error."""
     try:
         source = read_python_source(path)
-        # pyrefly: ignore[missing-attribute]
         return ast.parse(source, filename=str(path))
     except (OSError, SyntaxError, ValueError) as exc:
         if diagnostics is not None:
@@ -51,8 +53,7 @@ def parse_python_ast(
         return None
 
 
-# pyrefly: ignore[missing-attribute]
-def signature_of(node: ast.AST) -> str:
+def signature_of(node: ast.FunctionDef | ast.AsyncFunctionDef) -> str:
     """Return a ``name(args) -> return`` signature string for a function node.
 
     Args:
@@ -61,18 +62,14 @@ def signature_of(node: ast.AST) -> str:
     Returns:
         The unparsed signature, including the return annotation when present.
     """
-    # pyrefly: ignore[missing-attribute]
     args = ast.unparse(node.args)
     returns = (
-        # pyrefly: ignore[missing-attribute]
         f" -> {ast.unparse(node.returns)}" if getattr(node, "returns", None) else ""
     )
-    # pyrefly: ignore[missing-attribute]
     return f"{node.name}({args}){returns}"
 
 
-# pyrefly: ignore[implicit-any-type-argument]
-def collect_signatures(root: Path) -> list[dict]:
+def collect_signatures(root: Path) -> list[dict[str, Any]]:
     """Walk ``root`` for Python files and extract every function signature.
 
     Files under virtualenvs, ``__pycache__``, or ``_build`` directories are
@@ -91,16 +88,13 @@ def collect_signatures(root: Path) -> list[dict]:
         tree = parse_python_ast(path)
         if tree is None:
             continue
-        # pyrefly: ignore[missing-attribute]
         for node in ast.walk(tree):
-            # pyrefly: ignore[missing-attribute]
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 rows.append(
                     {
                         "path": path.as_posix(),
                         "line": node.lineno,
                         "signature": signature_of(node),
-                        # pyrefly: ignore[missing-attribute]
                         "docstring": (ast.get_docstring(node) or "")[:500],
                     }
                 )

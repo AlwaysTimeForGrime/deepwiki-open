@@ -7,8 +7,6 @@ import tempfile
 from pathlib import Path
 
 import click
-
-# pyrefly: ignore[missing-import]
 from cerberus_bench.tool_experiment import run_experiment
 
 
@@ -44,6 +42,6 @@ def register_experiment_command(cli: click.Group) -> None:
         if zoekt_indexer: executables["zoekt-index"] = zoekt_indexer
         try:
             report = run_experiment(repo, query_path, output, executables=executables, ast_cpu_percent=ast_cpu_percent)
-        except (ValueError, OSError, json.JSONDecodeError) as exc:
+        except (ValueError, OSError) as exc:
             raise click.ClickException(str(exc)) from exc
         click.echo(json.dumps({"report":str(output / "report.json"),"source_revision":report["source_revision"],"arms":len(report["arms"])}, sort_keys=True))

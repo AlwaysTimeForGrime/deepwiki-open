@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from .. import runio, stats
-from ..evaluators.purity import PurityEvaluator
+from ..evaluators.purity import PurityEvaluator, Tokenizer
 from ..models import Query, RankedResult, Usage
 
 DEFAULT_K_VALUES = (1, 5, 10)
@@ -54,7 +54,6 @@ class PurityRunner:
         ranked = _load_ranked(ranked_path)
         token_fn = _tokenizer(tokenizer)
 
-        # pyrefly: ignore[bad-argument-type]
         result, _ = PurityEvaluator(k_values=selected, tokenizer=token_fn).evaluate(
             queries, ranked
         )
@@ -218,10 +217,13 @@ def _load_ranked(path: Path) -> dict[str, list[RankedResult]]:
     return grouped
 
 
-def _tokenizer(name: str):
+def _split_whitespace(text: str) -> list[str]:
+    return text.split()
+
+
+def _tokenizer(name: str) -> Tokenizer:
     if name == "whitespace":
-        # pyrefly: ignore[implicit-any-lambda]
-        return lambda text: text.split()
+        return _split_whitespace
     import tiktoken
 
     encoder = tiktoken.get_encoding("cl100k_base")

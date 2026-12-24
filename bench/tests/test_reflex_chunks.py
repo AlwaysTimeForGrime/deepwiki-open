@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 import json
 import shutil
 from pathlib import Path
+from typing import override
 
 import pytest
 
@@ -182,6 +184,7 @@ def test_rechunk_reconciles_stale_keys_and_relinks(tmp_path: Path) -> None:
     # beta.py was untouched: its chunks survive rechunking.
     assert any(path == beta_posix for path, _index in remaining)
     meta = native2.meta["chunks"]
+    assert isinstance(meta, dict)
     assert meta["deleted"] > 0
     assert meta["files"] == 3
 
@@ -388,7 +391,9 @@ def test_delete_node_is_visible_to_later_ops_in_batch() -> None:
 class _StubStage(Stage):
     """Minimal stage returning a fixed result for runner validation tests."""
 
-    def __init__(self, name: str, result: StageResult, writes=()):
+    def __init__(
+        self, name: str, result: StageResult, writes: Iterable[WriteClaim] = ()
+    ) -> None:
         self.manifest = StageManifest(
             name=name,
             produces=frozenset({name}),
@@ -396,7 +401,8 @@ class _StubStage(Stage):
         )
         self._result = result
 
-    def run(self, graph, context: StageContext) -> StageResult:
+    @override
+    def run(self, graph: GraphView, context: StageContext) -> StageResult:
         return self._result
 
 

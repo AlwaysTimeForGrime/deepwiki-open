@@ -14,8 +14,8 @@ project-excludes = [
   "**/build/**",
   "**/dist/**",
   "**/out/**",
-  "**/tests/**",
   "**/data/**",
+  "**/tests/fixtures/**",
   "**/results/**",
   "**/guardian_results/**",
   "**/typings/**",
@@ -23,8 +23,8 @@ project-excludes = [
   "**/AppData/Local/uv/**",
 ]
 
-# Use the package parent so Pyrefly resolves the same module names as Python.
-search-path = ["../typings", "."]
+# Use the package parent (and tests root, matching pytest) so Pyrefly resolves the same module names as Python.
+search-path = ["../typings", ".", "tests"]
 recursion-overflow-handler = "break-with-placeholder"
 recursion-depth-limit = 25
 infer-param-types-from-docstring = true

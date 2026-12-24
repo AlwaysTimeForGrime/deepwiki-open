@@ -20,10 +20,11 @@ import json
 import os
 from collections import defaultdict
 from pathlib import Path
+from typing import Any
 
 from neo4j import GraphDatabase
 
-from ._neo4j import safe_cypher_ident
+from ._neo4j import QuerySession, safe_cypher_ident
 
 #: Maps Neo4j ``valueType`` names to GraphQL scalar names. ``LIST`` is resolved
 #: separately because the SDL type is built from the element type.
@@ -141,8 +142,7 @@ def scalar_and_nullable(
     return SCALAR.get(t), "NULL" not in types
 
 
-# pyrefly: ignore[implicit-any-parameter]
-def sample_list_element(session, label: str, key: str) -> str | None:
+def sample_list_element(session: QuerySession, label: str, key: str) -> str | None:
     """Sample the element ``valueType`` of a non-empty list property.
 
     Args:
@@ -165,8 +165,15 @@ def sample_list_element(session, label: str, key: str) -> str | None:
     return row["t"] if row else None
 
 
-# pyrefly: ignore[implicit-any-parameter]
-def read_graph(session):
+def read_graph(
+    session: QuerySession,
+) -> tuple[
+    dict[str, dict[str, tuple[str, bool]]],
+    list[dict[str, Any]],
+    dict[str, dict[str, tuple[str, bool]]],
+    list[str],
+    list[str],
+]:
     """Read node properties, relationships, and relationship properties.
 
     Args:
@@ -184,7 +191,8 @@ def read_graph(session):
     unmapped: list[str] = []
     for row in session.run("MATCH (n) UNWIND labels(n) AS label RETURN DISTINCT label"):
         label = safe_cypher_ident(str(row["label"]))
-        total = session.run(f"MATCH (n:`{label}`) RETURN count(n) AS t").single()["t"]
+        total_rec = session.run(f"MATCH (n:`{label}`) RETURN count(n) AS t").single()
+        total = int(total_rec["t"]) if total_rec is not None else 0
         if not total:
             continue
         for r in session.run(f"""
@@ -232,8 +240,11 @@ def read_graph(session):
     return node_props, relationships, rel_props, untyped, unmapped
 
 
-# pyrefly: ignore[implicit-any-parameter]
-def build_sdl(node_props, relationships, rel_props) -> str:
+def build_sdl(
+    node_props: dict[str, dict[str, tuple[str, bool]]],
+    relationships: list[dict[str, Any]],
+    rel_props: dict[str, dict[str, tuple[str, bool]]],
+) -> str:
     """Assemble the Data API SDL document from the collected graph data.
 
     Args:

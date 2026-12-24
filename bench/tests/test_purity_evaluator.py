@@ -85,6 +85,9 @@ def test_purity_evaluator_is_offline_and_supports_a_custom_tokenizer() -> None:
         )
     }
 
-    result, _ = PurityEvaluator(k_values=(1,), tokenizer=lambda text: text.split("|" )).evaluate([query], ranked)
+    def _pipe_split(text: str) -> list[str]:
+        return text.split("|")
+
+    result, _ = PurityEvaluator(k_values=(1,), tokenizer=_pipe_split).evaluate([query], ranked)
 
     assert result.metrics["token_purity@1"] == 1.0

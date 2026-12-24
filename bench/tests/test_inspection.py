@@ -1,5 +1,9 @@
+from collections.abc import Sequence
 import json
 from pathlib import Path
+from typing import Any
+
+import pytest
 
 import pytest
 
@@ -109,7 +113,10 @@ def _write_run(
 
     run_dir = tmp_path / "runs" / "20261126T000000Z-retrieval-repo"
     run_dir.mkdir(parents=True)
-    manifest = {
+    empty_dict: dict[str, object] = {}
+    empty_artifacts: list[dict[str, object]] = []
+    empty_errors: list[str] = []
+    manifest: dict[str, Any] = {
         "schema_version": 1,
         "run_id": run_dir.name,
         "recipe": "retrieval",
@@ -132,11 +139,11 @@ def _write_run(
         "config_digest": "0" * 64,
         "package_version": "0.1.0",
         "python_version": "3.14.9",
-        "usage": {},
-        "metrics": {},
-        "intervals": {},
-        "artifacts": [],
-        "errors": [],
+        "usage": dict(empty_dict),
+        "metrics": dict(empty_dict),
+        "intervals": dict(empty_dict),
+        "artifacts": empty_artifacts,
+        "errors": empty_errors,
     }
     write_json(run_dir / "manifest.json", manifest)
     write_jsonl(run_dir / "queries.jsonl", (query.model_dump(mode="json") for query in queries))
@@ -394,10 +401,10 @@ class FakeProvider:
     requests = 1
     input_tokens = 42
 
-    def embed_documents(self, texts) -> list[list[float]]:
+    def embed_documents(self, texts: Sequence[str]) -> list[list[float]]:
         return [[float(len(text) % 17 + 1), 1.0, 0.5] for text in texts]
 
-    def embed_queries(self, texts) -> list[list[float]]:
+    def embed_queries(self, texts: Sequence[str]) -> list[list[float]]:
         return [[float(len(text) % 17 + 1), 0.5, 1.0] for text in texts]
 
 

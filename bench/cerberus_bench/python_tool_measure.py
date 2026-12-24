@@ -18,8 +18,11 @@ from pathlib import Path
 from typing import Any
 
 INTERVAL_SECONDS = 0.01
+psutil: Any
 try:
-    import psutil
+    import psutil as _psutil
+
+    psutil = _psutil
 except ImportError:
     psutil = None
 
@@ -29,8 +32,7 @@ class _Sampler:
         self.pid = pid
         self.stop_event = threading.Event()
         self.thread = threading.Thread(target=self._sample, daemon=True)
-        # pyrefly: ignore[implicit-any-attribute]
-        self.maximum = None
+        self.maximum: int | None = None
         self.peaks: dict[int, int] = {}
         self.errors: set[str] = set()
         self.count = 0
@@ -39,9 +41,9 @@ class _Sampler:
         self.thread.start()
 
     def _sample(self) -> None:
+        assert psutil is not None
         while not self.stop_event.is_set():
             try:
-                # pyrefly: ignore[missing-attribute]
                 root = psutil.Process(self.pid)
                 processes = [root, *root.children(recursive=True)]
                 total = 0
@@ -54,18 +56,14 @@ class _Sampler:
                             self.peaks[process.pid] = max(
                                 self.peaks.get(process.pid, 0), peak
                             )
-                    # pyrefly: ignore[missing-attribute]
                     except psutil.NoSuchProcess:
                         continue
-                    # pyrefly: ignore[missing-attribute]
                     except (psutil.AccessDenied, OSError) as exc:
                         self.errors.add(f"pid {process.pid}: {exc}")
                 self.maximum = max(self.maximum or 0, total)
                 self.count += 1
-            # pyrefly: ignore[missing-attribute]
             except psutil.NoSuchProcess:
                 break
-            # pyrefly: ignore[missing-attribute]
             except (psutil.AccessDenied, OSError) as exc:
                 self.errors.add(str(exc))
             self.stop_event.wait(INTERVAL_SECONDS)
@@ -99,12 +97,9 @@ def _unavailable_memory(error: str) -> dict[str, Any]:
 
 class _Memory:
     def __init__(self, pid: int, tooling_python: str | Path | None) -> None:
-        # pyrefly: ignore[implicit-any-attribute]
-        self.sampler = None
-        # pyrefly: ignore[implicit-any-attribute]
-        self.helper = None
-        # pyrefly: ignore[implicit-any-attribute]
-        self.error = None
+        self.sampler: _Sampler | None = None
+        self.helper: subprocess.Popen[str] | None = None
+        self.error: str | None = None
         if psutil is not None:
             self.sampler = _Sampler(pid)
             self.sampler.start()
@@ -126,19 +121,17 @@ class _Memory:
                     text=True,
                     env=env,
                 )
-                # pyrefly: ignore[missing-attribute]
+                assert self.helper.stdout is not None
                 ready = self.helper.stdout.readline()
                 if ready.strip() != "ready":
                     _, err = self.helper.communicate(timeout=5)
                     self.error = f"memory sampler helper failed: {err or ready}"
-                    # pyrefly: ignore[implicit-any-attribute]
                     self.helper = None
             except (OSError, subprocess.SubprocessError) as exc:
                 self.error = f"memory sampler helper failed: {exc}"
                 if self.helper:
                     self.helper.kill()
                     self.helper.communicate()
-                    # pyrefly: ignore[implicit-any-attribute]
                     self.helper = None
         else:
             self.error = "psutil unavailable and no tooling interpreter supplied"
@@ -148,13 +141,12 @@ class _Memory:
             return self.sampler.finish()
         if self.helper:
             try:
-                # pyrefly: ignore[missing-attribute]
+                assert self.helper.stdin is not None
+                assert self.helper.stdout is not None
+                assert self.helper.stderr is not None
                 self.helper.stdin.write("stop\n")
-                # pyrefly: ignore[missing-attribute]
                 self.helper.stdin.flush()
-                # pyrefly: ignore[missing-attribute]
                 line = self.helper.stdout.readline()
-                # pyrefly: ignore[missing-attribute]
                 err = self.helper.stderr.read()
                 self.helper.wait(timeout=5)
                 if self.helper.returncode:
@@ -268,8 +260,7 @@ def measure_command(
     }
 
 
-# pyrefly: ignore[implicit-any-type-argument]
-def _reader(stream: Any, destination: queue.Queue) -> None:
+def _reader(stream: Any, destination: queue.Queue[str | None]) -> None:
     try:
         for line in stream:
             destination.put(line)
@@ -367,27 +358,29 @@ def measure_jsonl(
             errors="replace",
             bufsize=1,
         )
-        # pyrefly: ignore[implicit-any-type-argument]
-        responses: queue.Queue = queue.Queue()
+        responses: queue.Queue[str | None] = queue.Queue()
         threading.Thread(
             target=_reader, args=(process.stdout, responses), daemon=True
         ).start()
+
+        def _drain_stderr() -> None:
+            if process.stderr is not None:
+                stderr_lines.extend(process.stderr)
+
         stderr_thread = threading.Thread(
-            # pyrefly: ignore[bad-argument-type]
-            target=lambda: stderr_lines.extend(process.stderr), daemon=True
+            target=_drain_stderr, daemon=True
         )
         stderr_thread.start()
 
         def exchange(item: Any, measured: bool) -> dict[str, Any]:
+            assert process is not None and process.stdin is not None
             memory = _Memory(process.pid, tooling_python) if measured else None
             start = time.perf_counter()
             raw = ""
             response = None
             error = None
             try:
-                # pyrefly: ignore[missing-attribute]
                 process.stdin.write(json.dumps(item, ensure_ascii=False) + "\n")
-                # pyrefly: ignore[missing-attribute]
                 process.stdin.flush()
                 raw = responses.get(timeout=timeout)
                 if raw is None:
@@ -438,8 +431,7 @@ def measure_jsonl(
                 if sample["status"] != "available":
                     break
     except OSError as exc:
-        # pyrefly: ignore[implicit-any-empty-container]
-        prime = {"status": "unavailable", "error": str(exc), "samples": []}
+        prime: dict[str, Any] = {"status": "unavailable", "error": str(exc), "samples": []}
     finally:
         if process:
             if process.stdin:

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Any
 
 import pytest
 from cerberus_bench.python_tool_experiment import (
@@ -22,8 +23,8 @@ from cerberus_bench.python_tool_experiment import (
 )
 
 
-def _edge(caller: str, callee: str, site: str) -> dict:
-    def anchor(path: str, line: int) -> dict:
+def _edge(caller: str, callee: str, site: str) -> dict[str, Any]:
+    def anchor(path: str, line: int) -> dict[str, object]:
         return {
             "path": path,
             "line": line,
@@ -116,7 +117,7 @@ def test_reference_scores_are_separate_and_require_complete_results() -> None:
 
 def test_operation_coverage_keeps_unsupported_operations_separate() -> None:
     reference = {"path": "m.py", "line": 1, "column": 1, "end_line": 1, "end_column": 4}
-    gold = {"references": [reference], "edges": []}
+    gold: dict[str, Any] = {"references": [reference], "edges": []}
     result = {"status": "available", "complete": True, "references": [reference]}
     lexical = score_operation("zoekt.find", result, gold)
     assert lexical["reference_scoring"]["status"] == "unsupported"
@@ -126,8 +127,8 @@ def test_operation_coverage_keeps_unsupported_operations_separate() -> None:
 
 
 def test_scip_matched_condition_needs_both_environment_checks() -> None:
-    gold = {"references": [], "edges": []}
-    mismatch = {
+    gold: dict[str, Any] = {"references": [], "edges": []}
+    mismatch: dict[str, Any] = {
         "status": "available",
         "complete": True,
         "references": [],
@@ -156,14 +157,14 @@ def test_scip_matched_condition_needs_both_environment_checks() -> None:
 
 def test_incomplete_reference_gold_and_inferred_only_edges_are_not_scored() -> None:
     reference = {"path": "m.py", "line": 1, "column": 1, "end_line": 1, "end_column": 4}
-    result = {
+    result: dict[str, Any] = {
         "status": "available",
         "complete": True,
         "references": [reference],
         "edge_kind": "native-complete",
         "edges": [],
     }
-    gold = {
+    gold: dict[str, Any] = {
         "references": [reference],
         "references_complete": False,
         "edges": [],
@@ -234,7 +235,7 @@ def test_typed_receiver_targets_use_separate_static_score_group() -> None:
 
 
 def test_outgoing_call_edges_are_not_false_positives() -> None:
-    def anchor(line: int) -> dict:
+    def anchor(line: int) -> dict[str, object]:
         return {
             "path": "m.py",
             "line": line,
@@ -243,10 +244,10 @@ def test_outgoing_call_edges_are_not_false_positives() -> None:
             "end_column": 9,
         }
 
-    incoming = {"caller": anchor(1), "callee": anchor(2), "site": anchor(3)}
-    outgoing = {"caller": anchor(2), "callee": anchor(4), "site": anchor(3)}
+    incoming: dict[str, Any] = {"caller": anchor(1), "callee": anchor(2), "site": anchor(3)}
+    outgoing: dict[str, Any] = {"caller": anchor(2), "callee": anchor(4), "site": anchor(3)}
     gold = [incoming]
-    result = {
+    result: dict[str, Any] = {
         "status": "available",
         "complete": True,
         "edge_kind": "native-complete",
@@ -263,7 +264,7 @@ def test_missing_completeness_flags_are_gold_incomplete() -> None:
         "end_line": 4,
         "end_column": 11,
     }
-    result = {
+    result: dict[str, Any] = {
         "status": "available",
         "complete": True,
         "references": [reference],
@@ -278,28 +279,36 @@ def test_missing_completeness_flags_are_gold_incomplete() -> None:
 
 
 def test_independence_counts_root_producers_and_retains_unknown() -> None:
-    result = independent_roots(
-        ["codemap", "ast", "tree"], {"codemap": ["ast"], "ast": [], "tree": []}
-    )
+    root_deps: dict[str, list[str] | None] = {
+        "codemap": ["ast"],
+        "ast": [],
+        "tree": [],
+    }
+    result = independent_roots(["codemap", "ast", "tree"], root_deps)
     assert result == {
         "roots": ["ast", "tree"],
         "unknown": [],
         "independence_verified": True,
     }
-    unknown = independent_roots(["scip", "mystery"], {"scip": [], "mystery": None})
+    unknown_deps: dict[str, list[str] | None] = {"scip": [], "mystery": None}
+    unknown = independent_roots(["scip", "mystery"], unknown_deps)
     assert unknown["roots"] == ["scip"] and unknown["independence_verified"] is False
 
 
 def test_corroboration_counts_dependencies_as_one_root() -> None:
     edge = _edge("caller", "callee", "site")
     edge["classification"] = "unconditional_direct"
-    result = {
+    result: dict[str, Any] = {
         "status": "available",
         "complete": True,
         "edge_kind": "native-complete",
         "edges": [edge],
     }
-    dependencies = {"ast-grep": [], "codemap": ["ast-grep"], "tree-sitter": []}
+    dependencies: dict[str, list[str] | None] = {
+        "ast-grep": [],
+        "codemap": ["ast-grep"],
+        "tree-sitter": [],
+    }
     dependent = edge_corroboration(
         [edge], {"ast-grep.references": result, "codemap.find": result}, dependencies
     )
@@ -390,12 +399,12 @@ def test_manifest_rejects_source_digest_mismatch(tmp_path: Path) -> None:
 
 
 def test_interpreter_descriptor_hashes_canonical_environment(
-    tmp_path: Path, monkeypatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     interpreter = tmp_path / "python.exe"
     interpreter.write_bytes(b"isolated interpreter")
 
-    def fake_run(*args, **kwargs):
+    def fake_run(*args: object, **kwargs: object) -> object:
         return type(
             "Completed",
             (),
@@ -417,7 +426,9 @@ def test_interpreter_descriptor_hashes_canonical_environment(
     assert descriptor["digest"] == canonical_digest(without_digest)
 
 
-def test_tooling_setup_reuses_verified_bindings(tmp_path: Path, monkeypatch) -> None:
+def test_tooling_setup_reuses_verified_bindings(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     from cerberus_bench.python_tool_experiment import (
         SCIP_SCHEMA_REVISION,
         file_digest,
@@ -440,9 +451,11 @@ def test_tooling_setup_reuses_verified_bindings(tmp_path: Path, monkeypatch) -> 
         "schema_sha256": file_digest(schema),
     }
     (tmp_path / "tooling-setup.json").write_text(json.dumps(expected), encoding="utf-8")
-    monkeypatch.setattr(
-        "subprocess.run", lambda *args, **kwargs: pytest.fail("setup should be reused")
-    )
+
+    def _fail_subprocess(*_args: object, **_kwargs: object) -> None:
+        pytest.fail("setup should be reused")
+
+    monkeypatch.setattr("subprocess.run", _fail_subprocess)
     actual_python, actual_setup = prepare_tooling(tmp_path, bindings)
     assert actual_python == python
     assert actual_setup == expected

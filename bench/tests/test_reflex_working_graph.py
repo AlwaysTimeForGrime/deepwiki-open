@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 import hashlib
 import json
 import os
 import threading
 from pathlib import Path
+from typing import override
 
 import pytest
 
@@ -27,7 +29,9 @@ from cerberus_bench.reflex.model.graph.canonical import normalize_view
 from cerberus_bench.reflex.model.graph.changes import SetProp, UpsertEdge, UpsertNode
 from cerberus_bench.reflex.model.graph.records import (
     Edge,
+    EdgeKey,
     Node,
+    NodeKey,
     file_key,
     repo_key,
     symbol_key,
@@ -37,7 +41,7 @@ from cerberus_bench.reflex.model.graph.snapshot import (
     SnapshotRef,
     SnapshotTarget,
 )
-from cerberus_bench.reflex.model.graph.revision import revision_from_nodes
+from cerberus_bench.reflex.model.graph.revision import GraphRevision, revision_from_nodes
 from cerberus_bench.reflex.model.pipeline.stage import (
     StageContext,
     StageManifest,
@@ -58,18 +62,23 @@ from test_reflex_pilot_local import FIXTURE, make_index
 
 
 class _Stage(Stage):
-    def __init__(self, manifest: StageManifest, body) -> None:
+    def __init__(
+        self,
+        manifest: StageManifest,
+        body: Callable[[GraphView, StageContext], StageResult],
+    ) -> None:
         self.manifest = manifest
         self.body = body
         self.calls = 0
 
-    def run(self, graph, context):
+    @override
+    def run(self, graph: GraphView, context: StageContext) -> StageResult:
         self.calls += 1
         return self.body(graph, context)
 
 
-def _node(name: str, line: int = 1) -> tuple[tuple, UpsertNode]:
-    key = ("Function", name, "/repo/a.py", line, 1)
+def _node(name: str, line: int = 1) -> tuple[NodeKey, UpsertNode]:
+    key: NodeKey = ("Function", name, "/repo/a.py", line, 1)
     return key, UpsertNode(
         key,
         frozenset({"Function"}),
@@ -82,7 +91,7 @@ def _node(name: str, line: int = 1) -> tuple[tuple, UpsertNode]:
     )
 
 
-def _base_graph() -> tuple[GraphView, tuple]:
+def _base_graph() -> tuple[GraphView, NodeKey]:
     key, op = _node("base")
     return GraphView.empty().apply(op), key
 
@@ -96,10 +105,10 @@ def test_stages_get_stable_input_and_sequential_stages_see_prior_changes() -> No
     base_norm = normalize_view(base)
     context = StageContext(root=Path("/repo"))
 
-    observed: dict[str, set] = {}
+    observed: dict[str, set[NodeKey]] = {}
     new_key, new_op = _node("added", 2)
 
-    def first(graph, _ctx):
+    def first(graph: GraphView, _ctx: StageContext) -> StageResult:
         observed["first"] = set(graph.nodes())
         assert normalize_view(graph) == base_norm
         return StageResult(
@@ -107,7 +116,7 @@ def test_stages_get_stable_input_and_sequential_stages_see_prior_changes() -> No
             meta={"stage.a": {"ok": True}},
         )
 
-    def second(graph, _ctx):
+    def second(graph: GraphView, _ctx: StageContext) -> StageResult:
         observed["second"] = set(graph.nodes())
         assert new_key in graph.nodes()
         assert graph.nodes()[base_key].props["stage_a"] is True
@@ -123,7 +132,10 @@ def test_stages_get_stable_input_and_sequential_stages_see_prior_changes() -> No
                 needs=frozenset({"seed"}),
                 produces=frozenset({"a"}),
                 writes=frozenset(
-                    {WriteClaim.for_node("Function"), WriteClaim("prop", {"Function"}, "stage_a")}
+                    {
+                        WriteClaim.for_node("Function"),
+                        WriteClaim("prop", frozenset({"Function"}), "stage_a"),
+                    }
                 ),
                 meta_keys=frozenset({"stage.a"}),
             ),
@@ -134,7 +146,9 @@ def test_stages_get_stable_input_and_sequential_stages_see_prior_changes() -> No
                 name="b",
                 needs=frozenset({"a"}),
                 produces=frozenset({"b"}),
-                writes=frozenset({WriteClaim("prop", {"Function"}, "stage_b")}),
+                writes=frozenset(
+                    {WriteClaim("prop", frozenset({"Function"}), "stage_b")}
+                ),
                 meta_keys=frozenset({"stage.b"}),
             ),
             second,
@@ -161,17 +175,17 @@ def test_parallel_stages_share_input_and_merge_in_declared_order() -> None:
     context = StageContext(root=Path("/repo"))
     barrier = threading.Barrier(2)
     first_done = threading.Event()
-    seen: dict[str, set] = {}
+    seen: dict[str, set[NodeKey]] = {}
     key_a, op_a = _node("part_a", 3)
     key_b, op_b = _node("part_b", 4)
 
-    def stage_a(graph, _ctx):
+    def stage_a(graph: GraphView, _ctx: StageContext) -> StageResult:
         barrier.wait(timeout=10)
         seen["a"] = set(graph.nodes())
         assert first_done.wait(timeout=10)
         return StageResult(ops=(op_a,), meta={"stage.a": 1})
 
-    def stage_b(graph, _ctx):
+    def stage_b(graph: GraphView, _ctx: StageContext) -> StageResult:
         barrier.wait(timeout=10)
         seen["b"] = set(graph.nodes())
         first_done.set()
@@ -216,6 +230,10 @@ def test_undeclared_metadata_is_rejected_without_changing_input() -> None:
     base, _base_key = _base_graph()
     before = normalize_view(base)
     key, op = _node("declared", 2)
+
+    def _bad_body(_g: GraphView, _c: StageContext) -> StageResult:
+        return StageResult(ops=(op,), meta={"stage.ok": 1, "stage.extra": 2})
+
     stage = _Stage(
         StageManifest(
             name="bad",
@@ -223,7 +241,7 @@ def test_undeclared_metadata_is_rejected_without_changing_input() -> None:
             produces=frozenset({"bad"}),
             meta_keys=frozenset({"stage.ok"}),
         ),
-        lambda _g, _c: StageResult(ops=(op,), meta={"stage.ok": 1, "stage.extra": 2}),
+        _bad_body,
     )
 
     with pytest.raises(ValueError, match="undeclared metadata"):
@@ -238,13 +256,17 @@ def test_undeclared_metadata_is_rejected_without_changing_input() -> None:
 
 def test_duplicate_metadata_ownership_rejected_in_both_modes() -> None:
     base, _base_key = _base_graph()
+
+    def _shared_body(_g: GraphView, _c: StageContext) -> StageResult:
+        return StageResult(meta={"shared": 1})
+
     first = _Stage(
         StageManifest(name="first", meta_keys=frozenset({"shared"})),
-        lambda _g, _c: StageResult(meta={"shared": 1}),
+        _shared_body,
     )
     second = _Stage(
         StageManifest(name="second", meta_keys=frozenset({"shared"})),
-        lambda _g, _c: StageResult(meta={"shared": 1}),
+        _shared_body,
     )
     for runner in (run_sequential, run_parallel):
         with pytest.raises(ValueError, match="duplicate metadata ownership"):
@@ -258,8 +280,8 @@ def test_parallel_requires_inputs_and_rejects_declared_write_conflicts() -> None
     context = StageContext(root=Path("/repo"))
     called = {"left": 0, "right": 0}
 
-    def body(name):
-        def run(_g, _c):
+    def body(name: str) -> Callable[[GraphView, StageContext], StageResult]:
+        def run(_g: GraphView, _c: StageContext) -> StageResult:
             called[name] += 1
             return StageResult(meta={name: 1})
 
@@ -280,7 +302,7 @@ def test_parallel_requires_inputs_and_rejects_declared_write_conflicts() -> None
             name="right",
             needs=frozenset({"seed"}),
             produces=frozenset({"right"}),
-            writes=frozenset({WriteClaim("edge", "CALLS")}),
+            writes=frozenset({WriteClaim("edge", frozenset({"CALLS"}))}),
             meta_keys=frozenset({"right"}),
         ),
         body("right"),
@@ -323,11 +345,11 @@ def test_failed_parallel_stage_leaves_input_graph_and_metadata_untouched() -> No
     good_done = threading.Event()
     key, op = _node("should_not_appear", 5)
 
-    def good(_g, _c):
+    def good(_g: GraphView, _c: StageContext) -> StageResult:
         good_done.set()
         return StageResult(ops=(op,), meta={"stage.good": 1})
 
-    def bad(_g, _c):
+    def bad(_g: GraphView, _c: StageContext) -> StageResult:
         assert good_done.wait(timeout=10)
         raise RuntimeError("parallel stage exploded")
 
@@ -366,7 +388,7 @@ def test_nested_manifest_rollup_computes_needs_and_union_metadata() -> None:
         name="a",
         needs=frozenset({"seed"}),
         produces=frozenset({"a"}),
-        writes=frozenset({WriteClaim("prop", {"Function"}, "end_line")}),
+        writes=frozenset({WriteClaim("prop", frozenset({"Function"}), "end_line")}),
         meta_keys=frozenset({"a"}),
     )
     leaf_b = StageManifest(
@@ -380,7 +402,10 @@ def test_nested_manifest_rollup_computes_needs_and_union_metadata() -> None:
     assert seq.needs == frozenset({"seed", "scip_index"})
     assert seq.produces == frozenset({"a", "b"})
     assert seq.writes == frozenset(
-        {WriteClaim("prop", {"Function"}, "end_line"), WriteClaim.for_edge("CALLS")}
+        {
+            WriteClaim("prop", frozenset({"Function"}), "end_line"),
+            WriteClaim.for_edge("CALLS"),
+        }
     )
     assert seq.meta_keys == frozenset({"a", "b"})
 
@@ -431,7 +456,7 @@ def _snapshot(revision: str = "rev-1") -> GraphSnapshot:
     path = f"{root}/a.py"
     file_node_key = file_key(path)
     fn = symbol_key("Function", "helper", path, 1, 1)
-    nodes = {
+    nodes: dict[NodeKey, Node] = {
         repo: Node(frozenset({"Repository"}), {"path": root, "name": "repo", "is_dependency": False}),
         file_node_key: Node(
             frozenset({"File"}),
@@ -465,7 +490,7 @@ def _snapshot(revision: str = "rev-1") -> GraphSnapshot:
             },
         ),
     }
-    edges = {
+    edges: dict[EdgeKey, Edge] = {
         ("CONTAINS", repo, file_node_key): Edge("CONTAINS", repo, file_node_key, {}),
         ("CONTAINS", file_node_key, fn): Edge("CONTAINS", file_node_key, fn, {}),
     }
@@ -532,7 +557,7 @@ def test_stale_reference_cannot_open_replacement(tmp_path: Path) -> None:
 
 
 def test_publish_reference_identifies_own_artifact_during_replace_race(
-    tmp_path: Path, monkeypatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     store = RelateStore()
     target = tmp_path / "graph.rl"
@@ -548,7 +573,7 @@ def test_publish_reference_identifies_own_artifact_during_replace_race(
     captured: dict[str, bytes] = {}
     raced = {"count": 0}
 
-    def racing_replace(src, dst):
+    def racing_replace(src: str | os.PathLike[str], dst: str | os.PathLike[str]) -> None:
         dst_path = Path(dst)
         if dst_path == target:
             captured["first_artifact"] = Path(src).read_bytes()
@@ -581,7 +606,7 @@ def test_publication_failure_preserves_existing_target_and_reference(tmp_path: P
     repo = repo_key(root)
     broken_nodes = dict(good.nodes)
     broken_edges = dict(good.edges)
-    missing = ("Function", "missing", f"{root}/missing.py", 1, 1)
+    missing: NodeKey = ("Function", "missing", f"{root}/missing.py", 1, 1)
     start = symbol_key("Function", "helper", f"{root}/a.py", 1, 1)
     broken_edges[("CALLS", start, missing)] = Edge("CALLS", start, missing, {})
     broken = GraphSnapshot(
@@ -606,12 +631,14 @@ class _RecordingStore(GraphStore):
         self.published: list[tuple[GraphSnapshot, SnapshotTarget]] = []
         self.refs: list[SnapshotRef] = []
 
+    @override
     def publish(self, snapshot: GraphSnapshot, target: SnapshotTarget) -> SnapshotRef:
         self.published.append((snapshot, target))
         ref = self.inner.publish(snapshot, target)
         self.refs.append(ref)
         return ref
 
+    @override
     def open(self, reference: SnapshotRef) -> GraphReader:
         return self.inner.open(reference)
 
@@ -673,7 +700,8 @@ def test_evidence_binding_rejects_unstamped_snapshot_before_binding() -> None:
         bind_evidence(unstamped, "rev-1", source, batch)
 
     class _UnstampedReader(GraphView):
-        def base_revision(self):
+        @override
+        def base_revision(self) -> GraphRevision | None:
             return None
 
     reader = _UnstampedReader.from_records({}, {})
@@ -686,6 +714,7 @@ def test_stamped_store_reader_satisfies_evidence_base_revision_precondition(
 ) -> None:
     store = RelateStore()
     snapshot = _snapshot("rev-1")
+    assert snapshot.base_revision is not None
     reader = store.open(store.publish(snapshot, SnapshotTarget(tmp_path / "graph.rl")))
     source = SourceSnapshot(
         project="fixture",

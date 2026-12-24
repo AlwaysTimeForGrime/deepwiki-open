@@ -47,6 +47,14 @@ _CONTEXT_PROPS = (
 )
 
 
+def _fn_sort_key(item: dict[str, Any]) -> tuple[Any, Any]:
+    return (item["line"], item["name"])
+
+
+def _line_sort_key(item: dict[str, Any]) -> Any:
+    return item["line"]
+
+
 class DeriveContext(Stage):
     """Port of ``context.main --write`` as a graph-native stage."""
 
@@ -153,8 +161,7 @@ class DeriveContext(Stage):
                 }
             )
         for items in linked.values():
-            # pyrefly: ignore[implicit-any-lambda]
-            items.sort(key=lambda f: (f["line"], f["name"]))
+            items.sort(key=_fn_sort_key)
 
         # Enclosing classes: graph-wide, grouped by file path.
         classes: dict[Any, list[dict[str, Any]]] = {}
@@ -210,16 +217,14 @@ class DeriveContext(Stage):
                     f for f in fns if c["start"] <= f["line"] <= c["end"]
                 ]
                 outer = [f for f in fns if f["line"] < c["start"]]
-                # pyrefly: ignore[implicit-any-lambda]
-                outer.sort(key=lambda f: f["line"])
+                outer.sort(key=_line_sort_key)
 
                 cls = [
                     k
                     for k in classes.get(path, [])
                     if k["line"] <= c["start"] and k["end"] >= c["end"]
                 ]
-                # pyrefly: ignore[implicit-any-lambda]
-                cls.sort(key=lambda k: k["line"])
+                cls.sort(key=_line_sort_key)
 
                 scope = ""
                 if cls:

@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable, Sequence
 import hashlib
 import json
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any, cast
 
 import pytest
 
@@ -20,7 +22,7 @@ from cerberus_bench.reflex.adapters.relate.store import RelateStore
 from cerberus_bench.reflex.adapters.scip.decode import PyreflyScipDecoder
 from cerberus_bench.reflex.comparison import pinned_comparison_inputs
 from cerberus_bench.reflex.lsp_script import ScriptedLsp
-from cerberus_bench.reflex.model.graph.snapshot import GraphSnapshot, SnapshotTarget
+from cerberus_bench.reflex.model.graph.snapshot import GraphSnapshot, SnapshotRef, SnapshotTarget
 from test_reflex_pilot_local import FIXTURE
 
 WORKLOAD = Path(__file__).parent / "fixtures" / "reflex_comparison_workload"
@@ -29,14 +31,17 @@ ROOT = FIXTURE.resolve()
 FINGERPRINT = "fd2e959f44b9f75c03f08f1a28e4296dad57c6fa695409490660de93c90b95e3"
 
 
-def _build_published_base(out_dir: Path) -> tuple[Path, object, str]:
+def _build_published_base(out_dir: Path) -> tuple[Path, SnapshotRef, str]:
     inputs = pinned_comparison_inputs(
         WORKLOAD, ROOT, out_dir / "inputs", decoder=PyreflyScipDecoder()
     )
+    def _lsp_factory() -> ScriptedLsp:
+        return ScriptedLsp(inputs.lsp_script)
+
     view, _ = pipeline.rebuild(
         inputs.root,
         inputs.index,
-        lambda: ScriptedLsp(inputs.lsp_script),
+        _lsp_factory,
         parallel=False,
     )
     stamped, revision = pipeline.stamp_revision(view, inputs.root)
@@ -47,12 +52,14 @@ def _build_published_base(out_dir: Path) -> tuple[Path, object, str]:
 
 
 @pytest.fixture(scope="module")
-def published_base(tmp_path_factory, replay_typeshed):
+def published_base(
+    tmp_path_factory: pytest.TempPathFactory, replay_typeshed: None
+) -> tuple[Path, SnapshotRef, str]:
     out_dir = tmp_path_factory.mktemp("slice4-base")
     return _build_published_base(out_dir)
 
 
-def _trace_artifact() -> dict:
+def _trace_artifact() -> dict[str, Any]:
     return {
         "revision": REVISION,
         "rows": [
@@ -85,7 +92,9 @@ def _trace_artifact() -> dict:
 
 
 def test_baseline_evidence_enrichment_matches_recorded_fixture(
-    published_base, tmp_path, capsys
+    published_base: tuple[Path, Any, str],
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     from cerberus_bench.reflex import evidence  # noqa: F401 - importability forwarder
 
@@ -180,11 +189,14 @@ def test_baseline_evidence_enrichment_matches_recorded_fixture(
         "runtime_status": "unresolved",
         "unresolved_count": 1,
     }
-    assert json.loads(evidence_node.props["payload"]) == _trace_artifact()
+    assert json.loads(str(evidence_node.props["payload"])) == _trace_artifact()
 
 
 def test_baseline_semantic_index_and_query_match_recorded_results(
-    published_base, tmp_path, monkeypatch, capsys
+    published_base: tuple[Path, Any, str],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     base, _, _ = published_base
     trace = tmp_path / "trace.json"
@@ -199,17 +211,21 @@ def test_baseline_semantic_index_and_query_match_recorded_results(
         provider = "fixture"
         model = "fixture-1"
 
-        def embed_documents(self, documents):
-            return [[1.0, float(i)] for i, _ in enumerate(documents)]
+        def embed_documents(self, texts: Sequence[str]) -> list[list[float]]:
+            return [[1.0, float(i)] for i, _ in enumerate(texts)]
 
-        def embed_document_groups(self, groups):
+        def embed_document_groups(
+            self, groups: Sequence[Sequence[str]]
+        ) -> list[list[float]]:
             return self.embed_documents([text for group in groups for text in group])
 
-        def embed_queries(self, queries):
-            return [[1.0, 0.0] for _ in queries]
+        def embed_queries(self, texts: Sequence[str]) -> list[list[float]]:
+            return [[1.0, 0.0] for _ in texts]
 
     class Reranker:
-        def rank(self, query, candidates, *, top_k):
+        def rank(
+            self, query: str, candidates: Sequence[str], *, top_k: int
+        ) -> list[int]:
             return list(reversed(range(top_k)))
 
     store = RelateStore()
@@ -245,12 +261,18 @@ def test_baseline_semantic_index_and_query_match_recorded_results(
     )
     assert reranked == hits[::-1]
 
+    def _embedder_factory(*_args: object, **_kwargs: object) -> Embedder:
+        return Embedder()
+
+    def _reranker_factory(_model: str) -> Reranker:
+        return Reranker()
+
     monkeypatch.setattr(
         retrieval_cli,
         "build_embedding_provider",
-        lambda *args, **kwargs: Embedder(),
+        _embedder_factory,
     )
-    monkeypatch.setattr(retrieval_cli, "LiveReranker", lambda _: Reranker())
+    monkeypatch.setattr(retrieval_cli, "LiveReranker", _reranker_factory)
     rc = retrieval_cli.main(
         [
             "query",
@@ -272,7 +294,7 @@ def test_baseline_semantic_index_and_query_match_recorded_results(
     monkeypatch.setattr(
         retrieval_cli,
         "build_embedding_provider",
-        lambda *args, **kwargs: Embedder(),
+        _embedder_factory,
     )
     rc = retrieval_cli.main(
         [
@@ -296,7 +318,7 @@ def test_baseline_semantic_index_and_query_match_recorded_results(
 
 
 def test_baseline_documented_module_commands_are_forwarders(
-    published_base, tmp_path
+    published_base: tuple[Path, Any, str], tmp_path: Path
 ) -> None:
     base, _, _ = published_base
     for module in ("evidence", "retrieval"):

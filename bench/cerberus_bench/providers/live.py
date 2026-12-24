@@ -8,8 +8,6 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 from typing import Protocol, TypeAlias, runtime_checkable
-
-# pyrefly: ignore[missing-import]
 from cerberus_bench.cost import Quote, budget_guard, quote_texts
 
 from .base import EmbeddingBatch, RankingOrder

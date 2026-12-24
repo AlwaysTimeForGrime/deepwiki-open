@@ -20,13 +20,13 @@ import argparse
 import ast
 import json
 import os
+from collections.abc import Sequence
 from pathlib import Path
+from typing import Any
 
 from neo4j import Driver, GraphDatabase
 from neo4j_graphrag.embeddings.base import Embedder
 from neo4j_graphrag.retrievers import HybridRetriever, VectorRetriever
-
-# pyrefly: ignore[missing-import]
 from cerberus_bench.providers.live_transports import (
     LiveReranker,
     build_embedding_provider,
@@ -116,8 +116,7 @@ class ProviderEmbedder(Embedder):
         return list(self._provider.embed_queries([text])[0])
 
 
-# pyrefly: ignore[implicit-any-parameter, implicit-any-type-argument]
-def _data(item) -> dict:
+def _data(item: Any) -> dict[str, Any]:
     """Extract a metadata dictionary from a retrieved chunk item.
 
     Handles content stored as a dict, a stringified dict literal, or plain
@@ -134,7 +133,6 @@ def _data(item) -> dict:
         return content
     if isinstance(content, str):
         try:
-            # pyrefly: ignore[missing-attribute]
             parsed = ast.literal_eval(content)
             if isinstance(parsed, dict):
                 return parsed
@@ -143,16 +141,14 @@ def _data(item) -> dict:
     return item.metadata or {}
 
 
-# pyrefly: ignore[implicit-any-parameter, implicit-any-type-argument]
-def _candidate_text(data: dict) -> str:
+def _candidate_text(data: dict[str, Any]) -> str:
     """Build the reranker document from chunk metadata: context prefix plus text."""
     text = str(data.get("text") or "")
     context = str(data.get("context") or "")
     return f"{context}\n\n{text}" if context else text
 
 
-# pyrefly: ignore[implicit-any-parameter, implicit-any-type-argument]
-def hit(item, query: dict) -> bool:
+def hit(item: Any, query: dict[str, Any]) -> bool:
     """Determine whether a retrieved item matches the gold span of a query.
 
     A hit requires the item's file path to match the query file (anchored on a
@@ -181,8 +177,9 @@ def hit(item, query: dict) -> bool:
     )
 
 
-# pyrefly: ignore[implicit-any-parameter]
-def hits_at(results_by_query, questions, k: int) -> list[float]:
+def hits_at(
+    results_by_query: Sequence[Any], questions: Sequence[dict[str, Any]], k: int
+) -> list[float]:
     """Compute per-question recall@k indicators.
 
     Args:
@@ -287,8 +284,9 @@ def main() -> int:
 
     reranker = LiveReranker(model=args.rerank) if args.rerank else None
 
-    # pyrefly: ignore[implicit-any-empty-container]
-    vector_results, hybrid_results, rerank_results = [], [], []
+    vector_results: list[Any] = []
+    hybrid_results: list[Any] = []
+    rerank_results: list[Any] = []
     for i, query in enumerate(questions, 1):
         text = query["query"]
         safe = " ".join(ch if ch.isalnum() or ch.isspace() else " " for ch in text)

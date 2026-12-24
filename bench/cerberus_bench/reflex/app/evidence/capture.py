@@ -6,6 +6,7 @@ import hashlib
 import json
 import sys
 from collections.abc import Mapping, Sequence
+from operator import itemgetter
 from pathlib import Path
 from typing import Any
 
@@ -37,7 +38,7 @@ def manifest_fingerprint(entries: list[dict[str, Any]]) -> str:
             }
             for entry in entries
         ),
-        key=lambda entry: entry["path"],
+        key=itemgetter("path"),
     )
     payload = json.dumps(
         canonical,
@@ -58,7 +59,7 @@ def indexed_python_files(view: GraphReader) -> list[tuple[str, str | None]]:
             if "File" in node.labels
             and node.props.get("path", "").endswith(".py")
         ),
-        key=lambda item: item[0],
+        key=itemgetter(0),
     )
 
 
@@ -127,7 +128,9 @@ def capture_artifact(
     """Capture trace and/or signatures after validating source fingerprints."""
     require_stamped(view)
     _key, revision = revision_of(view)
-    if revision.props.get("revision") != view.base_revision().revision:
+    base_rev = view.base_revision()
+    assert base_rev is not None
+    if revision.props.get("revision") != base_rev.revision:
         raise ValueError("published revision node does not match the base revision")
     before = source_fingerprints(view)
     expected = revision.props.get("source_fingerprint")
@@ -152,6 +155,7 @@ def capture_artifact(
                 and node.props.get("qualified_name")
             }
         )
+        found: Mapping[str, Mapping[str, Any]]
         if names:
             if probe is None:
                 raise ValueError("signature capture requires a runtime probe")

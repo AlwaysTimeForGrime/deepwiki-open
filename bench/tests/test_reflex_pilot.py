@@ -19,9 +19,11 @@ canonical form for comparison.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 import json
 import threading
 from pathlib import Path
+from typing import Any, Protocol
 
 import pytest
 import relate
@@ -38,7 +40,7 @@ from cerberus_bench.reflex.model.scip.index import (
 from cerberus_bench.reflex.app.pipeline.seed import seed_view as _seed_view
 from cerberus_bench.reflex.app.pipeline.working_graph import GraphView
 from cerberus_bench.reflex.model.graph.changes import UpsertEdge, UpsertNode
-from cerberus_bench.reflex.model.graph.records import external_key, symbol_key
+from cerberus_bench.reflex.model.graph.records import Edge, NodeKey, external_key, symbol_key
 
 FIXTURE = Path(__file__).parent / "fixtures" / "reflex_pilot"
 SRC = FIXTURE / "pilot_mod.py"
@@ -83,12 +85,13 @@ def seed_view() -> GraphView:
 
 def lsp_script(tmp_path: Path) -> Path:
     ext_uri = "file:///C:/Python314/Lib/json/__init__.py"
-    script = {
+    no_calls: list[dict[str, object]] = []
+    script: dict[str, Any] = {
         "functions": {
             # helper: lookup succeeds, no outgoing calls — clears prior edges.
             f"{SRC}:6": {
                 "prepare": [{"name": "helper"}],
-                "calls": {"helper": []},
+                "calls": {"helper": no_calls},
             },
             # multiline: one external call, one in-repo call (filtered).
             f"{SRC}:10": {
@@ -128,13 +131,16 @@ def lsp_script(tmp_path: Path) -> Path:
 
 
 def ctx_for(script_path: Path) -> pilot.Ctx:
+    def _lsp_factory() -> ScriptedLsp:
+        return ScriptedLsp(script_path)
+
     return pilot.Ctx(
         root=FIXTURE,
-        lsp_factory=lambda: ScriptedLsp(script_path),
+        lsp_factory=_lsp_factory,
     )
 
 
-def function_key(view: GraphView, name: str):
+def function_key(view: GraphView, name: str) -> NodeKey:
     for key, node in view.nodes().items():
         if "Function" in node.labels and node.props.get("name") == name:
             return key
@@ -144,7 +150,7 @@ def function_key(view: GraphView, name: str):
 def preseed_legacy_edges(view: GraphView) -> GraphView:
     """Pre-existing LSP edges: helper's must be cleared (queried, empty),
     plain's must survive (lookup failed)."""
-    ops = []
+    ops: list[UpsertNode | UpsertEdge] = []
     for name, qn in (("helper", "legacy.helper"), ("plain", "legacy.plain")):
         start = function_key(view, name)
         end = external_key(qn)
@@ -173,11 +179,11 @@ def preseed_legacy_edges(view: GraphView) -> GraphView:
     return view.apply(*ops)
 
 
-def function_rows(view: GraphView) -> list[dict]:
+def function_rows(view: GraphView) -> list[dict[str, object]]:
     return pilot._function_rows(view, FIXTURE)
 
 
-def apply_harvest_relate(db, result: external_mod.Harvest) -> None:
+def apply_harvest_relate(db: Any, result: external_mod.Harvest) -> None:
     """The reference write path: production Cypher on embedded Relate."""
     db.execute(external_mod.DELETE_LSP_EDGES, {"rows": result.queried}).consume()
     if result.external:
@@ -189,7 +195,9 @@ def apply_harvest_relate(db, result: external_mod.Harvest) -> None:
         db.execute(external_mod.LSP_CALL_MERGE, {"rows": result.edges}).consume()
 
 
-def reference_graph(view: GraphView, script_path: Path, target: Path):
+def reference_graph(
+    view: GraphView, script_path: Path, target: Path
+) -> tuple[object, external_mod.Harvest]:
     """Seed -> legacy spans Cypher -> legacy external writes on Relate."""
     publish.publish_view(view, target)
     db = relate.connect(str(target))
@@ -257,8 +265,10 @@ def test_empty_response_clears_and_failure_preserves(tmp_path: Path) -> None:
     # plain's lookup raised: its edge is untouched incomplete evidence.
     assert any(s == plain_key for s, _ in survivors)
     # The failure is exposed, not silent.
-    assert out.meta["external"]["failed"] == 1
-    assert out.meta["external"]["failed_funcs"] == [
+    ext_meta = out.meta["external"]
+    assert isinstance(ext_meta, dict)
+    assert ext_meta["failed"] == 1
+    assert ext_meta["failed_funcs"] == [
         {"path": SRC.as_posix(), "line": 16}
     ]
 
@@ -285,7 +295,9 @@ def test_stages_require_no_database(tmp_path: Path) -> None:
     out, _ = pilot.run_sequential(
         seed_view(), ["spans", "external"], ctx_for(script)
     )
-    assert out.meta["external"]["symbols"] == 1
+    ext_meta = out.meta["external"]
+    assert isinstance(ext_meta, dict)
+    assert ext_meta["symbols"] == 1
 
 
 # --- task 3: parallel batch ----------------------------------------------------
@@ -309,16 +321,19 @@ def test_batch_order_independent_under_sync(tmp_path: Path) -> None:
 
     orig = dict(pilot.STAGES)
 
+    class _StageFn(Protocol):
+        def __call__(self, view: GraphView, ctx: pilot.Ctx) -> GraphView: ...
+
     def run_with_order(first: str) -> GraphView:
         """Hold ``second`` until ``first`` has fully completed."""
         second = "external" if first == "spans" else "spans"
         gate = {n: threading.Event() for n in ("spans", "external")}
         done = {n: threading.Event() for n in ("spans", "external")}
 
-        def wrap(name):
-            def stage(v, c):
+        def wrap(name: str) -> _StageFn:
+            def stage(view: GraphView, ctx: pilot.Ctx) -> GraphView:
                 gate[name].wait(timeout=10)
-                out = orig[name](v, c)
+                out = orig[name](view, ctx)
                 done[name].set()
                 return out
 
@@ -327,9 +342,9 @@ def test_batch_order_independent_under_sync(tmp_path: Path) -> None:
         try:
             for name in ("spans", "external"):
                 pilot.STAGES[name] = wrap(name)
-            result: dict = {}
+            result: dict[str, GraphView] = {}
 
-            def go():
+            def go() -> None:
                 result["out"], _ = pilot.run_batch(
                     view, ["spans", "external"], ctx
                 )
@@ -354,6 +369,10 @@ def test_batch_order_independent_under_sync(tmp_path: Path) -> None:
 
 def test_batch_rejects_missing_input_and_conflicts(tmp_path: Path) -> None:
     view = seed_view()
+
+    def _identity(v: GraphView, _c: pilot.Ctx) -> GraphView:
+        return v
+
     # Intra-batch dependency: a stage needing another member's output.
     pilot.MANIFESTS["dep"] = pilot.Manifest(
         name="dep",
@@ -364,7 +383,7 @@ def test_batch_rejects_missing_input_and_conflicts(tmp_path: Path) -> None:
     try:
         with pytest.raises(ValueError, match="in-batch"):
             pilot.validate_batch(
-                [("dep", lambda v, c: v), ("spans", pilot.stage_spans)],
+                [("dep", _identity), ("spans", pilot.stage_spans)],
                 pilot.SEED_ARTIFACTS | {"spans"},
             )
         # Write conflict: two stages owning CALLS_EXTERNAL.
@@ -376,7 +395,7 @@ def test_batch_rejects_missing_input_and_conflicts(tmp_path: Path) -> None:
         )
         with pytest.raises(ValueError, match="conflict"):
             pilot.validate_batch(
-                [("external", pilot.stage_external), ("ext2", lambda v, c: v)],
+                [("external", pilot.stage_external), ("ext2", _identity)],
                 pilot.SEED_ARTIFACTS,
             )
     finally:
@@ -389,7 +408,7 @@ def test_batch_failure_propagates_and_nothing_applies(tmp_path: Path) -> None:
     view = seed_view()
     before = publish.normalize_view(view)
 
-    def boom(v, c):
+    def boom(view: GraphView, ctx: pilot.Ctx) -> GraphView:
         raise RuntimeError("stage exploded")
 
     orig = pilot.STAGES["spans"]

@@ -12,8 +12,12 @@ import ast
 import json
 import sys
 from pathlib import Path
+from typing import Any
 
 import pytest
+
+from cerberus_bench.reflex.adapters.relate.store import RelateStore
+from support.relate_legacy import RelateLegacyDriver
 
 from cerberus_bench.reflex.arityaudit import classify
 from cerberus_bench.reflex.chunks import score_coverage, union_lines
@@ -77,8 +81,8 @@ def test_score_coverage_chunk_without_functions() -> None:
     assert row["purity"] == 0.0
 
 
-def _row(**overrides) -> dict:
-    base = {
+def _row(**overrides: object) -> dict[str, object]:
+    base: dict[str, object] = {
         "star_args": False,
         "posonly": 0,
         "r_arity": None,
@@ -117,14 +121,14 @@ def test_bind_missing_required_kwonly_flagged() -> None:
     row = _row(
         sig_spec=_spec(("a", "pos_or_kw", False), ("key", "kwonly", False))
     )
-    assert classify(row) == "KEYWORD"  # pyrefly: ignore[bad-argument-type]
+    assert classify(row) == "KEYWORD"
 
 
 def test_bind_optional_kwonly_not_flagged() -> None:
     row = _row(
         sig_spec=_spec(("a", "pos_or_kw", False), ("key", "kwonly", True))
     )
-    assert classify(row) == "OK"  # pyrefly: ignore[bad-argument-type]
+    assert classify(row) == "OK"
 
 
 def test_bind_duplicate_binding_with_varkw() -> None:
@@ -135,7 +139,7 @@ def test_bind_duplicate_binding_with_varkw() -> None:
         kw_names=["a"],
         arg_count=1,
     )
-    assert classify(row) == "MULTI_VALUE"  # pyrefly: ignore[bad-argument-type]
+    assert classify(row) == "MULTI_VALUE"
 
 
 def test_bind_unknown_kw_with_varkw_ok() -> None:
@@ -144,7 +148,7 @@ def test_bind_unknown_kw_with_varkw_ok() -> None:
         kw_names=["extra"],
         arg_count=1,
     )
-    assert classify(row) == "OK"  # pyrefly: ignore[bad-argument-type]
+    assert classify(row) == "OK"
 
 
 def test_bind_posonly_now_verifiable() -> None:
@@ -157,7 +161,7 @@ def test_bind_posonly_now_verifiable() -> None:
         kw_names=["b"],
         arg_count=1,
     )
-    assert classify(row) == "OK"  # pyrefly: ignore[bad-argument-type]
+    assert classify(row) == "OK"
     # ...and f(1, 2, a=3) names a positional-only param by keyword — a
     # keyword error, not UNVERIFIABLE. (f(1, a=2) is POSITIONAL: 'b' is
     # genuinely missing.)
@@ -168,14 +172,14 @@ def test_bind_posonly_now_verifiable() -> None:
         kw_names=["a"],
         arg_count=2,
     )
-    assert classify(row2) == "KEYWORD"  # pyrefly: ignore[bad-argument-type]
+    assert classify(row2) == "KEYWORD"
 
 
 def test_bind_too_many_positional() -> None:
     row = _row(
         sig_spec=_spec(("a", "pos_or_kw", False)), arg_count=3
     )
-    assert classify(row) == "POSITIONAL"  # pyrefly: ignore[bad-argument-type]
+    assert classify(row) == "POSITIONAL"
 
 
 def test_bind_missing_positional() -> None:
@@ -185,7 +189,7 @@ def test_bind_missing_positional() -> None:
         ),
         arg_count=1,
     )
-    assert classify(row) == "POSITIONAL"  # pyrefly: ignore[bad-argument-type]
+    assert classify(row) == "POSITIONAL"
 
 
 def test_validate_index_rejects_empty(tmp_path: Path) -> None:
@@ -245,7 +249,7 @@ def test_enclosing_owner_body_only_and_lambda_shadow() -> None:
         "def top(x=helper()):\n"   # 9 — module-level default: unresolved
         "    pass\n"               # 10
     )
-    lines = src.splitlines()
+    lines = str(src).splitlines()
     owner = enclosing(ast.parse(src), lines, 0)  # 0 = UTF-8/ASCII units
 
     assert owner(5, 20) == ("outer", 4)    # inner's default -> outer
@@ -257,7 +261,7 @@ def test_enclosing_owner_body_only_and_lambda_shadow() -> None:
 
 
 @pytest.fixture
-def relate_db():
+def relate_db() -> Any:
     """Embedded Relate instance — the same engine the live graph runs on."""
     relate = pytest.importorskip("relate")
     db = relate.connect(":memory:")
@@ -266,19 +270,22 @@ def relate_db():
 
 
 @pytest.mark.parametrize("failed_method", ["textDocument/prepareCallHierarchy", "callHierarchy/outgoingCalls"])
-def test_lsp_failure_replays_and_preserves_existing_edges(tmp_path, failed_method):
+def test_lsp_failure_replays_and_preserves_existing_edges(
+    tmp_path: Path, failed_method: str
+) -> None:
     from cerberus_bench.reflex import external, pilot
     from cerberus_bench.reflex.lsp_script import RecordingLsp, ScriptedLsp
     from cerberus_bench.reflex.app.pipeline.working_graph import GraphView
     from cerberus_bench.reflex.model.graph.changes import UpsertEdge, UpsertNode
+    from cerberus_bench.reflex.model.graph.records import EdgeKey, NodeKey
 
     root = tmp_path.resolve()
     source = root / "probe.py"
     source.write_text("def probe():\n    return None\n", encoding="utf-8")
     path = source.as_posix()
-    caller = ("Function", path, 1, "probe", 0)
-    target = ("ExternalFunction", "external.probe")
-    edge = ("CALLS_EXTERNAL", caller, target, 2)
+    caller: NodeKey = ("Function", path, 1, "probe", 0)
+    target: NodeKey = ("ExternalFunction", "external.probe")
+    edge: EdgeKey = ("CALLS_EXTERNAL", caller, target, 2)
     view = GraphView.empty().apply(
         UpsertNode(caller, frozenset({"Function"}), {"path": path, "name": "probe", "line_number": 1}),
         UpsertNode(target, frozenset({"ExternalFunction"}), {"qualified_name": "external.probe"}),
@@ -286,31 +293,42 @@ def test_lsp_failure_replays_and_preserves_existing_edges(tmp_path, failed_metho
     )
 
     class FailingLsp:
-        def request(self, method, params):
+        def request(self, method: str, params: dict[str, object] | None) -> object:
             if method == failed_method:
                 raise RuntimeError("test lookup failed")
             return [{"name": "probe"}] if method == "textDocument/prepareCallHierarchy" else None
 
-        def notify(self, method, params):
+        def notify(self, method: str, params: dict[str, object] | None) -> None:
             pass
 
-        def close(self):
+        def close(self) -> None:
             pass
 
     recording = RecordingLsp(FailingLsp())
-    live = pilot.stage_external(view, pilot.Ctx(root=root, lsp_factory=lambda: recording))
+
+    def _recording_lsp() -> RecordingLsp:
+        return recording
+
+    def _scripted_lsp() -> ScriptedLsp:
+        return ScriptedLsp(script)
+
+    live = pilot.stage_external(view, pilot.Ctx(root=root, lsp_factory=_recording_lsp))
     assert edge in live.edges()
-    assert live.meta["external"]["failed"] == 1
+    external_meta = live.meta["external"]
+    assert isinstance(external_meta, dict)
+    assert external_meta["failed"] == 1
     script = root / "lsp.json"
     script.write_text(json.dumps(recording.script()), encoding="utf-8")
     replay, _ = pilot.run_batch(
-        view, ["external"], pilot.Ctx(root=root, lsp_factory=lambda: ScriptedLsp(script))
+        view, ["external"], pilot.Ctx(root=root, lsp_factory=_scripted_lsp)
     )
     assert replay.edges() == live.edges()
     assert replay.meta == live.meta
 
 
-def test_scip_consistency_distinguishes_external_refs_from_conflicting_identity(tmp_path):
+def test_scip_consistency_distinguishes_external_refs_from_conflicting_identity(
+    tmp_path: Path,
+) -> None:
     from cerberus_bench.reflex.indexcheck import require_consistent
 
     root = tmp_path / "project"
@@ -327,7 +345,9 @@ def test_scip_consistency_distinguishes_external_refs_from_conflicting_identity(
         require_consistent(decode_wire(index.SerializeToString()), "wrong-project.scip")
 
 
-def test_reference_resolves_only_the_named_symbol_on_a_shared_line(tmp_path):
+def test_reference_resolves_only_the_named_symbol_on_a_shared_line(
+    tmp_path: Path,
+) -> None:
     from cerberus_bench.reflex import references
     from cerberus_bench.reflex.publish import write_view
     from support.relate_legacy import connect_legacy_relate
@@ -352,7 +372,7 @@ def test_reference_resolves_only_the_named_symbol_on_a_shared_line(tmp_path):
         assert [(row["src"], row["dst"]) for row in rows] == [("use", "a")]
 
 
-def test_chunk_verifier_checks_file_and_recorded_overlap():
+def test_chunk_verifier_checks_file_and_recorded_overlap() -> None:
     from support.relate_legacy import connect_legacy_relate
     from cerberus_bench.reflex.verify import check_chunks
 
@@ -371,10 +391,10 @@ def test_chunk_verifier_checks_file_and_recorded_overlap():
         ]
 
 
-def test_relate_execute_write_rolls_back_if_callback_fails():
+def test_relate_execute_write_rolls_back_if_callback_fails() -> None:
     from support.relate_legacy import connect_legacy_relate
 
-    def refresh(tx):
+    def refresh(tx: Any) -> None:
         tx.run("MATCH (n:Probe) DELETE n").consume()
         tx.run("CREATE (:Probe {name: 'replacement'})").consume()
         raise ValueError("refresh failed")
@@ -386,7 +406,7 @@ def test_relate_execute_write_rolls_back_if_callback_fails():
         assert [row["name"] for row in session.run("MATCH (n:Probe) RETURN n.name AS name")] == ["original"]
 
 
-def test_build_rejects_snapshot_as_measurement_destination(tmp_path):
+def test_build_rejects_snapshot_as_measurement_destination(tmp_path: Path) -> None:
     from cerberus_bench.reflex.pipeline import main
 
     target = tmp_path / "base.rl"
@@ -397,7 +417,9 @@ def test_build_rejects_snapshot_as_measurement_destination(tmp_path):
     assert target.read_bytes() == b"existing snapshot"
 
 
-def test_signature_worker_ignores_module_stdout_and_keeps_static_parameters(tmp_path, monkeypatch):
+def test_signature_worker_ignores_module_stdout_and_keeps_static_parameters(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     from cerberus_bench.reflex.adapters.runtime import worker_resolve
 
     (tmp_path / "signature_probe_fixture.py").write_text(
@@ -416,27 +438,32 @@ def test_signature_worker_ignores_module_stdout_and_keeps_static_parameters(tmp_
         assert rows[prefix + name]["runtime_arity"] == 1
 
 
-def test_failed_trace_does_not_publish(tmp_path, monkeypatch):
+def test_failed_trace_does_not_publish(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     from cerberus_bench.reflex import trace
 
-    def forbid_write(*args):
+    def forbid_write(*args: object) -> None:
         pytest.fail("failed trace reached the writer")
 
+    def _empty_capture(*_args: object) -> tuple[list[dict[str, object]], int]:
+        return ([], 2)
+
     monkeypatch.setattr(sys, "argv", ["trace", "--root", str(tmp_path), "--write"])
-    monkeypatch.setattr(trace, "capture", lambda *_args: ([], 2))
+    monkeypatch.setattr(trace, "capture", _empty_capture)
     monkeypatch.setattr(trace, "_write_edges", forbid_write)
     assert trace.main() == 2
 
 
-def test_datapi_marks_sparse_node_and_relationship_properties_nullable():
+def test_datapi_marks_sparse_node_and_relationship_properties_nullable() -> None:
     from cerberus_bench.reflex.datapi import read_graph
 
     class CountResult:
-        def single(self):
+        def single(self) -> dict[str, int]:
             return {"t": 2}
 
     class Session:
-        def run(self, query):
+        def run(self, query: str, **params: object) -> Any:
             if "DISTINCT label" in query:
                 return [{"label": "Function"}]
             if "count(n) AS t" in query:
@@ -455,17 +482,19 @@ def test_datapi_marks_sparse_node_and_relationship_properties_nullable():
     assert relationships["CALLS"]["source"] == ("String", False)
 
 
-def test_graphrag_rejects_index_on_a_different_vector_property(tmp_path, monkeypatch):
+def test_graphrag_rejects_index_on_a_different_vector_property(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     pytest.importorskip("neo4j_graphrag")
     from cerberus_bench.reflex import graphrag
 
     class Driver:
-        def execute_query(self, query, **kwargs):
+        def execute_query(self, query: str, **kwargs: object) -> tuple[list[dict[str, object]], None, None]:
             assert query.startswith("SHOW VECTOR INDEXES")
             assert kwargs["index"] == "chunk_embeddings"
             return [{"labelsOrTypes": ["Chunk"], "properties": ["embedding"]}], None, None
 
-        def close(self):
+        def close(self) -> None:
             pass
 
     questions = tmp_path / "questions.json"
@@ -473,12 +502,16 @@ def test_graphrag_rejects_index_on_a_different_vector_property(tmp_path, monkeyp
     monkeypatch.setattr(sys, "argv", ["graphrag", "--questions", str(questions), "--embedder", "pplx"])
     for key in ("NEO4J_URI", "NEO4J_USERNAME", "NEO4J_PASSWORD"):
         monkeypatch.setenv(key, "test")
-    monkeypatch.setattr(graphrag.GraphDatabase, "driver", lambda *_args, **_kwargs: Driver())
+
+    def _driver(*_args: object, **_kwargs: object) -> Driver:
+        return Driver()
+
+    monkeypatch.setattr(graphrag.GraphDatabase, "driver", _driver)
     with pytest.raises(SystemExit, match=r"must index Chunk\.pplx_embedding"):
         graphrag.main()
 
 
-_CALL_SITE = {
+_CALL_SITE: dict[str, object] = {
     "path": "C:/x/f.py",
     "line": 10,
     "caller_name": "f",
@@ -488,9 +521,9 @@ _CALL_SITE = {
 }
 
 
-def _edge_sources(db) -> list[str]:
+def _edge_sources(db: RelateLegacyDriver) -> list[str]:
     return sorted(
-        r["src"]
+        str(r["src"])
         for r in db.execute(
             "MATCH ()-[r:CALLS_EXTERNAL]->() RETURN r.source AS src"
         )
@@ -499,7 +532,7 @@ def _edge_sources(db) -> list[str]:
 
 @pytest.mark.parametrize("first", ["scip", "lsp"])
 def test_calls_external_provenance_survives_both_write_orders(
-    relate_db, first: str
+    relate_db: Any, first: str
 ) -> None:
     """SCIP and LSP observe the same call site; each keeps its own edge.
 
@@ -519,7 +552,10 @@ def test_calls_external_provenance_survives_both_write_orders(
         ("scip", external_scip.EDGE_MERGE),
         ("lsp", external.LSP_CALL_MERGE),
     ]
-    merges.sort(key=lambda m: m[0] != first)
+    def _first_key(item: tuple[str, str]) -> bool:
+        return item[0] != first
+
+    merges.sort(key=_first_key)
     for _, query in merges:
         relate_db.execute(query, {"rows": [_CALL_SITE]})
 

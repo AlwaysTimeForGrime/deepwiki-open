@@ -34,9 +34,11 @@ import tempfile
 import time
 from pathlib import Path
 
+from neo4j import Driver
+
 from .paths import PACKAGE, REPO
 
-STEPS = [
+STEPS: list[tuple[str, list[str]]] = [
     ("nodes", ["--root", "{root}", "--scip", "{scip}"]),
     ("spans", ["--root", "{root}"]),
     ("calls", ["--scip", "{scip}", "--root", "{root}"]),
@@ -45,7 +47,6 @@ STEPS = [
     ("external", ["--root", "{root}"]),
     ("external_scip", ["--scip", "{scip}", "--root", "{root}"]),
     ("stubresolve", ["--scip", "{scip}", "--root", "{root}"]),
-    # pyrefly: ignore[implicit-any-empty-container]
     ("runtime_sig", []),
     # references' external branch MATCHes existing External* nodes, so it must
     # run after the external writers; callshape stamps CALLS_EXTERNAL too, so
@@ -60,11 +61,9 @@ STEPS = [
     # EVAL_TYPE extraction sees NULL signatures on a fresh build.
     ("cpg", ["--root", "{root}"]),
     # Semantic embedding moved to ``retrieval index`` over published snapshots.
-    # pyrefly: ignore[implicit-any-empty-container]
     ("arityaudit", []),
     # Deterministic edge checks last: a build that cannot verify its own edges
     # is not done (round 9 ran it as a manual post-step; it belongs here).
-    # pyrefly: ignore[implicit-any-empty-container]
     ("verify", []),
 ]
 
@@ -81,8 +80,7 @@ def run_module(name: str, argv: list[str]) -> float:
     return elapsed
 
 
-# pyrefly: ignore[implicit-any-parameter]
-def run_gds(driver) -> None:
+def run_gds(driver: Driver) -> None:
     """Analytics and similarity, as statements rather than a plugin CLI."""
     script = (PACKAGE / "gds.cypher").read_text(encoding="utf-8")
     statements = [s.strip() for s in script.split(";") if s.strip()]

@@ -47,7 +47,7 @@ def process_peak_rss_bytes() -> int:
 
     import resource
 
-    peak = int(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss)  # pyrefly: ignore[missing-attribute]
+    peak = int(getattr(resource, "getrusage")(getattr(resource, "RUSAGE_SELF")).ru_maxrss)
     if sys.platform == "darwin":
         return peak
     return peak * 1024

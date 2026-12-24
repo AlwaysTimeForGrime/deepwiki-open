@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -14,7 +15,7 @@ from cerberus_bench.reflex.app.pipeline.runner import (
 from cerberus_bench.reflex.app.pipeline.stages import DeriveVerify
 from cerberus_bench.reflex.app.pipeline.working_graph import GraphView
 from cerberus_bench.reflex.model.graph.changes import UpsertEdge, UpsertNode
-from cerberus_bench.reflex.model.graph.records import NodeKey
+from cerberus_bench.reflex.model.graph.records import Edge, NodeKey
 from cerberus_bench.reflex.model.pipeline.stage import StageContext
 from support.relate_legacy import connect_legacy_relate
 
@@ -56,7 +57,7 @@ def _file(path: str) -> UpsertNode:
 
 
 def _fn(name: str, path: str, line: int, **props: object) -> UpsertNode:
-    key = ("Function", name, path, line, 0)
+    key: NodeKey = ("Function", name, path, line, 0)
     return UpsertNode(
         key,
         frozenset({"Function"}),
@@ -105,21 +106,21 @@ def _pre_verify_view(root: Path) -> GraphView:
     bad = (root / "bad.py").as_posix()
     ghost = (root / "ghost.py").as_posix()
 
-    ops: list = []
+    ops: list[UpsertNode | UpsertEdge] = []
 
-    def add(op: object) -> None:
+    def add(op: UpsertNode | UpsertEdge) -> None:
         ops.append(op)
 
     for path in (a, b, gh, gs, sib_init, util, bad, ghost):
         add(_file(path))
     add(_file((root / "gamma" / "__init__.py").as_posix()))
 
-    f1 = ("Function", "foo", a, 2, 0)
-    f2 = ("Function", "bar", b, 2, 0)
-    f3 = ("Function", "helper", gh, 2, 0)
-    f4 = ("Function", "sib_fn", gs, 2, 0)
-    widget = ("Class", "Widget", a, 1, 0)
-    extfn = ("ExternalFunction", "ext.util")
+    f1: NodeKey = ("Function", "foo", a, 2, 0)
+    f2: NodeKey = ("Function", "bar", b, 2, 0)
+    f3: NodeKey = ("Function", "helper", gh, 2, 0)
+    f4: NodeKey = ("Function", "sib_fn", gs, 2, 0)
+    widget: NodeKey = ("Class", "Widget", a, 1, 0)
+    extfn: NodeKey = ("ExternalFunction", "ext.util")
 
     add(_fn("foo", a, 2, end_line=5))
     add(_fn("bar", b, 2, end_line=6))
@@ -146,19 +147,23 @@ def _pre_verify_view(root: Path) -> GraphView:
         )
     )
 
-    ca = ("Chunk", a, 0)
-    cb = ("Chunk", b, 0)
-    cc = ("Chunk", gh, 0)
-    cd = ("Chunk", gs, 0)
+    ca: NodeKey = ("Chunk", a, 0)
+    cb: NodeKey = ("Chunk", b, 0)
+    cc: NodeKey = ("Chunk", gh, 0)
+    cd: NodeKey = ("Chunk", gs, 0)
     add(_chunk(a, 0, 1, 10))
     add(_chunk(b, 0, 1, 3))
     add(_chunk(gh, 0, 1, 5))
     add(_chunk(gs, 0, 1, 6))
 
-    fa, fb = ("File", a), ("File", b)
-    f_gh, f_gs = ("File", gh), ("File", gs)
-    f_init, f_util = ("File", sib_init), ("File", util)
-    f_bad, f_ghost = ("File", bad), ("File", ghost)
+    fa: NodeKey = ("File", a)
+    fb: NodeKey = ("File", b)
+    f_gh: NodeKey = ("File", gh)
+    f_gs: NodeKey = ("File", gs)
+    f_init: NodeKey = ("File", sib_init)
+    f_util: NodeKey = ("File", util)
+    f_bad: NodeKey = ("File", bad)
+    f_ghost: NodeKey = ("File", ghost)
 
     # IMPORTS: 11 edges, 3 failures (util imports a missing module; ghost is
     # unreadable; bad.py does not parse). The alpha->beta pair is parallel:
@@ -232,7 +237,7 @@ def _pre_verify_view(root: Path) -> GraphView:
     return GraphView.empty().apply(*ops)
 
 
-def _run_native(view: GraphView, root: Path):
+def _run_native(view: GraphView, root: Path) -> tuple[GraphView, dict[str, float]]:
     return run_sequential(
         view,
         [DeriveVerify()],
@@ -241,11 +246,11 @@ def _run_native(view: GraphView, root: Path):
     )
 
 
-def _run_legacy(view: GraphView, root: Path):
+def _run_legacy(view: GraphView, root: Path) -> tuple[int, dict[str, Any], GraphView]:
     with connect_legacy_relate(":memory:") as driver:
         publish.write_view(view, driver)
         with driver.session() as session:
-            reference = {
+            reference: dict[str, Any] = {
                 "imports": verify_mod.check_imports(session, {}, root),
                 "chunks": verify_mod.check_chunks(session),
                 "typed_totals": verify_mod.count_typed_props(session),
@@ -263,7 +268,7 @@ def _edges_of(
     kind: str,
     start: NodeKey | None = None,
     end: NodeKey | None = None,
-) -> list:
+) -> list[Edge]:
     return [
         e
         for e in view.edges().values()
@@ -284,6 +289,7 @@ def test_derive_verify_matches_legacy_writer(tmp_path: Path) -> None:
     result, timings = _run_native(view, root)
     assert "verify" in timings
     report = result.meta["verify"]
+    assert isinstance(report, dict)
 
     # Report parity with the legacy check functions.
     imports_ref = reference["imports"]
@@ -396,6 +402,7 @@ def test_derive_verify_clean_graph_reports_ok(tmp_path: Path) -> None:
 
     result, _timings = _run_native(view, root)
     report = result.meta["verify"]
+    assert isinstance(report, dict)
     assert report["ok"] is True
     assert report["imports"] == {"edges": 1, "failures": 0}
     assert report["chunks"] == {"edges": 1, "invalid": 0, "partial": 0}
@@ -406,9 +413,9 @@ def test_derive_verify_clean_graph_reports_ok(tmp_path: Path) -> None:
 def test_typed_prop_violation_cap_samples_100(tmp_path: Path) -> None:
     root = (tmp_path / "proj").resolve()
     a = (root / "alpha.py").as_posix()
-    f1 = ("Function", "foo", a, 1, 0)
-    f2 = ("Function", "bar", a, 5, 0)
-    ops: list = [
+    f1: NodeKey = ("Function", "foo", a, 1, 0)
+    f2: NodeKey = ("Function", "bar", a, 5, 0)
+    ops: list[UpsertNode | UpsertEdge] = [
         _fn("foo", a, 1),
         _fn("bar", a, 5),
     ]
@@ -421,6 +428,7 @@ def test_typed_prop_violation_cap_samples_100(tmp_path: Path) -> None:
 
     result, _timings = _run_native(view, root)
     report = result.meta["verify"]
+    assert isinstance(report, dict)
     assert report["ok"] is False
     assert report["typed_props"] == {"violations": 105, "sampled": 100}
     assert len(report["typed_violations"]) == 100
@@ -462,6 +470,7 @@ def test_derive_verify_failure_surfaces_as_stage_result_not_exception(
 
     result, _timings = _run_native(view, root)
     report = result.meta["verify"]
+    assert isinstance(report, dict)
     assert report["ok"] is False
     # Stamps are still emitted, matching ``verify --write`` parity.
     assert any(
@@ -475,7 +484,8 @@ def test_derive_verify_missing_file_path_fails_before_ops(
 ) -> None:
     """A File endpoint without ``path`` crashes like legacy ``Path(None)``."""
     root = (tmp_path / "proj").resolve()
-    src, dst = ("File", "x"), ("File", "y")
+    src: NodeKey = ("File", "x")
+    dst: NodeKey = ("File", "y")
     view = GraphView.empty().apply(
         UpsertNode(src, frozenset({"File"}), {}),
         UpsertNode(dst, frozenset({"File"}), {}),

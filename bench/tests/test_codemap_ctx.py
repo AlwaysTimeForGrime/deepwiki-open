@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 import importlib.util
 import json
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -18,10 +20,16 @@ sys.modules["codemap_ctx"] = codemap_ctx
 _SPEC.loader.exec_module(codemap_ctx)
 
 
-def _proc(args, stdout="", stderr="", returncode=0):
+def _proc(
+    args: Sequence[str], stdout: str = "", stderr: str = "", returncode: int = 0
+) -> subprocess.CompletedProcess[str]:
     return subprocess.CompletedProcess(
         args=args, returncode=returncode, stdout=stdout, stderr=stderr
     )
+
+
+def _which_codemap(name: str) -> str:
+    return name
 
 
 def test_prep_creates_uuid_context_with_raw_json_deps_and_timestamped_task(
@@ -46,7 +54,7 @@ def test_prep_creates_uuid_context_with_raw_json_deps_and_timestamped_task(
 
     calls: list[list[str]] = []
 
-    def fake_run(cmd, **kwargs):
+    def fake_run(cmd: Sequence[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
         if cmd[0] == "git":
             if cmd[1] == "rev-parse" and "--show-toplevel" in cmd:
                 return _proc(cmd, stdout=f"{target}\n")
@@ -64,7 +72,7 @@ def test_prep_creates_uuid_context_with_raw_json_deps_and_timestamped_task(
             return _proc(cmd, stdout="proj/a.py\n  matched: foo\n")
         raise AssertionError(f"unexpected codemap call: {cmd}")
 
-    monkeypatch.setattr(codemap_ctx.shutil, "which", lambda name: name)
+    monkeypatch.setattr(codemap_ctx.shutil, "which", _which_codemap)
     monkeypatch.setattr(codemap_ctx.subprocess, "run", fake_run)
 
     rc = codemap_ctx.main(
@@ -151,7 +159,7 @@ def test_finalize_writes_structural_diff_and_blast_radius(
             {"path": "a.py", "functions": ["foo"], "imports": ["os"]},
         ],
     }
-    after = {
+    after: dict[str, Any] = {
         "schema_version": "codemap.analysis/v1",
         "root": str(target),
         "mode": "deps",
@@ -175,7 +183,7 @@ def test_finalize_writes_structural_diff_and_blast_radius(
 
     blast_refs: list[str] = []
 
-    def fake_run(cmd, **kwargs):
+    def fake_run(cmd: Sequence[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
         if cmd[0] == "git" and cmd[1] == "rev-parse" and "--show-toplevel" in cmd:
             return _proc(cmd, stdout=f"{target}\n")
         if "--deps" in cmd:
@@ -187,7 +195,7 @@ def test_finalize_writes_structural_diff_and_blast_radius(
             return _proc(cmd, stdout="HANDOFF SUMMARY\n")
         raise AssertionError(f"unexpected call: {cmd}")
 
-    monkeypatch.setattr(codemap_ctx.shutil, "which", lambda _name: "codemap")
+    monkeypatch.setattr(codemap_ctx.shutil, "which", _which_codemap)
     monkeypatch.setattr(codemap_ctx.subprocess, "run", fake_run)
 
     # Default --ref resolves to start_head captured in _META.json.
@@ -216,7 +224,7 @@ def test_finalize_uses_git_toplevel_for_blast_radius_and_handoff(
     target = repo_root / "bench"
     ctx = target / "_AGENTCTX_abcdef012345"
     ctx.mkdir(parents=True)
-    baseline = {
+    baseline: dict[str, Any] = {
         "schema_version": "codemap.analysis/v1",
         "root": str(target),
         "mode": "deps",
@@ -238,7 +246,7 @@ def test_finalize_uses_git_toplevel_for_blast_radius_and_handoff(
 
     recorded: list[tuple[list[str], Path | None]] = []
 
-    def fake_run(cmd, **kwargs):
+    def fake_run(cmd: Sequence[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
         recorded.append((list(cmd), kwargs.get("cwd")))
         if "--deps" in cmd:
             return _proc(cmd, stdout=json.dumps(baseline))
@@ -248,7 +256,7 @@ def test_finalize_uses_git_toplevel_for_blast_radius_and_handoff(
             return _proc(cmd, stdout="## Handoff\n")
         raise AssertionError(f"unexpected call: {cmd}")
 
-    monkeypatch.setattr(codemap_ctx.shutil, "which", lambda _name: "codemap")
+    monkeypatch.setattr(codemap_ctx.shutil, "which", _which_codemap)
     monkeypatch.setattr(codemap_ctx.subprocess, "run", fake_run)
 
     rc = codemap_ctx.main(["finalize", str(ctx), "--handoff"])
@@ -269,11 +277,11 @@ def test_passthrough_subcommands_forward_arguments(
 ) -> None:
     seen: list[list[str]] = []
 
-    def fake_run(cmd, **kwargs):
+    def fake_run(cmd: Sequence[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
         seen.append(list(cmd))
         return _proc(cmd, returncode=0)
 
-    monkeypatch.setattr(codemap_ctx.shutil, "which", lambda _name: "codemap")
+    monkeypatch.setattr(codemap_ctx.shutil, "which", _which_codemap)
     monkeypatch.setattr(codemap_ctx.subprocess, "run", fake_run)
 
     assert codemap_ctx.main(["find", "--json", "validate_trace"]) == 0

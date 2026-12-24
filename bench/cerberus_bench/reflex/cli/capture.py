@@ -71,9 +71,10 @@ def main(
         parser.error("apply requires --trace or --proposal")
     trace_artifact: Mapping[str, Any] | None = None
     if args.trace:
-        trace_artifact = json.loads(args.trace.read_text(encoding="utf-8"))
-        if "rows" not in trace_artifact and "signatures" not in trace_artifact:
+        loaded_trace: Mapping[str, Any] = json.loads(args.trace.read_text(encoding="utf-8"))
+        if "rows" not in loaded_trace and "signatures" not in loaded_trace:
             parser.error("runtime artifact has neither rows nor signatures")
+        trace_artifact = loaded_trace
     proposal_artifact: Mapping[str, Any] | None = None
     if args.proposal:
         proposal_artifact = json.loads(args.proposal.read_text(encoding="utf-8"))

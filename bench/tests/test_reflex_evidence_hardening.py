@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
 import json
 import subprocess
 from dataclasses import replace
 from pathlib import Path
-from typing import cast
+from typing import Any, cast, override
 
 import pytest
 
@@ -39,6 +40,8 @@ from cerberus_bench.reflex.app.evidence import (
 from cerberus_bench.reflex.app.pipeline.working_graph import GraphView
 from cerberus_bench.reflex.cli import capture as capture_cli
 from cerberus_bench.reflex.model.graph.changes import DeleteNode, UpsertNode, UpsertEdge
+from cerberus_bench.reflex.model.graph.records import NodeKey
+from cerberus_bench.reflex.model.graph.revision import GraphRevision
 from cerberus_bench.reflex.model.graph.snapshot import GraphSnapshot, SnapshotTarget
 from cerberus_bench.reflex.adapters.relate.store import RelateStore
 from cerberus_bench.reflex.ports.graph.store import UnstampedSnapshotError
@@ -46,21 +49,21 @@ from test_reflex_evidence_gate import REVISION, _publish, _row, _snapshot_view
 from test_reflex_treeloom import base_view, snapshot
 
 
-def _good_row(root: Path, **overrides) -> dict:
+def _good_row(root: Path, **overrides: object) -> dict[str, object]:
     return _row(root, **overrides)
 
 
-def _trace(rows, **extra):
+def _trace(rows: object, **extra: object) -> dict[str, Any]:
     return {"revision": REVISION, "rows": rows, **extra}
 
 
 # -- envelope and row validation -------------------------------------------
 
 
-def test_trace_rejects_malformed_envelopes_and_rows(tmp_path):
+def test_trace_rejects_malformed_envelopes_and_rows(tmp_path: Path) -> None:
     view, root = _snapshot_view(tmp_path)
     good = _good_row(root)
-    bad_artifacts = [
+    bad_artifacts: list[Any] = [
         [],
         "rows",
         {"revision": REVISION},
@@ -84,7 +87,7 @@ def test_trace_rejects_malformed_envelopes_and_rows(tmp_path):
         apply_trace(view, _trace( [missing_key_row]))
 
 
-def test_trace_accepts_null_call_coords_as_unresolved(tmp_path):
+def test_trace_accepts_null_call_coords_as_unresolved(tmp_path: Path) -> None:
     view, root = _snapshot_view(tmp_path)
     row = _good_row(root, call_line=None, call_col=None)
     enriched = apply_trace(view, _trace( [row]))
@@ -99,7 +102,7 @@ def test_trace_accepts_null_call_coords_as_unresolved(tmp_path):
     assert not any(e.type == "CALLS_RUNTIME" for e in enriched.edges().values())
 
 
-def test_failed_trace_application_leaves_target_untouched(tmp_path):
+def test_failed_trace_application_leaves_target_untouched(tmp_path: Path) -> None:
     view, root = _snapshot_view(tmp_path)
     store, base, _ref = _publish(tmp_path, view)
     target = tmp_path / "existing.rl"
@@ -129,8 +132,8 @@ def test_failed_trace_application_leaves_target_untouched(tmp_path):
 # -- proposal envelope, citations, and endpoint labels ----------------------
 
 
-def _recommendation(root: Path, **proposal_overrides) -> dict:
-    proposal = {
+def _recommendation(root: Path, **proposal_overrides: object) -> dict[str, Any]:
+    proposal: dict[str, Any] = {
         "verdict": "RECOMMEND",
         "subject": "caller_one",
         "object": "helper",
@@ -147,9 +150,9 @@ def _recommendation(root: Path, **proposal_overrides) -> dict:
     }
 
 
-def test_proposal_rejects_malformed_envelopes_and_citations(tmp_path):
+def test_proposal_rejects_malformed_envelopes_and_citations(tmp_path: Path) -> None:
     view, root = _snapshot_view(tmp_path)
-    bad = [
+    bad: list[Any] = [
         [],
         {"revision": REVISION},
         {"revision": REVISION, "proposal": "RECOMMEND"},
@@ -175,12 +178,13 @@ def test_proposal_rejects_malformed_envelopes_and_citations(tmp_path):
             apply_proposal(view, artifact)
 
 
-def test_proposal_null_and_abstain_verdict_leave_graph_untouched(tmp_path):
+def test_proposal_null_and_abstain_verdict_leave_graph_untouched(tmp_path: Path) -> None:
     view, root = _snapshot_view(tmp_path)
-    for artifact in (
+    abstentions: list[dict[str, Any]] = [
         {"revision": REVISION, "proposal": None},
         {"revision": REVISION, "proposal": {"verdict": "ABSTAIN"}},
-    ):
+    ]
+    for artifact in abstentions:
         assert isinstance(validate_proposal_artifact(artifact), AbstainProposal)
         assert apply_proposal(view, artifact) is view
     rec = _recommendation(root)
@@ -189,7 +193,7 @@ def test_proposal_null_and_abstain_verdict_leave_graph_untouched(tmp_path):
     assert validated.predicate == "MAY_CALL"
 
 
-def test_proposal_rejects_disallowed_endpoint_labels(tmp_path):
+def test_proposal_rejects_disallowed_endpoint_labels(tmp_path: Path) -> None:
     view, _root = _snapshot_view(tmp_path)
     for field in ("subject", "object"):
         artifact = _recommendation(_root, **{field: ["ReflexRevision", REVISION]})
@@ -201,7 +205,7 @@ def test_proposal_rejects_disallowed_endpoint_labels(tmp_path):
         apply_proposal(view, artifact)
 
 
-def test_proposal_node_key_endpoint_still_applies(tmp_path):
+def test_proposal_node_key_endpoint_still_applies(tmp_path: Path) -> None:
     view, root = _snapshot_view(tmp_path)
     caller = next(
         key
@@ -223,26 +227,27 @@ def test_proposal_node_key_endpoint_still_applies(tmp_path):
 # -- signature envelope, cleared props, posonly fallback --------------------
 
 
-def _signature_artifact(props: dict, **extra) -> dict:
+def _signature_artifact(props: dict[str, object], **extra: object) -> dict[str, Any]:
     return {"revision": REVISION, "signatures": {"pkg.callable": props}, **extra}
 
 
-def test_signatures_reject_malformed_envelopes(tmp_path):
+def test_signatures_reject_malformed_envelopes(tmp_path: Path) -> None:
     view, _root = _snapshot_view(tmp_path)
-    for artifact in (
+    bad_artifacts: list[Any] = [
         [],
         {"revision": REVISION},
         {"revision": REVISION, "signatures": "pkg.callable"},
         {"revision": REVISION, "signatures": {"pkg.callable": "ok"}},
         {"revision": REVISION, "signatures": {4: {"runtime_status": "ok"}}},
-    ):
+    ]
+    for artifact in bad_artifacts:
         with pytest.raises(ValueError, match="invalid evidence artifact"):
             apply_signatures(view, artifact)
 
 
-def test_cleared_signature_props_stay_cleared_across_publish_and_reopen(tmp_path):
+def test_cleared_signature_props_stay_cleared_across_publish_and_reopen(tmp_path: Path) -> None:
     view, _root = _snapshot_view(tmp_path, with_external=True)
-    full = {
+    full: dict[str, object] = {
         "runtime_params": ["x"],
         "runtime_arity": 1,
         "runtime_status": "ok",
@@ -284,7 +289,9 @@ def test_cleared_signature_props_stay_cleared_across_publish_and_reopen(tmp_path
     assert {n.props["kind"] for n in evidence} == {"signatures"}
 
 
-def _call_edge(view, callee_key, *, arg_count, kw_names):
+def _call_edge(
+    view: GraphView, callee_key: NodeKey, *, arg_count: int, kw_names: list[str]
+) -> UpsertEdge:
     caller = next(
         key for key, node in view.nodes().items() if "Function" in node.labels
     )
@@ -304,7 +311,7 @@ def _call_edge(view, callee_key, *, arg_count, kw_names):
     )
 
 
-def _posonly_artifact() -> dict:
+def _posonly_artifact() -> dict[str, Any]:
     # No runtime_sig_spec: the flat-prop fallback must honor runtime_posonly.
     return _signature_artifact(
         {
@@ -321,7 +328,7 @@ def _posonly_artifact() -> dict:
     )
 
 
-def test_runtime_posonly_parameters_classify_keyword_in_arity_fallback(tmp_path):
+def test_runtime_posonly_parameters_classify_keyword_in_arity_fallback(tmp_path: Path) -> None:
     view, _root = _snapshot_view(tmp_path, with_external=True)
     callee = ("ExternalFunction", "pkg.callable")
     keyword_view = view.apply(_call_edge(view, callee, arg_count=1, kw_names=["a"]))
@@ -337,7 +344,7 @@ def test_runtime_posonly_parameters_classify_keyword_in_arity_fallback(tmp_path)
     assert edge.props["arity_check"] == "POSITIONAL"
 
 
-def test_static_posonly_still_yields_unverifiable(tmp_path):
+def test_static_posonly_still_yields_unverifiable(tmp_path: Path) -> None:
     from cerberus_bench.reflex.app.evidence import audit_arity
 
     view, _root = _snapshot_view(tmp_path, with_external=True)
@@ -354,22 +361,26 @@ def test_static_posonly_still_yields_unverifiable(tmp_path):
 # -- signature worker completeness ------------------------------------------
 
 
-def _completed(stdout: str, returncode: int = 0, stderr: str = ""):
+def _completed(
+    stdout: str, returncode: int = 0, stderr: str = ""
+) -> subprocess.CompletedProcess[str]:
     return subprocess.CompletedProcess(args=[], returncode=returncode, stdout=stdout, stderr=stderr)
 
 
-def _patch_worker(monkeypatch, completed):
+def _patch_worker(
+    monkeypatch: pytest.MonkeyPatch, completed: subprocess.CompletedProcess[str]
+) -> None:
     class FakeSubprocess:
         PIPE = subprocess.PIPE
 
         @staticmethod
-        def run(*args, **kwargs):
+        def run(*args: object, **kwargs: object) -> subprocess.CompletedProcess[str]:
             return completed
 
     monkeypatch.setattr(worker_module, "subprocess", FakeSubprocess)
 
 
-def test_signature_worker_requires_complete_response(monkeypatch):
+def test_signature_worker_requires_complete_response(monkeypatch: pytest.MonkeyPatch) -> None:
     qns = ["pkg.a", "pkg.b"]
     one = '{"qn": "pkg.a", "runtime_status": "ok"}\n'
     # One response then a nonzero exit: capture failure.
@@ -396,7 +407,7 @@ def test_signature_worker_requires_complete_response(monkeypatch):
     }
 
 
-def test_signature_worker_rejects_protocol_violations(monkeypatch):
+def test_signature_worker_rejects_protocol_violations(monkeypatch: pytest.MonkeyPatch) -> None:
     qns = ["pkg.a"]
     for stdout in (
         "not json\n",
@@ -411,7 +422,9 @@ def test_signature_worker_rejects_protocol_violations(monkeypatch):
             resolve_signatures("python", qns)
 
 
-def test_runtime_sig_worker_resolve_delegates_to_shared_implementation(monkeypatch):
+def test_runtime_sig_worker_resolve_delegates_to_shared_implementation(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     assert runtime_sig._worker_resolve is resolve_signatures
     qns = ["pkg.a", "pkg.b"]
     one = '{"qn": "pkg.a", "runtime_status": "ok"}\n'
@@ -421,8 +434,8 @@ def test_runtime_sig_worker_resolve_delegates_to_shared_implementation(monkeypat
 
 
 def test_capture_fails_when_signature_worker_response_is_incomplete(
-    tmp_path, monkeypatch
-):
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     view, _root = _snapshot_view(tmp_path, with_external=True)
     store, base, _ref = _publish(tmp_path, view)
     out = tmp_path / "capture.json"
@@ -456,7 +469,9 @@ def test_capture_fails_when_signature_worker_response_is_incomplete(
 # -- per-run evidence and the revision-level runtime_status rule -------------
 
 
-def test_per_run_evidence_coexists_and_revision_status_is_last_write(tmp_path):
+def test_per_run_evidence_coexists_and_revision_status_is_last_write(
+    tmp_path: Path,
+) -> None:
     view, root = _snapshot_view(tmp_path)
     first = _good_row(root)
     second = _good_row(root, call_col=12, hits=1)
@@ -494,7 +509,7 @@ def test_per_run_evidence_coexists_and_revision_status_is_last_write(tmp_path):
 # -- bound analyzer result revalidation --------------------------------------
 
 
-def _bound_batch(source):
+def _bound_batch(source: Any) -> EvidenceBatch:
     span = SourceSpan(
         path="flow.py",
         start_byte=None,
@@ -535,7 +550,7 @@ def _bound_batch(source):
     )
 
 
-def test_apply_evidence_revalidates_bound_analyzer_result():
+def test_apply_evidence_revalidates_bound_analyzer_result() -> None:
     view, revision = base_view()
     source = snapshot()
     bound = bind_evidence(view, revision, source, _bound_batch(source))
@@ -559,11 +574,12 @@ def test_apply_evidence_revalidates_bound_analyzer_result():
 
     # Wrong revision argument.
     with pytest.raises(ValueError, match="revision"):
-        apply_evidence(view, "other-revision", bound)
+        apply_evidence(view, cast(Any, "other-revision"), bound)
 
     # Unstamped reader.
     class _Unstamped(GraphView):
-        def base_revision(self):
+        @override
+        def base_revision(self) -> GraphRevision | None:
             return None
 
     unstamped = _Unstamped.from_records(view.nodes(), view.edges())
@@ -571,7 +587,8 @@ def test_apply_evidence_revalidates_bound_analyzer_result():
         apply_evidence(unstamped, revision, bound)
 
     # Both unresolved and ambiguous bindings impose no endpoint constraint or edge.
-    for status in ("unresolved", "ambiguous"):
+    statuses: tuple[EndpointBindingStatus, ...] = ("unresolved", "ambiguous")
+    for status in statuses:
         loose = replace(
             bound,
             bindings={
@@ -586,9 +603,9 @@ def test_apply_evidence_revalidates_bound_analyzer_result():
 # -- annotation caller mapping ---------------------------
 
 
-def test_annotate_edges_reports_caller_names_not_callee_names():
+def test_annotate_edges_reports_caller_names_not_callee_names() -> None:
     class _Session:
-        def run(self, query, prefix=None):
+        def run(self, query: str, prefix: str | None = None, **params: object) -> list[dict[str, object]]:
             if "CALLS_EXTERNAL" in query:
                 return []
             return [
@@ -610,14 +627,15 @@ def test_annotate_edges_reports_caller_names_not_callee_names():
 # -- review regressions -----------------------------------------------------
 
 
-def test_trace_rejects_out_of_range_call_coordinates(tmp_path):
+def test_trace_rejects_out_of_range_call_coordinates(tmp_path: Path) -> None:
     view, root = _snapshot_view(tmp_path)
-    for overrides in (
+    bad_coords: tuple[dict[str, object], ...] = (
         {"call_line": -1},
         {"call_line": 0},
         {"call_col": -1},
         {"call_col": -2},
-    ):
+    )
+    for overrides in bad_coords:
         with pytest.raises(ValueError, match="invalid evidence artifact"):
             apply_trace(view, _trace([_good_row(root, **overrides)]))
     # Boundary coordinates a real tracer can emit still apply.
@@ -629,7 +647,7 @@ def test_trace_rejects_out_of_range_call_coordinates(tmp_path):
     assert edge.props["call_col"] == 0
 
 
-def _varkw_posonly_artifact(varkw: bool = True) -> dict:
+def _varkw_posonly_artifact(varkw: bool = True) -> dict[str, Any]:
     # ``f(a, b, /, **kwargs)`` — both positional params are positional-only.
     return _signature_artifact(
         {
@@ -646,7 +664,7 @@ def _varkw_posonly_artifact(varkw: bool = True) -> dict:
     )
 
 
-def test_posonly_keyword_absorbed_by_varkw_classifies_ok(tmp_path):
+def test_posonly_keyword_absorbed_by_varkw_classifies_ok(tmp_path: Path) -> None:
     view, _root = _snapshot_view(tmp_path, with_external=True)
     callee = ("ExternalFunction", "pkg.callable")
     # ``f(1, 2, a=3)`` binds: ``a`` is positional-only, so the keyword lands
@@ -664,10 +682,10 @@ def test_posonly_keyword_absorbed_by_varkw_classifies_ok(tmp_path):
     assert edge.props["arity_check"] == "KEYWORD"
 
 
-def test_legacy_arity_fallback_posonly_keyword_absorbed_by_varkw():
+def test_legacy_arity_fallback_posonly_keyword_absorbed_by_varkw() -> None:
     from cerberus_bench.reflex import arityaudit
 
-    row = {
+    row: dict[str, object] = {
         "star_args": False,
         "arg_count": 2,
         "kw_names": ["a"],
@@ -694,7 +712,9 @@ def test_legacy_arity_fallback_posonly_keyword_absorbed_by_varkw():
     assert arityaudit.classify(row) == "KEYWORD"
 
 
-def test_signature_worker_partial_still_rejects_unrequested_results(monkeypatch):
+def test_signature_worker_partial_still_rejects_unrequested_results(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     qns = ["pkg.a", "pkg.b"]
     stdout = (
         '{"qn": "pkg.a", "runtime_status": "ok"}\n'
@@ -706,11 +726,13 @@ def test_signature_worker_partial_still_rejects_unrequested_results(monkeypatch)
         resolve_signatures("python", qns)
 
 
-def test_partial_signature_clears_stale_props_and_leaves_call_unverifiable(tmp_path):
+def test_partial_signature_clears_stale_props_and_leaves_call_unverifiable(
+    tmp_path: Path,
+) -> None:
     view, _root = _snapshot_view(tmp_path, with_external=True)
     callee = ("ExternalFunction", "pkg.callable")
     edge_view = view.apply(_call_edge(view, callee, arg_count=2, kw_names=[]))
-    full = {
+    full: dict[str, object] = {
         "runtime_params": ["x"],
         "runtime_arity": 1,
         "runtime_n_defaults": 0,
@@ -760,10 +782,11 @@ def test_partial_signature_clears_stale_props_and_leaves_call_unverifiable(tmp_p
 
     # Other partial runtime payloads (missing flat fields or length mismatch)
     # also degrade safely to UNVERIFIABLE.
-    for partial in (
+    partial_payloads: tuple[dict[str, object], ...] = (
         {"runtime_arity": 1, "runtime_params": ["x"]},
         {"runtime_arity": 2, "runtime_params": ["x"]},
-    ):
+    )
+    for partial in partial_payloads:
         resigned = apply_signatures(stamped, _signature_artifact(partial))
         edge = next(
             e for e in resigned.edges().values() if e.type == "CALLS_EXTERNAL"
@@ -771,21 +794,22 @@ def test_partial_signature_clears_stale_props_and_leaves_call_unverifiable(tmp_p
         assert edge.props["arity_check"] == "UNVERIFIABLE"
 
 
-def test_trace_rejects_out_of_range_definition_lines_and_hit_counts(tmp_path):
+def test_trace_rejects_out_of_range_definition_lines_and_hit_counts(tmp_path: Path) -> None:
     view, root = _snapshot_view(tmp_path)
     store, base, _ref = _publish(tmp_path, view)
     target = tmp_path / "existing.rl"
     store.publish(GraphSnapshot.from_graph(view), SnapshotTarget(target))
     before = target.read_bytes()
 
-    for overrides in (
+    bad_ranges: tuple[dict[str, object], ...] = (
         {"caller_line": 0},
         {"caller_line": -1},
         {"callee_line": 0},
         {"callee_line": -1},
         {"hits": -1},
         {"hits": -5},
-    ):
+    )
+    for overrides in bad_ranges:
         bad_artifact = _trace([_good_row(root, **overrides)])
         with pytest.raises(ValueError, match="invalid evidence artifact"):
             apply_trace(view, bad_artifact)

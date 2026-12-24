@@ -128,13 +128,13 @@ class LiveEmbeddingProvider:
                 output_dimension=self.dimensions,
             )
             self.requests += 1
-            self.input_tokens += int(getattr(response, "total_tokens", 0) or 0)
+            self.input_tokens += getattr(response, "total_tokens", 0) or 0
             for result in sorted(response.results, key=lambda item: item.index):
                 vectors.extend([[float(value) for value in vector] for vector in result.embeddings])
         return vectors
 
     def _embed(self, texts: Sequence[str], *, input_type: str) -> list[list[float]]:
-        values = [str(text) for text in texts]
+        values = list(texts)
         if not values:
             return []
         if self.provider == "openai":
@@ -144,13 +144,12 @@ class LiveEmbeddingProvider:
             client = OpenAI()
             vectors: list[list[float]] = []
             for batch in _batch_texts(values):
-                kwargs = {"model": self.model, "input": batch}
+                kwargs: dict[str, Any] = {"model": self.model, "input": batch}
                 if self.dimensions is not None:
-                    # pyrefly: ignore[bad-assignment]
                     kwargs["dimensions"] = self.dimensions
                 response = client.embeddings.create(**kwargs)
                 self.requests += 1
-                self.input_tokens += int(getattr(response.usage, "total_tokens", 0) or 0)
+                self.input_tokens += getattr(response.usage, "total_tokens", 0) or 0
                 ordered = sorted(response.data, key=lambda item: item.index)
                 vectors.extend([[float(value) for value in item.embedding] for item in ordered])
             return vectors
@@ -169,7 +168,7 @@ class LiveEmbeddingProvider:
                     output_dimension=self.dimensions,
                 )
                 self.requests += 1
-                self.input_tokens += int(getattr(response, "total_tokens", 0) or 0)
+                self.input_tokens += getattr(response, "total_tokens", 0) or 0
                 for result in sorted(response.results, key=lambda item: item.index):
                     vectors.extend(
                         [[float(value) for value in vector] for vector in result.embeddings]
@@ -190,7 +189,7 @@ class LiveEmbeddingProvider:
                     output_dimension=self.dimensions,
                 )
                 self.requests += 1
-                self.input_tokens += int(getattr(response, "total_tokens", 0) or 0)
+                self.input_tokens += getattr(response, "total_tokens", 0) or 0
                 vectors.extend([[float(value) for value in vector] for vector in response.embeddings])
             return vectors
 
@@ -321,7 +320,7 @@ class LiveReranker:
             top_k=top_k,
         )
         self.requests += 1
-        self.input_tokens += int(getattr(response, "total_tokens", 0) or 0)
+        self.input_tokens += getattr(response, "total_tokens", 0) or 0
         return [int(result.index) for result in response.results]
 
 

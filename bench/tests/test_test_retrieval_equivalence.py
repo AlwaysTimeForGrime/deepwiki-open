@@ -7,10 +7,18 @@ from collections import Counter
 from cerberus_bench.test_retrieval import rank_files, words
 
 
+def _count_order(pair: tuple[str, int]) -> tuple[int, str]:
+    return (-pair[1], pair[0])
+
+
+def _score_order(item: tuple[float, str]) -> tuple[float, str]:
+    return (-item[0], item[1])
+
+
 def reference_rank(source_path: str, source_text: str, candidates: list[str]) -> list[str]:
     path_words = set(words(source_path))
     counts = Counter(words(source_text))
-    selected = {word for word, _ in sorted(counts.items(), key=lambda pair: (-pair[1], pair[0]))[:80]}
+    selected = {word for word, _ in sorted(counts.items(), key=_count_order)[:80]}
     query = path_words | selected
     candidate_terms = [(path, set(words(path))) for path in candidates]
     frequency: Counter[str] = Counter()
@@ -24,7 +32,7 @@ def reference_rank(source_path: str, source_text: str, candidates: list[str]) ->
             for word in terms & query
         )
         scores.append((score, path))
-    return [path for _, path in sorted(scores, key=lambda item: (-item[0], item[1]))]
+    return [path for _, path in sorted(scores, key=_score_order)]
 
 
 def test_ranking_matches_frozen_reference() -> None:

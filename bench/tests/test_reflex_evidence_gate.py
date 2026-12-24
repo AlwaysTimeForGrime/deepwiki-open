@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable, Sequence
 import hashlib
 import importlib.util
 import json
 import math
 from pathlib import Path
+from typing import Any, cast, override
 
 import pytest
 
@@ -23,10 +25,11 @@ from cerberus_bench.reflex.app.pipeline.working_graph import GraphView
 from cerberus_bench.reflex.app.retrieval import attach_embeddings, index_metadata, search
 from cerberus_bench.reflex.cli import capture as capture_cli
 from cerberus_bench.reflex.cli import retrieve as retrieval_cli
-from cerberus_bench.reflex.model.graph.records import Edge, Node, node_key_of
+from cerberus_bench.reflex.model.graph.records import Edge, EdgeKey, Node, NodeKey, node_key_of
 from cerberus_bench.reflex.model.graph.revision import GraphRevision
-from cerberus_bench.reflex.model.graph.snapshot import GraphSnapshot, SnapshotTarget
+from cerberus_bench.reflex.model.graph.snapshot import GraphSnapshot, SnapshotRef, SnapshotTarget
 from cerberus_bench.reflex.model.retrieval.retrieval import IndexMetadata
+from cerberus_bench.reflex.ports.graph.reader import GraphReader
 from cerberus_bench.reflex.ports.graph.store import UnstampedSnapshotError
 
 REVISION = "rev-slice4"
@@ -34,7 +37,7 @@ REVISION = "rev-slice4"
 
 def _source_entries(root: Path, files: dict[str, str]) -> list[dict[str, object]]:
     root.mkdir(parents=True, exist_ok=True)
-    entries = []
+    entries: list[dict[str, object]] = []
     for name, text in sorted(files.items()):
         path = root / name
         path.write_text(text, encoding="utf-8")
@@ -52,8 +55,8 @@ def _source_entries(root: Path, files: dict[str, str]) -> list[dict[str, object]
 def _snapshot_view(
     tmp_path: Path,
     *,
-    chunks: list[tuple[str, int, int, int, str, str | None]] = (),
-    extra_functions: list[tuple[str, str, int, int]] = (),
+    chunks: Sequence[tuple[str, int, int, int, str, str | None]] = (),
+    extra_functions: Sequence[tuple[str, str, int, int]] = (),
     with_external: bool = True,
     with_call_edge: bool = False,
     revision: str = REVISION,
@@ -64,10 +67,14 @@ def _snapshot_view(
         "beta.py": "def helper(x):\n    return x\n",
     }
     entries = _source_entries(root, files)
-    nodes: dict = {}
-    edges: dict = {}
+    nodes: dict[NodeKey, Node] = {}
+    edges: dict[EdgeKey, Edge] = {}
 
-    def add(labels: list[str], props: dict, key=None):
+    def add(
+        labels: list[str],
+        props: dict[str, object],
+        key: NodeKey | None = None,
+    ) -> NodeKey:
         node_key = key if key is not None else node_key_of(labels, props)
         nodes[node_key] = Node(frozenset(labels), props)
         return node_key
@@ -150,15 +157,15 @@ def _snapshot_view(
 
 def _publish(
     tmp_path: Path, view: GraphView, name: str = "base.rl"
-) -> tuple[RelateStore, Path, object]:
+) -> tuple[RelateStore, Path, SnapshotRef]:
     store = RelateStore()
     target = tmp_path / name
     ref = store.publish(GraphSnapshot.from_graph(view), SnapshotTarget(target))
     return store, target, ref
 
 
-def _row(root: Path, **overrides) -> dict:
-    row = {
+def _row(root: Path, **overrides: object) -> dict[str, object]:
+    row: dict[str, object] = {
         "caller_path": (root / "alpha.py").as_posix(),
         "caller_name": "caller_one",
         "caller_line": 7,
@@ -177,10 +184,10 @@ class _Probe:
     def __init__(
         self,
         *,
-        rows: list[dict] | None = None,
+        rows: Sequence[dict[str, Any]] | None = None,
         exit_code: int = 0,
-        signatures: dict[str, dict] | None = None,
-        on_capture=None,
+        signatures: dict[str, dict[str, Any]] | None = None,
+        on_capture: Callable[[Path, list[str]], None] | None = None,
     ) -> None:
         self.rows = list(rows or [])
         self.exit_code = exit_code
@@ -192,7 +199,9 @@ class _Probe:
         self.names: list[str] | None = None
         self.capture_calls = 0
 
-    def capture_trace(self, root: Path, workload):
+    def capture_trace(
+        self, root: Path, workload: Sequence[str]
+    ) -> tuple[list[dict[str, Any]], int]:
         self.capture_calls += 1
         self.root = root
         self.workload = list(workload)
@@ -200,20 +209,32 @@ class _Probe:
             self.on_capture(root, list(workload))
         return list(self.rows), self.exit_code
 
-    def resolve_signatures(self, python: str, qualified_names):
+    def resolve_signatures(
+        self, python: str, qualified_names: Sequence[str]
+    ) -> dict[str, dict[str, Any]]:
         self.python = python
         self.names = list(qualified_names)
-        return {name: self.signatures.get(name, {"runtime_status": "unresolved"}) for name in qualified_names}
+        return {
+            name: self.signatures.get(name, {"runtime_status": "unresolved"})
+            for name in qualified_names
+        }
 
 
-def _materialized(reader):
+def _materialized(
+    reader: GraphReader,
+) -> tuple[
+    dict[NodeKey, tuple[frozenset[str], dict[str, object]]],
+    dict[EdgeKey, tuple[str, NodeKey, NodeKey, dict[str, object]]],
+]:
     return (
         {key: (node.labels, dict(node.props)) for key, node in reader.nodes().items()},
         {key: (edge.type, edge.start, edge.end, dict(edge.props)) for key, edge in reader.edges().items()},
     )
 
 
-def test_end_to_end_capture_apply_index_query_retains_revision(tmp_path, capsys):
+def test_end_to_end_capture_apply_index_query_retains_revision(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     view, root = _snapshot_view(
         tmp_path,
         chunks=[
@@ -331,29 +352,37 @@ def test_end_to_end_capture_apply_index_query_retains_revision(tmp_path, capsys)
         provider = "fixture"
         model = "fixture-1"
 
-        def __init__(self):
+        def __init__(self) -> None:
             self.query_calls = 0
 
-        def embed_documents(self, documents):
+        def embed_documents(self, documents: Sequence[str]) -> list[list[float]]:
             return [[1.0, float(index)] for index, _ in enumerate(documents)]
 
-        def embed_document_groups(self, groups):
+        def embed_document_groups(
+            self, groups: Sequence[Sequence[str]]
+        ) -> list[list[float]]:
             return self.embed_documents([text for group in groups for text in group])
 
-        def embed_queries(self, queries):
+        def embed_queries(self, queries: Sequence[str]) -> list[list[float]]:
             self.query_calls += len(queries)
             return [[1.0, 0.0] for _ in queries]
 
     class Reranker:
-        def __init__(self, model):
+        def __init__(self, model: str) -> None:
             self.model = model
-            self.calls = []
+            self.calls: list[tuple[str, list[str], int]] = []
 
-        def rank(self, query, candidates, *, top_k):
+        def rank(
+            self, query: str, candidates: Sequence[str], *, top_k: int
+        ) -> list[int]:
             self.calls.append((query, list(candidates), top_k))
             return list(reversed(range(top_k)))
 
     embedder = Embedder()
+
+    def _embedder_factory(*_args: object, **_kwargs: object) -> Embedder:
+        return embedder
+
     indexed = tmp_path / "indexed.rl"
     rc = retrieval_cli.main(
         [
@@ -370,7 +399,7 @@ def test_end_to_end_capture_apply_index_query_retains_revision(tmp_path, capsys)
             "2",
         ],
         graph_store=store,
-        embedder_factory=lambda *args, **kwargs: embedder,
+        embedder_factory=_embedder_factory,
     )
     payload = json.loads(capsys.readouterr().out.splitlines()[-1])
     assert rc == 0
@@ -413,15 +442,15 @@ def test_end_to_end_capture_apply_index_query_retains_revision(tmp_path, capsys)
 
     # Querying uses the recorded metadata, reranks the bounded set, and does
     # not rewrite the artifact.
-    factory_calls = []
+    factory_calls: list[tuple[tuple[object, ...], dict[str, object]]] = []
 
-    def embedder_factory(*args, **kwargs):
+    def embedder_factory(*args: object, **kwargs: object) -> Embedder:
         factory_calls.append((args, kwargs))
         return embedder
 
-    rerankers = []
+    rerankers: list[Reranker] = []
 
-    def reranker_factory(model):
+    def reranker_factory(model: str) -> Reranker:
         reranker = Reranker(model)
         rerankers.append(reranker)
         return reranker
@@ -454,16 +483,19 @@ def test_end_to_end_capture_apply_index_query_retains_revision(tmp_path, capsys)
     assert indexed.read_bytes() == indexed_bytes
 
 
-def test_unstamped_and_mismatched_evidence_is_rejected_before_binding(tmp_path):
+def test_unstamped_and_mismatched_evidence_is_rejected_before_binding(
+    tmp_path: Path,
+) -> None:
     view, root = _snapshot_view(tmp_path)
 
     class Unstamped(GraphView):
-        def base_revision(self):
+        @override
+        def base_revision(self) -> GraphRevision | None:
             return None
 
     unstamped = Unstamped.from_records(view.nodes(), view.edges())
     assert revision_of(unstamped)[1].props["revision"] == REVISION
-    artifacts = [
+    artifacts: list[tuple[Callable[[GraphReader, dict[str, Any]], object], dict[str, Any]]] = [
         (apply_trace, {"revision": REVISION, "rows": []}),
         (apply_signatures, {"revision": REVISION, "signatures": {}}),
         (apply_proposal, {"revision": REVISION, "proposal": None}),
@@ -475,7 +507,7 @@ def test_unstamped_and_mismatched_evidence_is_rejected_before_binding(tmp_path):
         capture_artifact(unstamped, signatures=True)
     assert set(unstamped.nodes()) == set(view.nodes())
 
-    mismatched = {"revision": "other"}
+    mismatched: dict[str, Any] = {"revision": "other"}
     before = _materialized(view)
     for apply_fn, artifact in [
         (apply_trace, mismatched | {"rows": []}),
@@ -510,14 +542,16 @@ def test_unstamped_and_mismatched_evidence_is_rejected_before_binding(tmp_path):
     assert existing.read_bytes() == existing_bytes
 
 
-def test_capture_rejects_source_changes_during_and_before_capture(tmp_path):
+def test_capture_rejects_source_changes_during_and_before_capture(
+    tmp_path: Path,
+) -> None:
     view, root = _snapshot_view(tmp_path)
     store, base, _ref = _publish(tmp_path, view)
     base_bytes = base.read_bytes()
     out = tmp_path / "capture.json"
     out.write_text("previous", encoding="utf-8")
 
-    def mutate_during(_root, _workload):
+    def mutate_during(_root: Path, _workload: list[str]) -> None:
         (root / "alpha.py").write_text("changed during capture\n", encoding="utf-8")
 
     probe = _Probe(rows=[_row(root)], on_capture=mutate_during)
@@ -543,11 +577,13 @@ def test_capture_rejects_source_changes_during_and_before_capture(tmp_path):
     assert base.read_bytes() == base_bytes
 
 
-def test_capture_envelope_exit_status_and_signature_fallback(tmp_path, capsys):
+def test_capture_envelope_exit_status_and_signature_fallback(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     view, root = _snapshot_view(tmp_path, with_external=True)
     store, base, _ref = _publish(tmp_path, view)
     artifact = tmp_path / "artifact.json"
-    signature_props = {
+    signature_props: dict[str, Any] = {
         "runtime_params": ["x"],
         "runtime_arity": 1,
         "runtime_n_defaults": 0,
@@ -619,7 +655,9 @@ def test_capture_envelope_exit_status_and_signature_fallback(tmp_path, capsys):
     )
     capsys.readouterr()
     opened = store.open(store.reference_for_path(enriched))
-    assert opened.base_revision().runtime_status == "unresolved"
+    opened_rev = opened.base_revision()
+    assert opened_rev is not None
+    assert opened_rev.runtime_status == "unresolved"
     runtime = next(
         edge for edge in opened.edges().values() if edge.type == "CALLS_RUNTIME"
     )
@@ -648,7 +686,9 @@ def test_capture_envelope_exit_status_and_signature_fallback(tmp_path, capsys):
     assert "runtime_arity" not in missing.props
 
 
-def test_trace_keeps_partial_matches_and_reports_unresolved_and_ambiguous(tmp_path):
+def test_trace_keeps_partial_matches_and_reports_unresolved_and_ambiguous(
+    tmp_path: Path,
+) -> None:
     view, root = _snapshot_view(
         tmp_path,
         extra_functions=[("twinned", "beta.py", 6, 0), ("twinned", "beta.py", 8, 0)],
@@ -704,13 +744,15 @@ def test_trace_keeps_partial_matches_and_reports_unresolved_and_ambiguous(tmp_pa
     )
 
 
-def test_proposal_abstention_replay_and_failures_leave_targets_unchanged(tmp_path, capsys):
+def test_proposal_abstention_replay_and_failures_leave_targets_unchanged(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     view, root = _snapshot_view(tmp_path)
     store, base, _ref = _publish(tmp_path, view)
-    abstain = {"revision": REVISION, "proposal": {"verdict": "ABSTAIN"}}
+    abstain: dict[str, Any] = {"revision": REVISION, "proposal": {"verdict": "ABSTAIN"}}
     assert apply_proposal(view, abstain) is view
     assert apply_proposal(view, {"revision": REVISION, "proposal": None}) is view
-    recommendation = {
+    recommendation: dict[str, Any] = {
         "revision": REVISION,
         "evidence": {"ev:1": {"path": (root / "alpha.py").as_posix(), "line": 8}},
         "proposal": {
@@ -789,10 +831,12 @@ def test_proposal_abstention_replay_and_failures_leave_targets_unchanged(tmp_pat
     assert target.read_bytes() == target_bytes
 
 
-def test_signature_apply_stamps_evidence_and_runs_arity_audit(tmp_path, capsys):
+def test_signature_apply_stamps_evidence_and_runs_arity_audit(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     view, root = _snapshot_view(tmp_path, with_call_edge=True)
     store, base, _ref = _publish(tmp_path, view)
-    signature_props = {
+    signature_props: dict[str, Any] = {
         "runtime_params": ["x"],
         "runtime_arity": 1,
         "runtime_n_defaults": 0,
@@ -887,7 +931,9 @@ def test_signature_apply_stamps_evidence_and_runs_arity_audit(tmp_path, capsys):
         apply_signatures(view, artifact, arity_audit=lambda _stamped: 1)
 
 
-def test_evidence_cli_argument_errors_and_separate_target(tmp_path, capsys):
+def test_evidence_cli_argument_errors_and_separate_target(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     view, root = _snapshot_view(tmp_path)
     store, base, _ref = _publish(tmp_path, view)
     base_bytes = base.read_bytes()
@@ -966,6 +1012,9 @@ def test_evidence_cli_argument_errors_and_separate_target(tmp_path, capsys):
         )
     assert exc.value.code == 2
     assert "neither rows nor signatures" in capsys.readouterr().err
+    def _unused_embedder(*_args: object, **_kwargs: object) -> None:
+        return None
+
     with pytest.raises(SystemExit) as exc:
         retrieval_cli.main(
             [
@@ -980,14 +1029,14 @@ def test_evidence_cli_argument_errors_and_separate_target(tmp_path, capsys):
                 "fixture-1",
             ],
             graph_store=store,
-            embedder_factory=lambda *a, **k: None,
+            embedder_factory=_unused_embedder,
         )
     assert exc.value.code == 2
     assert "separate .rl snapshot" in capsys.readouterr().err
     assert base.read_bytes() == base_bytes
 
 
-def test_retrieval_contextual_grouping_and_chunk_alignment(tmp_path):
+def test_retrieval_contextual_grouping_and_chunk_alignment(tmp_path: Path) -> None:
     chunks = [
         ("docs/a.py", 0, 1, 3, "alpha zero", "context zero"),
         ("docs/a.py", 1, 4, 6, "alpha one", None),
@@ -1001,20 +1050,22 @@ def test_retrieval_contextual_grouping_and_chunk_alignment(tmp_path):
         provider = "pplx"
         model = "pplx-1"
 
-        def __init__(self):
-            self.groups = None
-            self.documents = None
-            self.queries = []
+        def __init__(self) -> None:
+            self.groups: list[list[str]] | None = None
+            self.documents: list[str] | None = None
+            self.queries: list[str] = []
 
-        def embed_document_groups(self, groups):
+        def embed_document_groups(
+            self, groups: Sequence[Sequence[str]]
+        ) -> list[list[float]]:
             self.groups = [list(group) for group in groups]
             return [vector_for(text) for group in groups for text in group]
 
-        def embed_documents(self, texts):
+        def embed_documents(self, texts: Sequence[str]) -> list[list[float]]:
             self.documents = list(texts)
             raise AssertionError("grouped provider must use document groups")
 
-        def embed_queries(self, texts):
+        def embed_queries(self, texts: Sequence[str]) -> list[list[float]]:
             self.queries.extend(texts)
             return [[1.0, 0.0] for _ in texts]
 
@@ -1027,10 +1078,10 @@ def test_retrieval_contextual_grouping_and_chunk_alignment(tmp_path):
     for node in indexed.nodes().values():
         if "Chunk" not in node.labels:
             continue
-        expected = vector_for(node.props["text"])
+        expected = vector_for(str(node.props["text"]))
         magnitude = math.hypot(*expected)
         expected_unit = [value / magnitude for value in expected]
-        actual = node.props["semantic_vector"]
+        actual = cast(list[float], node.props["semantic_vector"])
         assert all(math.isclose(a, b, rel_tol=1e-12) for a, b in zip(actual, expected_unit))
     revision_props = indexed.base_revision()
     assert revision_props is not None
@@ -1041,14 +1092,19 @@ def test_retrieval_contextual_grouping_and_chunk_alignment(tmp_path):
         provider = "openai"
         model = "text-embedding"
 
-        def __init__(self):
-            self.texts = None
+        def __init__(self) -> None:
+            self.texts: list[str] | None = None
 
-        def embed_documents(self, texts):
+        def embed_documents(self, texts: Sequence[str]) -> list[list[float]]:
             self.texts = list(texts)
             return [vector_for(text) for text in texts]
 
-        def embed_queries(self, texts):
+        def embed_document_groups(
+            self, groups: Sequence[Sequence[str]]
+        ) -> list[list[float]]:
+            return self.embed_documents([text for group in groups for text in group])
+
+        def embed_queries(self, texts: Sequence[str]) -> list[list[float]]:
             return [[1.0, 0.0] for _ in texts]
 
     documents = DocumentProvider()
@@ -1062,19 +1118,20 @@ def test_retrieval_contextual_grouping_and_chunk_alignment(tmp_path):
         if "Chunk" not in node.labels:
             continue
         contextual = "\n\n".join(
-            part
+            str(part)
             for part in (node.props.get("context"), node.props["text"])
             if part
         )
         expected = vector_for(contextual)
         magnitude = math.hypot(*expected)
+        actual = cast(list[float], node.props["semantic_vector"])
         assert all(
             math.isclose(a, b / magnitude, rel_tol=1e-12)
-            for a, b in zip(node.props["semantic_vector"], expected)
+            for a, b in zip(actual, expected)
         )
 
 
-def test_retrieval_rejects_invalid_batches_and_mismatches(tmp_path):
+def test_retrieval_rejects_invalid_batches_and_mismatches(tmp_path: Path) -> None:
     view, root = _snapshot_view(
         tmp_path,
         chunks=[
@@ -1088,26 +1145,35 @@ def test_retrieval_rejects_invalid_batches_and_mismatches(tmp_path):
         provider = "fixture"
         model = "fixture-1"
 
-        def embed_documents(self, texts):
+        def embed_documents(self, texts: Sequence[str]) -> list[list[float]]:
             return [[1.0, 0.0] for _ in texts]
 
-        def embed_queries(self, texts):
+        def embed_document_groups(
+            self, groups: Sequence[Sequence[str]]
+        ) -> list[list[float]]:
+            return self.embed_documents([text for group in groups for text in group])
+
+        def embed_queries(self, texts: Sequence[str]) -> list[list[float]]:
             return [[1.0, 0.0] for _ in texts]
 
     class Short(Good):
-        def embed_documents(self, texts):
+        @override
+        def embed_documents(self, texts: Sequence[str]) -> list[list[float]]:
             return [[1.0, 0.0] for _ in list(texts)[:-1]]
 
     class Ragged(Good):
-        def embed_documents(self, texts):
+        @override
+        def embed_documents(self, texts: Sequence[str]) -> list[list[float]]:
             return [[1.0, 0.0] if index == 0 else [1.0, 0.0, 0.0] for index, _ in enumerate(texts)]
 
     class NoneBatch(Good):
-        def embed_documents(self, texts):
-            return None
+        @override
+        def embed_documents(self, texts: Sequence[str]) -> list[list[float]]:
+            return cast(list[list[float]], None)
 
     class ZeroVector(Good):
-        def embed_documents(self, texts):
+        @override
+        def embed_documents(self, texts: Sequence[str]) -> list[list[float]]:
             return [[0.0, 0.0] for _ in texts]
 
     for provider in (Short(), Ragged(), NoneBatch()):
@@ -1132,14 +1198,15 @@ def test_retrieval_rejects_invalid_batches_and_mismatches(tmp_path):
         search(indexed, "q", WrongModel(), top_k=1)
 
     class WrongDimensions(Good):
-        def embed_queries(self, texts):
+        @override
+        def embed_queries(self, texts: Sequence[str]) -> list[list[float]]:
             return [[1.0, 0.0, 0.0] for _ in texts]
 
     with pytest.raises(ValueError, match="dimensions differ"):
         search(indexed, "q", WrongDimensions(), top_k=1)
 
 
-def test_retrieval_stable_ties_and_bounded_reranking(tmp_path):
+def test_retrieval_stable_ties_and_bounded_reranking(tmp_path: Path) -> None:
     chunks = [
         ("docs/b.py", 0, 1, 1, "same", None),
         ("docs/a.py", 0, 1, 1, "same", None),
@@ -1152,8 +1219,8 @@ def test_retrieval_stable_ties_and_bounded_reranking(tmp_path):
         provider = "fixture"
         model = "fixture-1"
 
-        def embed_documents(self, texts):
-            vectors = []
+        def embed_documents(self, texts: Sequence[str]) -> list[list[float]]:
+            vectors: list[list[float]] = []
             for text in texts:
                 if text.endswith("same") or text == "same":
                     vectors.append([1.0, 0.0])
@@ -1163,14 +1230,21 @@ def test_retrieval_stable_ties_and_bounded_reranking(tmp_path):
                     vectors.append([0.0, 1.0])
             return vectors
 
-        def embed_queries(self, texts):
+        def embed_document_groups(
+            self, groups: Sequence[Sequence[str]]
+        ) -> list[list[float]]:
+            return self.embed_documents([text for group in groups for text in group])
+
+        def embed_queries(self, texts: Sequence[str]) -> list[list[float]]:
             return [[1.0, 0.0] for _ in texts]
 
     class Reranker:
-        def __init__(self):
-            self.calls = []
+        def __init__(self) -> None:
+            self.calls: list[tuple[str, list[str], int]] = []
 
-        def rank(self, query, candidates, *, top_k):
+        def rank(
+            self, query: str, candidates: Sequence[str], *, top_k: int
+        ) -> list[int]:
             self.calls.append((query, list(candidates), top_k))
             return list(reversed(range(top_k)))
 
@@ -1189,7 +1263,9 @@ def test_retrieval_stable_ties_and_bounded_reranking(tmp_path):
     assert len(reranked) == 2
 
 
-def test_failed_indexing_leaves_existing_target_unchanged(tmp_path, capsys):
+def test_failed_indexing_leaves_existing_target_unchanged(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     view, _root = _snapshot_view(
         tmp_path,
         chunks=[
@@ -1206,8 +1282,11 @@ def test_failed_indexing_leaves_existing_target_unchanged(tmp_path, capsys):
         provider = "fixture"
         model = "fixture-1"
 
-        def embed_documents(self, texts):
+        def embed_documents(self, texts: Sequence[str]) -> list[list[float]]:
             return [[1.0, 0.0]]
+
+    def _bad_embedder(*_args: object, **_kwargs: object) -> BadEmbedder:
+        return BadEmbedder()
 
     with pytest.raises(ValueError, match="inconsistent chunk embeddings"):
         retrieval_cli.main(
@@ -1225,13 +1304,13 @@ def test_failed_indexing_leaves_existing_target_unchanged(tmp_path, capsys):
                 "2",
             ],
             graph_store=store,
-            embedder_factory=lambda *args, **kwargs: BadEmbedder(),
+            embedder_factory=_bad_embedder,
         )
     assert target.read_bytes() == before
     capsys.readouterr()
 
 
-def test_forwarders_and_retired_embed_writer():
+def test_forwarders_and_retired_embed_writer() -> None:
     from cerberus_bench.reflex import evidence, retrieval
     from cerberus_bench.reflex.cli import capture, retrieve
 

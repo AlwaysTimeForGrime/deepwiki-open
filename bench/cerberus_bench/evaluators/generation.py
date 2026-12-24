@@ -39,7 +39,7 @@ def _context_ranges(cached_context: Mapping[str, Any] | Iterable[Mapping[str, An
     else:
         records = ((str(record.get("file", record.get("path", ""))), record) for record in cached_context)
     for raw_file, value in records:
-        file = str(raw_file).replace("\\", "/")
+        file = raw_file.replace("\\", "/")
         if isinstance(value, Mapping):
             if "line_count" in value:
                 ranges.setdefault(file, []).append((1, int(value["line_count"])))

@@ -12,7 +12,9 @@ import argparse
 import os
 import re
 from pathlib import Path
+from typing import Any, LiteralString, cast
 
+from ._neo4j import single_int
 from .indexcheck import require_consistent
 from .paths import REPO
 
@@ -78,8 +80,7 @@ def name_of(symbol: str) -> str:
     return name or symbol
 
 
-# pyrefly: ignore[implicit-any-parameter]
-def occ_range(occ) -> tuple[int, int, int]:
+def occ_range(occ: Any) -> tuple[int, int, int]:
     """Convert a SCIP occurrence range into 1-based (line, col, end_line).
 
     SCIP ranges are zero-based; when only three values are present the third
@@ -98,8 +99,7 @@ def occ_range(occ) -> tuple[int, int, int]:
     return (r[0] + 1, r[1], r[2] + 1)
 
 
-# pyrefly: ignore[implicit-any-parameter, implicit-any-type-argument]
-def extract_nodes(index, root: Path) -> tuple[list[dict], dict[str, str]]:
+def extract_nodes(index: Any, root: Path) -> tuple[list[dict[str, Any]], dict[str, str]]:
     """Extract node rows and the file map from a parsed SCIP index.
 
     Iterates every document's occurrences, keeps only definitions (symbol
@@ -117,8 +117,8 @@ def extract_nodes(index, root: Path) -> tuple[list[dict], dict[str, str]]:
         maps absolute posix path -> relative_path. Pure extraction: no
         driver, no I/O beyond the index object.
     """
-    # pyrefly: ignore[implicit-any-empty-container]
-    rows, files = [], {}
+    rows: list[dict[str, Any]] = []
+    files: dict[str, str] = {}
     seen = {}
     for doc in index.documents:
         rel = doc.relative_path
@@ -220,8 +220,9 @@ def main() -> int:
             by_label.setdefault(r["label"], []).append(r)
         for label, chunk in by_label.items():
             s.run(
-                # pyrefly: ignore[bad-argument-type]
-                f"""
+                cast(
+                    LiteralString,
+                    f"""
                 UNWIND $rows AS row
                 MERGE (n:`{label}` {{name: row.name, path: row.path,
                                      line_number: row.line, occurrence_index: row.occ}})
@@ -233,6 +234,7 @@ def main() -> int:
                 MATCH (f:File {{path: row.path}})
                 MERGE (f)-[:CONTAINS]->(n)
             """,
+                ),
                 rows=chunk,
                 root=root.as_posix(),
             ).consume()
@@ -281,10 +283,9 @@ def main() -> int:
             ).consume()
             print(f"  reconciled: deleted {len(stale)} stale nodes")
 
-        # pyrefly: ignore[unsupported-operation]
-        total = s.run(
-            "MATCH (n) WHERE n.path IS NOT NULL RETURN count(n) AS n"
-        ).single()["n"]
+        total = single_int(
+            s.run("MATCH (n) WHERE n.path IS NOT NULL RETURN count(n) AS n")
+        )
         print("nodes now:", total)
     d.close()
     return 0

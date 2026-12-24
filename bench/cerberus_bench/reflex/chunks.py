@@ -14,7 +14,7 @@ import os
 
 from typing import Any
 
-from ._neo4j import GraphDriver, open_driver
+from ._neo4j import GraphDriver, open_driver, single_int
 from ._sources import iter_python_files, read_python_source
 from ..chunking import CastChunker
 from ..models import SourceFile
@@ -68,8 +68,8 @@ def union_lines(intervals: list[tuple[int, int]]) -> int:
 
 
 def score_coverage(
-    chunks: list[dict], edges: list[dict]  # pyrefly: ignore[implicit-any-type-argument]
-) -> list[dict]:  # pyrefly: ignore[implicit-any-type-argument]
+    chunks: list[dict[str, Any]], edges: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
     """Compute ``function_lines``/``purity`` per chunk from CHUNK_OF spans.
 
     Each edge contributes the intersection of the chunk's line range with the
@@ -176,9 +176,9 @@ def main(argv: list[str] | None = None, *, graph_driver: Any = None) -> int:
             total = 0
             for i in range(0, len(rows), 500):
                 batch = rows[i : i + 500]
-                # pyrefly: ignore[unsupported-operation]
-                total += s.run(
-                    """
+                total += single_int(
+                    s.run(
+                        """
                     UNWIND $rows AS row
                     MATCH (f:File {path: row.path})
                     MERGE (c:Chunk {path: row.path, chunk_index: row.index})
@@ -188,9 +188,10 @@ def main(argv: list[str] | None = None, *, graph_driver: Any = None) -> int:
                     MERGE (f)-[:CONTAINS]->(c)
                     RETURN count(c) AS n
                 """,
-                    rows=batch,
-                    root=root.as_posix(),
-                ).single()["n"]
+                        rows=batch,
+                        root=root.as_posix(),
+                    )
+                )
             print("chunks written:", total)
 
             # Reconcile chunk keys: MERGE upserts ordinals 0..n but never removes
@@ -225,8 +226,7 @@ def main(argv: list[str] | None = None, *, graph_driver: Any = None) -> int:
                 """,
                 root=root.as_posix() + "/",
             ).consume()
-            # pyrefly: ignore[unsupported-operation]
-            links = s.run(LINK).single()["links"]
+            links = single_int(s.run(LINK), key="links")
 
             # Coverage is a union of clipped spans, not a sum of per-edge overlaps:
             # nested definitions would otherwise be counted twice. Fetch the
@@ -253,7 +253,6 @@ def main(argv: list[str] | None = None, *, graph_driver: Any = None) -> int:
             ]
             scored = score_coverage(chunk_rows, edge_rows)
             for i in range(0, len(scored), 500):
-                # pyrefly: ignore[unsupported-operation]
                 s.run(
                     """
                     UNWIND $rows AS row

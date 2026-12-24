@@ -230,8 +230,9 @@ def _run_cpu_limited(
             stderr=subprocess.PIPE,
             text=True,
         )
-        # pyrefly: ignore[missing-attribute]
-        if not kernel32.AssignProcessToJobObject(job, wintypes.HANDLE(process._handle)):
+        handle = getattr(process, "_handle", None)
+        assert handle is not None
+        if not kernel32.AssignProcessToJobObject(job, wintypes.HANDLE(handle)):
             error = ctypes.get_last_error()
             process.terminate()
             stdout, stderr = process.communicate()
@@ -316,7 +317,7 @@ def default_adapters(
     index_built = False
     built_revision: str | None = None
 
-    def zoekt(q: dict[str, Any], repo: Path) -> ToolResult:
+    def zoekt(query: dict[str, Any], repo: Path) -> ToolResult:
         nonlocal index_built, built_revision
         indexer = executables.get("zoekt-index") or shutil.which("zoekt-index")
         if not indexer:
@@ -349,7 +350,7 @@ def default_adapters(
                 "-jsonl",
                 "-index_dir",
                 str(index_dir),
-                str(q.get("query", q.get("question", ""))),
+                str(query.get("query", query.get("question", ""))),
             ],
             repo,
         )
@@ -357,16 +358,16 @@ def default_adapters(
             update={"freshness": "current", "index_revision": built_revision}
         )
 
-    def ast(q: dict[str, Any], repo: Path) -> ToolResult:
-        language = str(q.get("language", "rust"))
-        rule = q.get("ast_rule")
-        if language.lower() == "python" and (q.get("ast_definition") or rule):
+    def ast(query: dict[str, Any], repo: Path) -> ToolResult:
+        language = str(query.get("language", "rust"))
+        rule = query.get("ast_rule")
+        if language.lower() == "python" and (query.get("ast_definition") or rule):
             if rule is None:
                 rule = {
                     "kind": "function_definition",
                     "has": {
                         "field": "name",
-                        "regex": "^" + re.escape(str(q["ast_definition"])) + "$",
+                        "regex": "^" + re.escape(str(query["ast_definition"])) + "$",
                     },
                 }
             with tempfile.TemporaryDirectory(prefix="ast-grep-rule-") as directory:
@@ -394,7 +395,7 @@ def default_adapters(
                 "--lang",
                 language,
                 "--pattern",
-                str(q.get("pattern") or q.get("query") or q.get("question", "")),
+                str(query.get("pattern") or query.get("query") or query.get("question", "")),
                 "--json=stream",
                 str(repo),
             ],
@@ -402,13 +403,13 @@ def default_adapters(
             cpu_limit_percent=ast_cpu_percent,
         )
 
-    def codemap(q: dict[str, Any], repo: Path) -> ToolResult:
+    def codemap(query: dict[str, Any], repo: Path) -> ToolResult:
         find_result = _run(
             "codemap",
-            [exe("codemap"), "find", str(q.get("question", q.get("query", "")))],
+            [exe("codemap"), "find", str(query.get("question", query.get("query", "")))],
             repo,
         )
-        targets = q.get("codemap_importers", [])
+        targets = query.get("codemap_importers", [])
         importer_results = []
         for target in dict.fromkeys(
             t
@@ -432,14 +433,14 @@ def default_adapters(
             error="; ".join(r.error or r.status for r in failures) or None,
         )
 
-    def repowise(q: dict[str, Any], repo: Path) -> ToolResult:
-        question = str(q.get("question", ""))
+    def repowise(query: dict[str, Any], repo: Path) -> ToolResult:
+        question = str(query.get("question", ""))
         answer = _run(
             "repowise",
             [exe("repowise"), "ask", "--format", "json", "--full", question],
             repo,
         )
-        symbols = q.get("repowise_context", [])
+        symbols = query.get("repowise_context", [])
         context_results = []
         for source in dict.fromkeys(
             s for s in symbols if isinstance(s, str) and "::" in s
@@ -473,7 +474,6 @@ def default_adapters(
             error="; ".join(r.error or r.status for r in failures) or None,
         )
 
-    # pyrefly: ignore[bad-assignment]
     return {"zoekt": zoekt, "ast-grep": ast, "codemap": codemap, "repowise": repowise}
 
 
@@ -603,9 +603,9 @@ def run_experiment(
     result_cache: dict[tuple[str, str, str], ToolResult] = {}
     cache_hits = 0
     tool_executions = {tool: 0 for tool in TOOLS}
-    arms = []
+    arms: list[dict[str, Any]] = []
     for arm in ARMS:
-        entries = []
+        entries: list[dict[str, Any]] = []
         for i, q in enumerate(records):
             if not isinstance(q, dict):
                 continue
@@ -623,7 +623,7 @@ def run_experiment(
                     separators=(",", ":"),
                 ).encode()
             ).hexdigest()
-            results = []
+            results: list[dict[str, Any]] = []
             for tool in arm:
                 cache_key = (tool, revision, query_key)
                 result = result_cache.get(cache_key)
@@ -687,17 +687,12 @@ def run_experiment(
         status_counts: dict[str, int] = {}
         track_counts: dict[str, dict[str, Any]] = {}
         for item in arm_record["queries"]:
-            # pyrefly: ignore[bad-index, not-iterable]
             for result in item["results"]:
-                # pyrefly: ignore[bad-index]
                 status_counts[result["status"]] = (
-                    # pyrefly: ignore[bad-index]
                     status_counts.get(result["status"], 0) + 1
                 )
-            # pyrefly: ignore[bad-index]
             if not item["anchors_valid"]:
                 continue
-            # pyrefly: ignore[bad-index]
             track = str(item["track"])
             counts = track_counts.setdefault(
                 track,
@@ -711,29 +706,20 @@ def run_experiment(
                     "reciprocal_ranks": [],
                 },
             )
-            # pyrefly: ignore[bad-index]
             expected = item["expected_evidence"]
             gold_spans = {
-                # pyrefly: ignore[missing-attribute]
                 (e.get("path"), e.get("start_line"), e.get("end_line"))
-                # pyrefly: ignore[not-iterable]
                 for e in expected
-                # pyrefly: ignore[missing-attribute]
                 if e.get("type") == "span"
             }
             gold_relations = {
-                # pyrefly: ignore[missing-attribute]
                 (e.get("source"), e.get("relation"), e.get("target"))
-                # pyrefly: ignore[not-iterable]
                 for e in expected
-                # pyrefly: ignore[missing-attribute]
                 if e.get("type") == "relation"
             }
             got_spans: list[tuple[str | None, int | None, int | None]] = []
             got_relations: set[tuple[str | None, str | None, str | None]] = set()
-            # pyrefly: ignore[bad-index, not-iterable]
             for result in item["results"]:
-                # pyrefly: ignore[bad-index]
                 for evidence in result["evidence"]:
                     if (
                         evidence.get("path")
@@ -821,7 +807,6 @@ def run_experiment(
                     correct / retrieved if retrieved else 0.0
                 )
             per_track[track] = track_metrics
-        # pyrefly: ignore[unsupported-operation]
         arm_record["metrics"] = {
             "status_counts": status_counts,
             "source_spans": scores(span_hits, span_retrieved, span_expected),
@@ -831,11 +816,9 @@ def run_experiment(
             else 0.0,
             "per_track": per_track,
             "valid_queries": sum(
-                # pyrefly: ignore[bad-index]
                 1 for q in arm_record["queries"] if q["anchors_valid"]
             ),
             "invalid_queries": sum(
-                # pyrefly: ignore[bad-index]
                 1 for q in arm_record["queries"] if not q["anchors_valid"]
             ),
         }
@@ -860,11 +843,11 @@ def run_experiment(
         "index_freshness": {
             "zoekt": "current"
             if any(
-                result.get("freshness") == "current"  # pyrefly: ignore[missing-attribute]
+                result.get("freshness") == "current"
                 for arm in arms
                 for item in arm["queries"]
-                for result in item["results"]  # pyrefly: ignore[bad-index, not-iterable]
-                if result["tool"] == "zoekt"  # pyrefly: ignore[bad-index]
+                for result in item["results"]
+                if result["tool"] == "zoekt"
             )
             else "unavailable"
         },

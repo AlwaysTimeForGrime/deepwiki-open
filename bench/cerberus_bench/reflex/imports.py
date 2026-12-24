@@ -11,13 +11,13 @@ from __future__ import annotations
 import argparse
 import ast
 from pathlib import Path
+from typing import Any
 
 from ._neo4j import open_driver, single_int
 from ._sources import iter_python_files, parse_python_ast
 from .paths import REPO, module_of
 
 
-# pyrefly: ignore[bad-assignment]
 def _package_attrs(path: Path) -> tuple[set[str], bool] | None:
     """Top-level bound names of a package ``__init__.py``.
 
@@ -33,34 +33,22 @@ def _package_attrs(path: Path) -> tuple[set[str], bool] | None:
         return set(), False
     names: set[str] = set()
     has_star = False
-    # pyrefly: ignore[missing-attribute]
     for node in tree.body:
-        # pyrefly: ignore[missing-attribute]
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
             names.add(node.name)
-        # pyrefly: ignore[missing-attribute]
         elif isinstance(node, ast.Assign):
             for target in node.targets:
-                # pyrefly: ignore[missing-attribute]
                 if isinstance(target, ast.Name):
-                    names.add(target.id)
-                # pyrefly: ignore[missing-attribute]
-                elif isinstance(target, ast.Name):
                     names.add(target.id)
                 else:
                     for elt in getattr(target, "elts", []):
-                        # pyrefly: ignore[missing-attribute]
                         if isinstance(elt, ast.Name):
                             names.add(elt.id)
-        # pyrefly: ignore[missing-attribute]
         elif isinstance(node, ast.AnnAssign):
-            # pyrefly: ignore[missing-attribute]
             if isinstance(node.target, ast.Name):
                 names.add(node.target.id)
-        # pyrefly: ignore[missing-attribute]
         elif isinstance(node, (ast.Import, ast.ImportFrom)):
             for alias in node.names:
-                # pyrefly: ignore[missing-attribute]
                 if alias.name == "*":
                     has_star = True
                 else:
@@ -68,8 +56,7 @@ def _package_attrs(path: Path) -> tuple[set[str], bool] | None:
     return names, has_star
 
 
-# pyrefly: ignore[implicit-any-type-argument]
-def find_import_edges(root: Path, files: list[Path]) -> list[dict]:
+def find_import_edges(root: Path, files: list[Path]) -> list[dict[str, Any]]:
     """Resolve direct imports to ``[{src, dst}]`` absolute posix path rows.
 
     Each ``*.py`` file in ``files`` is parsed with :mod:`ast`; every
@@ -108,13 +95,10 @@ def find_import_edges(root: Path, files: list[Path]) -> list[dict]:
         if path.name != "__init__.py":
             package = package.rsplit(".", 1)[0]
         found: set[str] = set()
-        # pyrefly: ignore[missing-attribute]
         for node in ast.walk(tree):
-            # pyrefly: ignore[missing-attribute]
             if isinstance(node, ast.Import):
                 for alias in node.names:
                     found.add(alias.name)
-            # pyrefly: ignore[missing-attribute]
             elif isinstance(node, ast.ImportFrom):
                 base = node.module or ""
                 if node.level:
@@ -126,7 +110,6 @@ def find_import_edges(root: Path, files: list[Path]) -> list[dict]:
                     found.add(base)
                 attrs = package_attrs(base)
                 for alias in node.names:
-                    # pyrefly: ignore[missing-attribute]
                     if alias.name == "*":
                         continue
                     dotted = f"{base}.{alias.name}" if base else alias.name

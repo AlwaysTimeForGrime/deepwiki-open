@@ -11,7 +11,9 @@ import hashlib
 import importlib
 import json
 import sys
+from collections.abc import Callable
 from pathlib import Path, PurePosixPath, PureWindowsPath
+from typing import Any, IO
 from urllib.parse import unquote, urlparse
 from urllib.request import url2pathname
 
@@ -50,8 +52,7 @@ def _source_path(root: Path, relative: str) -> Path:
     return path
 
 
-# pyrefly: ignore[implicit-any-parameter]
-def _root_from_metadata(metadata) -> Path:
+def _root_from_metadata(metadata: Any) -> Path:
     uri = urlparse(metadata.project_root)
     if uri.scheme != "file" or uri.netloc not in ("", "localhost"):
         raise ConsumerError(
@@ -87,8 +88,7 @@ def _position(line: str, offset: int, encoding: int) -> int:
     raise ConsumerError("invalid_range", "SCIP column exceeds source line")
 
 
-# pyrefly: ignore[implicit-any-parameter, implicit-any-type-argument]
-def _range(raw, lines: list[str], encoding: int) -> dict:
+def _range(raw: Any, lines: list[str], encoding: int) -> dict[str, dict[str, int]]:
     values = list(raw)
     if len(values) == 3:
         sl, sc, ec = values
@@ -127,21 +127,21 @@ def _lines(path: Path, encoding: int) -> list[str]:
 
 
 class Consumer:
-    # pyrefly: ignore[implicit-any-parameter]
-    def __init__(self, index_factory, metadata_to_dict) -> None:
+    def __init__(
+        self,
+        index_factory: Callable[[], Any],
+        metadata_to_dict: Callable[[Any], dict[str, Any]],
+    ) -> None:
         self.index_factory = index_factory
         self.metadata_to_dict = metadata_to_dict
-        # pyrefly: ignore[implicit-any-attribute]
-        self.index = None
-        self.provenance = {}
-        # pyrefly: ignore[implicit-any-attribute]
-        self.root = None
-        self.documents = {}
-        self.document_paths = {}
-        self.source_lines = {}
+        self.index: Any = None
+        self.provenance: dict[str, Any] = {}
+        self.root: Path | None = None
+        self.documents: dict[str, Any] = {}
+        self.document_paths: dict[int, str] = {}
+        self.source_lines: dict[str, list[str]] = {}
 
-    # pyrefly: ignore[implicit-any-type-argument]
-    def load(self, request: dict) -> dict:
+    def load(self, request: dict[str, Any]) -> dict[str, Any]:
         override = request.get("position_encoding_override")
         if "position_encoding_override" in request and (
             type(override) is not int or override not in (1, 2, 3)
@@ -191,8 +191,8 @@ class Consumer:
             documents,
             document_paths,
         )
-        # pyrefly: ignore[implicit-any-empty-container]
-        self.source_lines, self.provenance = {}, provenance
+        self.source_lines.clear()
+        self.provenance = provenance
         return {
             "op": "load",
             "status": "ok",
@@ -200,14 +200,13 @@ class Consumer:
             "document_count": len(documents),
         }
 
-    # pyrefly: ignore[implicit-any-parameter, implicit-any-type-argument]
-    def occurrence(self, document, occurrence) -> dict:
+    def occurrence(self, document: Any, occurrence: Any) -> dict[str, Any]:
+        assert self.root is not None
+        assert self.index is not None
         name = self.document_paths[id(document)]
         if name not in self.source_lines:
             self.source_lines[name] = _lines(
-                # pyrefly: ignore[bad-argument-type]
                 _source_path(self.root, name),
-                # pyrefly: ignore[missing-attribute]
                 self.index.metadata.text_document_encoding,
             )
         encoding = (
@@ -224,8 +223,7 @@ class Consumer:
             "symbol_roles": occurrence.symbol_roles,
         }
 
-    # pyrefly: ignore[implicit-any-type-argument]
-    def references(self, request: dict) -> dict:
+    def references(self, request: dict[str, Any]) -> dict[str, Any]:
         if self.index is None:
             raise ConsumerError(
                 "not_loaded", "Load an index before querying references"
@@ -281,8 +279,7 @@ class Consumer:
             "occurrences": occurrences,
         }
 
-    # pyrefly: ignore[implicit-any-parameter, implicit-any-type-argument]
-    def handle(self, request) -> dict:
+    def handle(self, request: Any) -> dict[str, Any]:
         op = request.get("op") if isinstance(request, dict) else None
         try:
             if not isinstance(request, dict):
@@ -317,8 +314,7 @@ class Consumer:
             }
 
 
-# pyrefly: ignore[implicit-any-parameter]
-def serve(consumer: Consumer, input_stream, output_stream) -> None:
+def serve(consumer: Consumer, input_stream: IO[str], output_stream: IO[str]) -> None:
     for line in input_stream:
         try:
             request = json.loads(line)
@@ -334,8 +330,15 @@ def serve(consumer: Consumer, input_stream, output_stream) -> None:
         output_stream.flush()
 
 
-# pyrefly: ignore[implicit-any-parameter]
-def main(argv=None) -> int:
+def _metadata_to_dict(message: Any) -> dict[str, Any]:
+    from google.protobuf.json_format import MessageToDict
+
+    return MessageToDict(
+        message, preserving_proto_field_name=True, use_integers_for_enums=True
+    )
+
+
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--scip-bindings",
@@ -346,18 +349,12 @@ def main(argv=None) -> int:
     sys.path.insert(0, str(Path(args.scip_bindings).resolve()))
     try:
         bindings = importlib.import_module("scip_pb2")
-        from google.protobuf.json_format import MessageToDict
+        importlib.import_module("google.protobuf.json_format")
     except ImportError as exc:
         print(f"Cannot import SCIP bindings or protobuf: {exc}", file=sys.stderr)
         return 1
     serve(
-        Consumer(
-            bindings.Index,
-            # pyrefly: ignore[implicit-any-lambda]
-            lambda message: MessageToDict(
-                message, preserving_proto_field_name=True, use_integers_for_enums=True
-            ),
-        ),
+        Consumer(bindings.Index, _metadata_to_dict),
         sys.stdin,
         sys.stdout,
     )

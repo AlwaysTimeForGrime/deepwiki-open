@@ -33,6 +33,7 @@ from .helpers.external_scip import (
     external_call_rows,
     qualified_name,
 )
+from ._neo4j import single_int
 from .adapters.scip.decode import PyreflyScipDecoder
 from .indexcheck import require_consistent
 from .model.scip.index import ScipIndex
@@ -117,11 +118,12 @@ def main(
         ).consume()
         written = 0
         for i in range(0, len(edges), 500):
-            # pyrefly: ignore[unsupported-operation]
-            written += s.run(
-                EDGE_MERGE,
-                rows=edges[i : i + 500],
-            ).single()["n"]
+            written += single_int(
+                s.run(
+                    EDGE_MERGE,
+                    rows=edges[i : i + 500],
+                )
+            )
         print("edges written:", written)
     if graph_driver is None:
         d.close()
