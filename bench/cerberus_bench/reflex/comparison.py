@@ -13,7 +13,7 @@ import time
 from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, ReadOnly, TypedDict, TypeGuard
 
 from .app.pipeline.working_graph import GraphView
 from .lsp_script import ScriptedLsp
@@ -31,26 +31,34 @@ from .ports.scip.ingestion import ScipDecoder
 _SKIP_DIRS = {".venv", "__pycache__", "_build", "data"}
 
 
+class ManifestRow(TypedDict):
+    """One pinned source file: root-relative path, byte size, and digest."""
+
+    path: ReadOnly[str]
+    bytes: ReadOnly[int]
+    sha256: ReadOnly[str]
+
+
 @dataclass(frozen=True)
 class ComparisonInputs:
     """The pinned inputs for one graph/workspace comparison."""
 
     root: Path
-    manifest: tuple[dict[str, Any], ...]
+    manifest: tuple[ManifestRow, ...]
     scip: Path
     lsp_script: Path
     base: Path
     index: ScipIndex
 
 
-def source_manifest(root: Path) -> tuple[dict[str, Any], ...]:
+def source_manifest(root: Path) -> tuple[ManifestRow, ...]:
     """Root-relative Python file manifest with content digests.
 
     Absolute roots deliberately do not appear in the manifest, so the same
     selected files hash identically when a fixture is copied to another root.
     """
     root = root.resolve()
-    rows = []
+    rows: list[ManifestRow] = []
     for path in sorted(root.rglob("*.py"), key=lambda p: p.relative_to(root).as_posix()):
         rel = path.relative_to(root)
         if any(part in _SKIP_DIRS for part in rel.parts):
@@ -64,6 +72,43 @@ def source_manifest(root: Path) -> tuple[dict[str, Any], ...]:
             }
         )
     return tuple(rows)
+
+
+def _is_json_object(value: object) -> TypeGuard[dict[str, object]]:
+    """True when ``value`` is a dict with only string keys (a JSON object)."""
+    return isinstance(value, dict) and all(isinstance(k, str) for k in value)
+
+
+def _field(fields: dict[str, object], key: str) -> object:
+    try:
+        return fields[key]
+    except KeyError:
+        raise ValueError(f"manifest row is missing field {key!r}") from None
+
+
+def _str_field(fields: dict[str, object], key: str) -> str:
+    value = _field(fields, key)
+    if not isinstance(value, str):
+        raise ValueError(f"manifest row field {key!r} is not a string: {value!r}")
+    return value
+
+
+def _int_field(fields: dict[str, object], key: str) -> int:
+    value = _field(fields, key)
+    if type(value) is not int:
+        raise ValueError(f"manifest row field {key!r} is not an integer: {value!r}")
+    return value
+
+
+def _manifest_row(value: object) -> ManifestRow:
+    """Validate one decoded ``manifest.json`` row into a :class:`ManifestRow`."""
+    if not _is_json_object(value):
+        raise ValueError(f"manifest row is not a JSON object: {value!r}")
+    return {
+        "path": _str_field(value, "path"),
+        "bytes": _int_field(value, "bytes"),
+        "sha256": _str_field(value, "sha256"),
+    }
 
 
 def pinned_comparison_inputs(
@@ -85,9 +130,12 @@ def pinned_comparison_inputs(
     index = decoder.decode(scip, root_rebind=root)
     lsp = temporary / "lsp.json"
     lsp.write_bytes((workload / "lsp.json").read_bytes())
-    manifest = tuple(
-        json.loads((workload / "manifest.json").read_text(encoding="utf-8"))
+    raw_manifest: object = json.loads(
+        (workload / "manifest.json").read_text(encoding="utf-8")
     )
+    if not isinstance(raw_manifest, list):
+        raise ValueError("manifest.json must contain a list of rows")
+    manifest = tuple(_manifest_row(row) for row in raw_manifest)
     return ComparisonInputs(
         root=root,
         manifest=manifest,
@@ -196,6 +244,7 @@ def compare_rebuilds(
 
 __all__ = [
     "ComparisonInputs",
+    "ManifestRow",
     "canonical_rows",
     "compare_rebuilds",
     "coverage_report",

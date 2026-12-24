@@ -20,7 +20,12 @@ from cerberus_bench.reflex.adapters.relate.store import RelateStore
 from support.relate_legacy import RelateLegacyDriver
 
 from cerberus_bench.reflex.arityaudit import classify
-from cerberus_bench.reflex.chunks import score_coverage, union_lines
+from cerberus_bench.reflex.chunks import (
+    ChunkEdgeRow,
+    ChunkSpanRow,
+    score_coverage,
+    union_lines,
+)
 from cerberus_bench.reflex.positions import callee_token_pos
 from cerberus_bench.reflex.scipgen import validate_index
 from cerberus_bench.reflex.adapters.scip.pb2 import scip_pb2
@@ -63,8 +68,10 @@ def test_score_coverage_nested_definitions_count_once() -> None:
     # Chunk covers lines 1-30. Outer function spans 1-20 with a nested def at
     # 10-15 (counted once via union, twice via per-edge sum), a third function
     # covers 22-28, and lines 21, 29-30 are uncovered. Union = 20 + 7 = 27.
-    chunks = [{"path": "p.py", "index": 0, "start": 1, "end": 30}]
-    edges = [
+    chunks: list[ChunkSpanRow] = [
+        {"path": "p.py", "index": 0, "start": 1, "end": 30}
+    ]
+    edges: list[ChunkEdgeRow] = [
         {"path": "p.py", "index": 0, "fl": 1, "fe": 20},
         {"path": "p.py", "index": 0, "fl": 10, "fe": 15},
         {"path": "p.py", "index": 0, "fl": 22, "fe": 28},
@@ -75,7 +82,9 @@ def test_score_coverage_nested_definitions_count_once() -> None:
 
 
 def test_score_coverage_chunk_without_functions() -> None:
-    chunks = [{"path": "p.py", "index": 0, "start": 1, "end": 10}]
+    chunks: list[ChunkSpanRow] = [
+        {"path": "p.py", "index": 0, "start": 1, "end": 10}
+    ]
     (row,) = score_coverage(chunks, [])
     assert row["function_lines"] == 0
     assert row["purity"] == 0.0

@@ -18,11 +18,13 @@ from typing import Any
 # the call-site slot checked by ``changes._check_edge_key``.
 type NodeKeyPart = str | int
 type NodeKey = tuple[NodeKeyPart, ...]
+type SymbolKey = tuple[str, str, str, int, int]
 type EdgeKeyPart = NodeKeyPart | NodeKey | None
 type EdgeKey = tuple[EdgeKeyPart, ...]
 
 
-def symbol_key(label: str, name: str, path: str, line: int, occ: int) -> NodeKey:
+def symbol_key(label: str, name: str, path: str, line: int, occ: int) -> SymbolKey:
+    """Return the (label, name, path, line, occurrence index) identity."""
     return (label, name, path, line, occ)
 
 

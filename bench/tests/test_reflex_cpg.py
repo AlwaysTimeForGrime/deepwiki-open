@@ -5,7 +5,7 @@ from __future__ import annotations
 import ast
 import json
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple, cast
 
 import pytest
 
@@ -24,16 +24,24 @@ from cerberus_bench.reflex.app.pipeline.stages import (
 from cerberus_bench.reflex.app.pipeline.working_graph import GraphView
 from cerberus_bench.reflex.helpers.cpg import (
     DEF_TYPES,
+    ContainRow,
+    DefLabel,
     _def_line,
     _enclosing_def_parents,
     _label_of,
 )
 from cerberus_bench.reflex.helpers.sources import (
     DEF_TYPES as SOURCE_DEF_TYPES,
+    AbsPosixPath,
     DefNode,
 )
-from cerberus_bench.reflex.model.graph.changes import UpsertEdge, UpsertNode
-from cerberus_bench.reflex.model.graph.records import Edge, NodeKey
+from cerberus_bench.reflex.model.graph.changes import Op, UpsertEdge, UpsertNode
+from cerberus_bench.reflex.model.graph.records import (
+    Edge,
+    NodeKey,
+    SymbolKey,
+    symbol_key,
+)
 from cerberus_bench.reflex.model.pipeline.stage import StageContext, StageResult
 from cerberus_bench.reflex.publish import read_view, write_view
 from support.relate_legacy import connect_legacy_relate
@@ -136,9 +144,8 @@ def _file(path: str) -> UpsertNode:
 
 
 def _fn(name: str, path: str, line: int, occ: int = 0, **props: Any) -> UpsertNode:
-    key: NodeKey = ("Function", name, path, line, occ)
     return UpsertNode(
-        key,
+        symbol_key("Function", name, path, line=line, occ=occ),
         frozenset({"Function"}),
         {
             "name": name,
@@ -152,9 +159,8 @@ def _fn(name: str, path: str, line: int, occ: int = 0, **props: Any) -> UpsertNo
 
 
 def _cls(name: str, path: str, line: int, occ: int = 0, **props: Any) -> UpsertNode:
-    key: NodeKey = ("Class", name, path, line, occ)
     return UpsertNode(
-        key,
+        symbol_key("Class", name, path, line=line, occ=occ),
         frozenset({"Class"}),
         {
             "name": name,
@@ -169,14 +175,14 @@ def _cls(name: str, path: str, line: int, occ: int = 0, **props: Any) -> UpsertN
 
 def _pre_cpg_view(root: Path) -> GraphView:
     """Graph state immediately before the cpg writer runs."""
-    a = (root / "alpha.py").as_posix()
-    b = (root / "beta.py").as_posix()
-    g = (root / "gamma.py").as_posix()
-    d = (root / "delta.py").as_posix()
+    a = AbsPosixPath((root / "alpha.py").as_posix())
+    b = AbsPosixPath((root / "beta.py").as_posix())
+    g = AbsPosixPath((root / "gamma.py").as_posix())
+    d = AbsPosixPath((root / "delta.py").as_posix())
 
-    ops: list[UpsertNode | UpsertEdge] = []
+    ops: list[Op] = []
 
-    def add(op: UpsertNode | UpsertEdge) -> None:
+    def add(op: Op) -> None:
         ops.append(op)
 
     for path in (a, b, g, d):
@@ -235,15 +241,15 @@ def _pre_cpg_view(root: Path) -> GraphView:
 
     # Prefix-sibling tree (``proj_evil`` next to ``proj``): scanned for
     # containment candidates but outside the CONTAINS delete scope.
-    e = (root.parent / (root.name + "_evil") / "evil.py").as_posix()
+    e = AbsPosixPath((root.parent / (root.name + "_evil") / "evil.py").as_posix())
     add(_file(e))
     add(_cls("Evil", e, 1))
     add(_fn("inner", e, 2))
     add(_fn("sibling", e, 5))
-    evil_cls = ("Class", "Evil", e, 1, 0)
-    evil_inner = ("Function", "inner", e, 2, 0)
-    evil_sibling = ("Function", "sibling", e, 5, 0)
-    evil_ghost = ("Function", "evil_ghost", e, 9, 0)
+    evil_cls = symbol_key("Class", "Evil", e, 1, 0)
+    evil_inner = symbol_key("Function", "inner", e, 2, 0)
+    evil_sibling = symbol_key("Function", "sibling", e, 5, 0)
+    evil_ghost = symbol_key("Function", "evil_ghost", e, 9, 0)
     add(_fn("evil_ghost", e, 9))
     # Surviving edge: MERGE matches it and SETs via, preserving other props.
     add(
@@ -303,11 +309,11 @@ def _pre_cpg_view(root: Path) -> GraphView:
     # - File -> def containment is not this writer's delete scope.
     # - A stale def -> def edge under the root is deleted and not rebuilt.
     # - A peer-root def -> def edge is outside the delete scope.
-    render_key = ("Function", "render", a, 2, 0)
-    make_key = ("Function", "make", a, 5, 0)
-    widget_key = ("Class", "Widget", a, 1, 0)
-    build_key = ("Function", "build", a, 8, 0)
-    helper_key = ("Function", "helper", a, 9, 0)
+    render_key = symbol_key("Function", "render", a, 2, 0)
+    make_key = symbol_key("Function", "make", a, 5, 0)
+    widget_key = symbol_key("Class", "Widget", a, 1, 0)
+    build_key = symbol_key("Function", "build", a, 8, 0)
+    helper_key = symbol_key("Function", "helper", a, 9, 0)
     add(
         UpsertEdge(
             ("CONTAINS", ("File", a), render_key, 0),
@@ -335,8 +341,8 @@ def _pre_cpg_view(root: Path) -> GraphView:
             {"via": "ast-cpg"},
         )
     )
-    stale_parent = ("Function", "ghost_parent", a, 50, 0)
-    stale_child = ("Function", "ghost_child", a, 51, 0)
+    stale_parent = symbol_key("Function", "ghost_parent", a, 50, 0)
+    stale_child = symbol_key("Function", "ghost_child", a, 51, 0)
     add(_fn("ghost_parent", a, 50))
     add(_fn("ghost_child", a, 51))
     add(
@@ -351,10 +357,10 @@ def _pre_cpg_view(root: Path) -> GraphView:
 
     # Peer-root facts: outside the file scan and the CONTAINS delete scope,
     # but EVAL_TYPE derivation is graph-wide.
-    peer = "/peer/x.py"
-    peer_cls = ("Class", "PeerCls", peer, 1, 0)
-    peer_fn = ("Function", "peer_fn", peer, 2, 0)
-    peer_eval = ("Function", "peer_eval", peer, 4, 0)
+    peer = AbsPosixPath("/peer/x.py")
+    peer_cls = symbol_key("Class", "PeerCls", peer, 1, 0)
+    peer_fn = symbol_key("Function", "peer_fn", peer, 2, 0)
+    peer_eval = symbol_key("Function", "peer_eval", peer, 4, 0)
     add(_file(peer))
     add(_cls("PeerCls", peer, 1))
     add(_fn("peer_fn", peer, 2))
@@ -380,8 +386,8 @@ def _pre_cpg_view(root: Path) -> GraphView:
 
     # Stale EVAL_TYPE edges: graph-wide delete clears them; only current
     # derivations are rebuilt.
-    stale_src = ("Function", "stale_fn", a, 60, 0)
-    stale_tgt = ("Class", "Stale", a, 61, 0)
+    stale_src = symbol_key("Function", "stale_fn", a, 60, 0)
+    stale_tgt = symbol_key("Class", "Stale", a, 61, 0)
     add(_fn("stale_fn", a, 60))
     add(_cls("Stale", a, 61))
     add(
@@ -451,6 +457,14 @@ def _edges_of(view: GraphView, edge_type: str) -> list[Edge]:
     return [e for e in view.edges().values() if e.type == edge_type]
 
 
+class _DefRow(NamedTuple):
+    parent_label: DefLabel | None
+    parent_name: str | None
+    child_label: DefLabel
+    child_name: str | None
+    child_line: int | None
+
+
 def test_enclosing_def_parents_preserves_traversal_order() -> None:
     tree = ast.parse(
         "class Outer:\n"
@@ -465,10 +479,8 @@ def test_enclosing_def_parents_preserves_traversal_order() -> None:
         "        pass\n"
     )
 
-    def describe(
-        parent: DefNode | None, child: DefNode
-    ) -> tuple[str | None, str | None, str, str | None, int | None]:
-        return (
+    def describe(parent: DefNode | None, child: DefNode) -> _DefRow:
+        return _DefRow(
             None if parent is None else _label_of(parent),
             None if parent is None else getattr(parent, "name", None),
             _label_of(child),
@@ -490,18 +502,25 @@ def test_enclosing_def_parents_preserves_traversal_order() -> None:
     ]
 
 
-class _CpgResult(list[dict[str, Any]]):
+class _CpgResult(list[dict[str, AbsPosixPath]]):
     def consume(self) -> None:
         return None
 
 
+class _RecordedCall(NamedTuple):
+    query: str
+    params: dict[str, Any]
+
+
 class _RecordingCpgSession:
-    def __init__(self, calls: list[tuple[str, dict[str, Any]]], files: list[str]) -> None:
-        self._calls = calls
-        self._files = files
+    def __init__(
+        self, calls: list[_RecordedCall], files: list[AbsPosixPath]
+    ) -> None:
+        self._calls: list[_RecordedCall] = calls
+        self._files: list[AbsPosixPath] = files
 
     def run(self, query: str, **params: Any) -> _CpgResult:
-        self._calls.append((query, params))
+        self._calls.append(_RecordedCall(query, params))
         if "WHERE f.path STARTS WITH $root RETURN f.path AS path" in query:
             return _CpgResult({"path": path} for path in self._files)
         return _CpgResult()
@@ -514,9 +533,9 @@ class _RecordingCpgSession:
 
 
 class _RecordingCpgDriver:
-    def __init__(self, files: list[str]) -> None:
-        self.calls: list[tuple[str, dict[str, Any]]] = []
-        self._files = files
+    def __init__(self, files: list[AbsPosixPath]) -> None:
+        self.calls: list[_RecordedCall] = []
+        self._files: list[AbsPosixPath] = files
 
     def session(self) -> _RecordingCpgSession:
         return _RecordingCpgSession(self.calls, self._files)
@@ -528,7 +547,7 @@ class _RecordingCpgDriver:
 def test_cpg_contains_write_order_matches_native_stage(tmp_path: Path) -> None:
     root = (tmp_path / "proj").resolve()
     root.mkdir()
-    path = (root / "sample.py").as_posix()
+    path = AbsPosixPath((root / "sample.py").as_posix())
     (root / "sample.py").write_text(
         "class Outer:\n"
         "    async def method(self):\n"
@@ -551,12 +570,12 @@ def test_cpg_contains_write_order_matches_native_stage(tmp_path: Path) -> None:
     view = GraphView.empty().apply(*ops)
 
     result = DeriveCpg().run(view, StageContext(root=root))
-    native_pairs = [
+    native_pairs: list[tuple[NodeKey, NodeKey]] = [
         (op.start, op.end)
         for op in result.ops
         if isinstance(op, UpsertEdge) and op.type == "CONTAINS"
     ]
-    expected_keys = [
+    expected_keys: list[tuple[SymbolKey, SymbolKey]] = [
         (("Class", "Outer", path, 1, 0), ("Function", "method", path, 2, 0)),
         (("Function", "method", path, 2, 0), ("Function", "inner", path, 3, 0)),
         (("Class", "Outer", path, 1, 0), ("Class", "Nested", path, 5, 0)),
@@ -566,23 +585,28 @@ def test_cpg_contains_write_order_matches_native_stage(tmp_path: Path) -> None:
 
     driver = _RecordingCpgDriver([path])
     assert cpg_mod.main(["--root", str(root), "--write"], graph_driver=driver) == 0
-    legacy_rows = [
-        (
-            params["ppath"],
-            params["pline"],
-            params["plabel"],
-            params["cpath"],
-            params["cline"],
-            params["clabel"],
-        )
-        for query, params in driver.calls
-        if "MERGE (p)-[e:CONTAINS]" in query
+    legacy_rows: list[ContainRow] = [
+        cast(ContainRow, call.params)
+        for call in driver.calls
+        if "MERGE (p)-[e:CONTAINS]" in call.query
     ]
     assert legacy_rows == [
-        (path, 1, "Class", path, 2, "Function"),
-        (path, 2, "Function", path, 3, "Function"),
-        (path, 1, "Class", path, 5, "Class"),
-        (path, 5, "Class", path, 6, "Function"),
+        {
+            "ppath": path, "pline": 1, "plabel": "Class",
+            "cpath": path, "cline": 2, "clabel": "Function",
+        },
+        {
+            "ppath": path, "pline": 2, "plabel": "Function",
+            "cpath": path, "cline": 3, "clabel": "Function",
+        },
+        {
+            "ppath": path, "pline": 1, "plabel": "Class",
+            "cpath": path, "cline": 5, "clabel": "Class",
+        },
+        {
+            "ppath": path, "pline": 5, "plabel": "Class",
+            "cpath": path, "cline": 6, "clabel": "Function",
+        },
     ]
 
 
@@ -618,7 +642,7 @@ def test_cpg_helpers_tolerate_synthesized_defs_without_lineno(
 
     root = (tmp_path / "proj").resolve()
     root.mkdir()
-    path = (root / "sample.py").as_posix()
+    path = AbsPosixPath((root / "sample.py").as_posix())
     (root / "sample.py").write_text(
         "class Synth:\n    def child(self):\n        pass\n", encoding="utf-8"
     )
@@ -641,9 +665,9 @@ def test_cpg_helpers_tolerate_synthesized_defs_without_lineno(
     driver = _RecordingCpgDriver([path])
     assert cpg_mod.main(["--root", str(root), "--write"], graph_driver=driver) == 0
     assert not [
-        query
-        for query, _params in driver.calls
-        if "MERGE (p)-[e:CONTAINS]" in query
+        call
+        for call in driver.calls
+        if "MERGE (p)-[e:CONTAINS]" in call.query
     ]
 
 
@@ -670,29 +694,35 @@ def test_derive_cpg_writes_expected_edges(tmp_path: Path) -> None:
     )
     assert "cpg" in timings
 
-    a = (root / "alpha.py").as_posix()
-    b = (root / "beta.py").as_posix()
-    g = (root / "gamma.py").as_posix()
-    d = (root / "delta.py").as_posix()
-    e_path = (root.parent / (root.name + "_evil") / "evil.py").as_posix()
-    peer = "/peer/x.py"
+    a = AbsPosixPath((root / "alpha.py").as_posix())
+    b = AbsPosixPath((root / "beta.py").as_posix())
+    g = AbsPosixPath((root / "gamma.py").as_posix())
+    d = AbsPosixPath((root / "delta.py").as_posix())
+    e_path = AbsPosixPath(
+        (root.parent / (root.name + "_evil") / "evil.py").as_posix()
+    )
+    peer = AbsPosixPath("/peer/x.py")
 
     edges = result.edges()
 
-    def node_key(label: str, name: str, path: str, line: int, occ: int = 0):
-        return (label, name, path, line, occ)
+    def node_key(
+        label: DefLabel, name: str, path: str, *, line: int, occ: int = 0
+    ) -> SymbolKey:
+        return symbol_key(label, name, path, line=line, occ=occ)
 
     contains = _edges_of(result, "CONTAINS")
-    contains_pairs = {(e.start, e.end) for e in contains}
+    contains_pairs: set[tuple[NodeKey, NodeKey]] = {
+        (e.start, e.end) for e in contains
+    }
 
     # AST def-in-def containment, fan-out over duplicate Class occurrences.
-    widget0 = node_key("Class", "Widget", a, 1)
-    widget1 = node_key("Class", "Widget", a, 1, 1)
-    render = node_key("Function", "render", a, 2)
-    make = node_key("Function", "make", a, 5)
-    build = node_key("Function", "build", a, 8)
-    build_shadow = node_key("Function", "build_shadow", a, 8, 1)
-    helper = node_key("Function", "helper", a, 9)
+    widget0 = node_key("Class", "Widget", a, line=1)
+    widget1 = node_key("Class", "Widget", a, line=1, occ=1)
+    render = node_key("Function", "render", a, line=2)
+    make = node_key("Function", "make", a, line=5)
+    build = node_key("Function", "build", a, line=8)
+    build_shadow = node_key("Function", "build_shadow", a, line=8, occ=1)
+    helper = node_key("Function", "helper", a, line=9)
     for parent in (widget0, widget1):
         for child in (render, make):
             assert (parent, child) in contains_pairs
@@ -700,13 +730,13 @@ def test_derive_cpg_writes_expected_edges(tmp_path: Path) -> None:
     assert (build, helper) in contains_pairs
     assert (build_shadow, helper) in contains_pairs
     # Stale ghost containment under the root is gone.
-    ghost_parent = node_key("Function", "ghost_parent", a, 50)
-    ghost_child = node_key("Function", "ghost_child", a, 51)
+    ghost_parent = node_key("Function", "ghost_parent", a, line=50)
+    ghost_child = node_key("Function", "ghost_child", a, line=51)
     assert (ghost_parent, ghost_child) not in contains_pairs
     # File -> def and peer-root containment survive untouched.
     assert (("File", a), render) in contains_pairs
-    peer_cls = node_key("Class", "PeerCls", peer, 1)
-    peer_fn = node_key("Function", "peer_fn", peer, 2)
+    peer_cls = node_key("Class", "PeerCls", peer, line=1)
+    peer_fn = node_key("Function", "peer_fn", peer, line=2)
     assert (peer_cls, peer_fn) in contains_pairs
     peer_edge = next(
         e
@@ -740,11 +770,13 @@ def test_derive_cpg_writes_expected_edges(tmp_path: Path) -> None:
     assert evil_ghost_edge.props["via"] == "old-stale"
     # Every cpg-written CONTAINS edge carries via='ast-cpg'.
     for e in contains:
-        if e.start in (widget0, widget1, build) :
+        if e.start in (widget0, widget1, build):
             assert e.props.get("via") == "ast-cpg"
 
     eval_edges = _edges_of(result, "EVAL_TYPE")
-    eval_pairs = {(e.start, e.end): e for e in eval_edges}
+    eval_pairs: dict[tuple[NodeKey, NodeKey], Edge] = {
+        (e.start, e.end): e for e in eval_edges
+    }
 
     ext_widget = ("ExternalClass", "ExtWidget")
 
@@ -768,38 +800,38 @@ def test_derive_cpg_writes_expected_edges(tmp_path: Path) -> None:
     # Nested function source.
     assert (helper, widget0) in eval_pairs
     # Cross-file fallback: afetch -> pkg.Thing resolves to beta's Thing.
-    thing = node_key("Class", "Thing", b, 5)
-    afetch = node_key("Function", "afetch", a, 13)
+    thing = node_key("Class", "Thing", b, line=5)
+    afetch = node_key("Function", "afetch", a, line=13)
     afetch_edge = eval_pairs.get((afetch, thing))
     assert afetch_edge is not None
     # Same-file preference: uses -> beta's Ambig, not gamma's.
-    ambig_b = node_key("Class", "Ambig", b, 1)
-    ambig_g = node_key("Class", "Ambig", g, 1)
-    uses = node_key("Function", "uses", b, 8)
+    ambig_b = node_key("Class", "Ambig", b, line=1)
+    ambig_g = node_key("Class", "Ambig", g, line=1)
+    uses = node_key("Function", "uses", b, line=8)
     assert (uses, ambig_b) in eval_pairs
     assert (uses, ambig_g) not in eval_pairs
     # gamma_fn -> Thing has no same-file candidate; the unique internal
     # class wins over the ExternalClass-free candidate set.
-    gamma_fn = node_key("Function", "gamma_fn", g, 4)
+    gamma_fn = node_key("Function", "gamma_fn", g, line=4)
     assert (gamma_fn, thing) in eval_pairs
     # ``Widget`` is ambiguous for non-alpha sources: the occurrence-1
     # duplicate makes the candidate set non-unique, so nothing resolves.
     assert (gamma_fn, widget0) not in eval_pairs
     assert (gamma_fn, widget1) not in eval_pairs
     # Ambiguous Ambig from delta resolves to nothing.
-    cross = node_key("Function", "cross", d, 1)
+    cross = node_key("Function", "cross", d, line=1)
     assert (cross, ambig_b) not in eval_pairs
     assert (cross, ambig_g) not in eval_pairs
     # ExternalClass target via unique-name fallback.
-    fetch_ext = node_key("Function", "fetch_ext", a, 15)
+    fetch_ext = node_key("Function", "fetch_ext", a, line=15)
     assert (fetch_ext, ext_widget) in eval_pairs
     # Annotated[T, ...] keeps the inner type at direct role.
-    annotated_fn = node_key("Function", "annotated", d, 4)
+    annotated_fn = node_key("Function", "annotated", d, line=4)
     annotated_edge = eval_pairs.get((annotated_fn, thing))
     assert annotated_edge is not None
     assert annotated_edge.props["type_role"] == "direct"
     # Literal[...] arguments are values, never types: no edges.
-    literal_fn = node_key("Function", "literal", d, 7)
+    literal_fn = node_key("Function", "literal", d, line=7)
     assert not any(e.start == literal_fn for e in eval_edges)
     # External ``returns`` sources yield no edges (legacy parity bug).
     ext_producer = ("ExternalClass", "ExtProducer")
@@ -807,11 +839,11 @@ def test_derive_cpg_writes_expected_edges(tmp_path: Path) -> None:
     assert not any(e.start == ext_producer for e in eval_edges)
     assert not any(e.start == ext_func for e in eval_edges)
     # Peer-root function participates in graph-wide EVAL_TYPE derivation.
-    peer_eval = node_key("Function", "peer_eval", peer, 4)
+    peer_eval = node_key("Function", "peer_eval", peer, line=4)
     assert (peer_eval, thing) in eval_pairs
     # Stale EVAL_TYPE edges are gone; the CALLS edge is untouched.
-    stale_src = node_key("Function", "stale_fn", a, 60)
-    stale_tgt = node_key("Class", "Stale", a, 61)
+    stale_src = node_key("Function", "stale_fn", a, line=60)
+    stale_tgt = node_key("Class", "Stale", a, line=61)
     assert (stale_src, stale_tgt) not in eval_pairs
     assert (peer_eval, stale_tgt) not in eval_pairs
     assert any(

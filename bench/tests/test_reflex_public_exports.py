@@ -258,6 +258,7 @@ COMPATIBILITY_EXPORTS = {
     },
     "cerberus_bench.reflex.comparison": {
         "ComparisonInputs",
+        "ManifestRow",
         "canonical_rows",
         "compare_rebuilds",
         "coverage_report",

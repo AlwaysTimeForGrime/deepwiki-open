@@ -12,7 +12,7 @@ from __future__ import annotations
 import argparse
 import os
 
-from typing import Any
+from typing import Any, ReadOnly, TypedDict
 
 from ._neo4j import open_driver, single_int
 from .ports.cypher.session import GraphDriver
@@ -38,6 +38,44 @@ RETURN count(r) AS links
 # a class, a closure inside a function) overlap, so summing per-edge
 # overlap_lines double-counts — the union of clipped line intervals is the
 # only correct aggregate. Computed in Python by `score_coverage` below.
+
+
+class ChunkWriteRow(TypedDict):
+    """UNWIND row for chunk creation (the ``rows`` write parameter)."""
+
+    path: ReadOnly[str]
+    index: ReadOnly[int]
+    start: ReadOnly[int]
+    end: ReadOnly[int]
+    variant: ReadOnly[str]
+    text: ReadOnly[str]
+
+
+class ChunkSpanRow(TypedDict):
+    """Chunk span row consumed by :func:`score_coverage`."""
+
+    path: ReadOnly[str]
+    index: ReadOnly[int]
+    start: ReadOnly[int]
+    end: ReadOnly[int]
+
+
+class ChunkEdgeRow(TypedDict):
+    """CHUNK_OF endpoint row: chunk key plus function line range."""
+
+    path: ReadOnly[str]
+    index: ReadOnly[int]
+    fl: ReadOnly[int]
+    fe: ReadOnly[int | None]
+
+
+class ChunkScoreRow(TypedDict):
+    """Output row of :func:`score_coverage`, written back to Chunk nodes."""
+
+    path: ReadOnly[str]
+    index: ReadOnly[int]
+    function_lines: ReadOnly[int]
+    purity: ReadOnly[float]
 
 
 def union_lines(intervals: list[tuple[int, int]]) -> int:
@@ -69,8 +107,8 @@ def union_lines(intervals: list[tuple[int, int]]) -> int:
 
 
 def score_coverage(
-    chunks: list[dict[str, Any]], edges: list[dict[str, Any]]
-) -> list[dict[str, Any]]:
+    chunks: list[ChunkSpanRow], edges: list[ChunkEdgeRow]
+) -> list[ChunkScoreRow]:
     """Compute ``function_lines``/``purity`` per chunk from CHUNK_OF spans.
 
     Each edge contributes the intersection of the chunk's line range with the
@@ -104,7 +142,7 @@ def score_coverage(
         lo, hi = max(cs, e["fl"]), min(ce, fend)
         if lo <= hi:
             by_chunk[key].append((lo, hi))
-    out = []
+    out: list[ChunkScoreRow] = []
     for key, lines in chunk_lines.items():
         covered = union_lines(by_chunk[key])
         out.append(
@@ -127,7 +165,7 @@ def main(argv: list[str] | None = None, *, graph_driver: Any = None) -> int:
     root = REPO / args.root
     chunker = CastChunker(budget=args.budget)
 
-    rows = []
+    rows: list[ChunkWriteRow] = []
     files = 0
     paths = set()
     for path in iter_python_files(root):
@@ -232,8 +270,13 @@ def main(argv: list[str] | None = None, *, graph_driver: Any = None) -> int:
             # Coverage is a union of clipped spans, not a sum of per-edge overlaps:
             # nested definitions would otherwise be counted twice. Fetch the
             # chunk spans and CHUNK_OF endpoints, score in Python, write back.
-            chunk_rows = [
-                dict(r)
+            chunk_rows: list[ChunkSpanRow] = [
+                {
+                    "path": r["path"],
+                    "index": r["index"],
+                    "start": r["start"],
+                    "end": r["end"],
+                }
                 for r in s.run(
                     """
                     MATCH (c:Chunk)
@@ -242,8 +285,13 @@ def main(argv: list[str] | None = None, *, graph_driver: Any = None) -> int:
                     """
                 )
             ]
-            edge_rows = [
-                dict(r)
+            edge_rows: list[ChunkEdgeRow] = [
+                {
+                    "path": r["path"],
+                    "index": r["index"],
+                    "fl": r["fl"],
+                    "fe": r["fe"],
+                }
                 for r in s.run(
                     """
                     MATCH (c:Chunk)-[:CHUNK_OF]->(f:Function)

@@ -15,11 +15,17 @@ over graph identities instead of ``MATCH``/``MERGE`` statements:
 
 from __future__ import annotations
 
-from typing import Any, override
+from typing import Any, cast, override
 
 from cerberus_bench.chunking import CastChunker
 from cerberus_bench.models import SourceFile
 from cerberus_bench.reflex import chunks as chunks_mod
+from cerberus_bench.reflex.chunks import (
+    ChunkEdgeRow,
+    ChunkScoreRow,
+    ChunkSpanRow,
+    ChunkWriteRow,
+)
 from cerberus_bench.reflex.helpers.sources import iter_python_files, read_python_source
 from cerberus_bench.reflex.model.graph.changes import (
     DeleteEdges,
@@ -72,7 +78,7 @@ class DeriveChunks(Stage):
         # Same row derivation as the legacy writer: every ``.py`` file under
         # the root is chunked; ``paths`` scopes the stale-key delete to files
         # actually read this run.
-        rows: list[dict[str, Any]] = []
+        rows: list[ChunkWriteRow] = []
         paths: set[str] = set()
         files = 0
         for path in iter_python_files(context.root):
@@ -239,7 +245,7 @@ class DeriveChunks(Stage):
         ops.append(DeleteEdges("CHUNK_OF", {}, start_in=root_chunk_keys))
 
         links = 0
-        new_link_rows: list[dict[str, Any]] = []
+        new_link_rows: list[ChunkEdgeRow] = []
         pairs: list[tuple[NodeKey, NodeKey, int]] = []
         for chunk_key, chunk in effective.items():
             c_path = chunk["path"]
@@ -289,14 +295,14 @@ class DeriveChunks(Stage):
                     {
                         "path": effective[chunk_key]["path"],
                         "index": effective[chunk_key]["index"],
-                        "fl": function_node.props.get("line_number"),
+                        "fl": cast(int, function_node.props.get("line_number")),
                         "fe": function_node.props.get("end_line"),
                     }
                 )
 
         # Coverage scoring runs over the whole post-state graph: every Chunk
         # node and every surviving/created CHUNK_OF edge into a Function.
-        chunk_rows = [
+        chunk_rows: list[ChunkSpanRow] = [
             {
                 "path": chunk["path"],
                 "index": chunk["index"],
@@ -305,7 +311,7 @@ class DeriveChunks(Stage):
             }
             for chunk in effective.values()
         ]
-        edge_rows: list[dict[str, Any]] = []
+        edge_rows: list[ChunkEdgeRow] = []
         for edge in edges.values():
             if edge.type != "CHUNK_OF":
                 continue
@@ -319,7 +325,7 @@ class DeriveChunks(Stage):
                 {
                     "path": chunk["path"],
                     "index": chunk["index"],
-                    "fl": function_node.props.get("line_number"),
+                    "fl": cast(int, function_node.props.get("line_number")),
                     "fe": function_node.props.get("end_line"),
                 }
             )
@@ -330,7 +336,7 @@ class DeriveChunks(Stage):
             (chunk["path"], chunk["index"]): key
             for key, chunk in effective.items()
         }
-        def _scored_key(row: dict[str, Any]) -> tuple[Any, Any]:
+        def _scored_key(row: ChunkScoreRow) -> tuple[str, int]:
             return (row["path"], row["index"])
 
         for row in sorted(scored, key=_scored_key):
