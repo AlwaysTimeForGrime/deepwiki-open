@@ -10,7 +10,7 @@ import sys
 import tempfile
 import threading
 from pathlib import Path
-from typing import Annotated, Any, Literal, Callable
+from typing import Annotated, Any, Callable, Literal, assert_never
 
 import boto3
 import httpx
@@ -853,12 +853,17 @@ def _submit_training_plan(
     token: str,
 ) -> SubmittedJob:
     """Run the gated write/submit calls for the selected training backend."""
-    if settings.backend is TrainingBackend.MODEL_TRAINER:
-        ensure_output_repo(settings, token)
-        upload_dataset(aws, plan.locations.training_data_uri, plan.dataset.path)
-        return submit_model_trainer(plan, token)
-    upload_dataset(aws, plan.locations.training_data_uri, plan.dataset.path)
-    return submit_sft_trainer(plan)
+    backend = settings.backend
+    match backend:
+        case TrainingBackend.MODEL_TRAINER:
+            ensure_output_repo(settings, token)
+            upload_dataset(aws, plan.locations.training_data_uri, plan.dataset.path)
+            return submit_model_trainer(plan, token)
+        case TrainingBackend.SFT_TRAINER:
+            upload_dataset(aws, plan.locations.training_data_uri, plan.dataset.path)
+            return submit_sft_trainer(plan)
+        case _:
+            assert_never(backend)
 
 
 def _start_log_streamer(trainer: object) -> threading.Thread | None:
@@ -1323,14 +1328,23 @@ def train_command(
             submitted,
             stdout_console,
         )
-        is_model_trainer = settings.backend is TrainingBackend.MODEL_TRAINER
+        backend = settings.backend
+        match backend:
+            case TrainingBackend.MODEL_TRAINER:
+                summary_output_repo: str | None = settings.output_repo
+                summary_quant: str | None = settings.quant
+            case TrainingBackend.SFT_TRAINER:
+                summary_output_repo = None
+                summary_quant = None
+            case _:
+                assert_never(backend)
         render_training_summary(
             stdout_console,
             outcome,
             max_run_seconds=settings.max_run,
-            backend=settings.backend,
-            output_repo=settings.output_repo if is_model_trainer else None,
-            quant=settings.quant if is_model_trainer else None,
+            backend=backend,
+            output_repo=summary_output_repo,
+            quant=summary_quant,
             # pyrefly: ignore[implicit-bool]
             model_package_arn=outcome.output_model_package_arn or None,
         )

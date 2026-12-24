@@ -638,3 +638,113 @@ def test_merge_training_settings_preserves_env_max_wait(monkeypatch) -> None:
     merged = merge_training_settings(base, {"max_run": 600, "max_wait": None})
     assert merged.max_run == 600
     assert merged.max_wait == 5000
+
+
+def test_train_cli_dispatches_each_backend_to_its_own_builder_and_submitter(
+    monkeypatch: pytest.MonkeyPatch, train_cli, tmp_path
+) -> None:
+    from guardian.export import ExportFormat
+    from guardian.training.config import TrainingBackend
+    from guardian.training.dataset import PreparedDataset
+    from guardian.training.plan import TrainingPlan, build_s3_locations
+    from guardian.training.submission import SubmittedJob
+
+    events: list[str] = []
+
+    def fake_builder(
+        settings: TrainingSettings, aws: object, work_dir: object
+    ) -> TrainingPlan:
+        del work_dir
+        from guardian.training.preflight import AwsIdentity
+
+        assert isinstance(aws, AwsIdentity)
+        events.append(f"plan:{settings.backend.value}")
+        data_file = tmp_path / f"{settings.backend.value}.jsonl"
+        data_file.write_text(PAYLOAD, encoding="utf-8")
+        prepared = PreparedDataset(
+            path=data_file,
+            sha256="b" * 64,
+            stats=ExportStats(
+                rows_written=2,
+                skipped_invalid=0,
+                total_rows=2,
+                output=data_file,
+                format=ExportFormat.MESSAGES,
+                split="train",
+                approve_count=1,
+                deny_count=1,
+            ),
+        )
+        job_name = f"job-{settings.backend.value}"
+        locations = build_s3_locations(aws, settings, job_name)
+        training_image = (
+            "img-uri"
+            if settings.backend is TrainingBackend.MODEL_TRAINER
+            else None
+        )
+        preview = plan_module.build_training_preview(
+            settings, aws, job_name, prepared, locations, training_image
+        )
+        return TrainingPlan(
+            settings=settings,
+            aws=aws,
+            job_name=job_name,
+            dataset=prepared,
+            locations=locations,
+            training_image=training_image,
+            source_dir=None,
+            preview=preview,
+        )
+
+    def fake_ensure_repo(settings: TrainingSettings, token: str) -> None:
+        del token
+        events.append(f"ensure_repo:{settings.backend.value}")
+
+    def fake_upload(aws: object, uri: str, path: Path) -> None:
+        del aws, uri
+        events.append(f"upload:{path.name}")
+
+    def fake_submit_model(plan: TrainingPlan, token: str) -> SubmittedJob:
+        del token
+        events.append(f"submit_model:{plan.job_name}")
+        return SubmittedJob(job_name=plan.job_name, trainer=object())
+
+    def fake_submit_sft(plan: TrainingPlan) -> SubmittedJob:
+        events.append(f"submit_sft:{plan.job_name}")
+        return SubmittedJob(job_name=plan.job_name, trainer=object())
+
+    monkeypatch.setattr("guardian.cli.build_training_plan", fake_builder)
+    monkeypatch.setattr("guardian.cli.ensure_output_repo", fake_ensure_repo)
+    monkeypatch.setattr("guardian.cli.upload_dataset", fake_upload)
+    monkeypatch.setattr("guardian.cli.submit_model_trainer", fake_submit_model)
+    monkeypatch.setattr("guardian.cli.submit_sft_trainer", fake_submit_sft)
+
+    model_res = runner.invoke(
+        app,
+        [*base_args(), "--backend", "model-trainer", "--yes", "--no-wait"],
+    )
+    assert model_res.exit_code == 0, model_res.output
+
+    sft_res = runner.invoke(
+        app,
+        [
+            *base_args(),
+            "--backend",
+            "sft-trainer",
+            "--base-model",
+            HUB_MODEL,
+            "--yes",
+            "--no-wait",
+        ],
+    )
+    assert sft_res.exit_code == 0, sft_res.output
+
+    assert events == [
+        "plan:model-trainer",
+        "ensure_repo:model-trainer",
+        "upload:model-trainer.jsonl",
+        "submit_model:job-model-trainer",
+        "plan:sft-trainer",
+        "upload:sft-trainer.jsonl",
+        "submit_sft:job-sft-trainer",
+    ]

@@ -161,3 +161,8 @@ def test_export_max_rows_is_label_balanced(tmp_path: Path) -> None:
     assert stats.rows_written == 10
     assert stats.approve_count == 5
     assert stats.deny_count == 5
+
+
+def test_build_example_rejects_unknown_format() -> None:
+    with pytest.raises(ValueError):
+        build_example(rows()[0], "SYSTEM PROMPT", "unknown-format")  # type: ignore[arg-type]

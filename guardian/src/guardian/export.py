@@ -9,7 +9,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Any, Protocol, assert_never
 
 # pyrefly: ignore[implicit-reexport]
 from datasets import load_dataset
@@ -79,19 +79,24 @@ def build_example(
         {"reason": rationale, "decision": label},
         ensure_ascii=False,
     )
-    if fmt is ExportFormat.MESSAGES:
-        return {
-            "messages": [
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": text},
-                {"role": "assistant", "content": target},
-            ]
-        }
-    return {
-        "system": system_prompt,
-        "prompt": text,
-        "completion": target,
-    }
+    fmt = fmt if isinstance(fmt, ExportFormat) else ExportFormat(fmt)
+    match fmt:
+        case ExportFormat.MESSAGES:
+            return {
+                "messages": [
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": text},
+                    {"role": "assistant", "content": target},
+                ]
+            }
+        case ExportFormat.PROMPT_COMPLETION:
+            return {
+                "system": system_prompt,
+                "prompt": text,
+                "completion": target,
+            }
+        case _:
+            assert_never(fmt)
 
 
 def load_training_dataset(dataset_id: str, split: str = "train") -> DatasetLike:

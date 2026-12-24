@@ -6,6 +6,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
+from typing import assert_never
 
 from sagemaker.core import image_uris
 
@@ -209,24 +210,29 @@ def _build_warnings(settings: TrainingSettings) -> tuple[str, ...]:
             "max_rows is 0: exporting all rows may exceed the "
             "max_run/max_wait limits."
         )
-    if settings.backend is TrainingBackend.SFT_TRAINER:
-        warnings.append(
-            "sft-trainer backend uses SageMaker's managed SFT path; "
-            "Hugging Face upload and GGUF export are not supported."
-        )
-        if settings.effective_sft_compute == "serverless":
+    backend = settings.backend
+    match backend:
+        case TrainingBackend.MODEL_TRAINER:
+            if settings.export_gguf:
+                warnings.append(
+                    "GGUF export adds substantial runtime overhead and may exceed max_run."
+                )
+        case TrainingBackend.SFT_TRAINER:
             warnings.append(
-                "sft-trainer serverless compute does not use --instance-type."
+                "sft-trainer backend uses SageMaker's managed SFT path; "
+                "Hugging Face upload and GGUF export are not supported."
             )
-        else:
-            warnings.append(
-                "sft-trainer serverful uses plain TrainingJobCompute "
-                "(on-demand), not managed Spot."
-            )
-    elif settings.export_gguf:
-        warnings.append(
-            "GGUF export adds substantial runtime overhead and may exceed max_run."
-        )
+            if settings.effective_sft_compute == "serverless":
+                warnings.append(
+                    "sft-trainer serverless compute does not use --instance-type."
+                )
+            else:
+                warnings.append(
+                    "sft-trainer serverful uses plain TrainingJobCompute "
+                    "(on-demand), not managed Spot."
+                )
+        case _:
+            assert_never(backend)
     return tuple(warnings)
 
 
@@ -240,23 +246,39 @@ def build_training_preview(
 ) -> TrainingPreview:
     """Build the redacted preview payload for confirmation and dry runs."""
     assert settings.max_wait is not None  # guaranteed by TrainingSettings validator
-    source_dir = (
-        _remote_source_dir()
-        if settings.backend is TrainingBackend.MODEL_TRAINER
-        else None
-    )
-    is_sft = settings.backend is TrainingBackend.SFT_TRAINER
-    compute_mode = (
-        settings.effective_sft_compute if is_sft else "custom-spot"
-    )
+    backend = settings.backend
+    match backend:
+        case TrainingBackend.MODEL_TRAINER:
+            source_dir: Path | None = _remote_source_dir()
+            spot = True
+            compute_mode = "custom-spot"
+            hyperparameters: dict[str, str] = _build_hyperparameters(settings)
+            environment: dict[str, str] = {
+                "HF_TOKEN": REDACTED,
+                "HF_HUB_DISABLE_TELEMETRY": "1",
+            }
+            sequence_length: str | None = None
+            training_type: str | None = None
+            accept_eula: bool | None = None
+        case TrainingBackend.SFT_TRAINER:
+            source_dir = None
+            spot = False
+            compute_mode = settings.effective_sft_compute
+            hyperparameters = {}
+            environment = {}
+            sequence_length = sequence_length_bucket(settings.max_seq_length)
+            training_type = settings.effective_sft_training_type
+            accept_eula = settings.accept_eula_enabled
+        case _:
+            assert_never(backend)
     return TrainingPreview(
-        backend=settings.backend,
+        backend=backend,
         job_name=job_name,
         region=aws.region,
         role_arn=settings.sagemaker_role_arn,
         instance_type=settings.instance_type,
         instance_count=1,
-        spot=not is_sft,
+        spot=spot,
         compute_mode=compute_mode,
         max_run_seconds=settings.max_run,
         max_wait_seconds=settings.max_wait,
@@ -272,25 +294,15 @@ def build_training_preview(
         output_repo=settings.output_repo,
         export_gguf=settings.export_gguf,
         quant=settings.quant,
-        hyperparameters={} if is_sft else _build_hyperparameters(settings),
-        environment=(
-            {}
-            if is_sft
-            else {"HF_TOKEN": REDACTED, "HF_HUB_DISABLE_TELEMETRY": "1"}
-        ),
+        hyperparameters=hyperparameters,
+        environment=environment,
         training_image=training_image,
         source_files=_list_source_files(source_dir),
         model_package_group=settings.model_package_group,
         warnings=_build_warnings(settings),
-        sequence_length=(
-            sequence_length_bucket(settings.max_seq_length) if is_sft else None
-        ),
-        training_type=(
-            settings.effective_sft_training_type if is_sft else None
-        ),
-        accept_eula=(
-            settings.accept_eula_enabled if is_sft else None
-        ),
+        sequence_length=sequence_length,
+        training_type=training_type,
+        accept_eula=accept_eula,
     )
 
 
@@ -303,14 +315,18 @@ def build_training_plan(
     dataset = prepare_training_dataset(settings, work_dir)
     job_name = make_job_name(settings.backend)
     locations = build_s3_locations(aws, settings, job_name)
-    if settings.backend is TrainingBackend.MODEL_TRAINER:
-        training_image: str | None = resolve_training_image(
-            aws.region, settings.instance_type
-        )
-        source_dir: Path | None = _remote_source_dir()
-    else:
-        training_image = None
-        source_dir = None
+    backend = settings.backend
+    match backend:
+        case TrainingBackend.MODEL_TRAINER:
+            training_image: str | None = resolve_training_image(
+                aws.region, settings.instance_type
+            )
+            source_dir: Path | None = _remote_source_dir()
+        case TrainingBackend.SFT_TRAINER:
+            training_image = None
+            source_dir = None
+        case _:
+            assert_never(backend)
     preview = build_training_preview(
         settings,
         aws,
