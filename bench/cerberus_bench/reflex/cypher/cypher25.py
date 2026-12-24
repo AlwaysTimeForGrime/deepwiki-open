@@ -12,12 +12,13 @@ from __future__ import annotations
 import json
 from collections import defaultdict
 from collections.abc import Iterable, Mapping
-from typing import Any, assert_never
+from typing import Any, TypedDict, assert_never
 
 from ..model.graph.changes import (
     DeleteEdges,
     DeleteNode,
     Op,
+    PropertyValue,
     RemoveProp,
     SetProp,
     UpsertEdge,
@@ -27,7 +28,7 @@ from ..model.graph.records import EdgeKey, NodeKey, Node
 from ..model.graph.snapshot import GraphSnapshot
 from ..ports.cypher.capabilities import UNWIND_BATCHING, CypherCapabilities
 from .idents import safe_cypher_ident
-from .statement import CompiledCheck, CompiledStatement, SnapshotVerify
+from .statement import CompiledStatement, EdgeIdentityCheck, SnapshotVerify
 
 # Writer-local join key stamped on each node at CREATE time so relationship
 # rows resolve against exact storage identities instead of re-deriving a
@@ -130,6 +131,30 @@ _NODE_KEY_PROP = "__node_key__"
 _EDGE_KEY_PROP = "__edge_key__"
 
 
+class _NodeKeyPayload(TypedDict):
+    node_key: str
+
+
+class _NodePayload(TypedDict):
+    node_key: str
+    props: dict[str, PropertyValue]
+
+
+class _EdgePayload(TypedDict):
+    start_key: str
+    end_key: str
+    edge_key: str
+
+
+class _EdgeWritePayload(_EdgePayload):
+    props: dict[str, PropertyValue]
+
+
+class _SetPropPayload(TypedDict):
+    node_key: str
+    value: PropertyValue
+
+
 def _key_json(key: NodeKey | EdgeKey) -> str:
     """Serialize a graph key to the exact string stored as an identity prop."""
     return json.dumps(key, ensure_ascii=False, separators=(",", ":"))
@@ -159,9 +184,13 @@ def _upsert_node_statement(
             "n:" + ":".join(f"`{safe_cypher_ident(label)}`" for label in sorted(op.labels))
         )
     set_items.append(f"n.`{node_prop}` = $node_key")
+    params: _NodePayload = {
+        "node_key": _key_json(op.key),
+        "props": dict(op.props),
+    }
     return CompiledStatement(
         f"MERGE (n {{`{node_prop}`: $node_key}}) SET " + ", ".join(set_items),
-        {"node_key": _key_json(op.key), "props": dict(op.props)},
+        params,
     )
 
 
@@ -175,33 +204,33 @@ def _upsert_node_batch(
             "n:" + ":".join(f"`{safe_cypher_ident(label)}`" for label in sorted(labels))
         )
     set_items.append(f"n.`{node_prop}` = row.node_key")
+    rows: list[_NodePayload] = [
+        {"node_key": _key_json(op.key), "props": dict(op.props)} for op in ops
+    ]
     return CompiledStatement(
         "UNWIND $rows AS row "
         f"MERGE (n {{`{node_prop}`: row.node_key}}) SET "
         + ", ".join(set_items),
-        {
-            "rows": [
-                {"node_key": _key_json(op.key), "props": dict(op.props)}
-                for op in ops
-            ]
-        },
+        {"rows": rows},
     )
 
 
 def _delete_node_statement(op: DeleteNode, *, node_prop: str = _NODE_KEY_PROP) -> CompiledStatement:
+    params: _NodeKeyPayload = {"node_key": _key_json(op.key)}
     return CompiledStatement(
         f"MATCH (n {{`{node_prop}`: $node_key}}) DETACH DELETE n",
-        {"node_key": _key_json(op.key)},
+        params,
     )
 
 
 def _delete_node_batch(
     ops: list[DeleteNode], *, node_prop: str = _NODE_KEY_PROP
 ) -> CompiledStatement:
+    rows: list[_NodeKeyPayload] = [{"node_key": _key_json(op.key)} for op in ops]
     return CompiledStatement(
         "UNWIND $rows AS row "
         f"MATCH (n {{`{node_prop}`: row.node_key}}) DETACH DELETE n",
-        {"rows": [{"node_key": _key_json(op.key)} for op in ops]},
+        {"rows": rows},
     )
 
 
@@ -211,6 +240,11 @@ def _upsert_edge_statements(
     edge_key = _key_json(op.key)
     start_key = _key_json(op.start)
     end_key = _key_json(op.end)
+    guard_params: _EdgePayload = {
+        "start_key": start_key,
+        "end_key": end_key,
+        "edge_key": edge_key,
+    }
     guard = CompiledStatement(
         f"MATCH (a {{`{node_prop}`: $start_key}}) "
         f"MATCH (b {{`{node_prop}`: $end_key}}) "
@@ -218,45 +252,43 @@ def _upsert_edge_statements(
         f"RETURN a.`{node_prop}` AS node_start, b.`{node_prop}` AS node_end, "
         f"x.`{node_prop}` AS edge_start, y.`{node_prop}` AS edge_end, "
         f"type(r) AS kind, r.`{edge_prop}` AS edge_key",
-        {"start_key": start_key, "end_key": end_key, "edge_key": edge_key},
-        check=CompiledCheck(
-            "edge_identity",
-            {
-                "type": op.type,
-                "start": start_key,
-                "end": end_key,
-                "edge_key": edge_key,
-            },
-        ),
+        guard_params,
+        check=EdgeIdentityCheck(start=start_key, end=end_key, type=op.type),
         mutates=False,
     )
+    write_params: _EdgeWritePayload = {
+        "start_key": start_key,
+        "end_key": end_key,
+        "edge_key": edge_key,
+        "props": dict(op.props),
+    }
     write = CompiledStatement(
         f"MATCH (a {{`{node_prop}`: $start_key}}) "
         f"MATCH (b {{`{node_prop}`: $end_key}}) "
         f"MERGE (a)-[r:`{safe_cypher_ident(op.type)}` {{`{edge_prop}`: $edge_key}}]->(b) "
         f"SET r += $props, r.`{edge_prop}` = $edge_key "
         f"RETURN r.`{edge_prop}` AS edge_key",
-        {
-            "start_key": start_key,
-            "end_key": end_key,
-            "edge_key": edge_key,
-            "props": dict(op.props),
-        },
+        write_params,
     )
     return guard, write
 
 
 def _set_prop_statement(op: SetProp, *, node_prop: str = _NODE_KEY_PROP) -> CompiledStatement:
+    params: _SetPropPayload = {
+        "node_key": _key_json(op.node),
+        "value": op.value,
+    }
     return CompiledStatement(
         f"MATCH (n {{`{node_prop}`: $node_key}}) SET n.`{op.prop}` = $value",
-        {"node_key": _key_json(op.node), "value": op.value},
+        params,
     )
 
 
 def _remove_prop_statement(op: RemoveProp, *, node_prop: str = _NODE_KEY_PROP) -> CompiledStatement:
+    params: _NodeKeyPayload = {"node_key": _key_json(op.node)}
     return CompiledStatement(
         f"MATCH (n {{`{node_prop}`: $node_key}}) REMOVE n.`{op.prop}`",
-        {"node_key": _key_json(op.node)},
+        params,
     )
 
 
@@ -264,7 +296,7 @@ def _delete_edges_statement(
     op: DeleteEdges, *, node_prop: str = _NODE_KEY_PROP
 ) -> CompiledStatement:
     conditions: list[str] = []
-    params: dict[str, Any] = {}
+    params: dict[str, PropertyValue] = {}
     for index, (name, value) in enumerate(sorted(op.props.items())):
         param = f"p{index}"
         params[param] = value

@@ -73,7 +73,7 @@ def test_compile_ops_emits_parameterized_statements_for_every_op() -> None:
     check = guards[0].check
     assert check is not None
     assert check.kind == "edge_identity"
-    assert check.expected["type"] == "LINKS"
+    assert check.type == "LINKS"
 
 
 def test_compile_ops_edge_guard_precedes_write() -> None:

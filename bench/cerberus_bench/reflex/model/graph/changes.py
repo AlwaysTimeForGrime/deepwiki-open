@@ -14,46 +14,75 @@ RemoveProp, and the deletes are no-ops.
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from math import isfinite
-from typing import Any
+from typing import Any, TypeGuard
 
 from .idents import safe_cypher_ident
 from .records import EdgeKey, NodeKey
 
+# Cypher property domain enforced by ``is_property_value``/``_freeze_property``:
+# bool/int64/finite-float/str scalars and homogeneous lists of them. Public op
+# surfaces accept any scalar sequence; the runtime check is stricter — only
+# ``list`` instances with uniform scalar items pass, and int64 range, float
+# finiteness, and list homogeneity cannot be expressed in the type.
+type ScalarProp = bool | int | float | str
+type PropertyValue = ScalarProp | Sequence[ScalarProp]
+type FrozenPropValue = ScalarProp | tuple[ScalarProp, ...]
 
-def _freeze_property(value: Any) -> Any:
+
+def _is_scalar_prop(value: object) -> bool:
     if type(value) in (bool, str):
-        return value
-    if type(value) is int and -(2**63) <= value < 2**63:
-        return value
-    if type(value) is float and isfinite(value):
-        return value
+        return True
+    if type(value) is int:
+        return -(2**63) <= value < 2**63
+    if type(value) is float:
+        return isfinite(value)
+    return False
+
+
+def is_property_value(value: object) -> TypeGuard[ScalarProp | list[ScalarProp]]:
+    """Whether ``value`` is in the Cypher property domain.
+
+    Scalars (``bool``, ``int`` in the int64 range, finite ``float``,
+    ``str``) and homogeneous lists of valid scalars qualify; everything
+    else — including ``tuple``, ``dict``, and mixed-type lists — does
+    not.
+    """
+    if _is_scalar_prop(value):
+        return True
     if isinstance(value, list):
         if not value:
-            return ()
+            return True
         item_type = type(value[0])
-        if item_type in (bool, str, int, float) and all(
-            type(item) is item_type for item in value
-        ):
-            return tuple(_freeze_property(item) for item in value)
-    raise ValueError(f"invalid Cypher property value: {value!r}")
+        return item_type in (bool, str, int, float) and all(
+            type(item) is item_type and _is_scalar_prop(item) for item in value
+        )
+    return False
 
 
-def _read_property(value: Any) -> Any:
+def _freeze_property(value: object) -> FrozenPropValue:
+    if not is_property_value(value):
+        raise ValueError(f"invalid Cypher property value: {value!r}")
+    if isinstance(value, list):
+        return tuple(value)
+    return value
+
+
+def _read_property(value: FrozenPropValue) -> PropertyValue:
     return list(value) if isinstance(value, tuple) else value
 
 
-class _OpProperties(Mapping[str, Any]):
+class _OpProperties(Mapping[str, PropertyValue]):
     """Freeze validated values and return lists in the public property view."""
 
-    def __init__(self, props: Mapping[str, Any]) -> None:
+    def __init__(self, props: Mapping[str, PropertyValue]) -> None:
         self._values = {
             safe_cypher_ident(name): _freeze_property(value) for name, value in props.items()
         }
 
-    def __getitem__(self, key: str) -> Any:
+    def __getitem__(self, key: str) -> PropertyValue:
         return _read_property(self._values[key])
 
     def __iter__(self) -> Iterator[str]:
@@ -63,7 +92,7 @@ class _OpProperties(Mapping[str, Any]):
         return len(self._values)
 
 
-def matches_property(actual: Any, expected: Any) -> bool:
+def matches_property(actual: Any, expected: PropertyValue) -> bool:
     """Compare a property without Python's boolean/integer equivalence."""
     if isinstance(actual, bool) or isinstance(expected, bool):
         return type(actual) is type(expected) and actual == expected
@@ -122,17 +151,17 @@ class SetProp:
 
     node: NodeKey
     prop: str
-    _value: Any = field(repr=False)
+    _value: FrozenPropValue = field(repr=False)
     __match_args__ = ("node", "prop", "value")
 
-    def __init__(self, node: NodeKey, prop: str, value: Any) -> None:
+    def __init__(self, node: NodeKey, prop: str, value: PropertyValue) -> None:
         _check_node_key(node)
         object.__setattr__(self, "node", node)
         object.__setattr__(self, "prop", safe_cypher_ident(prop))
         object.__setattr__(self, "_value", _freeze_property(value))
 
     @property
-    def value(self) -> Any:
+    def value(self) -> PropertyValue:
         return _read_property(self._value)
 
 
@@ -157,7 +186,7 @@ class UpsertNode:
 
     key: NodeKey
     labels: frozenset[str]
-    props: Mapping[str, Any]
+    props: Mapping[str, PropertyValue]
 
     def __post_init__(self) -> None:
         _check_node_key(self.key)
@@ -173,7 +202,7 @@ class UpsertEdge:
     type: str
     start: NodeKey
     end: NodeKey
-    props: Mapping[str, Any]
+    props: Mapping[str, PropertyValue]
 
     def __post_init__(self) -> None:
         safe_cypher_ident(self.type)
@@ -208,7 +237,7 @@ class DeleteEdges:
     """
 
     edge_type: str
-    props: Mapping[str, Any] = field(default_factory=dict)
+    props: Mapping[str, PropertyValue] = field(default_factory=dict)
     start_in: frozenset[NodeKey] | None = None
     end_in: frozenset[NodeKey] | None = None
 

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Hashable, Mapping
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Literal
 
 
 @dataclass(frozen=True)
@@ -22,15 +22,25 @@ class SnapshotVerify:
 
 
 @dataclass(frozen=True)
-class CompiledCheck:
-    """Post-execution validation declared by an incremental statement.
+class EdgeIdentityCheck:
+    """Post-check for an edge-upsert guard statement.
 
-    ``kind`` selects the validator; ``expected`` carries the compile-time
-    values the returned rows must confirm before the batch may advance.
+    ``start``/``end`` are the serialized node-key identities bound as
+    parameters and ``type`` is the relationship type; the batch runner
+    compares the returned endpoint/identity row against them so a missing
+    endpoint or a rebind to another type/endpoints fails the batch.
     """
 
-    kind: str
-    expected: Mapping[str, Any]
+    start: str
+    end: str
+    type: str
+    kind: Literal["edge_identity"] = "edge_identity"
+
+
+# Union of per-kind post-checks attached to incremental statements. New
+# check kinds add a frozen dataclass here and a ``match`` arm in
+# ``cypher.batch._check_statement``.
+type CompiledCheck = EdgeIdentityCheck
 
 
 @dataclass(frozen=True)
@@ -52,4 +62,9 @@ class CompiledStatement:
     mutates: bool = True
 
 
-__all__ = ["CompiledCheck", "CompiledStatement", "SnapshotVerify"]
+__all__ = [
+    "CompiledCheck",
+    "CompiledStatement",
+    "EdgeIdentityCheck",
+    "SnapshotVerify",
+]

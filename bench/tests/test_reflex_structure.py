@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -172,10 +173,10 @@ def _index(root: Path) -> ScipIndex:
 
 
 def _fn(
-    name: str, path: str, line: int, end: int, **props: object
+    name: str, path: str, line: int, end: int, **props: Any
 ) -> tuple[NodeKey, UpsertNode]:
     key: NodeKey = ("Function", name, path, line, 0)
-    node_props: dict[str, object] = {
+    node_props: dict[str, Any] = {
         "name": name,
         "path": path,
         "line_number": line,
@@ -266,7 +267,7 @@ def _pre_structure_view(root: Path) -> GraphView:
         ("inner", 41, 42, 0, None),
     ]
     for name, line, end, arity, params in func_specs:
-        props: dict[str, object] = {}
+        props: dict[str, Any] = {}
         if arity:
             props["arity"] = arity
             props["params"] = params

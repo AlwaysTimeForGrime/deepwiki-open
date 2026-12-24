@@ -404,7 +404,7 @@ def test_variable_length_inheritance_semantics_are_nonvacuous() -> None:
     path = FIXTURE.resolve().joinpath("beta.py").as_posix()
     def class_node(
         name: str, line: int
-    ) -> tuple[NodeKey, frozenset[str], dict[str, object]]:
+    ) -> tuple[NodeKey, frozenset[str], dict[str, Any]]:
         key = symbol_key("Class", name, path, line, 1)
         return key, frozenset({"Class"}), {
             "name": name,

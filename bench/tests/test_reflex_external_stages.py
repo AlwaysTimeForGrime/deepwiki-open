@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -112,7 +113,7 @@ def _fixture(tmp_path: Path) -> tuple[Path, Path, Path, ScipIndex]:
     return root, site, typeshed, _index(root)
 
 
-def _fn(name: str, path: str, line: int, occ: int = 0, **props: object) -> UpsertNode:
+def _fn(name: str, path: str, line: int, occ: int = 0, **props: Any) -> UpsertNode:
     return UpsertNode(
         ("Function", name, path, line, occ),
         frozenset({"Function"}),
@@ -126,7 +127,7 @@ def _fn(name: str, path: str, line: int, occ: int = 0, **props: object) -> Upser
     )
 
 
-def _extfn(qual: str, **props: object) -> UpsertNode:
+def _extfn(qual: str, **props: Any) -> UpsertNode:
     return UpsertNode(
         ("ExternalFunction", qual),
         frozenset({"ExternalFunction"}),
@@ -134,7 +135,7 @@ def _extfn(qual: str, **props: object) -> UpsertNode:
     )
 
 
-def _edge(kind: str, start: NodeKey, end: NodeKey, key: str, **props: object) -> UpsertEdge:
+def _edge(kind: str, start: NodeKey, end: NodeKey, key: str, **props: Any) -> UpsertEdge:
     return UpsertEdge((kind, key), kind, start, end, props)
 
 

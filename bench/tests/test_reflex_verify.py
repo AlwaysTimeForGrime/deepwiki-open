@@ -56,7 +56,7 @@ def _file(path: str) -> UpsertNode:
     return UpsertNode(("File", path), frozenset({"File"}), {"path": path})
 
 
-def _fn(name: str, path: str, line: int, **props: object) -> UpsertNode:
+def _fn(name: str, path: str, line: int, **props: Any) -> UpsertNode:
     key: NodeKey = ("Function", name, path, line, 0)
     return UpsertNode(
         key,
@@ -90,7 +90,7 @@ def _edge(
     start: NodeKey,
     end: NodeKey,
     index: int = 0,
-    **props: object,
+    **props: Any,
 ) -> UpsertEdge:
     return UpsertEdge((kind, start, end, index), kind, start, end, props)
 

@@ -1,5 +1,7 @@
 """Graph operation validation and Cypher-compatible property semantics."""
 
+from typing import Any, cast
+
 import pytest
 
 from cerberus_bench.reflex.app.pipeline.working_graph import GraphView
@@ -23,7 +25,7 @@ LABELS = frozenset({"File"})
     [None, {}, [None], [[1]], [True, 1], [1, 1.0],
      float("nan"), float("inf"), [float("-inf")], 2**63],
 )
-def test_invalid_property_values_are_rejected(value: object) -> None:
+def test_invalid_property_values_are_rejected(value: Any) -> None:
     with pytest.raises(ValueError, match="property value"):
         SetProp(FIRST, "value", value)
     with pytest.raises(ValueError, match="property value"):
@@ -35,7 +37,7 @@ def test_invalid_property_values_are_rejected(value: object) -> None:
 
 
 @pytest.mark.parametrize("value", [True, 1, 1.5, "é", "", [], [False], [2], [2.5], ["é"]])
-def test_valid_property_values_survive_replay(value: object) -> None:
+def test_valid_property_values_survive_replay(value: Any) -> None:
     view = GraphView.empty().apply(
         UpsertNode(FIRST, LABELS, {}),
         SetProp(FIRST, "value", value),
@@ -53,8 +55,8 @@ def test_operation_property_containers_cannot_change_after_validation() -> None:
     upsert = UpsertNode(FIRST, LABELS, props)
     values.append(2)
     props["extra"] = []
-    set_prop.value.append(None)
-    upsert.props["values"].append(None)
+    cast(Any, set_prop.value).append(None)
+    cast(Any, upsert.props["values"]).append(None)
     assert set_prop.value == [1]
     assert dict(upsert.props) == {"values": [1]}
 
@@ -84,7 +86,7 @@ def test_edge_keys_require_identity_and_keep_explicit_unknown_call_column() -> N
 
 @pytest.mark.parametrize(("boolean", "integer"), [(True, 1), ([True], [1])])
 def test_delete_edges_distinguishes_boolean_and_integer_properties(
-    boolean: object, integer: object
+    boolean: Any, integer: Any
 ) -> None:
     view = GraphView.empty().apply(
         UpsertNode(FIRST, LABELS, {}),

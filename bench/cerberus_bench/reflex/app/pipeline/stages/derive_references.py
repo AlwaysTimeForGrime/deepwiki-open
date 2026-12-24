@@ -254,7 +254,11 @@ class DeriveReferences(Stage):
                 edge_type,
                 start,
                 end,
-                {"line_number": line, "call_col": col, **stamp},
+                {
+                    "line_number": line,
+                    **({"call_col": col} if col is not None else {}),
+                    **stamp,
+                },
             )
         ]
 

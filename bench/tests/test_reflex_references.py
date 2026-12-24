@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import cast
+from typing import Any, cast
 
 import pytest
 
@@ -164,7 +164,7 @@ def _fixture(tmp_path: Path) -> tuple[Path, ScipIndex]:
     return root, _index(root)
 
 
-def _fn(name: str, path: str, line: int, occ: int = 0, **props: object) -> UpsertNode:
+def _fn(name: str, path: str, line: int, occ: int = 0, **props: Any) -> UpsertNode:
     return UpsertNode(
         ("Function", name, path, line, occ),
         frozenset({"Function"}),
@@ -178,11 +178,11 @@ def _fn(name: str, path: str, line: int, occ: int = 0, **props: object) -> Upser
     )
 
 
-def _node(key: NodeKey, label: str, **props: object) -> UpsertNode:
+def _node(key: NodeKey, label: str, **props: Any) -> UpsertNode:
     return UpsertNode(key, frozenset({label}), dict(props))
 
 
-def _edge(kind: str, start: NodeKey, end: NodeKey, key: str, **props: object) -> UpsertEdge:
+def _edge(kind: str, start: NodeKey, end: NodeKey, key: str, **props: Any) -> UpsertEdge:
     return UpsertEdge((kind, key), kind, start, end, props)
 
 

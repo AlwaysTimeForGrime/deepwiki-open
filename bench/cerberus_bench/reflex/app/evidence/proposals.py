@@ -64,7 +64,7 @@ def apply_proposal(view: GraphReader, artifact: Mapping[str, Any]) -> Any:
             if not cited or references - supplied.keys():
                 raise ValueError("proposal requires evidence IDs present in the capture")
             record = evidence_record("proposal", artifact)
-            identifier = record.props["id"]
+            identifier = str(record.props["id"])
             return working.apply(
                 record,
                 DeleteEdges("INFERRED_RELATIONSHIP", {"evidence_id": identifier}),

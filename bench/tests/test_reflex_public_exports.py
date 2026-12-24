@@ -415,6 +415,7 @@ SUPPORTED_IMPORTS = {
     "cerberus_bench.reflex.cypher.statement": {
         "CompiledCheck",
         "CompiledStatement",
+        "EdgeIdentityCheck",
         "SnapshotVerify",
     },
     "cerberus_bench.reflex.adapters.relate.session": {

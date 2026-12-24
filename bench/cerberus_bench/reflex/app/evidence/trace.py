@@ -53,7 +53,7 @@ def apply_trace(view: GraphReader, artifact: Mapping[str, Any]) -> Any:
             return candidates[0][1]
         return None
 
-    identifier = record.props["id"]
+    identifier = str(record.props["id"])
     ops: list[Op] = [
         record,
         DeleteEdges("CALLS_RUNTIME", {"evidence_id": identifier}),

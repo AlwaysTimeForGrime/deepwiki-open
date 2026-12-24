@@ -30,7 +30,7 @@ import json
 import shutil
 import sys
 from pathlib import Path
-from typing import override
+from typing import Any, override
 
 import pytest
 
@@ -109,12 +109,12 @@ def _func(name: str, path: str, line: int) -> NodeKey:
     return symbol_key("Function", name, path, line, 0)
 
 
-def _node(key: NodeKey, label: str, **props: object) -> UpsertNode:
+def _node(key: NodeKey, label: str, **props: Any) -> UpsertNode:
     return UpsertNode(key, frozenset({label}), dict(props))
 
 
-def _edge(kind: str, tag: str, start: NodeKey, end: NodeKey, **props: object) -> UpsertEdge:
-    return UpsertEdge((kind, tag), kind, start, end, props)
+def _edge(kind: str, tag: str, start: NodeKey, end: NodeKey, **props: Any) -> UpsertEdge:
+    return UpsertEdge((kind, tag), kind, start, end, dict(props))
 
 
 def _enrich_view(root: Path) -> GraphView:

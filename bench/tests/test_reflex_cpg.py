@@ -135,7 +135,7 @@ def _file(path: str) -> UpsertNode:
     )
 
 
-def _fn(name: str, path: str, line: int, occ: int = 0, **props: object) -> UpsertNode:
+def _fn(name: str, path: str, line: int, occ: int = 0, **props: Any) -> UpsertNode:
     key: NodeKey = ("Function", name, path, line, occ)
     return UpsertNode(
         key,
@@ -151,7 +151,7 @@ def _fn(name: str, path: str, line: int, occ: int = 0, **props: object) -> Upser
     )
 
 
-def _cls(name: str, path: str, line: int, occ: int = 0, **props: object) -> UpsertNode:
+def _cls(name: str, path: str, line: int, occ: int = 0, **props: Any) -> UpsertNode:
     key: NodeKey = ("Class", name, path, line, occ)
     return UpsertNode(
         key,

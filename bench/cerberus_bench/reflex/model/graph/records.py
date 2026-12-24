@@ -8,11 +8,18 @@ from typing import Any
 
 # Node key conventions. Symbol nodes carry their full MERGE identity; File and
 # Repository key on path; ExternalFunction on its qualified name. Key elements
-# are JSON-ish scalars; edge keys additionally embed whole node keys — one
-# level of nesting, since edges reference nodes and never other edges.
-type KeyScalar = str | int | float | bool | None
-type NodeKey = tuple[KeyScalar, ...]
-type EdgeKey = tuple[KeyScalar | NodeKey, ...]
+# are scalars; edge keys additionally embed whole node keys — one level of
+# nesting, since edges reference nodes and never other edges.
+#
+# These aliases describe the shape only. Runtime validation in
+# ``changes._check_key_scalar`` is stricter: node key parts must be
+# non-empty strings or int64-range integers (``bool`` is excluded despite
+# being an ``int`` subclass), and edge keys may contain ``None`` only in
+# the call-site slot checked by ``changes._check_edge_key``.
+type NodeKeyPart = str | int
+type NodeKey = tuple[NodeKeyPart, ...]
+type EdgeKeyPart = NodeKeyPart | NodeKey | None
+type EdgeKey = tuple[EdgeKeyPart, ...]
 
 
 def symbol_key(label: str, name: str, path: str, line: int, occ: int) -> NodeKey:
@@ -58,7 +65,7 @@ def node_key_of(labels: Iterable[str], props: Mapping[str, Any]) -> NodeKey:
     label_set = set(labels)
     for label in ("ExternalFunction", "ExternalClass", "Module"):
         if label in label_set:
-            name = props.get("name")
+            name: Any = props.get("name")
             if label == "ExternalFunction":
                 qn = props.get("qualified_name")
                 return external_key(str(qn)) if qn else (label, "name", name)

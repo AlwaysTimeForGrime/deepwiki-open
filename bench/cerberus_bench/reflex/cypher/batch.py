@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from dataclasses import dataclass
-from typing import Literal
+from typing import Literal, assert_never
 
 from ..model.graph.changes import Op
 from ..ports.cypher.capabilities import CypherCapabilities
@@ -12,7 +12,7 @@ from ..ports.cypher.dialect import CYPHER25
 from ..ports.cypher.executor import Executor, TransactionRunner
 from ..ports.cypher.result import CypherResult
 from .compiler import compile_ops
-from .statement import CompiledStatement
+from .statement import CompiledStatement, EdgeIdentityCheck
 
 
 class OpBatchVerificationError(ValueError):
@@ -37,23 +37,20 @@ class OpBatchReport:
     unattempted: int = 0
 
 
-def _check_edge_identity(stmt: CompiledStatement, rows: list[dict[str, object]]) -> None:
-    expected = stmt.check.expected if stmt.check is not None else {}
+def _check_edge_identity(check: EdgeIdentityCheck, rows: list[dict[str, object]]) -> None:
     if len(rows) != 1:
         raise OpBatchVerificationError(
             "edge upsert did not resolve exactly one endpoint/identity row"
         )
     row = rows[0]
-    if row.get("node_start") != expected.get("start") or row.get(
-        "node_end"
-    ) != expected.get("end"):
+    if row.get("node_start") != check.start or row.get("node_end") != check.end:
         raise OpBatchVerificationError("edge upsert endpoints did not resolve")
     if row.get("edge_key") is None:
         return
     if (
-        row.get("kind") != expected.get("type")
-        or row.get("edge_start") != expected.get("start")
-        or row.get("edge_end") != expected.get("end")
+        row.get("kind") != check.type
+        or row.get("edge_start") != check.start
+        or row.get("edge_end") != check.end
     ):
         raise OpBatchVerificationError(
             "edge identity is already bound to a different type or endpoints"
@@ -65,10 +62,11 @@ def _check_statement(stmt: CompiledStatement, result: CypherResult) -> None:
     if check is None:
         return
     rows = [dict(record) for record in result]
-    if check.kind == "edge_identity":
-        _check_edge_identity(stmt, rows)
-        return
-    raise OpBatchVerificationError(f"unknown op check kind {check.kind!r}")
+    match check:
+        case EdgeIdentityCheck():
+            _check_edge_identity(check, rows)
+        case _:
+            assert_never(check)
 
 
 def _run(

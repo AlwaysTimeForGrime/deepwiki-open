@@ -76,9 +76,9 @@ def _write_fixture(root: Path) -> None:
         path.write_text(text, encoding="utf-8")
 
 
-def _fn(name: str, path: str, line: int, **props: object) -> tuple[NodeKey, UpsertNode]:
+def _fn(name: str, path: str, line: int, **props: Any) -> tuple[NodeKey, UpsertNode]:
     key: NodeKey = ("Function", name, path, line, 0)
-    node_props: dict[str, object] = {
+    node_props: dict[str, Any] = {
         "name": name,
         "path": path,
         "line_number": line,
@@ -98,10 +98,10 @@ def _cls(name: str, path: str, line: int, end: int) -> UpsertNode:
 
 
 def _chunk(
-    path: str, index: int, start: int, end: int, text: str, **props: object
+    path: str, index: int, start: int, end: int, text: str, **props: Any
 ) -> UpsertNode:
     key: NodeKey = ("Chunk", path, index)
-    node_props: dict[str, object] = {
+    node_props: dict[str, Any] = {
         "path": path,
         "chunk_index": index,
         "start_line": start,
@@ -198,7 +198,8 @@ def _pre_context_view(root: Path) -> GraphView:
         _fn("len", a, 25),
     ):
         add(node)
-        if "c" == node.props["name"][:1] and node.props["name"][1:].isdigit():
+        name = node.props["name"]
+        if isinstance(name, str) and "c" == name[:1] and name[1:].isdigit():
             stub_keys.append(key)
 
     add(_cls("Greeter", a, 3, 10))
