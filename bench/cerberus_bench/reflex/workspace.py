@@ -13,7 +13,7 @@ import time
 from collections import defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Iterable, Mapping, override
+from typing import Any, Iterable, Literal, Mapping, override
 
 from .adapters.relate.driver import RelateDriver
 from .comparison import canonical_rows
@@ -21,6 +21,8 @@ from .memory_probe import measure_isolated
 from .publish import read_view, write_view
 from .app.pipeline.working_graph import GraphView
 from .model.graph.records import Edge, Node, NodeKey, node_key_of
+
+type QueryStatus = Literal["pass", "error"]
 
 
 class UnsupportedEngineError(ValueError):
@@ -50,7 +52,7 @@ class QueryOutcome:
     elapsed_seconds: float = 0.0
 
     @property
-    def status(self) -> str:
+    def status(self) -> QueryStatus:
         return "error" if self.diagnostic is not None else "pass"
 
 

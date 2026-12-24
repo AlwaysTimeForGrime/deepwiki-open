@@ -200,3 +200,14 @@ def test_cpg_discriminators_exclude_unknown_values(tmp_path: Path) -> None:
             ('role = "unknown"', "bad-assignment"),
         ),
     )
+
+
+def test_query_status_excludes_unknown_values(tmp_path: Path) -> None:
+    _check_typing(
+        tmp_path,
+        """
+        from cerberus_bench.reflex.workspace import QueryOutcome, QueryStatus
+        status: QueryStatus = QueryOutcome().status
+        """,
+        (('status = "BAD"', "bad-assignment"),),
+    )

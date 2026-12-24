@@ -29,6 +29,16 @@ from support.scip import write_index
 from test_reflex_pilot_local import FIXTURE, make_index
 
 
+@pytest.mark.parametrize("engine", ["relate", "ocg"])
+def test_workspace_execute_rejects_invalid_access(engine: str) -> None:
+    workspace = WorkspaceFactory().open(engine)
+    try:
+        with pytest.raises(ValueError, match="workspace access must be 'read' or 'write'"):
+            workspace.execute("RETURN 1", access="invalid")
+    finally:
+        workspace.close()
+
+
 def test_read_memory_probe_accepts_read_only_parameters() -> None:
     family = ReadQueryFamily("parameter", "RETURN $value AS value", MappingProxyType({"value": 42}))
     report = evaluate_read_parity(GraphView.empty(), [family], engines=("relate",))
