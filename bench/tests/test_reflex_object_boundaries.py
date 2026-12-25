@@ -123,6 +123,93 @@ def test_pilot_write_patterns_are_discriminated(typing_dir: Path) -> None:
     )
 
 
+def test_relate_exec_and_single_result_boundaries(typing_dir: Path) -> None:
+    check_typing(
+        typing_dir,
+        """
+        from typing import Any
+
+        from cerberus_bench.reflex._neo4j import single_int, single_record
+        from cerberus_bench.reflex.adapters.relate.snapshot import (
+            read_snapshot,
+            write_snapshot,
+        )
+        from cerberus_bench.reflex.model.graph.snapshot import GraphSnapshot
+
+        class FakeResult:
+            def __iter__(self) -> Any: ...
+            def consume(self) -> None: ...
+            def single(self) -> Any: ...
+
+        class FakeDb:
+            def execute(
+                self, query: str, params: dict[str, Any] | None = None
+            ) -> FakeResult: ...
+
+        snapshot = GraphSnapshot(nodes={}, edges={}, base_revision=None)
+        db = FakeDb()
+        write_snapshot(snapshot, db)
+        read_snapshot(db)
+        single_int(FakeResult())
+        single_record(FakeResult())
+        """,
+        (
+            ("write_snapshot(snapshot, object())", "bad-argument-type"),
+            ("read_snapshot(object())", "bad-argument-type"),
+            ("single_int(object())", "bad-argument-type"),
+            ("single_record(object())", "bad-argument-type"),
+        ),
+    )
+
+
+def test_runtime_probe_callbacks_are_typed(typing_dir: Path) -> None:
+    check_typing(
+        typing_dir,
+        """
+        from pathlib import Path
+
+        from cerberus_bench.reflex.adapters.runtime.probe import (
+            RuntimeProbeAdapter,
+        )
+
+        def capture(root: Path, workload: list[str]) -> tuple[list[dict[str, object]], int]:
+            return [], 0
+
+        def worker(python: str, names: list[str]) -> dict[str, dict[str, object]]:
+            return {}
+
+        adapter = RuntimeProbeAdapter(trace_capture=capture, signature_worker=worker)
+        """,
+        (
+            ("RuntimeProbeAdapter(trace_capture=object())", "bad-argument-type"),
+            ("RuntimeProbeAdapter(signature_worker=object())", "bad-argument-type"),
+        ),
+    )
+
+
+def test_workspace_write_row_helpers(typing_dir: Path) -> None:
+    check_typing(
+        typing_dir,
+        """
+        from cerberus_bench.reflex.workspace_write import (
+            _unmatched_callshape_rows,
+            _written_count,
+        )
+        from cerberus_bench.reflex.app.pipeline.working_graph import GraphView
+
+        view = GraphView.empty()
+        _written_count([{"n": 1}])
+        _unmatched_callshape_rows(view, [{"path": "/a.py"}])
+        _unmatched_callshape_rows(view, None)
+        """,
+        (
+            ("_written_count(object())", "bad-argument-type"),
+            ("_unmatched_callshape_rows(view, object())", "bad-argument-type"),
+            ("_unmatched_callshape_rows(object(), [])", "bad-argument-type"),
+        ),
+    )
+
+
 def test_graph_driver_boundary_rejects_unnarrowed_objects(typing_dir: Path) -> None:
     check_typing(
         typing_dir,

@@ -9,9 +9,10 @@ there is no partial or unverified fallback path.
 from __future__ import annotations
 
 import time
+from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import Any, Mapping
+from typing import Any
 from uuid import uuid4
 
 from .adapters.relate.driver import RelateDriver
@@ -21,7 +22,7 @@ from .app.pipeline.working_graph import GraphView
 from .workspace import WorkspaceFactory
 
 
-def _written_count(rows: tuple[dict[str, Any], ...]) -> int:
+def _written_count(rows: Sequence[Mapping[str, object]]) -> int:
     """Extract the count shape used by Reflex's bounded write statements."""
     total = 0
     for row in rows:
@@ -32,8 +33,8 @@ def _written_count(rows: tuple[dict[str, Any], ...]) -> int:
 
 
 def _unmatched_callshape_rows(
-    snapshot: GraphView, rows: Any
-) -> list[dict[str, Any]]:
+    snapshot: GraphView, rows: Iterable[Mapping[str, object]] | None
+) -> list[dict[str, object]]:
     """Input rows for which callshape's MATCH found no target edge."""
     nodes, edges = snapshot.materialize()
     sites = set()
@@ -163,7 +164,7 @@ def evaluate_write_segment(
                 "params": dict(params),
             },
         )
-        unmatched_rows: list[dict[str, Any]] = []
+        unmatched_rows: list[dict[str, object]] = []
         if diagnostic is None and segment == "callshape" and engine in snapshots:
             unmatched_rows = _unmatched_callshape_rows(
                 snapshots[engine], params.get("rows", [])

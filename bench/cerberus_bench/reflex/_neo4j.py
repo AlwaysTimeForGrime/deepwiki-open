@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import os
-from collections.abc import Generator
+from collections.abc import Generator, Mapping
 from contextlib import contextmanager
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Protocol
 
 if TYPE_CHECKING:
     from .ports.cypher.session import GraphDriver
@@ -29,7 +29,13 @@ def open_driver(graph_driver: GraphDriver | None = None) -> Generator[GraphDrive
         driver.close()
 
 
-def single_record(result: Any) -> Any:
+class _SingleResult(Protocol):
+    """Result surface shared by Neo4j ``Result`` and ``CypherResult``."""
+
+    def single(self) -> Mapping[str, Any] | None: ...
+
+
+def single_record(result: _SingleResult) -> Mapping[str, Any]:
     """Return ``result.single()`` or raise ``RuntimeError`` when empty."""
     rec = result.single()
     if rec is None:
@@ -37,7 +43,7 @@ def single_record(result: Any) -> Any:
     return rec
 
 
-def single_int(result: Any, key: str = "n") -> int:
+def single_int(result: _SingleResult, key: str = "n") -> int:
     """Extract an integer field from ``result.single()``, defaulting to 0 if None."""
     rec = result.single()
     if rec is None:

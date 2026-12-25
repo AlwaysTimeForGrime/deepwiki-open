@@ -429,7 +429,10 @@ def main() -> int:
         return 0
 
     with driver.session(database="neo4j") as s:
-        written = s.execute_write(lambda tx: write_external(tx, result))
+        def _write(tx: Any) -> int:
+            return write_external(tx, result)
+
+        written = s.execute_write(_write)
         print("external nodes:", len(result.external), " edges:", written)
     driver.close()
     return 0

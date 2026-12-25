@@ -3,15 +3,32 @@
 from __future__ import annotations
 
 from collections import Counter, defaultdict
-from typing import Any
+from collections.abc import Iterator, Mapping
+from typing import Any, Protocol
 
 from ...cypher import compile_snapshot
-from ...model.graph.records import Edge, Node, NodeKey, node_key_of
+from ...model.graph.records import Edge, EdgeKey, Node, NodeKey, node_key_of
 from ...model.graph.revision import revision_from_nodes
 from ...model.graph.snapshot import GraphSnapshot
 
 
-def write_snapshot(snapshot: GraphSnapshot, db: Any) -> None:
+class _RelateResult(Protocol):
+    """Iterable row result with the legacy drain semantics."""
+
+    def __iter__(self) -> Iterator[Mapping[str, Any]]: ...
+
+    def consume(self) -> object: ...
+
+
+class _RelateExec(Protocol):
+    """Execution surface shared by ``relate.Connection`` and ``CypherDriver``."""
+
+    def execute(
+        self, query: str, params: dict[str, Any] | None = None
+    ) -> _RelateResult: ...
+
+
+def write_snapshot(snapshot: GraphSnapshot, db: _RelateExec) -> None:
     """Populate a fresh database with a materialized snapshot.
 
     Statement emission lives in ``cypher.compile_snapshot``; this adapter
@@ -31,10 +48,10 @@ def write_snapshot(snapshot: GraphSnapshot, db: Any) -> None:
             )
 
 
-def read_snapshot(db: Any) -> GraphSnapshot:
+def read_snapshot(db: _RelateExec) -> GraphSnapshot:
     """Materialize a graph snapshot from a Relate connection/workspace."""
     nodes: dict[NodeKey, Node] = {}
-    keys: dict[Any, NodeKey] = {}
+    keys: dict[str, NodeKey] = {}
     for row in db.execute(
         "MATCH (n) RETURN elementId(n) AS id, labels(n) AS labels, properties(n) AS props"
     ):
@@ -43,7 +60,7 @@ def read_snapshot(db: Any) -> GraphSnapshot:
             raise ValueError(f"duplicate graph identity {key!r}")
         keys[row["id"]] = key
         nodes[key] = Node(frozenset(row["labels"]), row["props"])
-    edges: dict[tuple[Any, ...], Edge] = {}
+    edges: dict[EdgeKey, Edge] = {}
     counts: dict[tuple[str, NodeKey, NodeKey], int] = defaultdict(int)
     for row in db.execute(
         """
@@ -64,7 +81,7 @@ def read_snapshot(db: Any) -> GraphSnapshot:
     )
 
 
-def _snapshot_from_mapping(nodes: dict[NodeKey, Node], edges: dict[Any, Edge]) -> GraphSnapshot:
+def _snapshot_from_mapping(nodes: dict[NodeKey, Node], edges: dict[EdgeKey, Edge]) -> GraphSnapshot:
     return GraphSnapshot(
         nodes=nodes,
         edges=edges,

@@ -9,7 +9,7 @@ by CLI composition roots.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any, override
 
@@ -20,10 +20,19 @@ from . import worker as _worker
 
 __all__ = [
     "RuntimeProbeAdapter",
+    "SignatureWorkerFn",
+    "TraceCaptureFn",
     "hint_props",
     "probe",
     "resolve",
     "sig_props",
+]
+
+type TraceCaptureFn = Callable[
+    [Path, list[str]], tuple[list[dict[str, object]], int]
+]
+type SignatureWorkerFn = Callable[
+    [str, list[str]], Mapping[str, Mapping[str, object]]
 ]
 
 
@@ -33,8 +42,8 @@ class RuntimeProbeAdapter(RuntimeProbe):
     def __init__(
         self,
         *,
-        trace_capture: Any = None,
-        signature_worker: Any = None,
+        trace_capture: TraceCaptureFn | None = None,
+        signature_worker: SignatureWorkerFn | None = None,
     ) -> None:
         self._trace_capture = trace_capture
         self._signature_worker = signature_worker
