@@ -16,6 +16,7 @@ from typing import Any, LiteralString, cast
 
 from ._neo4j import single_int
 from .indexcheck import InconsistentIndexError, require_consistent
+from .model.scip.index import ScipIndex, ScipOccurrence
 from .paths import REPO
 
 # `label_of` classifies from the SCIP symbol grammar, which only distinguishes
@@ -80,7 +81,7 @@ def name_of(symbol: str) -> str:
     return name or symbol
 
 
-def occ_range(occ: Any) -> tuple[int, int, int]:
+def occ_range(occ: ScipOccurrence) -> tuple[int, int, int]:
     """Convert a SCIP occurrence range into 1-based (line, col, end_line).
 
     SCIP ranges are zero-based; when only three values are present the third
@@ -99,7 +100,7 @@ def occ_range(occ: Any) -> tuple[int, int, int]:
     return (r[0] + 1, r[1], r[2] + 1)
 
 
-def extract_nodes(index: Any, root: Path) -> tuple[list[dict[str, Any]], dict[str, str]]:
+def extract_nodes(index: ScipIndex, root: Path) -> tuple[list[dict[str, Any]], dict[str, str]]:
     """Extract node rows and the file map from a parsed SCIP index.
 
     Iterates every document's occurrences, keeps only definitions (symbol

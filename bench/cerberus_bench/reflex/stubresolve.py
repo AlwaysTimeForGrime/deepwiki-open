@@ -47,12 +47,13 @@ from .adapters.scip.decode import PyreflyScipDecoder
 from .indexcheck import InconsistentIndexError, require_consistent
 from .model.scip.index import ScipIndex
 from .paths import REPO
+from .ports.cypher.session import GraphDriver
 
 
 def main(
     argv: list[str] | None = None,
     *,
-    graph_driver: Any = None,
+    graph_driver: GraphDriver | None = None,
     scip_index: ScipIndex | None = None,
 ) -> int:
     """Resolve external symbols against stub roots and upsert signatured nodes."""

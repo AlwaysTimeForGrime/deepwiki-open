@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from dataclasses import dataclass
-from typing import Any, Literal, override
+from typing import Literal, override
 
-from ...model.graph.records import Node, NodeKey
+from ...model.graph.records import EdgeKey, Node, NodeKey
 from ...ports.graph.reader import GraphReader
 
 _EXTERNAL_LABELS = frozenset({"ExternalFunction", "ExternalClass"})
@@ -96,7 +96,7 @@ type SymbolLookupOutcome = (
 )
 
 
-def _stable_part(value: Any) -> tuple[Any, ...]:
+def _stable_part(value: object) -> tuple[object, ...]:
     if isinstance(value, tuple):
         return ("tuple", tuple(_stable_part(item) for item in value))
     if isinstance(value, bool):
@@ -110,11 +110,11 @@ def _stable_part(value: Any) -> tuple[Any, ...]:
     return (type(value).__name__, repr(value))
 
 
-def _stable_key(key: NodeKey) -> tuple[Any, ...]:
+def _stable_key(key: NodeKey | EdgeKey) -> tuple[object, ...]:
     return tuple(_stable_part(item) for item in key)
 
 
-def _int_prop(value: Any) -> int | None:
+def _int_prop(value: object) -> int | None:
     if isinstance(value, bool):
         return None
     if isinstance(value, int):
@@ -177,7 +177,7 @@ def _candidate(key: NodeKey, node: Node, term: str) -> SymbolCandidate:
     )
 
 
-def _candidate_order(candidate: SymbolCandidate) -> tuple[Any, ...]:
+def _candidate_order(candidate: SymbolCandidate) -> tuple[object, ...]:
     return (
         candidate.match_tier,
         candidate.path or "",

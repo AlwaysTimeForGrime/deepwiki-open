@@ -35,12 +35,13 @@ from .adapters.scip.decode import PyreflyScipDecoder
 from .model.scip.index import ScipIndex
 from .indexcheck import InconsistentIndexError, require_consistent
 from .paths import REPO
+from .ports.cypher.session import GraphDriver
 
 
 def main(
     argv: list[str] | None = None,
     *,
-    graph_driver: Any = None,
+    graph_driver: GraphDriver | None = None,
     scip_index: ScipIndex | None = None,
 ) -> int:
     """Parse args, resolve non-call SCIP references, and write REFERENCES edges."""

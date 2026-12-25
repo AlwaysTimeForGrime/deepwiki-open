@@ -29,8 +29,9 @@ its own report-then-stamp exit behavior.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from pathlib import Path
-from typing import Any, override
+from typing import TypedDict, override
 
 from cerberus_bench.reflex.helpers.sources import read_python_source
 from cerberus_bench.reflex.helpers.verify import (
@@ -40,7 +41,7 @@ from cerberus_bench.reflex.helpers.verify import (
     package_of,
 )
 from cerberus_bench.reflex.model.graph.changes import Op, UpsertEdge
-from cerberus_bench.reflex.model.graph.records import EdgeKey
+from cerberus_bench.reflex.model.graph.records import Edge, EdgeKey, Node, NodeKey
 from cerberus_bench.reflex.model.pipeline.stage import (
     StageContext,
     StageManifest,
@@ -52,7 +53,14 @@ from cerberus_bench.reflex.ports.pipeline.stage import GraphReadProtocol, Stage
 _PROPS = REQUIRED_EDGE_PROPS
 
 
-def _is_typed(cypher_type: str, value: Any) -> bool:
+class _TypedViolation(TypedDict):
+    edge: EdgeKey
+    rel_type: str
+    prop: str
+    expected: str
+
+
+def _is_typed(cypher_type: str, value: object) -> bool:
     """Exact-type check mirroring ``value IS :: TYPE NOT NULL``."""
     if cypher_type == "INTEGER":
         return type(value) is int
@@ -61,7 +69,7 @@ def _is_typed(cypher_type: str, value: Any) -> bool:
     return False
 
 
-def _coalesce_str(props: Any, *names: str) -> str:
+def _coalesce_str(props: Mapping[str, object], *names: str) -> str:
     """First non-null property as text, mirroring ``coalesce(a.x, ..., '')``."""
     for name in names:
         value = props.get(name)
@@ -70,13 +78,15 @@ def _coalesce_str(props: Any, *names: str) -> str:
     return ""
 
 
-def _coalesce_int(props: Any, name: str) -> int:
+def _coalesce_int(props: Mapping[str, object], name: str) -> int:
     """Property value for ORDER BY, mirroring ``coalesce(r.x, 0)``."""
     value = props.get(name)
     return value if type(value) is int else 0
 
 
-def _order_key(edge_key: EdgeKey, edge: Any, nodes: Any) -> tuple[Any, ...]:
+def _order_key(
+    edge_key: EdgeKey, edge: Edge, nodes: Mapping[NodeKey, Node]
+) -> tuple[str | int, ...]:
     """Legacy ``ORDER BY`` key plus a stable graph-key tie-break."""
     start = nodes.get(edge.start)
     end = nodes.get(edge.end)
@@ -131,7 +141,7 @@ class DeriveVerify(Stage):
         root = context.root
 
         # --- IMPORTS: AST import text vs File -> IMPORTS -> File ---------
-        import_rows: list[tuple[EdgeKey, Any, Any, bool]] = []
+        import_rows: list[tuple[EdgeKey, str, str, bool]] = []
         import_cache: dict[str, set[str]] = {}
         for edge_key in sorted(edges, key=repr):
             edge = edges[edge_key]
@@ -217,10 +227,12 @@ class DeriveVerify(Stage):
 
         # --- typed props: required properties present and correctly typed -
         typed_totals: dict[tuple[str, str], int] = {}
-        typed_bad: list[dict[str, Any]] = []
+        typed_bad: list[_TypedViolation] = []
         for rel_type, props in _PROPS.items():
             for prop, cypher_type in props.items():
-                candidates: list[tuple[tuple[Any, ...], EdgeKey]] = []
+                candidates: list[
+                    tuple[tuple[str | int, ...], EdgeKey]
+                ] = []
                 total = 0
                 for edge_key, edge in edges.items():
                     if edge.type != rel_type:
@@ -231,7 +243,9 @@ class DeriveVerify(Stage):
                         candidates.append((_order_key(edge_key, edge, nodes), edge_key))
                 if total:
                     typed_totals[(rel_type, prop)] = total
-                def _cand_item_key(item: tuple[tuple[Any, ...], EdgeKey]) -> tuple[Any, ...]:
+                def _cand_item_key(
+                    item: tuple[tuple[str | int, ...], EdgeKey],
+                ) -> tuple[str | int, ...]:
                     return item[0]
 
                 candidates.sort(key=_cand_item_key)
@@ -252,7 +266,7 @@ class DeriveVerify(Stage):
         # the last family wins prop conflicts, preserving precedence. Ops
         # are emitted even on a failing report, matching ``verify --write``.
         ops: list[Op] = []
-        def _edge_repr_key(row: tuple[Any, ...]) -> str:
+        def _edge_repr_key(row: tuple[object, ...]) -> str:
             return repr(row[0])
 
         for edge_key, _src, _dst, ok in sorted(

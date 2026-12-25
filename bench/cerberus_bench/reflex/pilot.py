@@ -9,10 +9,11 @@ from __future__ import annotations
 import argparse
 import json
 import time
+from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable, Iterable
+from typing import Literal, Protocol
 
 from .app.pipeline import runner as app_runner
 from .app.pipeline.seed import seed_view
@@ -35,6 +36,7 @@ from .model.pipeline.stage import StageContext, StageResult
 from .model.scip.index import ScipIndex
 from .paths import REPO
 from .ports.lsp import LspClient
+from .ports.pipeline.stage import Stage
 from .ports.scip.ingestion import ScipDecoder
 
 
@@ -49,7 +51,19 @@ class Ctx:
 
 # --- legacy manifest validation (kept for old runner compatibility) ---------
 
-WritePattern = tuple[Any, ...]
+type WritePattern = (
+    tuple[Literal["prop"], frozenset[str], str]
+    | tuple[Literal["edge"], str]
+    | tuple[Literal["node"], str]
+)
+
+
+class _PilotStage(Protocol):
+    def __call__(self, view: GraphView, ctx: Ctx, /) -> GraphView: ...
+
+
+def _function_prop_write(prop: str) -> WritePattern:
+    return ("prop", frozenset({"Function"}), prop)
 
 
 @dataclass(frozen=True)
@@ -110,7 +124,7 @@ MANIFESTS = {
         needs=frozenset({"seed"}),
         produces=frozenset({"params"}),
         writes=frozenset(
-            {("prop", frozenset({"Function"}), p) for p in _PARAMS_PROPS}
+            {_function_prop_write(p) for p in _PARAMS_PROPS}
         ),
     ),
     "external": Manifest(
@@ -128,20 +142,24 @@ MANIFESTS = {
 
 
 def writes_conflict(a: WritePattern, b: WritePattern) -> bool:
-    if a[0] == "prop" and b[0] == "prop":
-        return a[1] & b[1] and a[2] == b[2]
-    if a[0] == "node" and b[0] == "node":
-        return a[1] == b[1]
-    if a[0] == "edge" and b[0] == "edge":
-        return a[1] == b[1]
-    if {a[0], b[0]} == {"prop", "node"}:
-        prop_pat, node_pat = (a, b) if a[0] == "prop" else (b, a)
-        return node_pat[1] in prop_pat[1]
-    return False
+    match a, b:
+        case ("prop", a_labels, a_prop), ("prop", b_labels, b_prop):
+            return bool(a_labels & b_labels) and a_prop == b_prop
+        case ("node", a_name), ("node", b_name):
+            return a_name == b_name
+        case ("edge", a_name), ("edge", b_name):
+            return a_name == b_name
+        case ("prop", a_labels, _), ("node", b_name):
+            return b_name in a_labels
+        case ("node", a_name), ("prop", b_labels, _):
+            return a_name in b_labels
+        case _:
+            return False
 
 
 def validate_batch(
-    members: list[tuple[str, Callable[..., Any]]], available: frozenset[str]
+    members: list[tuple[str, _PilotStage]],
+    available: frozenset[str],
 ) -> None:
     manifests = [MANIFESTS[name] for name, _ in members]
     for m in manifests:
@@ -166,7 +184,7 @@ def validate_batch(
 # --- compatibility stage functions -----------------------------------------
 
 
-def _apply_stage(stage: Any, view: GraphView, ctx: Ctx) -> GraphView:
+def _apply_stage(stage: Stage, view: GraphView, ctx: Ctx) -> GraphView:
     result: StageResult = stage.run(view, StageContext(root=ctx.root, scip=ctx.scip))
     return app_runner.apply_result(view, stage, result)
 
@@ -221,13 +239,15 @@ def run_sequential(
 def run_batch(
     view: GraphView, names: list[str], ctx: Ctx
 ) -> tuple[GraphView, dict[str, float]]:
-    members = [(name, STAGES[name]) for name in names]
+    members: list[tuple[str, _PilotStage]] = [
+        (name, STAGES[name]) for name in names
+    ]
     validate_batch(members, SEED_ARTIFACTS)
     timings: dict[str, float] = {}
     results: list[tuple[str, GraphView, float]] = []
 
     def run_one(
-        name: str, stage: Callable[[GraphView, Ctx], GraphView]
+        name: str, stage: _PilotStage
     ) -> tuple[str, GraphView, float]:
         start = time.perf_counter()
         out = stage(view.fork(), ctx)

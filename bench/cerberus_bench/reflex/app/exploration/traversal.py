@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Literal
+from typing import Literal
 
-from ...model.graph.records import Edge, EdgeKey, NodeKey
+from ...model.graph.records import Edge, EdgeKey, NodeKey, PropertyValue
 from ...model.graph.traversal import index_edges
 from ...ports.graph.reader import GraphReader
 
@@ -20,7 +20,7 @@ class TraversalEdge:
     type: str
     start: NodeKey
     end: NodeKey
-    props: dict[str, Any]
+    props: dict[str, PropertyValue]
     direction: Literal["out", "in"]
     depth: int
 
@@ -35,7 +35,7 @@ class TraversalResult:
     label_summary: dict[str, int]
 
 
-def _stable_part(value: Any) -> tuple[Any, ...]:
+def _stable_part(value: object) -> tuple[object, ...]:
     if isinstance(value, tuple):
         return ("tuple", tuple(_stable_part(item) for item in value))
     if isinstance(value, bool):
@@ -49,7 +49,7 @@ def _stable_part(value: Any) -> tuple[Any, ...]:
     return (type(value).__name__, repr(value))
 
 
-def _stable_key(key: tuple[Any, ...]) -> tuple[Any, ...]:
+def _stable_key(key: tuple[object, ...]) -> tuple[object, ...]:
     return tuple(_stable_part(item) for item in key)
 
 

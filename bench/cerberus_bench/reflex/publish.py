@@ -8,8 +8,9 @@ from __future__ import annotations
 
 import os
 import tempfile
+from collections.abc import Iterator, Mapping
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
 import relate
 
@@ -21,6 +22,7 @@ from .model.graph.canonical import (
     portable_normalized_view,
 )
 from .model.graph.records import node_key_of
+from .model.graph.revision import _GraphRecordsSource
 from .model.graph.snapshot import GraphSnapshot
 from .app.pipeline.working_graph import GraphView
 
@@ -35,7 +37,25 @@ __all__ = [
 ]
 
 
-def write_view(view: Any, db: Any) -> None:
+class _RelateRows(Protocol):
+    """Iterable row result with the legacy drain semantics."""
+
+    def __iter__(self) -> Iterator[Mapping[str, Any]]: ...
+
+    def consume(self) -> object: ...
+
+
+class _RelateDb(Protocol):
+    """Execution surface shared by ``relate.Connection`` and ``CypherDriver``."""
+
+    def execute(
+        self, query: str, params: dict[str, Any] | None = None
+    ) -> _RelateRows: ...
+
+    def close(self) -> None: ...
+
+
+def write_view(view: _GraphRecordsSource, db: _RelateDb) -> None:
     """Populate a fresh database with a materialized graph/snapshot."""
     snapshot = (
         view if isinstance(view, GraphSnapshot) else GraphSnapshot.from_graph(view)
@@ -43,7 +63,7 @@ def write_view(view: Any, db: Any) -> None:
     write_snapshot(snapshot, db)
 
 
-def publish_view(view: Any, target: Path | str) -> Path:
+def publish_view(view: _GraphRecordsSource, target: Path | str) -> Path:
     """Compatibility publication to a fresh ``.rl`` artifact."""
     target = Path(target)
     if target.suffix != ".rl":
@@ -66,13 +86,13 @@ def publish_view(view: Any, target: Path | str) -> Path:
     return target
 
 
-def read_view(db: Any) -> GraphView:
+def read_view(db: _RelateDb) -> GraphView:
     """Compatibility snapshot read returning the working graph value."""
     snapshot = read_snapshot(db)
     return GraphView.from_records(snapshot.nodes, snapshot.edges)
 
 
-def normalize_db(db: Any) -> Normalized:
+def normalize_db(db: _RelateDb) -> Normalized:
     """Canonical (nodes, edges) tuples from a relate database handle."""
     n_out = []
     for row in db.execute(

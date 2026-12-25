@@ -31,6 +31,7 @@ from .helpers.sources import (
     read_python_source,
 )
 from .paths import REPO, module_of
+from .ports.cypher.session import GraphDriver, QuerySession
 from .positions import AstPosition, ScipPosition, ast_pos_to_scip, callee_token_pos
 
 
@@ -182,7 +183,7 @@ def class_literal(cls: ast.ClassDef, attribute: str) -> str | None:
     return None
 
 
-def derive_dispatch(session: Any, root: Path) -> tuple[int, int]:
+def derive_dispatch(session: QuerySession, root: Path) -> tuple[int, int]:
     """Materialise the self-registration dispatch set.
 
     A base class whose ``__init_subclass__`` writes each subclass into a
@@ -385,7 +386,7 @@ def qualified_name_of(symbol: str) -> str | None:
 def main(
     argv: list[str] | None = None,
     *,
-    graph_driver: Any = None,
+    graph_driver: GraphDriver | None = None,
     scip_index: ScipIndex | None = None,
 ) -> int:
     ap = argparse.ArgumentParser()

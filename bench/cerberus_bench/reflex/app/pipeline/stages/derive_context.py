@@ -15,7 +15,7 @@ from typing import Any, override
 
 from cerberus_bench.reflex.helpers.sources import collect_signatures
 from cerberus_bench.reflex.model.graph.changes import Op, SetProp
-from cerberus_bench.reflex.model.graph.records import NodeKey
+from cerberus_bench.reflex.model.graph.records import Node, NodeKey, PropertyValue
 from cerberus_bench.reflex.model.pipeline.stage import (
     StageContext,
     StageManifest,
@@ -97,7 +97,7 @@ class DeriveContext(Stage):
         # any previously stored prop, exactly like the legacy write-then-read.
         sig_override: dict[NodeKey, str] = {}
 
-        def effective_sig(key: NodeKey, node: Any) -> Any:
+        def effective_sig(key: NodeKey, node: Node) -> PropertyValue | None:
             if key in sig_override:
                 return sig_override[key]
             return node.props.get("signature")
