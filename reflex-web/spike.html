@@ -25,6 +25,12 @@
         font: 11px/1.5 monospace; padding: 8px 10px; border-radius: 6px;
         max-width: 380px; white-space: pre-wrap;
       }
+      #scene-badge {
+        position: fixed; left: 296px; bottom: 12px; display: none; z-index: 2;
+        background: #000a; color: #9fd0a8; border: 1px solid #2f4a3a;
+        font: 11px monospace; padding: 4px 8px; border-radius: 5px;
+        pointer-events: none; white-space: nowrap;
+      }
       #search {
         position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%);
         z-index: 2; width: 340px; padding: 7px 10px;
@@ -157,6 +163,7 @@
     <div id="graph"></div>
     <div id="panel"></div>
     <div id="hud">loading…</div>
+    <div id="scene-badge"></div>
     <div id="tip"></div>
     <div id="info"></div>
     <input id="search" placeholder="search: label:x  group:Function  path:src/  calls" autocomplete="off" />

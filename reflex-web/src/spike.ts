@@ -31,6 +31,7 @@ const cyDelete = document.getElementById('cy-delete') as HTMLButtonElement
 const cyNote = document.getElementById('cy-note') as HTMLSpanElement
 const cyResults = document.getElementById('cy-results') as HTMLDivElement
 const cyStat = document.getElementById('cy-stat') as HTMLSpanElement
+const sceneBadge = document.getElementById('scene-badge') as HTMLDivElement
 const statsToggle = document.querySelector<HTMLInputElement>('#statstoggle input')
 if (statsToggle) {
   hud.style.display = 'none'
@@ -1501,6 +1502,13 @@ function sceneStatus(): string {
 
 function syncSceneUI() {
   cyStat.textContent = sceneStatus()
+  const active =
+    scene.scene.size > 0 ||
+    scene.highlighted.size > 0 ||
+    scene.pinned.size > 0 ||
+    scene.hidden.size > 0
+  sceneBadge.textContent = sceneStatus()
+  sceneBadge.style.display = active ? 'block' : 'none'
   const enable = (id: string, on: boolean) => {
     const b = document.getElementById(id) as HTMLButtonElement | null
     if (b) b.disabled = !on
@@ -1607,6 +1615,26 @@ function collectParams(): Record<string, unknown> {
   return out
 }
 
+// every nodeKey a result cell references — node cells contribute their key,
+// edge cells both endpoints, path cells every hop
+function cellNodeKeys(v: unknown): string[] {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return []
+  const o = v as Record<string, unknown>
+  if (typeof o.node === 'string') return [o.node]
+  if (typeof o.edge === 'string') return [String(o.s), String(o.t)]
+  if (o.path && typeof o.path === 'object') {
+    const nodes = (o.path as { nodes?: unknown[] }).nodes ?? []
+    return nodes
+      .map((n) =>
+        n && typeof n === 'object'
+          ? (n as Record<string, unknown>).node
+          : null,
+      )
+      .filter((x): x is string => typeof x === 'string')
+  }
+  return []
+}
+
 function cellInfo(v: unknown): { text: string; nodeKey?: string } {
   if (v === null || v === undefined) return { text: '∅' }
   if (Array.isArray(v)) return { text: JSON.stringify(v).slice(0, 120) }
@@ -1649,6 +1677,9 @@ function focusNodeByKey(nodeKey: string) {
 }
 
 function renderResults(j: CypherResponse) {
+  // replacing the table can drop a hovered row without mouseleave —
+  // restore the scene/selection spotlight before repainting
+  viewer?.setSpotlight(spotlightIds())
   cyResults.innerHTML = ''
   if (!j.columns.length) {
     cyResults.style.display = 'none'
@@ -1665,6 +1696,23 @@ function renderResults(j: CypherResponse) {
   table.append(thead)
   for (const row of j.rows) {
     const tr = document.createElement('tr')
+    const keys = [
+      ...new Set(row.flatMap((cell) => cellNodeKeys(cell))),
+    ]
+    const ids = keys
+      .map((k) => nodeKeyToIndex.get(k))
+      .filter((i): i is number => i !== undefined)
+    if (ids.length) {
+      tr.style.cursor = 'pointer'
+      tr.title = 'hover to spotlight · click to focus'
+      tr.addEventListener('mouseenter', () =>
+        viewer?.setSpotlight(ids),
+      )
+      tr.addEventListener('mouseleave', () =>
+        viewer?.setSpotlight(spotlightIds()),
+      )
+      tr.addEventListener('click', () => focusNodeByKey(keys[0]))
+    }
     for (const cell of row) {
       const td = document.createElement('td')
       const info = cellInfo(cell)
@@ -1673,7 +1721,10 @@ function renderResults(j: CypherResponse) {
         s.className = 'nk'
         s.textContent = info.text
         s.title = info.nodeKey
-        s.addEventListener('click', () => focusNodeByKey(info.nodeKey!))
+        s.addEventListener('click', (e) => {
+          e.stopPropagation()
+          focusNodeByKey(info.nodeKey!)
+        })
         td.append(s)
       } else {
         td.textContent = info.text
