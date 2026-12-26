@@ -10,6 +10,7 @@ import {
   type StaticGraph,
 } from '@lodge-labs/gpu-graph'
 import { resolveServicePath } from './query-identity'
+import { SceneStore, type SceneMode } from './scene'
 
 const hud = document.getElementById('hud') as HTMLDivElement
 const tip = document.getElementById('tip') as HTMLDivElement
@@ -18,6 +19,18 @@ const search = document.getElementById('search') as HTMLInputElement
 const suggest = document.getElementById('suggest') as HTMLDivElement
 const container = document.getElementById('graph') as HTMLDivElement
 const panel = document.getElementById('panel') as HTMLDivElement
+const cyQuery = document.getElementById('cy-query') as HTMLTextAreaElement
+const cyParams = document.getElementById('cy-params') as HTMLDivElement
+const cyMode = document.getElementById('cy-mode') as HTMLSelectElement
+const cyRun = document.getElementById('cy-run') as HTMLButtonElement
+const cyHistory = document.getElementById('cy-history') as HTMLSelectElement
+const cySaveName = document.getElementById('cy-savename') as HTMLInputElement
+const cySave = document.getElementById('cy-save') as HTMLButtonElement
+const cySaved = document.getElementById('cy-saved') as HTMLSelectElement
+const cyDelete = document.getElementById('cy-delete') as HTMLButtonElement
+const cyNote = document.getElementById('cy-note') as HTMLSpanElement
+const cyResults = document.getElementById('cy-results') as HTMLDivElement
+const cyStat = document.getElementById('cy-stat') as HTMLSpanElement
 const statsToggle = document.querySelector<HTMLInputElement>('#statstoggle input')
 if (statsToggle) {
   hud.style.display = 'none'
@@ -130,6 +143,44 @@ async function svcJson<T>(path: string, params: URLSearchParams): Promise<T> {
   if (!r.ok) throw new ServiceStatusError(r.status)
   return (await r.json()) as T
 }
+
+// POST counterpart to svcJson — used by /cypher and /expand. Carries the
+// server's error `code` (readonly/syntax/timeout) so the UI can show it.
+class ServiceQueryError extends ServiceStatusError {
+  readonly code?: string
+  constructor(status: number, message: string, code?: string) {
+    super(status)
+    this.message = message
+    this.code = code
+  }
+}
+
+async function svcPost<T>(
+  path: string,
+  body: object,
+  timeoutMs = 12000,
+): Promise<T> {
+  if (!artifactId) throw new Error('missing snapshot artifact ID')
+  const r = await fetch(`${SVC}${path}?artifact=${encodeURIComponent(artifactId)}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(timeoutMs),
+  })
+  if (!r.ok) {
+    const j = (await r.json().catch(() => ({}))) as {
+      error?: string
+      code?: string
+    }
+    throw new ServiceQueryError(r.status, j.error ?? `HTTP ${r.status}`, j.code)
+  }
+  return (await r.json()) as T
+}
+
+// Bloom-style working set: scene/highlight/pin/hide state lives here,
+// rendered through spotlight + overlay — gpu-graph stays a pure renderer.
+const scene = new SceneStore()
+let sceneEdgePaths: OverlayPath[] = []
 
 function svcFail(e: unknown) {
   if (e instanceof ServiceStatusError && e.status !== 409 && e.status < 500) return
@@ -395,6 +446,7 @@ const metricValue = (i: number, key: string): number | null => {
 }
 
 function nodeVisible(i: number): boolean {
+  if (scene.hidden.has(i)) return false
   const n = byIndex.get(i)
   if (!n || !filters.groups.has(n.group)) return false
   if (!showShelf && n.x >= islandX) return false
@@ -696,8 +748,9 @@ interface ExpansionPayload {
 
 function updateExpandButton() {
   const button = document.querySelector<HTMLButtonElement>('#expand-neighbors')
-  if (button) button.disabled = svcState !== 'ok' || selected === null ||
-    pathEnd !== null || cohort.size > 0 || !byIndex.get(selected)?.nodeKey
+  if (button) button.disabled = svcState !== 'ok' ||
+    (selected === null && cohort.size === 0) ||
+    pathEnd !== null
 }
 
 function clearExpansion() {
@@ -774,6 +827,7 @@ function applyView() {
   info.style.display = 'none'
   // #panel is a fixed 280px overlay at left:8px — keep fitted bounds clear of it
   viewer.fitBounds(GRAPH_BOUNDS, { insets: { left: 296 } })
+  viewer.setSpotlight(spotlightIds()) // restore scene/selection focus
   pushOverlay() // hulls + any restored selection state
   hud.textContent = `${graph.nodeCount} nodes, ${graph.edgeCount} edges (filtered)`
 }
@@ -822,6 +876,7 @@ function showTip(node: GpuGraphNodeEvent | null) {
   const id = node.id
   hoverTimer = window.setTimeout(() => {
     if (selected !== null || cohort.size > 0 || pathEnd !== null) return
+    if (scene.highlighted.size > 0) return // scene focus wins over hover peek
     const ids = [id]
     for (const [nid, d] of bfs(id, 1)) {
       if (d === 1) ids.push(nid)
@@ -906,7 +961,52 @@ function pathBetween(a: number, b: number): number[] | null {
 }
 
 async function expandNeighbors() {
-  if (svcState !== 'ok' || selected === null || pathEnd !== null || cohort.size) return
+  if (svcState !== 'ok' || pathEnd !== null) return
+  // cohort expansion: one POST /expand over all member nodeKeys under a
+  // single server-side budget; results merge into the scene (add mode)
+  if (cohort.size > 0) {
+    const keys = [...cohort]
+      .map((id) => byIndex.get(id)?.nodeKey)
+      .filter((k): k is string => !!k)
+    if (!keys.length) return
+    const gen = ++expansionGen
+    try {
+      const payload = await svcPost<{
+        nodeKeys: string[]
+        edges: { s: string; t: string; type: string }[]
+      }>('/expand', { nodes: keys, depth: 1, limit: 500 }, 8000)
+      if (gen !== expansionGen || svcState !== 'ok') return
+      sceneEdgesFrom(payload.edges)
+      const ids = idsFromNodeKeys(payload.nodeKeys)
+      const mode = scene.mode
+      scene.mode = 'add' // expand always accumulates, never replaces
+      scene.apply(ids)
+      scene.mode = mode
+      pushOverlay()
+      viewer?.setSpotlight(spotlightIds())
+      syncSceneUI()
+      cyStat.textContent = sceneStatus()
+      cyNote.textContent =
+        `expanded ${payload.nodeKeys.length} nodes · ${payload.edges.length} edges`
+    } catch (e) {
+      if (gen === expansionGen) {
+        if (
+          !(
+            e instanceof ServiceQueryError &&
+            e.status < 500 &&
+            e.status !== 409
+          )
+        )
+          svcFail(e)
+        cyNote.textContent =
+          e instanceof ServiceQueryError
+            ? `${e.code ?? 'error'}: ${e.message}`
+            : describeErr(e)
+      }
+    }
+    return
+  }
+  if (selected === null) return
   const center = byIndex.get(selected)?.nodeKey
   if (!center) return
   const gen = ++expansionGen
@@ -950,8 +1050,18 @@ async function expandNeighbors() {
 }
 
 function pushOverlay() {
-  const paths: OverlayPath[] = []
+  const paths: OverlayPath[] = [...sceneEdgePaths]
   const points: OverlayPoint[] = []
+  // pinned nodes get a persistent gold marker in every overlay state
+  for (const id of scene.pinned) {
+    const n = byIndex.get(id)
+    if (n) {
+      points.push({
+        x: n.x, y: n.y, radiusPx: 5, color: [255, 210, 80, 255],
+        label: n.label.length > 30 ? `${n.label.slice(0, 29)}…` : n.label,
+      })
+    }
+  }
   const underlay =
     hullFills.length || hullBorders.length
       ? { fills: hullFills, paths: hullBorders }
@@ -1076,7 +1186,10 @@ function pushOverlay() {
 
 function spotlightIds(): number[] | null {
   if (cohort.size > 0) return [...cohort]
-  if (selected === null) return null
+  if (selected === null) {
+    // nothing selected: an active scene/highlight set is the focus
+    return scene.highlighted.size ? [...scene.highlighted] : null
+  }
   if (pathEnd !== null) {
     return pathBetween(selected, pathEnd) ?? [selected, pathEnd]
   }
@@ -1103,6 +1216,7 @@ function toggleCohort(id: number) {
       ? `${cohort.size} nodes in cohort\n${[...cohort].map((id) => `#${id}`).join(' ')}`
       : ''
   info.style.display = cohort.size > 0 ? 'block' : 'none'
+  updateExpandButton()
   pushOverlay()
 }
 
@@ -1117,6 +1231,7 @@ function clearSelection() {
   viewer?.setOverlay(null)
   info.textContent = ''
   info.style.display = 'none'
+  updateExpandButton()
 }
 
 function selectNode(id: number) {
@@ -1155,6 +1270,7 @@ function selectNode(id: number) {
     `${nbText}\n` +
     nodeInfo(selected)
   info.style.display = 'block'
+  updateExpandButton()
   pushOverlay()
 }
 
@@ -1369,6 +1485,537 @@ search.addEventListener('keydown', async (e) => {
     const n = byIndex.get(id)!
     viewer.setView({ x: n.x, y: n.y, zoom: Math.max(viewer.stats().zoom, 8) })
     selectNode(id)
+  }
+})
+
+/* ---------------- scene actions + cypher drawer ---------------- */
+
+function sceneStatus(): string {
+  const parts = [`scene ${scene.scene.size}`]
+  if (scene.highlighted.size !== scene.scene.size)
+    parts.push(`hi ${scene.highlighted.size}`)
+  if (scene.pinned.size) parts.push(`pin ${scene.pinned.size}`)
+  if (scene.hidden.size) parts.push(`hide ${scene.hidden.size}`)
+  return parts.join(' · ')
+}
+
+function syncSceneUI() {
+  cyStat.textContent = sceneStatus()
+  const enable = (id: string, on: boolean) => {
+    const b = document.getElementById(id) as HTMLButtonElement | null
+    if (b) b.disabled = !on
+  }
+  enable('sc-pin', selected !== null)
+  enable('sc-hide', selected !== null)
+  enable('sc-clear', scene.scene.size > 0 || scene.highlighted.size > 0)
+  enable('sc-undo', scene.canUndo)
+  enable('sc-unhide', scene.hidden.size > 0)
+  enable('sc-frame', scene.scene.size > 0)
+}
+
+function frameScene() {
+  if (!viewer || !scene.scene.size) return
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity
+  for (const id of scene.scene) {
+    const n = byIndex.get(id)
+    if (!n) continue
+    if (n.x < minX) minX = n.x
+    if (n.x > maxX) maxX = n.x
+    if (n.y < minY) minY = n.y
+    if (n.y > maxY) maxY = n.y
+  }
+  if (!isFinite(minX)) return
+  const mx = (maxX - minX) * 0.15, my = (maxY - minY) * 0.15
+  viewer.fitBounds(
+    { minX: minX + mx, minY: minY + my, maxX: maxX - mx, maxY: maxY - my },
+    { insets: { left: 296 } },
+  )
+}
+
+function sceneAction(kind: string) {
+  if (kind === 'pin' && selected !== null) {
+    scene.pin(selected)
+  } else if (kind === 'hide' && selected !== null) {
+    scene.hide(selected)
+    clearSelection()
+    rebuild()
+    return
+  } else if (kind === 'clear') {
+    scene.clear()
+  } else if (kind === 'undo') {
+    scene.undo()
+  } else if (kind === 'unhide') {
+    scene.unhideAll()
+    rebuild()
+    return
+  } else if (kind === 'frame') {
+    frameScene()
+    return
+  } else {
+    return
+  }
+  pushOverlay()
+  viewer?.setSpotlight(spotlightIds())
+  syncSceneUI()
+}
+
+/* ---- /cypher + /expand client ---- */
+
+interface CypherResponse {
+  columns: string[]
+  rows: unknown[][]
+  nodeKeys: string[]
+  edgeKeys: { s: string; t: string; type: string }[]
+  elapsedMs: number
+  truncated: boolean
+  truncatedBy: 'rows' | 'bytes' | 'both' | null
+}
+
+const PARAM_RE = /\$([A-Za-z_]\w*)/g
+let pendingParams: Record<string, string> = {}
+
+function renderParamInputs() {
+  cyParams.innerHTML = ''
+  const names = new Set<string>()
+  for (const m of cyQuery.value.matchAll(PARAM_RE)) names.add(m[1])
+  for (const name of names) {
+    const l = document.createElement('label')
+    l.append(document.createTextNode(`$${name} `))
+    const inp = document.createElement('input')
+    inp.dataset.param = name
+    inp.placeholder = name
+    inp.value = pendingParams[name] ?? ''
+    l.append(inp)
+    cyParams.append(l)
+  }
+}
+
+function collectParams(): Record<string, unknown> {
+  const out: Record<string, unknown> = {}
+  for (const inp of cyParams.querySelectorAll<HTMLInputElement>(
+    'input[data-param]',
+  )) {
+    const raw = inp.value.trim()
+    if (!raw) continue
+    const name = inp.dataset.param!
+    try {
+      out[name] = JSON.parse(raw)
+    } catch {
+      out[name] = raw
+    }
+  }
+  return out
+}
+
+function cellInfo(v: unknown): { text: string; nodeKey?: string } {
+  if (v === null || v === undefined) return { text: '∅' }
+  if (Array.isArray(v)) return { text: JSON.stringify(v).slice(0, 120) }
+  if (typeof v === 'object') {
+    const o = v as Record<string, unknown>
+    if (typeof o.node === 'string') {
+      return { text: String(o.label ?? o.node).slice(0, 60), nodeKey: o.node }
+    }
+    if (typeof o.edge === 'string') {
+      const s = nodeKeyToIndex.get(String(o.s))
+      const t = nodeKeyToIndex.get(String(o.t))
+      const sl = s !== undefined ? byIndex.get(s)?.label : undefined
+      const tl = t !== undefined ? byIndex.get(t)?.label : undefined
+      return {
+        text: `${o.edge} ${sl ?? '…'} → ${tl ?? '…'}`.slice(0, 80),
+      }
+    }
+    if (o.path && typeof o.path === 'object') {
+      const p = o.path as { nodes?: { label?: unknown }[] }
+      const nodes = p.nodes ?? []
+      const first = nodes[0]?.label
+      const last = nodes[nodes.length - 1]?.label
+      return {
+        text: `${first ?? '?'} → ${last ?? '?'} (${Math.max(0, nodes.length - 1)} hops)`,
+      }
+    }
+    if (o.truncated === true) return { text: '…' }
+    return { text: JSON.stringify(v).slice(0, 120) }
+  }
+  return { text: String(v).slice(0, 120) }
+}
+
+function focusNodeByKey(nodeKey: string) {
+  const id = nodeKeyToIndex.get(nodeKey)
+  if (id === undefined || !nodeVisible(id)) return
+  const n = byIndex.get(id)
+  if (!n) return
+  viewer?.setView({ x: n.x, y: n.y, zoom: Math.max(viewer.stats().zoom, 8) })
+  selectNode(id)
+}
+
+function renderResults(j: CypherResponse) {
+  cyResults.innerHTML = ''
+  if (!j.columns.length) {
+    cyResults.style.display = 'none'
+    return
+  }
+  cyResults.style.display = 'block'
+  const table = document.createElement('table')
+  const thead = document.createElement('tr')
+  for (const c of j.columns) {
+    const th = document.createElement('th')
+    th.textContent = c
+    thead.append(th)
+  }
+  table.append(thead)
+  for (const row of j.rows) {
+    const tr = document.createElement('tr')
+    for (const cell of row) {
+      const td = document.createElement('td')
+      const info = cellInfo(cell)
+      if (info.nodeKey) {
+        const s = document.createElement('span')
+        s.className = 'nk'
+        s.textContent = info.text
+        s.title = info.nodeKey
+        s.addEventListener('click', () => focusNodeByKey(info.nodeKey!))
+        td.append(s)
+      } else {
+        td.textContent = info.text
+      }
+      tr.append(td)
+    }
+    table.append(tr)
+  }
+  cyResults.append(table)
+}
+
+function sceneEdgesFrom(edgeKeys: { s: string; t: string; type: string }[]) {
+  sceneEdgePaths = []
+  const seen = new Set<string>()
+  for (const e of edgeKeys.slice(0, 500)) {
+    const a = nodeKeyToIndex.get(e.s)
+    const b = nodeKeyToIndex.get(e.t)
+    if (a === undefined || b === undefined) continue
+    const na = byIndex.get(a)
+    const nb = byIndex.get(b)
+    if (!na || !nb) continue
+    const k = `${a},${b}`
+    if (seen.has(k)) continue
+    seen.add(k)
+    sceneEdgePaths.push({
+      points: [
+        [na.x, na.y] as const,
+        [nb.x, nb.y] as const,
+      ],
+      color: [120, 200, 255, 170],
+      widthPx: 1,
+    })
+  }
+}
+
+function idsFromNodeKeys(keys: string[]): number[] {
+  return keys
+    .map((k) => nodeKeyToIndex.get(k))
+    .filter((i): i is number => i !== undefined)
+}
+
+async function runCypher() {
+  const query = cyQuery.value.trim()
+  if (!query || svcState !== 'ok') return
+  cyRun.disabled = true
+  cyNote.textContent = 'running…'
+  const params = collectParams()
+  try {
+    const j = await svcPost<CypherResponse>('/cypher', {
+      query,
+      params,
+      limit: 500,
+    })
+    renderResults(j)
+    sceneEdgesFrom(j.edgeKeys)
+    scene.mode = cyMode.value as SceneMode
+    scene.apply(idsFromNodeKeys(j.nodeKeys))
+    pushHistory(query, params)
+    pushOverlay()
+    viewer?.setSpotlight(spotlightIds())
+    syncSceneUI()
+    const trunc = j.truncatedBy ? ` · truncated (${j.truncatedBy})` : ''
+    cyNote.textContent =
+      `${j.nodeKeys.length} nodes · ${j.edgeKeys.length} edges · ` +
+      `${j.elapsedMs.toFixed(0)}ms${trunc}`
+    cyStat.textContent = sceneStatus()
+  } catch (e) {
+    if (e instanceof ServiceQueryError && e.status === 503) {
+      cyNote.textContent = 'cypher unavailable on service'
+    } else {
+      // 4xx query errors don't mark the service down; 409 mismatch and
+      // transport/5xx failures do (svcFail filters the rest)
+      if (
+        !(
+          e instanceof ServiceQueryError &&
+          e.status < 500 &&
+          e.status !== 409
+        )
+      )
+        svcFail(e)
+      cyNote.textContent =
+        e instanceof ServiceQueryError
+          ? `${e.code ?? 'error'}: ${e.message}`
+          : describeErr(e)
+    }
+  } finally {
+    cyRun.disabled = false
+  }
+}
+
+/* ---- history / saved queries / phrases / perspectives ---- */
+
+const LS = {
+  perspectives: 'reflex.spike.perspectives.v1',
+  phrases: 'reflex.spike.phrases.v1',
+  history: 'reflex.spike.cypherHistory.v1',
+  saved: 'reflex.spike.savedQueries.v1',
+} as const
+
+function lsGet<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key)
+    return raw ? (JSON.parse(raw) as T) : fallback
+  } catch {
+    return fallback
+  }
+}
+function lsSet(key: string, value: unknown) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value))
+  } catch {
+    /* storage full or unavailable — non-fatal for a dev tool */
+  }
+}
+
+interface HistoryEntry {
+  query: string
+  params: Record<string, unknown>
+  ts: number
+}
+interface SavedQuery {
+  name: string
+  query: string
+  params: Record<string, unknown>
+}
+interface Phrase {
+  id: string
+  label: string
+  query: string
+  params?: Record<string, string>
+}
+interface Perspective {
+  name: string
+  artifactId?: string
+  state: {
+    groups: string[]
+    relTypes: string[]
+    colorBy: string | null
+    sizeBy: string | null
+    metric: string | null
+    range: [number, number] | null
+    showHulls: boolean
+    hubEdgesOnly: boolean
+    showShelf: boolean
+  }
+  phrases?: Phrase[]
+}
+
+const DEFAULT_PHRASES: Phrase[] = [
+  {
+    id: 'callers',
+    label: 'Callers of $fn',
+    query:
+      'MATCH (c)-[:CALLS]->(f:Function) WHERE f.name CONTAINS $fn ' +
+      'OR f.qualified_name CONTAINS $fn RETURN c, f LIMIT 100',
+  },
+  {
+    id: 'callees',
+    label: 'Callees of $fn',
+    query:
+      'MATCH (f:Function)-[:CALLS]->(c) WHERE f.name CONTAINS $fn ' +
+      'OR f.qualified_name CONTAINS $fn RETURN f, c LIMIT 100',
+  },
+  {
+    id: 'path',
+    label: 'Path $a to $b',
+    query:
+      'MATCH p = shortestPath((a)-[*..6]-(b)) WHERE a.name = $a ' +
+      'AND b.name = $b RETURN p LIMIT 1',
+  },
+  {
+    id: 'census',
+    label: 'Label census',
+    query:
+      'MATCH (n) UNWIND labels(n) AS l RETURN l, count(*) AS nodes ' +
+      'ORDER BY nodes DESC',
+  },
+  {
+    id: 'importers',
+    label: 'Importers of $path',
+    query:
+      'MATCH (a)-[:IMPORTS]->(b) WHERE b.path CONTAINS $path ' +
+      'RETURN a.path AS importer, b.path AS module LIMIT 50',
+  },
+]
+
+let phrases = lsGet<Phrase[] | null>(LS.phrases, null) ?? DEFAULT_PHRASES
+let perspectives = lsGet<Perspective[]>(LS.perspectives, [])
+
+function loadHistory(): HistoryEntry[] {
+  return lsGet<HistoryEntry[]>(LS.history, [])
+}
+function loadSaved(): SavedQuery[] {
+  return lsGet<SavedQuery[]>(LS.saved, [])
+}
+
+function renderHistorySelect() {
+  cyHistory.innerHTML = '<option value="">history…</option>'
+  for (const [i, e] of loadHistory().entries()) {
+    const o = document.createElement('option')
+    o.value = String(i)
+    o.textContent = `${new Date(e.ts).toLocaleTimeString()} ${e.query.slice(0, 42)}`
+    cyHistory.append(o)
+  }
+}
+
+function renderSavedSelect() {
+  cySaved.innerHTML = '<option value="">saved…</option>'
+  for (const [i, q] of loadSaved().entries()) {
+    const o = document.createElement('option')
+    o.value = String(i)
+    o.textContent = q.name
+    cySaved.append(o)
+  }
+}
+
+function pushHistory(query: string, params: Record<string, unknown>) {
+  const h = loadHistory().filter((e) => e.query !== query)
+  h.unshift({ query, params, ts: Date.now() })
+  lsSet(LS.history, h.slice(0, 50))
+  renderHistorySelect()
+}
+
+function applyEntry(entry: { query: string; params: Record<string, unknown> }) {
+  cyQuery.value = entry.query
+  pendingParams = Object.fromEntries(
+    Object.entries(entry.params).map(([k, v]) => [k, String(v)]),
+  )
+  renderParamInputs()
+}
+
+function loadPhrase(p: Phrase) {
+  applyEntry({ query: p.query, params: { ...(p.params ?? {}) } })
+  void runCypher()
+}
+
+function capturePerspective(name: string): Perspective {
+  return {
+    name,
+    artifactId,
+    state: {
+      groups: [...filters.groups],
+      relTypes: [...filters.relTypes],
+      colorBy: filters.colorBy,
+      sizeBy: filters.sizeBy,
+      metric: filters.metric,
+      range: filters.range ? ([...filters.range] as [number, number]) : null,
+      showHulls,
+      hubEdgesOnly,
+      showShelf,
+    },
+    phrases: phrases.map((p) => ({ ...p })),
+  }
+}
+
+function applyPerspective(p: Perspective) {
+  filters.groups = new Set(p.state.groups.filter((g) => GROUPS.includes(g)))
+  filters.relTypes = new Set(
+    p.state.relTypes.filter((r) => RELTYPES.includes(r)),
+  )
+  filters.colorBy = p.state.colorBy
+  filters.sizeBy = p.state.sizeBy
+  filters.metric = p.state.metric
+  filters.range =
+    p.state.metric && p.state.range ? p.state.range : null
+  showHulls = p.state.showHulls
+  hubEdgesOnly = p.state.hubEdgesOnly
+  showShelf = p.state.showShelf
+  if (p.phrases) {
+    phrases = p.phrases.map((x) => ({ ...x }))
+    lsSet(LS.phrases, phrases)
+  }
+  scene.clear() // transient scene state resets on perspective switch
+  syncPanel()
+  rebuild()
+}
+
+function exportPerspectives() {
+  const blob = new Blob([JSON.stringify(perspectives, null, 2)], {
+    type: 'application/json',
+  })
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(blob)
+  a.download = 'reflex-perspectives.json'
+  a.click()
+  URL.revokeObjectURL(a.href)
+}
+
+function importPerspectives(file: File) {
+  void file.text().then((text) => {
+    try {
+      const incoming = JSON.parse(text) as Perspective[]
+      if (!Array.isArray(incoming)) throw new Error('not a perspective list')
+      const byName = new Map(perspectives.map((p) => [p.name, p]))
+      for (const p of incoming) if (p?.name) byName.set(p.name, p)
+      perspectives = [...byName.values()]
+      lsSet(LS.perspectives, perspectives)
+      syncPanel()
+    } catch (e) {
+      cyNote.textContent = `import failed: ${describeErr(e)}`
+    }
+  })
+}
+
+cyQuery.addEventListener('input', renderParamInputs)
+cyMode.addEventListener('change', () => {
+  scene.mode = cyMode.value as SceneMode
+})
+cyRun.addEventListener('click', () => void runCypher())
+cyQuery.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void runCypher()
+})
+cyHistory.addEventListener('change', () => {
+  const i = Number(cyHistory.value)
+  const entry = loadHistory()[i]
+  if (entry) applyEntry(entry)
+})
+cySave.addEventListener('click', () => {
+  const name = cySaveName.value.trim() || cyQuery.value.trim().slice(0, 40)
+  if (!name || !cyQuery.value.trim()) return
+  const saved = loadSaved().filter((q) => q.name !== name)
+  saved.unshift({
+    name,
+    query: cyQuery.value,
+    params: collectParams(),
+  })
+  lsSet(LS.saved, saved.slice(0, 50))
+  cySaveName.value = ''
+  renderSavedSelect()
+})
+cySaved.addEventListener('change', () => {
+  const i = Number(cySaved.value)
+  const q = loadSaved()[i]
+  if (q) applyEntry(q)
+})
+cyDelete.addEventListener('click', () => {
+  const i = Number(cySaved.value)
+  const saved = loadSaved()
+  if (Number.isInteger(i) && saved[i]) {
+    saved.splice(i, 1)
+    lsSet(LS.saved, saved)
+    renderSavedSelect()
   }
 })
 
@@ -1659,6 +2306,106 @@ function renderPanel() {
     sl.append(hist)
   }
   panel.append(sl)
+
+  const sc = section('Scene')
+  sc.append(
+    el('div', {
+      id: 'sc-status',
+      style: 'color:#8a93a3;font:10px monospace;margin-bottom:3px',
+    }, sceneStatus()),
+  )
+  const scRow = el('div', { style: 'display:flex;flex-wrap:wrap;gap:3px' })
+  const mkSceneBtn = (id: string, label: string, title: string) => {
+    const b = el('button', { id, type: 'button', title }, label)
+    b.style.cssText = 'padding:2px 7px;font:10px monospace;cursor:pointer'
+    b.addEventListener('click', () => sceneAction(id.slice(3)))
+    scRow.append(b)
+  }
+  mkSceneBtn('sc-pin', 'pin', 'pin selected (survives Replace)')
+  mkSceneBtn('sc-hide', 'hide', 'hide selected from view + scene')
+  mkSceneBtn('sc-clear', 'clear', 'clear scene + highlight')
+  mkSceneBtn('sc-undo', 'undo', 'undo last scene change')
+  mkSceneBtn('sc-unhide', 'unhide', 'unhide all hidden nodes')
+  mkSceneBtn('sc-frame', 'frame', 'frame camera on scene')
+  sc.append(scRow)
+  panel.append(sc)
+
+  const ph = section('Search phrases')
+  ph.append(
+    el('div', { style: 'color:#6d7889;font:10px monospace;margin-bottom:3px' },
+      'parameterized cypher templates — click to run'),
+  )
+  for (const p of phrases) {
+    const b = el('button', { type: 'button' }, p.label)
+    b.style.cssText =
+      'display:block;width:100%;text-align:left;margin:2px 0;padding:3px 7px;' +
+      'font:10px monospace;cursor:pointer;background:#1a2230;color:#cfd8e3;' +
+      'border:1px solid #3a4356;border-radius:4px'
+    b.addEventListener('click', () => loadPhrase(p))
+    ph.append(b)
+  }
+  panel.append(ph)
+
+  const pv = section('Perspectives')
+  const pvRow = el('div', { style: 'display:flex;gap:3px;margin-bottom:4px' })
+  const pvName = el('input', {
+    id: 'pv-name',
+    placeholder: 'name',
+    style: 'flex:1;min-width:0;background:#14181f;color:#e6ebf2;' +
+      'border:1px solid #3a4356;border-radius:4px;font:10px monospace;padding:2px 5px',
+  }) as HTMLInputElement
+  const pvSave = el('button', { type: 'button' }, 'save')
+  pvSave.style.cssText = 'padding:2px 8px;font:10px monospace;cursor:pointer'
+  pvSave.addEventListener('click', () => {
+    const name = pvName.value.trim()
+    if (!name) return
+    perspectives = perspectives.filter((p) => p.name !== name)
+    perspectives.push(capturePerspective(name))
+    lsSet(LS.perspectives, perspectives)
+    pvName.value = ''
+    syncPanel()
+  })
+  pvRow.append(pvName, pvSave)
+  pv.append(pvRow)
+  for (const p of perspectives) {
+    const row = el('div', { style: 'display:flex;gap:3px;align-items:center;margin:2px 0' })
+    const apply = el('button', { type: 'button' }, p.name)
+    apply.style.cssText =
+      'flex:1;text-align:left;padding:2px 7px;font:10px monospace;cursor:pointer;' +
+      'background:#1a2230;color:#cfd8e3;border:1px solid #3a4356;border-radius:4px'
+    apply.title = `artifact ${p.artifactId?.slice(0, 12) ?? '?'} — applies style + phrases, resets scene`
+    apply.addEventListener('click', () => applyPerspective(p))
+    const del = el('button', { type: 'button' }, '×')
+    del.style.cssText = 'padding:0 6px;font:10px monospace;cursor:pointer'
+    del.addEventListener('click', () => {
+      perspectives = perspectives.filter((x) => x.name !== p.name)
+      lsSet(LS.perspectives, perspectives)
+      syncPanel()
+    })
+    row.append(apply, del)
+    pv.append(row)
+  }
+  const pvIo = el('div', { style: 'display:flex;gap:4px;margin-top:4px' })
+  const exp = el('button', { type: 'button' }, 'export')
+  exp.style.cssText = 'padding:2px 8px;font:10px monospace;cursor:pointer'
+  exp.addEventListener('click', exportPerspectives)
+  const imp = el('button', { type: 'button' }, 'import')
+  imp.style.cssText = 'padding:2px 8px;font:10px monospace;cursor:pointer'
+  imp.addEventListener('click', () => {
+    const inp = document.createElement('input')
+    inp.type = 'file'
+    inp.accept = '.json,application/json'
+    inp.addEventListener('change', () => {
+      const f = inp.files?.[0]
+      if (f) importPerspectives(f)
+    })
+    inp.click()
+  })
+  pvIo.append(exp, imp)
+  pv.append(pvIo)
+  panel.append(pv)
+
+  syncSceneUI()
 }
 
 // re-render panel checkboxes without rebuilding graph
@@ -1666,6 +2413,8 @@ function syncPanel() {
   renderPanel()
 }
 
+renderHistorySelect()
+renderSavedSelect()
 renderPanel()
 void probeService()
 rebuild()
