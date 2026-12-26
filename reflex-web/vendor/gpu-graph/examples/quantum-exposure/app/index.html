@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Quantum exposure map of npm and PyPI | Lodge</title>
+    <meta name="description" content="Which open-source packages depend on quantum-breakable crypto? Every npm and PyPI package, colored by dependency hops to an RSA or elliptic-curve library. Search any package." />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Lodge" />
+    <meta property="og:title" content="Which open-source packages depend on quantum-breakable crypto?" />
+    <meta property="og:description" content="Every npm and PyPI package that something depends on, colored by dependency hops to an RSA or elliptic-curve library. Search any package." />
+    <meta property="og:url" content="https://quantum.lodgelabs.ai/" />
+    <meta property="og:image" content="https://quantum.lodgelabs.ai/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <link rel="canonical" href="https://quantum.lodgelabs.ai/" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="theme-color" content="#282828" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="preload" href="/data/tiles/manifest.json?v=%VITE_DATA_VERSION%" as="fetch" crossorigin />
+    <link rel="preload" href="/data/meta.json?v=%VITE_DATA_VERSION%" as="fetch" crossorigin />
+  </head>
+  <body>
+    <div id="graph" aria-label="Map of npm and PyPI packages, colored by exposure to quantum-breakable crypto"></div>
+
+    <aside id="panel">
+      <header>
+        <button id="home" type="button" class="home" aria-label="Back to the whole map">Quantum exposure map</button>
+        <h1>Which open-source packages depend on quantum-breakable crypto?</h1>
+        <p id="summary" class="summary">Loading the npm and PyPI dependency graph.</p>
+      </header>
+
+      <form id="search" role="search" autocomplete="off">
+        <label for="search-input">Is your package exposed?</label>
+        <div class="field">
+          <input
+            id="search-input"
+            type="search"
+            inputmode="search"
+            spellcheck="false"
+            autocapitalize="off"
+            placeholder="Try ethers, paramiko or requests"
+            role="combobox"
+            aria-autocomplete="list"
+            aria-controls="suggestions"
+            aria-expanded="false"
+          />
+          <ul id="suggestions" role="listbox" hidden></ul>
+        </div>
+      </form>
+
+      <section id="result" aria-live="polite" hidden></section>
+
+      <details class="about">
+        <summary>How to read the map</summary>
+        <ul id="legend" class="legend"></ul>
+        <p>
+          Each dot is a package. Color is the fewest dependency hops to one of 41 libraries that implement RSA,
+          elliptic-curve or Diffie-Hellman cryptography, which a large quantum computer running Shor's algorithm
+          would break. Dependencies are the declared runtime dependencies of each package's newest release.
+        </p>
+        <p>
+          Lines are dependencies of the packages on screen. A line between two exposed packages has the color of
+          the one farther from a crypto library. Other dependencies are faint gray, and lines that run far off
+          screen fade.
+        </p>
+        <p>
+          It shows exposure, not vulnerability. Crypto built into Node, Python or OpenSSL is not a package, so the
+          real exposure is larger than this map.
+        </p>
+        <p>
+          <a href="https://github.com/lodge-data/gpu-graph/tree/main/examples/quantum-exposure" target="_blank" rel="noopener">Method, seed list and dataset</a>
+        </p>
+      </details>
+
+      <p class="credit">
+        Data: <a href="https://deps.dev" target="_blank" rel="noopener">deps.dev</a> snapshot of <span id="snapshot">2026-11-30</span>,
+        Google LLC, CC-BY 4.0. <a href="https://github.com/lodge-data/gpu-graph/releases/tag/quantum-exposure-2026-11-30" target="_blank" rel="noopener">Download the dataset</a>. Drawn with <a href="https://github.com/lodge-data/gpu-graph" target="_blank" rel="noopener">gpu-graph</a>.
+      </p>
+    </aside>
+
+    <nav class="corner" aria-label="Project links">
+      <a id="star" class="pill" target="_blank" rel="noopener">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 .25a.75.75 0 0 1 .673.418l1.882 3.815 4.21.612a.75.75 0 0 1 .416 1.279l-3.046 2.97.719 4.192a.75.75 0 0 1-1.088.791L8 12.347l-3.766 1.98a.75.75 0 0 1-1.088-.79l.72-4.194L.818 6.374a.75.75 0 0 1 .416-1.28l4.21-.611L7.327.668A.75.75 0 0 1 8 .25Z"/></svg>
+        Star gpu-graph
+        <span id="stars" class="count" hidden></span>
+      </a>
+      <a id="lodge" class="pill lodge" target="_blank" rel="noopener">
+        <img src="/lodge-icon.svg" alt="" width="18" height="18" />
+        Built with Lodge
+      </a>
+    </nav>
+
+    <p id="status" class="status" role="status" hidden></p>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

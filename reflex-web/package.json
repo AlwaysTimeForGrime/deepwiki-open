@@ -1,0 +1,49 @@
+{
+  "name": "reflex-web",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "dev:all": "concurrently -k -n dev,build,preview \"vite\" \"npm run build:watch\" \"vite preview\"",
+    "build": "tsc -b --runExternalCode && vite build",
+    "build:watch": "tsc -b --runExternalCode && vite build --watch",
+    "typecheck": "tsrx-tsc --noEmit -p tsconfig.app.json",
+    "export:graph": "uv run --project ../bench --locked --extra test python scripts/export_graph.py",
+    "svc:graph": "uv run --project ../bench --locked --extra test python -m cerberus_bench.reflex.service",
+    "browsers:install": "browsers install chrome@canary --path %USERPROFILE%/.cache/puppeteer",
+    "browsers:install-driver": "browsers install chromedriver@canary --path %USERPROFILE%/.cache/puppeteer",
+    "browsers:launch": "browsers launch chrome@canary --path %USERPROFILE%/.cache/puppeteer",
+    "browsers:dev": "browsers launch chrome@canary --path %USERPROFILE%/.cache/puppeteer --detached -- --auto-open-devtools-for-tabs --remote-debugging-port=9222 --user-data-dir=%USERPROFILE%/.cache/chrome-devtools-mcp/chrome-profile http://localhost:5199",
+    "browsers:dev:nosandbox": "browsers launch chrome@canary --path %USERPROFILE%/.cache/puppeteer --detached -- --disable-gpu-sandbox --remote-debugging-port=9223 --user-data-dir=%TEMP%/chrome-nosandbox-profile --disable-backgrounding-occluded-windows --disable-renderer-backgrounding --disable-background-timer-throttling http://localhost:5199",
+    "lint": "oxlint",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@deck.gl/core": "^9.4.3",
+    "@deck.gl/layers": "^9.4.3",
+    "@lodge-labs/gpu-graph": "^0.2.0",
+    "@tsrx/react": "^0.5.22",
+    "@tsrx/vite-plugin-react": "^0.0.143",
+    "chrome-devtools-mcp": "^1.17.0",
+    "fuse.js": "^7.5.0",
+    "graphology": "^0.26.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "sigma": "^4.1.4"
+  },
+  "devDependencies": {
+    "@puppeteer/browsers": "^3.3.3",
+    "@tsrx/content-mapper": "^0.1.7",
+    "@tsrx/typescript-plugin": "^0.7.29",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "concurrently": "^10.1.0",
+    "oxlint": "^1.98.0",
+    "selenium-webdriver": "^4.55.0",
+    "typescript": "~7.1.2",
+    "vite": "^8.4.5"
+  }
+}

@@ -17,7 +17,6 @@ from ..model.graph.snapshot import GraphSnapshot, SnapshotTarget
 from ..ports.graph.store import GraphStore, GraphStoreError
 from ..ports.runtime.probe import RuntimeProbe
 
-from ._common import open_snapshot
 
 
 def main(
@@ -38,6 +37,7 @@ def main(
     apply = commands.add_parser("apply")
     apply.add_argument("--base", type=Path, required=True)
     apply.add_argument("--target", type=Path, required=True)
+    apply.add_argument("--full", action="store_true", help="force full snapshot publication")
     apply.add_argument("--trace", type=Path)
     apply.add_argument("--proposal", type=Path)
     started = time.perf_counter()
@@ -45,7 +45,8 @@ def main(
 
     store = graph_store if graph_store is not None else RelateStore()
     try:
-        view = open_snapshot(store, args.base)
+        source = store.reference_for_path(args.base)
+        view = store.open(source)
     except GraphStoreError as exc:
         parser.error(f"--base must name a published .rl file: {exc}")
     if args.action == "capture":
@@ -83,7 +84,13 @@ def main(
         trace_artifact=trace_artifact,
         proposal_artifact=proposal_artifact,
     )
-    store.publish(GraphSnapshot.from_graph(working), SnapshotTarget(args.target))
+    try:
+        store.publish_derived(
+            source, GraphSnapshot.from_graph(working), SnapshotTarget(args.target),
+            full=args.full,
+        )
+    except (OSError, ValueError) as error:
+        parser.error(str(error))
     print(json.dumps({"evidence_queryable_seconds": time.perf_counter() - started}))
     return 0
 

@@ -1,0 +1,526 @@
+/* Lodge's default dark theme (Neutral palette, Dark mode): the same tokens
+   and faces as the Lodge app's `.dark` block. */
+:root {
+  --ink: #282828;
+  /* The map is drawn as light, which needs a darker ground than the panel. */
+  --sky: #07080c;
+  --ink-raised: #2d2d2d;
+  --ink-hover: #404040;
+  --ink-line: #494949;
+  --input: #686868;
+  --paper: #ededed;
+  --muted: #bcbcbc;
+  --faint: #9a9a9a;
+  --primary: #81baff;
+  --radius: 6px;
+  --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --panel-width: 360px;
+  color-scheme: dark;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--ink);
+  color: var(--paper);
+  font-family: var(--sans);
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  -webkit-text-size-adjust: 100%;
+}
+
+#graph {
+  position: fixed;
+  inset: 0;
+  background: var(--sky);
+  touch-action: none;
+}
+
+a {
+  color: inherit;
+  text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
+  text-underline-offset: 3px;
+}
+
+a:hover {
+  text-decoration-color: currentColor;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+  border-radius: calc(var(--radius) - 2px);
+}
+
+code {
+  font-family: var(--mono);
+  font-size: 0.92em;
+}
+
+/* --- panel ---------------------------------------------------------------- */
+
+#panel {
+  position: fixed;
+  z-index: 2;
+  top: 12px;
+  left: 12px;
+  bottom: 12px;
+  width: var(--panel-width);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 16px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--ink-raised);
+  border: 1px solid var(--ink-line);
+  border-radius: var(--radius);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.3);
+  scrollbar-width: thin;
+  scrollbar-color: var(--ink-line) transparent;
+}
+
+.home {
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.home:hover {
+  color: var(--paper);
+}
+
+h1 {
+  margin: 4px 0 0;
+  font-size: 20px;
+  line-height: 1.25;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+.summary {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+/* A result takes the summary's room. The question stays. */
+#panel.has-result .summary {
+  display: none;
+}
+
+/* --- search --------------------------------------------------------------- */
+
+#search label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.field {
+  position: relative;
+}
+
+#search-input {
+  width: 100%;
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--input);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--input) 30%, transparent);
+  color: var(--paper);
+  font-family: var(--mono);
+  font-size: 13px;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+#search-input::placeholder {
+  color: var(--faint);
+  font-family: var(--sans);
+}
+
+#search-input:focus {
+  outline: none;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 50%, transparent);
+}
+
+#suggestions {
+  position: absolute;
+  z-index: 3;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  background: var(--ink-raised);
+  border: 1px solid var(--ink-line);
+  border-radius: var(--radius);
+  box-shadow: 0 10px 24px rgb(0 0 0 / 0.4);
+}
+
+#suggestions li {
+  display: grid;
+  grid-template-columns: 10px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  border-radius: calc(var(--radius) - 2px);
+  cursor: pointer;
+}
+
+#suggestions li:hover,
+#suggestions li.active {
+  background: var(--ink-hover);
+}
+
+.suggestion-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--mono);
+  font-size: 13px;
+}
+
+.suggestion-meta {
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.dot,
+.swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex: none;
+}
+
+/* --- result --------------------------------------------------------------- */
+
+#result {
+  padding-top: 16px;
+  border-top: 1px solid var(--ink-line);
+}
+
+.result-name {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: 17px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.facts {
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.description {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.verdict {
+  margin: 12px 0 0;
+  font-size: 14px;
+}
+
+.chain {
+  position: relative;
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chain li {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 10px;
+  padding: 4px 0 4px 22px;
+}
+
+/* The rail that joins the dots, from each dot down to the next. */
+.chain li:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: 17px;
+  bottom: -11px;
+  width: 2px;
+  background: var(--ink-line);
+}
+
+.chain .dot {
+  position: absolute;
+  left: 0;
+  top: 11px;
+}
+
+.step-name {
+  font-family: var(--mono);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.step-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
+  text-underline-offset: 3px;
+}
+
+.step-link:hover {
+  text-decoration-color: currentColor;
+}
+
+.step-note {
+  color: var(--faint);
+  font-size: 12px;
+}
+
+.caveat {
+  margin: 12px 0 0;
+  color: var(--faint);
+  font-size: 12px;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.action {
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--ink-line);
+  border-radius: var(--radius);
+  background: var(--ink);
+  font-size: 13px;
+  font-weight: 500;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.action:hover {
+  background: var(--ink-hover);
+}
+
+/* --- about and credit ----------------------------------------------------- */
+
+.about {
+  margin-top: auto;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.about summary {
+  cursor: pointer;
+  color: var(--paper);
+  font-weight: 500;
+}
+
+.about p {
+  margin: 10px 0 0;
+}
+
+.legend {
+  display: grid;
+  gap: 4px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.legend li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.credit {
+  margin: 0;
+  color: var(--faint);
+  font-size: 12px;
+}
+
+/* --- corner links --------------------------------------------------------- */
+
+.corner {
+  position: fixed;
+  z-index: 2;
+  top: 12px;
+  right: 12px;
+  display: flex;
+  gap: 8px;
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--ink-line);
+  border-radius: var(--radius);
+  background: var(--ink-raised);
+  font-size: 13px;
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.pill:hover {
+  background: var(--ink-hover);
+}
+
+.pill svg {
+  width: 15px;
+  height: 15px;
+  fill: var(--paper);
+}
+
+.pill .count {
+  padding-left: 8px;
+  border-left: 1px solid var(--ink-line);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.status {
+  position: fixed;
+  z-index: 2;
+  left: 50%;
+  bottom: 24px;
+  max-width: min(520px, calc(100% - 32px));
+  margin: 0;
+  padding: 10px 16px;
+  transform: translateX(-50%);
+  border: 1px solid var(--ink-line);
+  border-radius: var(--radius);
+  background: var(--ink-raised);
+  font-size: 13px;
+}
+
+#panel:not(.has-result) ~ .status {
+  left: calc(50% + var(--panel-width) / 2 + 8px);
+}
+
+/* --- phone: the panel becomes a bottom sheet ------------------------------ */
+
+@media (max-width: 720px) {
+  #panel {
+    top: auto;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: auto;
+    max-height: 46dvh;
+    gap: 14px;
+    padding: 16px 16px calc(14px + env(safe-area-inset-bottom));
+    border-radius: var(--radius) var(--radius) 0 0;
+    border-width: 1px 0 0;
+  }
+
+  #panel.has-result {
+    max-height: 62dvh;
+  }
+
+  /* While typing, the sheet makes room for suggestions above the keyboard. */
+  #panel:has(#search-input:focus) {
+    max-height: 72dvh;
+  }
+
+  #panel:has(#search-input:focus) .summary {
+    display: none;
+  }
+
+  h1 {
+    margin-top: 2px;
+    font-size: 18px;
+  }
+
+  /* 16px stops iOS from zooming into the field. */
+  #search-input {
+    font-size: 16px;
+  }
+
+  /* Inside the scrolling sheet the list flows below the field instead of
+     floating, so it is never cut off by the screen edge. */
+  #suggestions {
+    position: static;
+    margin-top: 6px;
+    box-shadow: none;
+  }
+
+  .about {
+    margin-top: 0;
+  }
+
+  .corner {
+    top: calc(10px + env(safe-area-inset-top));
+    right: 10px;
+    left: 10px;
+    justify-content: flex-end;
+  }
+
+  .pill {
+    padding: 0 10px;
+    font-size: 12px;
+  }
+
+  .status,
+  #panel:not(.has-result) ~ .status {
+    left: 50%;
+    top: calc(56px + env(safe-area-inset-top));
+    bottom: auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
+    scroll-behavior: auto !important;
+  }
+}

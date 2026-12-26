@@ -1,0 +1,21 @@
+// The public site: static assets on Cloudflare, with a Worker in front of the
+// home page and package pages for per-package link previews.
+//
+//   QUANTUM_SITE_DIR=<site dir> npx vite build --config vite.config.ts
+//   npx wrangler deploy --config wrangler.jsonc --assets <site dir>
+//
+// The site directory holds data/ (from pipeline/tiles.ts and app_data.py)
+// and the built app shell.
+{
+  "name": "quantum-exposure-map",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "routes": [{ "pattern": "quantum.lodgelabs.ai", "custom_domain": true }],
+  "assets": {
+    "binding": "ASSETS",
+    "not_found_handling": "404-page",
+    "run_worker_first": ["/", "/npm/*", "/pypi/*"]
+  },
+  "observability": { "enabled": true }
+}

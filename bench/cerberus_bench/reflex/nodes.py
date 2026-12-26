@@ -120,7 +120,7 @@ def extract_nodes(index: ScipIndex, root: Path) -> tuple[list[dict[str, Any]], d
     """
     rows: list[dict[str, Any]] = []
     files: dict[str, str] = {}
-    seen = {}
+    seen: dict[tuple[str, str, str, int], int] = {}
     for doc in index.documents:
         rel = doc.relative_path
         path = (root / rel).as_posix()

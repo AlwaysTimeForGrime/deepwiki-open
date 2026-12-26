@@ -1,0 +1,54 @@
+import react from '@vitejs/plugin-react'
+import { defineConfig } from 'vite'
+import tsrxReact from '@tsrx/vite-plugin-react'
+import { fileURLToPath } from 'node:url'
+
+const gpuGraphDist = (p: string) =>
+  fileURLToPath(new URL(`./vendor/gpu-graph/dist/src/${p}`, import.meta.url))
+
+const serviceProxy = {
+  '^/svc/': {
+    target: 'http://127.0.0.1:5300',
+    changeOrigin: true,
+    rewrite: (path: string) => path.slice('/svc'.length),
+  },
+}
+
+// https://vite.dev/config/
+export default defineConfig({
+  resolve: {
+    alias: [
+      {
+        find: /^@lodge-labs\/gpu-graph\/layout$/,
+        replacement: gpuGraphDist('layout/index.js'),
+      },
+      {
+        find: /^@lodge-labs\/gpu-graph\/node$/,
+        replacement: gpuGraphDist('node.js'),
+      },
+      {
+        find: /^@lodge-labs\/gpu-graph$/,
+        replacement: gpuGraphDist('index.js'),
+      },
+    ],
+  },
+  plugins: [
+    react(),
+    tsrxReact(),
+    {
+      name: 'preview-auto-reload',
+      apply: 'build',
+      transformIndexHtml() {
+        return [
+          {
+            tag: 'script',
+            injectTo: 'head',
+            children: `setInterval(async()=>{try{const t=await(await fetch(location.pathname,{cache:'no-store'})).text();const m=t.match(/assets\\/index-[\\w-]+\\.js/);const c=document.querySelector('script[src*="/assets/"]');if(m&&c&&!c.src.includes(m[0]))location.reload()}catch(e){}},2000)`,
+          },
+        ]
+      },
+    },
+  ],
+  server: { port: 5199, strictPort: true, cors: false, proxy: serviceProxy },
+  preview: { port: 5198, strictPort: true, cors: false, proxy: serviceProxy },
+})

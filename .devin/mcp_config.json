@@ -17,6 +17,14 @@
       ],
       "env": {},
       "disabled": true
+    },
+    "chrome-devtools": {
+      "command": "node",
+      "args": [
+        "C:/Projects/Cerberus/reflex-web/node_modules/chrome-devtools-mcp/out/Default/gen/src/bin/chrome-devtools-mcp.js",
+        "--browserUrl=http://127.0.0.1:9222"
+      ],
+      "env": {}
     }
   }
 }

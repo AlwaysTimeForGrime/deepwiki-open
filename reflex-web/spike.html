@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <title>DECKGL-SPIKE :5199 — gpu-graph viewer (Bloom features)</title>
+    <style>
+      html, body { margin: 0; height: 100%; background: #0b0e17; overflow: hidden; }
+      #graph { position: fixed; inset: 0; }
+      #hud {
+        position: fixed; top: 8px; left: 8px; color: #9aa4b2;
+        font: 12px/1.5 monospace; background: #0008; padding: 8px 10px;
+        border-radius: 6px; white-space: pre; pointer-events: none; z-index: 2;
+      }
+      #tip {
+        position: fixed; left: 296px; bottom: 48px; display: none; pointer-events: none; z-index: 3;
+        background: #000d; color: #cfd8e3; border: 1px solid #3a4356;
+        font: 11px/1.4 monospace; padding: 6px 8px; border-radius: 4px;
+        max-width: 420px; white-space: pre-wrap;
+      }
+      #info {
+        position: fixed; right: 8px; top: 40px; display: none; z-index: 2;
+        background: #000d; color: #cfd8e3; border: 1px solid #3a4356;
+        font: 11px/1.5 monospace; padding: 8px 10px; border-radius: 6px;
+        max-width: 380px; white-space: pre-wrap;
+      }
+      #search {
+        position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%);
+        z-index: 2; width: 340px; padding: 7px 10px;
+        background: #14181f; color: #e6ebf2; border: 1px solid #3a4356;
+        border-radius: 6px; font: 13px monospace; outline: none;
+      }
+      #search:focus { border-color: #5a8fd6; }
+      #suggest {
+        position: fixed; bottom: 46px; left: 50%; transform: translateX(-50%);
+        width: 340px; z-index: 3; background: #14181ff2; border: 1px solid #3a4356;
+        border-radius: 6px; display: none; max-height: 220px; overflow-y: auto;
+      }
+      #suggest div { padding: 4px 10px; font: 11px monospace; color: #9fb0c8; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; }
+      #suggest div .sdir { color: #8a93a3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 0 1 auto; }
+      #suggest div .sbase { color: #e6ebf2; flex: none; }
+      #suggest div:hover { background: #243044; color: #e6ebf2; }
+      .hist { display: flex; align-items: flex-end; gap: 1px; height: 34px; margin: 4px 0 2px; }
+      .hist i { flex: 1; background: #3a4356; border-radius: 1px 1px 0 0; min-height: 1px; }
+      .hist i.in { background: #5a8fd6; }
+      #panel {
+        position: fixed; left: 8px; top: 8px; bottom: 48px; width: 280px;
+        overflow-y: auto; z-index: 2; background: #000c; color: #cfd8e3;
+        border: 1px solid #3a4356; border-radius: 6px; padding: 6px 8px;
+        font: 11px monospace;
+      }
+      #panel details { margin-bottom: 6px; }
+      #panel summary { cursor: pointer; color: #8a93a3; font-weight: 600; padding: 2px 0; }
+      #panel .chk { display: flex; align-items: center; gap: 5px; margin: 1px 0; white-space: nowrap; }
+      #panel .chk input { margin: 0; flex: none; }
+      #panel select { background: #14181f; color: #e6ebf2; border: 1px solid #3a4356; font: 11px monospace; width: 100%; }
+      #panel input[type=range] { width: 100%; }
+      #panel button { background: #1a2230; color: #cfd8e3; border: 1px solid #3a4356; border-radius: 4px; }
+      #panel button:hover { background: #243044; }
+      #hud { top: 8px; left: 296px; }
+      #panel .svcrow {
+        font: 11px monospace; padding: 4px 6px; border-radius: 4px;
+        margin-bottom: 6px; border: 1px solid #3a4356; color: #8a93a3;
+      }
+      #panel .svcrow.ok { color: #7fd6a0; border-color: #2c5c40; }
+      #panel .svcrow.down { color: #e0a060; border-color: #6b4a26; cursor: pointer; }
+      #panel .svcrow.checking { color: #9aa4b2; }
+      #panel .pages { display: flex; gap: 4px; margin-bottom: 6px; }
+      #panel .page {
+        flex: 1; text-align: center; background: #1a2230; color: #9aa4b2;
+        border: 1px solid #3a4356; border-radius: 4px; font: 10px monospace;
+        padding: 3px 4px; text-decoration: none;
+      }
+      #panel .page:hover { background: #243044; color: #e6ebf2; }
+      #panel .page.active {
+        background: #2c4a7c; border-color: #4a6fa5; color: #fff; cursor: default;
+      }
+      #statstoggle {
+        position: fixed; right: 8px; bottom: 8px; z-index: 2;
+        background: #000c; color: #9aa4b2; border: 1px solid #3a4356;
+        border-radius: 4px; font: 10px monospace; padding: 3px 10px;
+        display: flex; align-items: center; gap: 4px; cursor: pointer;
+      }
+      #statstoggle input { margin: 0; }
+      #minimap {
+        position: fixed; right: 8px; bottom: 48px; width: 180px; height: 120px;
+        background: rgba(10,13,20,0.72); border: 1px solid #3a4356;
+        border-radius: 8px; z-index: 2; pointer-events: none;
+      }
+      #panel .lg { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
+      #panel .lg .dot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+      #panel .lg .cnt { color: #6d7889; }
+    </style>
+  </head>
+  <body>
+    <div id="graph"></div>
+    <div id="panel"></div>
+    <div id="hud">loading…</div>
+    <div id="tip"></div>
+    <div id="info"></div>
+    <input id="search" placeholder="search: label:x  group:Function  path:src/  calls" autocomplete="off" />
+    <div id="suggest"></div>
+    <label id="statstoggle"><input type="checkbox" /> stats</label>
+    <canvas id="minimap" width="180" height="120"></canvas>
+    <script type="module" src="/src/spike.ts"></script>
+  </body>
+</html>

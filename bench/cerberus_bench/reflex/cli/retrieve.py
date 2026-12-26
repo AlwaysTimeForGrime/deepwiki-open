@@ -14,7 +14,6 @@ from ..app.retrieval.retrieval import attach_embeddings, index_metadata, search
 from ..model.graph.snapshot import GraphSnapshot, SnapshotTarget
 from ..ports.graph.store import GraphStore, GraphStoreError
 
-from ._common import open_snapshot
 
 
 def main(
@@ -29,6 +28,7 @@ def main(
     index = commands.add_parser("index")
     index.add_argument("--base", type=Path, required=True)
     index.add_argument("--target", type=Path, required=True)
+    index.add_argument("--full", action="store_true", help="force full snapshot publication")
     index.add_argument("--provider", default="voyage")
     index.add_argument("--model", default="voyage-4-large")
     index.add_argument("--dimensions", type=int, default=1024)
@@ -42,7 +42,8 @@ def main(
 
     store = graph_store if graph_store is not None else RelateStore()
     try:
-        view = open_snapshot(store, args.base)
+        source = store.reference_for_path(args.base)
+        view = store.open(source)
     except GraphStoreError as exc:
         parser.error(f"--base must name a published .rl file: {exc}")
     result: dict[str, Any]
@@ -56,7 +57,13 @@ def main(
         )
         provider = factory(args.provider, args.model, dimensions=args.dimensions)
         indexed = attach_embeddings(view, provider)
-        store.publish(GraphSnapshot.from_graph(indexed), SnapshotTarget(args.target))
+        try:
+            store.publish_derived(
+                source, GraphSnapshot.from_graph(indexed), SnapshotTarget(args.target),
+                full=args.full,
+            )
+        except (OSError, ValueError) as error:
+            parser.error(str(error))
         result = {"semantic_queryable_seconds": time.perf_counter() - started}
     else:
         metadata = index_metadata(view)

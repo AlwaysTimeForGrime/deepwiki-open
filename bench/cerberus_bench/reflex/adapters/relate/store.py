@@ -17,8 +17,10 @@ from ...ports.graph.store import (
     SnapshotUnavailableError,
     StaleSnapshotError,
     UnstampedSnapshotError,
+    require_separate_target,
 )
 from ..snapshot_reader import SnapshotReader
+from .patch import patch_snapshot, property_patch
 from .snapshot import read_snapshot, write_snapshot
 
 
@@ -43,6 +45,18 @@ def reference_for_path(
 
 class RelateStore(GraphStore):
     """Publish and open complete ``.rl`` snapshot artifacts atomically."""
+
+    @override
+    def publish_derived(
+        self, source: SnapshotRef, snapshot: GraphSnapshot, target: SnapshotTarget,
+        *, full: bool = False,
+    ) -> SnapshotRef:
+        require_separate_target(source, target)
+        if not full:
+            ops = property_patch(self.open(source), snapshot)
+            if ops is not None:
+                return patch_snapshot(source, target, ops)
+        return self.publish(snapshot, target)
 
     @override
     def publish(self, snapshot: GraphSnapshot, target: SnapshotTarget) -> SnapshotRef:

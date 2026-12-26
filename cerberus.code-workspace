@@ -15,6 +15,10 @@
         {
             "path": "scripts",
             "name": "scripts"
+        },
+        {
+            "path": "reflex-web",
+            "name": "reflex-web"
         }
     ],
     "settings": {
