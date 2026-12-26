@@ -30,3 +30,6 @@ chrome/
 public/graph*.json
 public/graph.ggraph
 public/snapshots.json
+
+# Screenshots
+Screenshot*.png
