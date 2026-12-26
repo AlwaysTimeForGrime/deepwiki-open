@@ -48,7 +48,7 @@ def write_snapshot(snapshot: GraphSnapshot, db: _RelateExec) -> None:
             )
 
 
-def read_snapshot(db: _RelateExec) -> GraphSnapshot:
+def read_snapshot(db: _RelateExec, *, node_keys: dict[str, NodeKey] | None = None) -> GraphSnapshot:
     """Materialize a graph snapshot from a Relate connection/workspace."""
     nodes: dict[NodeKey, Node] = {}
     keys: dict[str, NodeKey] = {}
@@ -74,11 +74,14 @@ def read_snapshot(db: _RelateExec) -> GraphSnapshot:
         number = counts[group]
         counts[group] += 1
         edges[(*group, number)] = Edge(row["kind"], start, end, row["props"])
-    return GraphSnapshot(
+    snapshot = GraphSnapshot(
         nodes=nodes,
         edges=edges,
         base_revision=revision_from_nodes(nodes),
     )
+    if node_keys is not None:
+        node_keys.update(keys)
+    return snapshot
 
 
 def _snapshot_from_mapping(nodes: dict[NodeKey, Node], edges: dict[EdgeKey, Edge]) -> GraphSnapshot:
