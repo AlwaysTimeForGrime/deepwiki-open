@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 from collections.abc import Generator, Mapping
 from contextlib import contextmanager
 from typing import TYPE_CHECKING, Any, Protocol
@@ -17,16 +16,10 @@ def open_driver(graph_driver: GraphDriver | None = None) -> Generator[GraphDrive
     if graph_driver is not None:
         yield graph_driver
         return
-    from neo4j import GraphDatabase
+    from .adapters.neo4j.session import connect_neo4j
 
-    driver = GraphDatabase.driver(
-        os.environ["NEO4J_URI"],
-        auth=(os.environ["NEO4J_USERNAME"], os.environ["NEO4J_PASSWORD"]),
-    )
-    try:
+    with connect_neo4j() as driver:
         yield driver
-    finally:
-        driver.close()
 
 
 class _SingleResult(Protocol):

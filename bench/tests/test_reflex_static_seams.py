@@ -98,7 +98,9 @@ def test_graph_driver_session_returns_graph_session(typing_dir: Path) -> None:
         """
         import neo4j
 
+        from cerberus_bench.reflex.adapters.neo4j import Neo4jDriver, Neo4jGraphDriver
         from cerberus_bench.reflex.adapters.relate.session import RelateGraphDriver
+        from cerberus_bench.reflex.ports.cypher.executor import Executor, TransactionRunner
         from cerberus_bench.reflex.ports.cypher.session import (
             GraphDriver,
             GraphSession,
@@ -112,6 +114,11 @@ def test_graph_driver_session_returns_graph_session(typing_dir: Path) -> None:
 
         def check_relate(driver: RelateGraphDriver) -> None:
             accepts(driver)
+
+        def check_adapter(driver: Neo4jGraphDriver, adapter: Neo4jDriver) -> None:
+            accepts(driver)
+            executor: Executor = adapter
+            runner: TransactionRunner = adapter
 
         class BadDriver:
             def session(self, *, database: str = "") -> int:

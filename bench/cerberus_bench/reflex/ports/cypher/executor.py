@@ -19,7 +19,7 @@ class Executor(Protocol):
 class TransactionRunner(Protocol):
     """Optional atomic transaction scope for a whole statement batch."""
 
-    def transact[T](self, work: Callable[[Executor], T]) -> T:
+    def transact[T](self, work: Callable[[Executor], T], /) -> T:
         """Run ``work`` against one transaction-scoped executor.
 
         Implementations commit when ``work`` returns and roll back when it

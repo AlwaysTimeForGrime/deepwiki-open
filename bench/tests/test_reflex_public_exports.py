@@ -133,6 +133,10 @@ PACKAGE_EXPORTS = {
     "cerberus_bench.reflex.ports.retrieval": {"Embedder", "Reranker"},
     "cerberus_bench.reflex.ports.runtime": {"RuntimeCapture", "RuntimeProbe"},
     "cerberus_bench.reflex.ports.scip": {"ScipDecoder", "ScipGenerator"},
+    "cerberus_bench.reflex.adapters.neo4j": {
+        "Neo4jDriver", "Neo4jGraphDriver", "Neo4jRecord", "Neo4jResult",
+        "Neo4jSession", "Neo4jTx", "connect_neo4j",
+    },
     "cerberus_bench.reflex.adapters.relate": {
         "RelateDriver",
         "RelateRecord",
@@ -322,6 +326,13 @@ COMPATIBILITY_EXPORTS = {
 }
 
 SUPPORTED_IMPORTS = {
+    "cerberus_bench.reflex.adapters.neo4j.driver": {"Neo4jDriver"},
+    "cerberus_bench.reflex.adapters.neo4j.record": {"Neo4jRecord"},
+    "cerberus_bench.reflex.adapters.neo4j.result": {"Neo4jResult"},
+    "cerberus_bench.reflex.adapters.neo4j.tx": {"Neo4jTx"},
+    "cerberus_bench.reflex.adapters.neo4j.session": {
+        "Neo4jGraphDriver", "Neo4jSession", "connect_neo4j",
+    },
     "cerberus_bench.reflex.adapters.relate.driver": {"RelateDriver"},
     "cerberus_bench.reflex.adapters.relate.record": {"RelateRecord"},
     "cerberus_bench.reflex.adapters.relate.store": {
@@ -465,6 +476,31 @@ def test_supported_repository_import_paths(module_name: str, names: set[str]) ->
     module = importlib.import_module(module_name)
     for name in names:
         assert hasattr(module, name), f"{module_name}.{name} is missing"
+
+
+def test_neo4j_imports_stay_in_adapter_and_legacy_modules() -> None:
+    legacy = {
+        "annotate", "arityaudit", "audit", "build", "context", "cpg", "enrich",
+        "external", "external_norm", "external_scip", "nodes", "references",
+        "runtime_sig", "structure", "stubresolve", "trace",
+    }
+    unexpected = []
+    for path in REFLEX.rglob("*.py"):
+        relative = path.relative_to(REFLEX)
+        if relative.parts[:2] == ("adapters", "neo4j"):
+            continue
+        if len(relative.parts) == 1 and relative.stem in legacy:
+            continue
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.Import):
+                modules = [alias.name for alias in node.names]
+            elif isinstance(node, ast.ImportFrom) and node.level == 0:
+                modules = [node.module or ""]
+            else:
+                continue
+            if any(module.split(".")[0] == "neo4j" for module in modules):
+                unexpected.append((relative.as_posix(), node.lineno))
+    assert not unexpected
 
 
 def test_every_package_initializer_declares_exports() -> None:

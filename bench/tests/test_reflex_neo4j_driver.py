@@ -3,12 +3,16 @@ from unittest.mock import MagicMock, Mock
 
 import pytest
 from neo4j.exceptions import DriverError, Neo4jError
+from neo4j import READ_ACCESS, WRITE_ACCESS
 from neo4j.graph import Node, Path
 from neo4j.spatial import CartesianPoint
 from neo4j.time import Date
 from neo4j.vector import Vector
 
-from cerberus_bench.reflex.adapters.neo4j import Neo4jRecord, Neo4jResult
+from cerberus_bench.reflex._neo4j import open_driver
+from cerberus_bench.reflex.adapters.neo4j import (
+    Neo4jDriver, Neo4jGraphDriver, Neo4jRecord, Neo4jResult,
+)
 from cerberus_bench.reflex.ports.cypher.errors import CypherDriverError
 
 
@@ -108,3 +112,166 @@ def test_partial_cursor_error_latches_failure_on_open_transaction(failure, read_
         with pytest.raises(CypherDriverError):
             read()
     assert cursor.reads == 1 and cursor.drains == 0
+
+
+@pytest.fixture
+def native_driver():
+    native = Mock()
+    session = native.session.return_value
+    tx = session.begin_transaction.return_value
+    session.run.side_effect = lambda *args: Cursor({"x": 1})
+    tx.run.side_effect = lambda *args: Cursor({"x": 2})
+    return native, session, tx
+
+
+def test_neo4j_driver_execute_lifecycle_and_abandoned_stream_cleanup(native_driver):
+    native, session, _ = native_driver
+    first_session, abandoned_session = Mock(), Mock()
+    first_session.run.return_value = Cursor({"x": 1})
+    abandoned_session.run.return_value = Cursor()
+    native.session.side_effect = [first_session, abandoned_session]
+    driver = Neo4jDriver(native)
+    result = driver.execute("RETURN $x", {"x": 1})
+    first_session.run.assert_called_once_with("RETURN $x", {"x": 1})
+    first_session.close.assert_not_called()
+    assert result.single() == {"x": 1}
+    first_session.close.assert_called_once_with()
+    abandoned = driver.execute("RETURN 2")
+    driver.close()
+    driver.close()
+    native.close.assert_called_once_with()
+    abandoned_session.close.assert_called_once_with()
+    assert driver.closed
+    assert result.single() == {"x": 1}
+    with pytest.raises(CypherDriverError, match="closed"):
+        abandoned.single()
+    with pytest.raises(CypherDriverError, match="closed"):
+        driver.execute("RETURN 3")
+    with pytest.raises(CypherDriverError, match="closed"):
+        driver.transact(lambda tx: tx)
+    session.close.assert_not_called()
+
+
+@pytest.mark.parametrize("read_only", [False, True])
+def test_neo4j_driver_transact_single_attempt_and_escaped_tx(native_driver, read_only):
+    native, session, tx = native_driver
+    driver = Neo4jDriver(native, owns_driver=False)
+    transact = driver.read_transact if read_only else driver.transact
+    escaped, result = transact(lambda handle: (handle, handle.execute("RETURN 2")))
+    native.session.assert_called_once_with(
+        database="neo4j", default_access_mode=READ_ACCESS if read_only else WRITE_ACCESS
+    )
+    session.begin_transaction.assert_called_once_with()
+    tx.commit.assert_called_once_with()
+    tx.close.assert_called_once_with()
+    session.close.assert_called_once_with()
+    with pytest.raises(CypherDriverError, match="no longer active"):
+        escaped.execute("RETURN 2")
+    with pytest.raises(CypherDriverError, match="closed"):
+        result.single()
+    driver.close()
+    native.close.assert_not_called()
+
+
+@pytest.mark.parametrize("method", ["transact", "read_transact", "_run_read_stream"])
+def test_transact_preserves_primary_exception_when_rollback_and_close_fail(native_driver, method):
+    native, session, tx = native_driver
+    tx.rollback.side_effect = DriverError("disconnect")
+    tx.close.side_effect = DriverError("disconnect")
+    session.close.side_effect = DriverError("disconnect")
+    error = ValueError("boom")
+
+    def callback(handle):
+        raise error
+
+    with pytest.raises(ValueError) as caught:
+        getattr(Neo4jDriver(native), method)(callback)
+    assert caught.value is error
+    session.begin_transaction.assert_called_once_with()
+    tx.rollback.assert_called_once_with()
+    tx.close.assert_called_once_with()
+    session.close.assert_called_once_with()
+
+
+@pytest.mark.parametrize("error_type", [DriverError, Neo4jError])
+@pytest.mark.parametrize("failure", ["open", "submit", "tx_submit", "fetch", "commit"])
+def test_neo4j_driver_maps_session_open_submit_fetch_and_commit_errors(
+    native_driver, error_type, failure
+):
+    native, session, tx = native_driver
+    driver = Neo4jDriver(native)
+    error = error_type("lost")
+    if failure == "open":
+        native.session.side_effect = error
+    elif failure == "submit":
+        session.run.side_effect = error
+    elif failure == "tx_submit":
+        tx.run.side_effect = error
+    elif failure == "fetch":
+        session.run.side_effect = lambda *args: Cursor(error)
+    else:
+        tx.commit.side_effect = error
+    with pytest.raises(CypherDriverError, match="lost") as caught:
+        if failure in {"tx_submit", "commit"}:
+            driver.transact(lambda handle: handle.execute("RETURN 1").single())
+        else:
+            driver.execute("RETURN 1").single()
+    assert caught.value.__cause__ is error
+
+
+def test_neo4j_session_database_override_is_session_local(native_driver):
+    native, _, _ = native_driver
+    driver = Neo4jGraphDriver(Neo4jDriver(native))
+    with driver.session(database="analytics") as session:
+        assert session.run("RETURN $x", x=1).single() == {"x": 1}
+        assert session.execute_write(lambda tx: tx.run("RETURN 2").single()) == {"x": 2}
+    with driver.session() as session:
+        session.run("RETURN 1").consume()
+    assert [call.kwargs["database"] for call in native.session.call_args_list] == [
+        "analytics", "analytics", "neo4j",
+    ]
+
+
+def test_neo4j_session_execute_write_uses_single_native_tx_and_rolls_back(native_driver):
+    native, session, tx = native_driver
+    driver = Neo4jGraphDriver(Neo4jDriver(native))
+    escaped = []
+    error = RuntimeError("abort")
+
+    def work(tx_session, x, *, y):
+        escaped.append(tx_session)
+        tx_session.run("RETURN $x", x=x).consume()
+        tx_session.run("RETURN $y", y=y).consume()
+        raise error
+
+    with driver.session() as facade, pytest.raises(RuntimeError) as caught:
+        facade.execute_write(work, 1, y=2)
+    assert caught.value is error
+    session.begin_transaction.assert_called_once_with()
+    assert [call.args for call in tx.run.call_args_list] == [
+        ("RETURN $x", {"x": 1}), ("RETURN $y", {"y": 2}),
+    ]
+    session.run.assert_not_called()
+    tx.rollback.assert_called_once_with()
+    tx.commit.assert_not_called()
+    with pytest.raises(CypherDriverError, match="no longer active"):
+        escaped[0].run("RETURN 3")
+
+
+def test_legacy_open_driver_routes_through_connect_neo4j(monkeypatch, native_driver):
+    native, _, _ = native_driver
+    monkeypatch.setenv("NEO4J_URI", "bolt://example.test")
+    monkeypatch.setenv("NEO4J_USERNAME", "test")
+    monkeypatch.setenv("NEO4J_PASSWORD", "test")
+    factory = Mock(return_value=native)
+    monkeypatch.setattr("neo4j.GraphDatabase.driver", factory)
+    with open_driver() as driver:
+        assert isinstance(driver, Neo4jGraphDriver)
+        with driver.session(database="neo4j") as session:
+            assert session.run("RETURN 1").single() == {"x": 1}
+    factory.assert_called_once_with("bolt://example.test", auth=("test", "test"))
+    native.close.assert_called_once_with()
+    existing = Mock()
+    with open_driver(existing) as driver:
+        assert driver is existing
+    existing.close.assert_not_called()
