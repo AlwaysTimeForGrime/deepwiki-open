@@ -18,6 +18,27 @@ def typing_dir() -> Iterator[Path]:
         yield Path(directory)
 
 
+def test_neo4j_snapshot_boundary_narrows_objects(typing_dir: Path) -> None:
+    check_typing(
+        typing_dir,
+        """
+        from cerberus_bench.reflex.adapters.neo4j import Neo4jDriver, read_snapshot
+        from cerberus_bench.reflex.model.graph.records import PropertyValue, is_property_value
+
+        def store(value: PropertyValue) -> None: ...
+
+        def check(driver: Neo4jDriver, raw: object) -> None:
+            read_snapshot(driver)
+            if is_property_value(raw):
+                store(raw)
+        """,
+        (
+            ("read_snapshot(object())", "bad-argument-type"),
+            ("store(object())", "bad-argument-type"),
+        ),
+    )
+
+
 def test_scip_boundaries_reject_unnarrowed_objects(typing_dir: Path) -> None:
     check_typing(
         typing_dir,

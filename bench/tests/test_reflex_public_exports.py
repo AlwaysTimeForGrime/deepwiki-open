@@ -135,7 +135,7 @@ PACKAGE_EXPORTS = {
     "cerberus_bench.reflex.ports.scip": {"ScipDecoder", "ScipGenerator"},
     "cerberus_bench.reflex.adapters.neo4j": {
         "Neo4jDriver", "Neo4jGraphDriver", "Neo4jRecord", "Neo4jResult",
-        "Neo4jSession", "Neo4jTx", "connect_neo4j",
+        "Neo4jSession", "Neo4jTx", "connect_neo4j", "read_snapshot",
     },
     "cerberus_bench.reflex.adapters.relate": {
         "RelateDriver",
@@ -329,6 +329,7 @@ SUPPORTED_IMPORTS = {
     "cerberus_bench.reflex.adapters.neo4j.driver": {"Neo4jDriver"},
     "cerberus_bench.reflex.adapters.neo4j.record": {"Neo4jRecord"},
     "cerberus_bench.reflex.adapters.neo4j.result": {"Neo4jResult"},
+    "cerberus_bench.reflex.adapters.neo4j.snapshot": {"read_snapshot", "snapshot_reader"},
     "cerberus_bench.reflex.adapters.neo4j.tx": {"Neo4jTx"},
     "cerberus_bench.reflex.adapters.neo4j.session": {
         "Neo4jGraphDriver", "Neo4jSession", "connect_neo4j",
