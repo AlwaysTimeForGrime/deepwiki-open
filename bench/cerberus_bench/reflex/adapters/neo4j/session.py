@@ -16,11 +16,10 @@ from .driver import Neo4jDriver
 
 class Neo4jSession:
     def __init__(
-        self, executor: Neo4jDriver | CypherTx, driver: Neo4jDriver | None = None,
+        self, executor: Neo4jDriver | CypherTx,
         *, database: str | None = None,
     ) -> None:
         self._executor = executor
-        self._driver = driver
         self._database = database
         self._session: Session | None = None
         self._closed = False
@@ -29,13 +28,16 @@ class Neo4jSession:
         if self._closed:
             raise CypherDriverError("Neo4j session is closed")
 
+    def _session_for(self, driver: Neo4jDriver) -> Session:
+        if self._session is None:
+            self._session = driver._open_session(self._database)
+        return self._session
+
     def run(self, query: str, **params: object) -> CypherResult:
         self._check_open()
         if isinstance(self._executor, Neo4jDriver):
-            if self._session is None:
-                self._session = self._executor._open_session(self._database)
             return self._executor._run_autocommit(
-                self._session, query, params, close_on_read=False
+                self._session_for(self._executor), query, params, close_on_read=False
             )
         return self._executor.execute(query, params)
 
@@ -44,12 +46,13 @@ class Neo4jSession:
         *args: P.args, **kwargs: P.kwargs,
     ) -> T:
         self._check_open()
-        if self._driver is None:
-            return fn(self, *args, **kwargs)
-        return self._driver.transact(
-            lambda tx: fn(Neo4jSession(tx), *args, **kwargs),
-            database=self._database,
-        )
+        if isinstance(self._executor, Neo4jDriver):
+            # The same native session drains pending autocommit work before beginning.
+            return self._executor._run_session_callback(
+                self._session_for(self._executor),
+                lambda tx: fn(Neo4jSession(tx), *args, **kwargs),
+            )
+        return fn(self, *args, **kwargs)
 
     def close(self) -> None:
         self._closed = True
@@ -75,7 +78,7 @@ class Neo4jGraphDriver:
         self._driver = driver
 
     def session(self, *, database: str = "") -> Neo4jSession:
-        return Neo4jSession(self._driver, self._driver, database=database or None)
+        return Neo4jSession(self._driver, database=database or None)
 
     def execute(
         self, query: str, params: Mapping[str, object] | None = None

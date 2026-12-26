@@ -137,12 +137,12 @@ def test_graph_read_protocol_accepts_snapshot_reader(typing_dir: Path) -> None:
     check_typing(
         typing_dir,
         """
-        from cerberus_bench.reflex.adapters.relate.store import _SnapshotReader
+        from cerberus_bench.reflex.adapters.snapshot_reader import SnapshotReader
         from cerberus_bench.reflex.ports.pipeline.stage import GraphReadProtocol
 
         def accepts(reader: GraphReadProtocol) -> None: ...
 
-        def check(reader: _SnapshotReader) -> None:
+        def check(reader: SnapshotReader) -> None:
             accepts(reader)
         """,
         (("accepts(42)", "bad-argument-type"),),

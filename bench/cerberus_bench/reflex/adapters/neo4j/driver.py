@@ -9,7 +9,6 @@ from threading import Lock
 from typing import override
 
 from neo4j import READ_ACCESS, WRITE_ACCESS, Driver, GraphDatabase, Session, Transaction
-from neo4j.exceptions import DriverError, Neo4jError
 
 from ...ports.cypher.capabilities import CypherCapabilities
 from ...ports.cypher.dialect import CYPHER5
@@ -114,24 +113,28 @@ class Neo4jDriver(CypherDriver):
                 self._close_session(session)
             raise
 
-    def _run_tx[T](
-        self, access_mode: str, fn: Callable[[Transaction], T], *, database: str | None,
-    ) -> T:
+    @contextmanager
+    def _session_scope(self, access_mode: str, database: str | None) -> Generator[Session]:
         session = self._open_session(database, access_mode)
         with _close_after(lambda: self._close_session(session)):
-            tx = _native_call(session.begin_transaction)
-            with _close_after(tx.close):
-                try:
-                    result = fn(tx)
-                    _native_call(tx.commit)
-                except BaseException:
-                    with suppress(Exception):
-                        tx.rollback()
-                    raise
-                return result
+            yield session
 
-    def _run_callback[T](
-        self, fn: Callable[[CypherTx], T], access_mode: str, database: str | None,
+    def _run_tx[T](self, session: Session, fn: Callable[[Transaction], T]) -> T:
+        if not self._is_session_open(session):
+            raise CypherDriverError("Neo4j session is closed")
+        tx = _native_call(session.begin_transaction)
+        with _close_after(tx.close):
+            try:
+                result = fn(tx)
+                _native_call(tx.commit)
+            except BaseException:
+                with suppress(Exception):
+                    tx.rollback()
+                raise
+            return result
+
+    def _run_session_callback[T](
+        self, session: Session, fn: Callable[[CypherTx], T],
     ) -> T:
         def run(native: Transaction) -> T:
             tx = Neo4jTx(native)
@@ -140,23 +143,26 @@ class Neo4jDriver(CypherDriver):
             finally:
                 tx.invalidate()
 
-        return self._run_tx(access_mode, run, database=database)
+        return self._run_tx(session, run)
 
     @override
     def transact[T](
         self, fn: Callable[[CypherTx], T], *, database: str | None = None,
     ) -> T:
-        return self._run_callback(fn, WRITE_ACCESS, database)
+        with self._session_scope(WRITE_ACCESS, database) as session:
+            return self._run_session_callback(session, fn)
 
     def read_transact[T](
         self, fn: Callable[[CypherTx], T], *, database: str | None = None,
     ) -> T:
-        return self._run_callback(fn, READ_ACCESS, database)
+        with self._session_scope(READ_ACCESS, database) as session:
+            return self._run_session_callback(session, fn)
 
     def _run_read_stream[T](
         self, fn: Callable[[_RawTx], T], *, database: str | None = None,
     ) -> T:
-        return self._run_tx(READ_ACCESS, lambda tx: _native_call(fn, tx), database=database)
+        with self._session_scope(READ_ACCESS, database) as session:
+            return self._run_tx(session, lambda tx: _native_call(fn, tx))
 
     @override
     def close(self) -> None:
@@ -167,7 +173,7 @@ class Neo4jDriver(CypherDriver):
             sessions = self._open_sessions
             self._open_sessions = set()
         for session in sessions:
-            with suppress(DriverError, Neo4jError):
+            with suppress(Exception):
                 session.close()
         if self._owns_driver:
             _native_call(self._driver.close)

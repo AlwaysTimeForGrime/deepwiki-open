@@ -2,9 +2,9 @@ from collections.abc import Iterator, Mapping
 from unittest.mock import MagicMock, Mock
 
 import pytest
-from neo4j.exceptions import DriverError, Neo4jError
 from neo4j import READ_ACCESS, WRITE_ACCESS
-from neo4j.graph import Node, Path
+from neo4j.exceptions import DriverError, Neo4jError
+from neo4j.graph import Node, Path, Relationship
 from neo4j.spatial import CartesianPoint
 from neo4j.time import Date
 from neo4j.vector import Vector
@@ -36,7 +36,7 @@ class Cursor:
 
 @pytest.mark.parametrize("value", [
     Date(2026, 12, 25), CartesianPoint((1.0, 2.0)), Vector([1.0], "f32"),
-    Mock(spec=Node), Mock(spec=Path), object(),
+    Mock(spec=Node), Mock(spec=Relationship), Mock(spec=Path), object(),
 ])
 def test_neo4j_record_and_result_reject_nested_native_values(value):
     portable = {"ok": [1, "a", {"b": True, "raw": bytearray(b"x")}]}
@@ -152,6 +152,19 @@ def test_neo4j_driver_execute_lifecycle_and_abandoned_stream_cleanup(native_driv
     session.close.assert_not_called()
 
 
+def test_driver_close_releases_other_resources_if_abandoned_session_close_fails():
+    native, broken_session, other_session = Mock(), Mock(), Mock()
+    native.session.side_effect = [broken_session, other_session]
+    broken_session.close.side_effect = OSError("disconnect")
+    driver = Neo4jDriver(native)
+    driver.execute("RETURN 1")
+    driver.execute("RETURN 2")
+    driver.close()
+    broken_session.close.assert_called_once_with()
+    other_session.close.assert_called_once_with()
+    native.close.assert_called_once_with()
+
+
 @pytest.mark.parametrize("read_only", [False, True])
 def test_neo4j_driver_transact_single_attempt_and_escaped_tx(native_driver, read_only):
     native, session, tx = native_driver
@@ -228,8 +241,40 @@ def test_neo4j_session_database_override_is_session_local(native_driver):
     with driver.session() as session:
         session.run("RETURN 1").consume()
     assert [call.kwargs["database"] for call in native.session.call_args_list] == [
-        "analytics", "analytics", "neo4j",
+        "analytics", "neo4j",
     ]
+
+
+def test_neo4j_session_write_follows_pending_autocommit_on_same_native_session():
+    native, auto_session, other_session = Mock(), Mock(), Mock()
+    native.session.side_effect = [auto_session, other_session]
+    cursor = Cursor({"x": 1})
+    auto_session.run.return_value = cursor
+    tx = auto_session.begin_transaction.return_value
+
+    def begin():
+        # The native driver drains pending autocommit work at this boundary.
+        cursor.consume()
+        return tx
+
+    def run(query, params):
+        assert cursor.drains == 1
+        return Cursor({"x": 1})
+
+    auto_session.begin_transaction.side_effect = begin
+    tx.run.side_effect = run
+    other_session.begin_transaction.side_effect = AssertionError("opened a second session")
+    driver = Neo4jGraphDriver(Neo4jDriver(native))
+    with driver.session(database="analytics") as session:
+        session.run("CREATE (n:Example) RETURN 1 AS x")
+        assert cursor.reads == 0
+        result = session.execute_write(
+            lambda work: work.run("MATCH (n:Example) RETURN count(*) AS x").single()
+        )
+        assert result == {"x": 1}
+    native.session.assert_called_once_with(database="analytics", default_access_mode=WRITE_ACCESS)
+    auto_session.begin_transaction.assert_called_once_with()
+    other_session.begin_transaction.assert_not_called()
 
 
 def test_neo4j_session_execute_write_uses_single_native_tx_and_rolls_back(native_driver):
