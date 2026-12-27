@@ -57,7 +57,14 @@ interface RowMeta {
   i: number
   keys: string[]
   ids: number[]
-  cells: { j: number; text: string; nodeKey?: string; num?: number; dim?: boolean }[]
+  cells: {
+    j: number
+    text: string
+    nodeKey?: string
+    num?: number
+    dim?: boolean
+    clip?: boolean
+  }[]
 }
 
 export interface CypherDrawerDeps {
@@ -133,9 +140,11 @@ export function CypherDrawer(props: CypherDrawerProps) {
 
   // table columns: raw result columns plus derived type/file/line/
   // degree columns after each node-valued column, so `RETURN f`
-  // stops being a wall of identical names
+  // stops being a wall of identical names. File paths render relative
+  // to the common directory prefix of the result set.
   const tableMeta = useMemo(() => {
-    if (!results) return { cols: [] as TableCol[], rows: [] as RowMeta[] }
+    if (!results)
+      return { cols: [] as TableCol[], rows: [] as RowMeta[], pathPrefix: '' }
     const ncols = results.columns.length
     const isNodeCol = (j: number) => {
       let hits = 0
@@ -148,20 +157,59 @@ export function CypherDrawer(props: CypherDrawerProps) {
       }
       return total > 0 && hits / total > 0.5
     }
-    const cols: TableCol[] = []
-    for (let j = 0; j < ncols; j++) {
-      const name = results.columns[j]
-      cols.push({ label: name, src: j, kind: 'raw' })
-      if (!isNodeCol(j)) continue
-      for (const kind of ['type', 'file', 'line', 'degree'] as const) {
-        cols.push({ label: `${name}·${kind}`, src: j, kind })
+    const nodeColSet = new Set<number>()
+    for (let j = 0; j < ncols; j++) if (isNodeCol(j)) nodeColSet.add(j)
+    // a single returned node variable gets clean TYPE/FILE/… headers;
+    // multiple variables keep the `a·type` disambiguation
+    const singleVar = nodeColSet.size === 1
+    const locCache = new Map<number, { path?: string; line?: number }>()
+    const locForId = (id: number) => {
+      let l = locCache.get(id)
+      if (!l) {
+        const n = deps.byIndex.get(id)
+        l = n ? nodeLocation(n) : {}
+        locCache.set(id, l)
       }
+      return l
     }
     const nodeFor = (cell: unknown) => {
       const k = cellNodeKeys(cell)[0]
       if (!k) return undefined
       const idx = deps.nodeKeyToIndex.get(k)
       return idx === undefined ? undefined : { id: idx, n: deps.byIndex.get(idx) }
+    }
+    // longest common directory prefix across all node file paths
+    const paths: string[] = []
+    for (const row of results.rows) {
+      for (const j of nodeColSet) {
+        const hit = nodeFor(row[j])
+        const p = hit ? locForId(hit.id).path : undefined
+        if (p) paths.push(p)
+      }
+    }
+    let pathPrefix = ''
+    if (paths.length) {
+      let p = paths[0]
+      for (const q of paths.slice(1)) {
+        let i = 0
+        while (i < p.length && i < q.length && p[i] === q[i]) i++
+        p = p.slice(0, i)
+      }
+      const cut = p.lastIndexOf('/')
+      pathPrefix = cut >= 0 ? p.slice(0, cut + 1) : ''
+    }
+    const cols: TableCol[] = []
+    for (let j = 0; j < ncols; j++) {
+      const name = results.columns[j]
+      cols.push({ label: name, src: j, kind: 'raw' })
+      if (!nodeColSet.has(j)) continue
+      for (const kind of ['type', 'file', 'line', 'degree'] as const) {
+        cols.push({
+          label: singleVar ? kind.toUpperCase() : `${name}·${kind}`,
+          src: j,
+          kind,
+        })
+      }
     }
     const rows: RowMeta[] = results.rows.map((row, i) => {
       const keys = [...new Set(row.flatMap((cell) => cellNodeKeys(cell)))]
@@ -179,11 +227,17 @@ export function CypherDrawer(props: CypherDrawerProps) {
           }
           const hit = nodeFor(raw)
           if (!hit?.n) return { j: ci, text: '∅', dim: true }
-          const loc = nodeLocation(hit.n)
+          const loc = locForId(hit.id)
           if (c.kind === 'type')
             return { j: ci, text: hit.n.group || '—', dim: true }
-          if (c.kind === 'file')
-            return { j: ci, text: loc.path ?? '—', dim: true }
+          if (c.kind === 'file') {
+            const p = loc.path
+            const rel =
+              p && pathPrefix && p.startsWith(pathPrefix)
+                ? p.slice(pathPrefix.length)
+                : p
+            return { j: ci, text: rel ?? '—', dim: true, clip: true }
+          }
           if (c.kind === 'line')
             return {
               j: ci,
@@ -195,7 +249,7 @@ export function CypherDrawer(props: CypherDrawerProps) {
         }),
       }
     })
-    return { cols, rows }
+    return { cols, rows, pathPrefix }
   }, [results, deps])
 
   const rowMeta = tableMeta.rows
@@ -308,6 +362,22 @@ export function CypherDrawer(props: CypherDrawerProps) {
   function changeView(v: ResultView) {
     setView(v)
     setActiveView(v)
+  }
+
+  // `o` in table mode — jump to the row's file:line in the editor,
+  // same vscode:// link NodeInfo renders
+  function openRowInEditor(r: RowMeta) {
+    const k = r.keys[0]
+    if (!k) return
+    const idx = deps.nodeKeyToIndex.get(k)
+    const n = idx === undefined ? undefined : deps.byIndex.get(idx)
+    if (!n) return
+    const loc = nodeLocation(n)
+    if (!loc.path) return
+    window.open(
+      `vscode://file/${loc.path}${loc.line ? `:${loc.line}` : ''}`,
+      '_blank',
+    )
   }
 
   function focusNodeByKey(nodeKey: string) {
@@ -815,9 +885,11 @@ export function CypherDrawer(props: CypherDrawerProps) {
               id="ws-body"
               tabIndex={0}
               onKeyDown={(e) => {
-                if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                const down = e.key === 'ArrowDown' || e.key === 'j'
+                const up = e.key === 'ArrowUp' || e.key === 'k'
+                if (down || up) {
                   e.preventDefault()
-                  const d = e.key === 'ArrowDown' ? 1 : -1
+                  const d = down ? 1 : -1
                   setRowSel((s) => {
                     const next =
                       s < 0
@@ -830,6 +902,9 @@ export function CypherDrawer(props: CypherDrawerProps) {
                 } else if (e.key === 'Enter' && rowSel >= 0) {
                   const r = sortedMeta[rowSel]
                   if (r?.ids.length) focusNodeByKey(r.keys[0])
+                } else if (e.key === 'o' && rowSel >= 0) {
+                  const r = sortedMeta[rowSel]
+                  if (r) openRowInEditor(r)
                 } else if (e.key === 'Escape') {
                   setRowSel(-1)
                 }
@@ -896,7 +971,11 @@ export function CypherDrawer(props: CypherDrawerProps) {
                         {r.cells.map((cell) => (
                           <td
                             key={cell.j}
-                            className={cell.dim ? 'dim' : undefined}
+                            className={
+                              [cell.dim && 'dim', cell.clip && 'file']
+                                .filter(Boolean)
+                                .join(' ') || undefined
+                            }
                             title={cell.text}
                           >
                             {cell.nodeKey ? (

@@ -232,7 +232,21 @@
         margin: 8px 0 2px; font-weight: 600; opacity: 0.75;
       }
       #panel .chk { display: flex; align-items: center; gap: 6px; margin: 2px 0; }
-      #panel .chk input { margin: 0; flex: none; accent-color: var(--accent); }
+      #panel .chk input[type=checkbox] {
+        appearance: none; -webkit-appearance: none;
+        width: 13px; height: 13px; margin: 0; flex: none;
+        background: var(--bg-control); border: var(--border-subtle);
+        border-radius: 3px; cursor: pointer; position: relative;
+      }
+      #panel .chk input[type=checkbox]:checked {
+        background: var(--accent); border-color: var(--accent-line);
+      }
+      #panel .chk input[type=checkbox]:checked::after {
+        content: ''; position: absolute; left: 4px; top: 1px;
+        width: 4px; height: 8px;
+        border: solid var(--text-primary); border-width: 0 2px 2px 0;
+        transform: rotate(45deg);
+      }
       /* borderless hover-fill rows for phrase/perspective pickers —
          calmer than full-bordered buttons in a long column */
       #panel .phrase-btn {
@@ -443,6 +457,9 @@
       #ws-body tr.sel td:first-child { box-shadow: inset 2px 0 0 var(--accent); }
       #ws-body:focus { outline: none; }
       #ws-body td.dim { color: var(--text-secondary); }
+      /* left-clip file paths: rtl inline direction puts the ellipsis at
+         the start so the filename tail stays visible */
+      #ws-body td.file { direction: rtl; text-align: left; }
       #ws-body th.derived { color: var(--text-muted); font-style: italic; }
       #ws-body td .nk { color: var(--text-primary); cursor: pointer; }
       #ws-body td .nk:hover { color: var(--accent); text-decoration: underline; }
