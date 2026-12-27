@@ -313,6 +313,30 @@ export function CypherDrawer(props: CypherDrawerProps) {
         <span className="cy-stat">{sceneStatus()}</span>
         {results && <span className="cy-tel">{telText}</span>}
         <span className="cy-note-line">{noteText}</span>
+        <div
+          id="cy-views"
+          onClick={(e) => e.stopPropagation()}
+        >
+          {(['graph', 'table', 'json'] as const).map((v) => (
+            <button
+              key={v}
+              type="button"
+              className={view === v ? 'on' : ''}
+              onClick={() => setView(v)}
+            >
+              {v === 'graph' ? 'Graph' : v === 'table' ? 'Table' : 'JSON'}
+            </button>
+          ))}
+          {view === 'json' && results && (
+            <button
+              id="cy-copy"
+              type="button"
+              onClick={() => void copyJson()}
+            >
+              {copied ? 'copied ✓' : 'Copy JSON'}
+            </button>
+          )}
+        </div>
         <span className="cy-chevron">▸</span>
       </div>
       <div className="cy-body">
@@ -331,11 +355,17 @@ export function CypherDrawer(props: CypherDrawerProps) {
       </div>
       <textarea
         id="cy-query"
-        rows={2}
+        rows={1}
         spellCheck={false}
         placeholder="MATCH (n) RETURN n LIMIT 25"
         value={query}
-        onChange={(e) => setQuery(e.target.value)}
+        onChange={(e) => {
+          setQuery(e.target.value)
+          // auto-grow with content up to the CSS max-height
+          const el = e.target
+          el.style.height = 'auto'
+          el.style.height = `${Math.min(el.scrollHeight, 160)}px`
+        }}
         onKeyDown={(e) => {
           if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void runCypher()
         }}
@@ -368,7 +398,7 @@ export function CypherDrawer(props: CypherDrawerProps) {
           disabled={running}
           onClick={() => void runCypher()}
         >
-          Run <span className="kbd-hint">Ctrl↵</span>
+          Run
         </button>
         <select
           id="cy-history"
@@ -432,27 +462,6 @@ export function CypherDrawer(props: CypherDrawerProps) {
           </button>
         </div>
       )}
-      <div id="cy-views">
-        {(['graph', 'table', 'json'] as const).map((v) => (
-          <button
-            key={v}
-            type="button"
-            className={view === v ? 'on' : ''}
-            onClick={() => setView(v)}
-          >
-            {v === 'graph' ? 'Graph' : v === 'table' ? 'Table' : 'JSON'}
-          </button>
-        ))}
-        {view === 'json' && results && (
-          <button
-            id="cy-copy"
-            type="button"
-            onClick={() => void copyJson()}
-          >
-            {copied ? 'copied ✓' : 'Copy JSON'}
-          </button>
-        )}
-      </div>
       <div id="cy-results">
         {!results && <div className="cy-empty">run a query to see results</div>}
         {results && view === 'graph' && (

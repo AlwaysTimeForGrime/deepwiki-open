@@ -175,6 +175,14 @@
         backdrop-filter: blur(10px);
         font: 12px/1.5 system-ui, sans-serif;
         max-height: 46vh;
+        transition: max-height 0.18s ease, right 0.18s ease;
+      }
+      /* Table/JSON are inspection views — give the drawer real height
+         and let it span to the right edge (minimap yields via z-order) */
+      #cypher:has(.cy-wrap.view-table),
+      #cypher:has(.cy-wrap.view-json) {
+        max-height: 62vh;
+        right: 12px;
       }
       #cypher .cy-head {
         padding: 7px 12px; color: #8a93a3; font-weight: 600; font-size: 12px;
@@ -193,19 +201,19 @@
       }
       #cypher .cy-wrap.open .cy-chevron { transform: rotate(90deg); }
       #cy-views {
-        display: flex; gap: 2px; padding: 8px 12px 0; align-items: center;
-        flex: none;
+        display: flex; gap: 2px; align-items: center; flex: none;
+        margin-left: 10px;
       }
       #cy-views button {
         background: #14181f; color: #8a93a3; border: 1px solid #2a3242;
-        border-radius: 5px; font: 11px system-ui, sans-serif;
-        padding: 3px 12px; cursor: pointer;
+        border-radius: 5px; font: 10px system-ui, sans-serif;
+        padding: 2px 9px; cursor: pointer;
       }
       #cy-views button.on {
         background: #2c4a7c; color: #fff; border-color: #4a6fa5;
       }
       #cy-views button:hover:not(.on) { background: #1c2434; color: #cfd8e3; }
-      #cy-copy { margin-left: auto !important; }
+      #cy-copy { margin-left: 6px !important; }
       #cy-results .cy-empty {
         color: #6d7889; font-size: 12px; padding: 14px 4px; text-align: center;
       }
@@ -224,16 +232,13 @@
         border-radius: 5px; font: 12px monospace; padding: 3px 7px; min-width: 0;
       }
       #cy-query {
-        flex: none; min-height: 44px; max-height: 160px; margin: 6px 12px 0;
-        resize: vertical;
+        flex: none; height: 32px; min-height: 32px; max-height: 160px;
+        margin: 6px 12px 0; resize: vertical; box-sizing: border-box;
         background: #14181f; color: #e6ebf2; border: 1px solid #2a3242;
-        border-radius: 6px; font: 12px/1.5 monospace; padding: 7px 9px;
+        border-radius: 6px; font: 12px/1.5 monospace; padding: 5px 9px;
         tab-size: 2;
       }
       #cy-query:focus { border-color: #5a8fd6; outline: none; }
-      /* Table/JSON views need the vertical room — shrink the editor */
-      .cy-wrap.view-table #cy-query,
-      .cy-wrap.view-json #cy-query { min-height: 44px; height: 44px; }
       .cy-row { display: flex; gap: 6px; padding: 0 12px 8px; align-items: center; flex-wrap: wrap; }
       .cy-row select, .cy-row input {
         background: #14181f; color: #e6ebf2; border: 1px solid #2a3242;
@@ -250,9 +255,6 @@
       }
       #cypher button:hover { background: #243044; }
       #cypher button:disabled { opacity: 0.45; cursor: default; }
-      #cy-run .kbd-hint {
-        opacity: 0.55; font-size: 10px; font-family: system-ui, sans-serif;
-      }
       #cy-save-toggle.on { background: #2c4a7c; border-color: #4a6fa5; color: #fff; }
       #cy-run { background: #2c4a7c !important; border-color: #4a6fa5 !important; color: #fff !important; }
       #cy-results {
