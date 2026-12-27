@@ -26,9 +26,9 @@ import {
   toggleGroup,
   toggleRelType,
   viewer,
-} from './state'
-import { debugInfo } from './debugInfo'
-import { clearSnapshotCache, snapshotInfo } from './snapshotCache'
+} from '../core/state'
+import { debugInfo } from '../core/debugInfo'
+import { clearSnapshotCache, snapshotInfo } from '../data/snapshotCache'
 import {
   artifactId,
   GROUP_COLOR,
@@ -37,10 +37,10 @@ import {
   METRICS,
   N,
   RELTYPES,
-} from './graph'
-import { metricValue, nodeVisible } from './filters'
-import { inOutNeighbors, neighborText } from './nodeInfo'
-import { metricStats } from './viewGraph'
+} from '../data/graph'
+import { metricValue, nodeVisible } from '../data/filters'
+import { inOutNeighbors, neighborText } from '../data/nodeInfo'
+import { metricStats } from '../render/viewGraph'
 import {
   loadPhrases,
   loadPerspectives,
@@ -48,12 +48,12 @@ import {
   savePerspectives,
   type Perspective,
   type Phrase,
-} from './library'
-import { svcText } from './service'
-import { schemaSnapshot } from './schema'
-import { loadPrefs, savePrefs } from './prefs'
-import { snapshotPng } from './exporters'
-import type { CypherDrawerApi } from './cypher'
+} from '../data/library'
+import { svcText } from '../data/service'
+import { schemaSnapshot } from '../data/schema'
+import { loadPrefs, savePrefs } from '../core/prefs'
+import { snapshotPng } from '../data/exporters'
+import type { CypherDrawerApi } from '../data/cypher'
 
 export interface ViewerPanelApi {
   /** Apply a saved perspective (filters/style/phrases + scene reset). */

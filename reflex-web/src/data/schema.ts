@@ -4,7 +4,7 @@
  * analytics columns). Feeds the Schema panel and cypher autocomplete. */
 
 import { GROUPS, GROUP_COUNT, meta, RELTYPES } from './graph'
-import type { MetaNode } from './types'
+import type { MetaNode } from '../core/types'
 
 export interface SchemaLabel {
   name: string

@@ -9,7 +9,7 @@
  * path is try/catch-guarded: no IDB (private mode, old browser) or a
  * failed HEAD simply means a normal network load. */
 
-import type { GraphFile } from './types'
+import type { GraphFile } from '../core/types'
 
 const DB_NAME = 'reflex_web_cache'
 const STORE = 'snapshots'

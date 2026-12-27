@@ -27,10 +27,10 @@ import {
   setSvcPath,
   setViewer,
   viewer,
-} from './state'
-import { byIndex, GRAPH_BOUNDS, meta, nodeKeyToIndex } from './graph'
-import { debugInfo } from './debugInfo'
-import { adj, bfs, metricValue, rebuildAdj } from './filters'
+} from '../core/state'
+import { byIndex, GRAPH_BOUNDS, meta, nodeKeyToIndex } from '../data/graph'
+import { debugInfo } from '../core/debugInfo'
+import { adj, bfs, metricValue, rebuildAdj } from '../data/filters'
 import { buildViewGraph, edgeStyle, hullBorders, hullFills, hullPoints, rebuildHulls } from './viewGraph'
 
 const container = document.getElementById('graph') as HTMLDivElement

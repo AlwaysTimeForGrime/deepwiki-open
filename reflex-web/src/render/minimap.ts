@@ -1,8 +1,8 @@
 /* Minimap — GoF View. Bakes the static node field once to an offscreen
  * canvas, then each RAF draws only the camera viewport rect. */
 
-import { meta } from './graph'
-import { showMinimap, viewer } from './state'
+import { meta } from '../data/graph'
+import { showMinimap, viewer } from '../core/state'
 
 export function initMinimap() {
   const mm = document.getElementById('minimap') as HTMLCanvasElement | null

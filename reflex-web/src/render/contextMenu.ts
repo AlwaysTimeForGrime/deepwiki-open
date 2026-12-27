@@ -3,9 +3,9 @@
  * invert the orthographic view transform ourselves and take the nearest
  * visible node within a screen-space radius. */
 
-import { viewer } from './state'
-import { byIndex } from './graph'
-import { nodeVisible } from './filters'
+import { viewer } from '../core/state'
+import { byIndex } from '../data/graph'
+import { nodeVisible } from '../data/filters'
 import {
   expandNeighbors,
   findLocalPathTo,
@@ -13,7 +13,7 @@ import {
   sceneAction,
   selectPlain,
 } from './explore'
-import { setDrawerNote, selected } from './state'
+import { setDrawerNote, selected } from '../core/state'
 
 const container = document.getElementById('graph') as HTMLDivElement
 

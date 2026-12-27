@@ -6,22 +6,22 @@
 
 import { useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
 
-import { byIndex, deg } from './graph'
-import { getSnapshot, subscribe } from './state'
+import { byIndex, deg } from '../data/graph'
+import { getSnapshot, subscribe } from '../core/state'
 import {
   inOutNeighbors,
   nodeInfo,
   nodeLocation,
   neighborText,
   type NeighborRef,
-} from './nodeInfo'
+} from '../data/nodeInfo'
 import {
   currentPathIds,
   expandNeighbors,
   focusNode,
   frameSelection,
   sceneAction,
-} from './explore'
+} from '../render/explore'
 
 const NB_CAP = 15
 

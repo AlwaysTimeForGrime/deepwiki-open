@@ -6,7 +6,7 @@
  * never touches the DOM or canvas. `svcState`/`svcErr` are live
  * bindings: importers always read the current values. */
 
-import { setSvcInfo, type SvcState } from './state'
+import { setSvcInfo, type SvcState } from '../core/state'
 
 export const SVC = '/svc'
 const SVC_TIMEOUT_MS = 2500

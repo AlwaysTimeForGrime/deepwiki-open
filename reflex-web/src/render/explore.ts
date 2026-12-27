@@ -11,9 +11,9 @@ import type {
   OverlayPoint,
 } from '@lodge-labs/gpu-graph'
 
-import { resolveServicePath } from './query-identity'
-import { nodeIdsForKeys } from './cypher'
-import { nodeInfo } from './nodeInfo'
+import { resolveServicePath } from '../data/query-identity'
+import { nodeIdsForKeys } from '../data/cypher'
+import { nodeInfo } from '../data/nodeInfo'
 import {
   cohort,
   cohortClear,
@@ -29,9 +29,9 @@ import {
   setSvcPath,
   svcPath,
   viewer,
-} from './state'
-import { byIndex, GRAPH_BOUNDS, nodeKeyToIndex, RELTYPES } from './graph'
-import { adj, bfs, nodeVisible } from './filters'
+} from '../core/state'
+import { byIndex, GRAPH_BOUNDS, nodeKeyToIndex, RELTYPES } from '../data/graph'
+import { adj, bfs, nodeVisible } from '../data/filters'
 import { pushOverlay, rebuild, sceneEdgesFrom } from './renderer'
 import {
   describeErr,
@@ -39,7 +39,7 @@ import {
   ServiceStatusError,
   svcState,
   type QueryServiceClient,
-} from './service'
+} from '../data/service'
 
 const tip = document.getElementById('tip') as HTMLDivElement
 const container = document.getElementById('graph') as HTMLDivElement

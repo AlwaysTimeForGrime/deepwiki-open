@@ -9,9 +9,9 @@ import {
   isolateScene,
   scene,
   showShelf,
-} from './state'
+} from '../core/state'
 import { byIndex, deg, HUB_DEG, islandX, meta } from './graph'
-import type { MetaEdge } from './types'
+import type { MetaEdge } from '../core/types'
 
 export function metricValue(i: number, key: string): number | null {
   const v = byIndex.get(i)?.[key]

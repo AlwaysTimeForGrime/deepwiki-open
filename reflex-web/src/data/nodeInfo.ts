@@ -3,7 +3,7 @@
 
 import { byIndex, meta, METRICS, shorten } from './graph'
 import { adj, edgeVisible } from './filters'
-import type { MetaNode } from './types'
+import type { MetaNode } from '../core/types'
 
 export function nodeInfo(id: number, compact = false): string {
   const n = byIndex.get(id)

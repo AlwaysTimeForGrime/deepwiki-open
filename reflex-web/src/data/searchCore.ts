@@ -4,7 +4,7 @@
 
 import { GROUPS, meta, shorten } from './graph'
 import { nodeVisible } from './filters'
-import type { MetaNode } from './types'
+import type { MetaNode } from '../core/types'
 
 export interface SearchPred {
   group?: string

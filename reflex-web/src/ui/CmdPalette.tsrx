@@ -5,14 +5,14 @@
 
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 
-import type { CypherDrawerApi } from './cypher'
+import type { CypherDrawerApi } from '../data/cypher'
 import {
   loadPhrases,
   loadPerspectives,
   PRESET_QUERIES,
   type Perspective,
   type Phrase,
-} from './library'
+} from '../data/library'
 import {
   PRESET_NAMES,
   SCENE_BTNS,

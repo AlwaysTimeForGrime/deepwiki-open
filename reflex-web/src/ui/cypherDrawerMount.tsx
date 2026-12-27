@@ -9,7 +9,7 @@ import {
   type CypherDrawerDeps,
   type CypherDrawerProps,
 } from './CypherDrawer.tsrx'
-import type { CypherDrawerApi } from './cypher'
+import type { CypherDrawerApi } from '../data/cypher'
 
 export function mountCypherDrawer(
   container: HTMLElement,

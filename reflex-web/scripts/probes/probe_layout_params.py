@@ -7,7 +7,7 @@ cerberus_bench.reflex.layout.
 
 Run with the bench venv (has relate + igraph):
 
-    ../bench/.venv/Scripts/python scripts/probe_layout_params.py \
+    ../bench/.venv/Scripts/python scripts/probes/probe_layout_params.py \
         --snapshot ../bench/data/relate/reflex-self-layout.rl
 """
 

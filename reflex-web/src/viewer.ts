@@ -11,14 +11,14 @@ import {
   matchesBinaryGraph,
   N,
   nodeKeyToIndex,
-} from './graph'
-import { nodeVisible } from './filters'
+} from './data/graph'
+import { nodeVisible } from './data/filters'
 import {
   createQueryService,
   describeErr,
   ServiceQueryError,
   svcState,
-} from './service'
+} from './data/service'
 import {
   clearAllTransient,
   expandNeighbors,
@@ -32,34 +32,34 @@ import {
   selectNode,
   spotlightIds,
   toggleCohortMany,
-} from './explore'
+} from './render/explore'
 import {
   applyView,
   initRenderer,
   pushOverlay,
   rebuild,
   sceneEdgesFrom,
-} from './renderer'
-import { initMinimap } from './minimap'
-import { mountCypherDrawer } from './cypherDrawerMount'
+} from './render/renderer'
+import { initMinimap } from './render/minimap'
+import { mountCypherDrawer } from './ui/cypherDrawerMount'
 import {
   mountCmdPalette,
   mountHelpModal,
   mountNodeInfo,
   mountSearchBar,
-} from './islandMounts'
-import { initContextMenu } from './contextMenu'
-import { loadPrefs, savePrefs } from './prefs'
-import { mountPanel } from './panelMount'
-import type { CypherDrawerApi } from './cypher'
+} from './ui/islandMounts'
+import { initContextMenu } from './render/contextMenu'
+import { loadPrefs, savePrefs } from './core/prefs'
+import { mountPanel } from './ui/panelMount'
+import type { CypherDrawerApi } from './data/cypher'
 import {
   applyLink,
   decodeLink,
   scheduleWrite,
-} from './deepLink'
-import type { ViewerPanelApi } from './ViewerPanel.tsrx'
-import { debugInfo } from './debugInfo'
-import { scene, subscribe, viewer } from './state'
+} from './data/deepLink'
+import type { ViewerPanelApi } from './ui/ViewerPanel.tsrx'
+import { debugInfo } from './core/debugInfo'
+import { scene, subscribe, viewer } from './core/state'
 
 const t0 = performance.now()
 await loadGraph()

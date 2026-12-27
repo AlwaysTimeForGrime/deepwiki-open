@@ -13,7 +13,7 @@ owned by `reflex-analyzers` / the service. Keep the UI replaceable.
 - deck.gl + vendored `vendor/gpu-graph` (rebuild with `npm run build`
   in `vendor/gpu-graph` after editing its `src/`; `dist/` is
   gitignored but required by `tsconfig.app.json` paths).
-- `.tsrx` components + shared store in `src/state.ts`. Zero new
+- `.tsrx` components + shared store in `src/core/state.ts`. Zero new
   runtime dependencies — native Web APIs only (localStorage,
   IndexedDB, Blob downloads, ResizeObserver).
 - Verify: `npm run typecheck` (`tsrx-tsc --noEmit -p tsconfig.app.json`)
@@ -36,8 +36,8 @@ owned by `reflex-analyzers` / the service. Keep the UI replaceable.
 ## Layout rules
 
 - Three equal full-viewport workspace views — `Graph | Table | JSON` —
-  driven by the single `activeView` binding in `state.ts` and the
-  `#cy-views` switcher in `CypherDrawer.tsrx`. Never reintroduce a
+  driven by the single `activeView` binding in `core/state.ts` and the
+  `#cy-views` switcher in `ui/CypherDrawer.tsrx`. Never reintroduce a
   permanent bottom-drawer results pane; the drawer is the query
   console only.
 - `body.ws-data` hides `#graph`/`#minimap`/`#tip`; `#workspace`
@@ -47,16 +47,35 @@ owned by `reflex-analyzers` / the service. Keep the UI replaceable.
 - Table: `border-collapse: separate` is REQUIRED — `collapse` breaks
   sticky-`th` compositing and rows bleed through the header.
 - Suspend WebGL when `activeView !== 'graph'` via
-  `viewer.setSuspended()` (renderer skips layer pushes + glow rAF);
-  re-apply on viewer rebuild (`renderer.ts`). deck.gl draws on demand —
+  `viewer.setSuspended()` (render/renderer.ts skips layer pushes +
+  glow rAF); re-apply on viewer rebuild. deck.gl draws on demand —
   never assume a rAF loop is running.
 
 ## State & persistence
 
-- `localStorage` (`src/ls.ts`, keys under `reflex.*`): cypher history
-  (50, deduped), saved queries, UI prefs (`src/prefs.ts`).
-- IndexedDB (`src/snapshotCache.ts`, db `reflex_web_cache`): graph
+- `localStorage` (`src/core/ls.ts`, keys under `reflex.*`): cypher
+  history (50, deduped), saved queries, UI prefs (`src/core/prefs.ts`).
+- IndexedDB (`src/data/snapshotCache.ts`, db `reflex_web_cache`): graph
   snapshots keyed by artifact id, HEAD-validated freshness, write-behind.
-- Shareable state lives in `location.hash` (`#v1=`, `src/deepLink.ts`)
+- Shareable state lives in `location.hash` (`#v1=`, `src/data/deepLink.ts`)
   via `setLinkQueryView` — every view/scene/query change must keep it
   updated; boot restores through `applyLink` + `drawerApi`.
+
+## Source layout
+
+- `src/viewer.ts` — entry point (`index.html` loads `/src/viewer.ts`);
+  wires services, panels, and the WebGL viewer.
+- `src/core/` — leaf state/types (`state.ts`, `scene.ts`, `types.ts`,
+  `ls.ts`, `prefs.ts`, `debugInfo.ts`); imports nothing above it.
+- `src/data/` — graph model, filters, service/cypher/schema/search,
+  persistence (`graph.ts`, `filters.ts`, `service.ts`, `cypher.ts`,
+  `snapshotCache.ts`, `deepLink.ts`, `exporters.ts`, …).
+- `src/render/` — view-graph build, deck.gl renderer, exploration
+  actions, minimap, context menu (`viewGraph.ts`, `renderer.ts`,
+  `explore.ts`, `minimap.ts`, `contextMenu.ts`).
+- `src/ui/` — `.tsrx` components and their `*Mount.tsx` helpers.
+- Imports only point downward (`ui → render → data → core`) — keep it
+  that way; a lower layer importing upward is a layering violation.
+- `scripts/` — `export_graph.py`/`export_ggraph.mjs`/`graph_service.py`
+  pipeline, `probes/` layout research, `dev/` screenshot/CDP helpers,
+  `query-identity.test.mjs`.

@@ -9,8 +9,8 @@ import {
   DEFAULT_HIDDEN_GROUPS,
   DEFAULT_HIDDEN_RELS,
   setFilterState,
-} from './state'
-import type { GraphFile, MetaNode } from './types'
+} from '../core/state'
+import type { GraphFile, MetaNode } from '../core/types'
 
 export let base: StaticGraph
 export let meta: GraphFile

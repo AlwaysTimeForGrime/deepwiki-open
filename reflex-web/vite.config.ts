@@ -1,5 +1,6 @@
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
+import { configDefaults } from 'vitest/config'
 import tsrxReact from '@tsrx/vite-plugin-react'
 import { fileURLToPath } from 'node:url'
 
@@ -51,4 +52,8 @@ export default defineConfig({
   ],
   server: { port: 5199, strictPort: true, cors: false, proxy: serviceProxy },
   preview: { port: 5198, strictPort: true, cors: false, proxy: serviceProxy },
+  test: {
+    // scripts/*.test.mjs are node:test files, not vitest suites
+    exclude: [...configDefaults.exclude, 'scripts/**'],
+  },
 })

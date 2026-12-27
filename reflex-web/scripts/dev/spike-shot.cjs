@@ -3,7 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 const WS = 'ws://localhost:9222/devtools/page/346B4AA7A7D8EDBE04A010EC190084A3';
-const out = process.argv[2] || path.join(__dirname, 'shots', 'spike.png');
+const out = process.argv[2] || path.join(__dirname, '..', '..', 'shots', 'spike.png');
 const doReload = process.argv[3] !== 'noreload';
 
 const ws = new WebSocket(WS);

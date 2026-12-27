@@ -11,14 +11,14 @@ import type {
   StaticGraph,
 } from '@lodge-labs/gpu-graph'
 
-import { base, byIndex, deg, degK, islandX, meta, N, PAIR_REL } from './graph'
+import { base, byIndex, deg, degK, islandX, meta, N, PAIR_REL } from '../data/graph'
 import {
   adj,
   edgeVisible,
   metricValue,
   nodeVisible,
-} from './filters'
-import { filters, showHulls } from './state'
+} from '../data/filters'
+import { filters, showHulls } from '../core/state'
 
 /* ---------------- per-relType edge colors ---------------- */
 

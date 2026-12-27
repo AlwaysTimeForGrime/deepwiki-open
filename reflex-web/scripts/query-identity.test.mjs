@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { resolveServicePath } from '../src/query-identity.ts'
+import { resolveServicePath } from '../src/data/query-identity.ts'
 
 test('resolve service identities to dense indices in both endpoint positions', () => {
   const dense = new Map([['z', 2], ['a', 0], ['b', 1]])

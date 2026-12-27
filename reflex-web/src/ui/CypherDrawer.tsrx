@@ -10,15 +10,15 @@ import { createPortal } from 'react-dom'
 
 import type { GpuGraph } from '@lodge-labs/gpu-graph'
 
-import { lsGetMigrated, lsSet } from './ls'
-import type { SceneStore, SceneMode } from './scene'
+import { lsGetMigrated, lsSet } from '../core/ls'
+import type { SceneStore, SceneMode } from '../core/scene'
 import {
   getSnapshot,
   sceneStatus,
   setActiveView,
   setDrawerNote,
   subscribe,
-} from './state'
+} from '../core/state'
 import {
   cellInfo,
   cellNodeKeys,
@@ -37,16 +37,16 @@ import {
   type QueryErrorLike,
   type ResultView,
   type SavedQuery,
-} from './cypher'
-import { scheduleWrite, setLinkQueryView } from './deepLink'
-import { focusNode, sceneAction } from './explore'
-import { adj } from './filters'
-import { byIndex } from './graph'
-import { nodeLocation } from './nodeInfo'
-import { exportResultsCsv, exportResultsJson } from './exporters'
-import { loadPrefs, savePrefs } from './prefs'
-import { schemaSnapshot } from './schema'
-import type { MetaNode } from './types'
+} from '../data/cypher'
+import { scheduleWrite, setLinkQueryView } from '../data/deepLink'
+import { focusNode, sceneAction } from '../render/explore'
+import { adj } from '../data/filters'
+import { byIndex } from '../data/graph'
+import { nodeLocation } from '../data/nodeInfo'
+import { exportResultsCsv, exportResultsJson } from '../data/exporters'
+import { loadPrefs, savePrefs } from '../core/prefs'
+import { schemaSnapshot } from '../data/schema'
+import type { MetaNode } from '../core/types'
 
 type TableColKind = 'raw' | 'type' | 'file' | 'line' | 'degree'
 interface TableCol {

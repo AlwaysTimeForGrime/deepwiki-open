@@ -2,7 +2,7 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
-const dir = path.join(__dirname, 'shots');
+const dir = path.join(__dirname, '..', '..', 'shots');
 fs.mkdirSync(dir, { recursive: true });
 http.createServer((req, res) => {
   res.setHeader('Access-Control-Allow-Origin', '*');

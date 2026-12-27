@@ -1,7 +1,7 @@
 /* Zero-dependency exports — query results (JSON/CSV) and a PNG snapshot
  * of the live WebGL canvas. Native Blob/URL APIs only. */
 
-import { setDrawerNote, viewer } from './state'
+import { setDrawerNote, viewer } from '../core/state'
 import { deepParseJson, type CypherResponse } from './cypher'
 
 function stamp(): string {

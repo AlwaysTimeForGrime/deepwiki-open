@@ -1,8 +1,8 @@
 /* Cypher workbench — pure helpers shared by the CypherDrawer.tsrx
  * component and the imperative explore controller. No DOM, no store. */
 
-import type { SceneMode } from './scene'
-import type { MetaNode } from './types'
+import type { SceneMode } from '../core/scene'
+import type { MetaNode } from '../core/types'
 
 export interface QueryErrorLike extends Error {
   status: number

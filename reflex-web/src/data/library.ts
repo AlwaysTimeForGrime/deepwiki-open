@@ -3,7 +3,7 @@
  * localStorage. Shared by ViewerPanel, the Ctrl+K palette, and the
  * search chips so all three see the same data. */
 
-import { lsGetMigrated, lsSet } from './ls'
+import { lsGetMigrated, lsSet } from '../core/ls'
 
 export interface Phrase {
   id: string

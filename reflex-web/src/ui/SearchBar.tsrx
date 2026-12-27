@@ -5,15 +5,15 @@
 
 import { useState } from 'react'
 
-import { byIndex, nodeKeyToIndex } from './graph'
-import { nodeVisible } from './filters'
-import { pushOverlay } from './renderer'
-import { selectNode } from './explore'
-import { viewer } from './state'
-import { svcState, type QueryServiceClient } from './service'
-import { parseQuery, searchNodes, searchSuggestions } from './searchCore'
-import { loadPhrases } from './library'
-import type { CypherDrawerApi } from './cypher'
+import { byIndex, nodeKeyToIndex } from '../data/graph'
+import { nodeVisible } from '../data/filters'
+import { pushOverlay } from '../render/renderer'
+import { selectNode } from '../render/explore'
+import { viewer } from '../core/state'
+import { svcState, type QueryServiceClient } from '../data/service'
+import { parseQuery, searchNodes, searchSuggestions } from '../data/searchCore'
+import { loadPhrases } from '../data/library'
+import type { CypherDrawerApi } from '../data/cypher'
 
 export interface SearchBarProps {
   svc: QueryServiceClient
