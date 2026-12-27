@@ -9,6 +9,7 @@ import type { CypherDrawerApi } from './cypher'
 import {
   loadPhrases,
   loadPerspectives,
+  PRESET_QUERIES,
   type Perspective,
   type Phrase,
 } from './library'
@@ -43,6 +44,18 @@ export function CmdPalette(props: CmdPaletteProps) {
   const commands = useMemo<Command[]>(() => {
     if (!open) return []
     const out: Command[] = []
+    for (const p of PRESET_QUERIES) {
+      out.push({
+        id: `query:${p.id}`,
+        group: 'query',
+        label: p.label,
+        hint: 'preset · run cypher',
+        run: () => {
+          props.drawerApi.applyEntry({ query: p.query, params: {} })
+          void props.drawerApi.run()
+        },
+      })
+    }
     for (const p of loadPhrases() as Phrase[]) {
       out.push({
         id: `phrase:${p.id}`,

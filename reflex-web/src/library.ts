@@ -76,6 +76,84 @@ export const DEFAULT_PHRASES: Phrase[] = [
   },
 ]
 
+/* Built-in one-click queries for the Ctrl+K palette — no $params, run
+ * immediately. Unlike DEFAULT_PHRASES (user-editable templates) these
+ * are fixed presets; every query below was verified against the live
+ * service (prop names: name/path/line_number/pagerank; IMPORTS is
+ * File->File, DECLARES is Class->member). */
+export interface PresetQuery {
+  id: string
+  label: string
+  query: string
+}
+
+export const PRESET_QUERIES: PresetQuery[] = [
+  {
+    id: 'top-functions',
+    label: 'Top functions by pagerank',
+    query:
+      'MATCH (f:Function) RETURN f ORDER BY f.pagerank DESC LIMIT 50',
+  },
+  {
+    id: 'top-classes',
+    label: 'Top classes by pagerank',
+    query:
+      'MATCH (c:Class) RETURN c ORDER BY c.pagerank DESC LIMIT 50',
+  },
+  {
+    id: 'call-graph',
+    label: 'Call graph (Function CALLS)',
+    query: 'MATCH (a:Function)-[:CALLS]->(b) RETURN a, b LIMIT 200',
+  },
+  {
+    id: 'file-imports',
+    label: 'File import graph',
+    query: 'MATCH (a:File)-[:IMPORTS]->(b:File) RETURN a, b LIMIT 200',
+  },
+  {
+    id: 'class-members',
+    label: 'Class members (DECLARES)',
+    query: 'MATCH (c:Class)-[:DECLARES]->(m) RETURN c, m LIMIT 200',
+  },
+  {
+    id: 'inheritance',
+    label: 'Class inheritance',
+    query: 'MATCH (c:Class)-[:INHERITS]->(b) RETURN c, b LIMIT 100',
+  },
+  {
+    id: 'external-calls',
+    label: 'External calls',
+    query:
+      'MATCH (f)-[:CALLS_EXTERNAL]->(e:ExternalFunction) RETURN f, e LIMIT 100',
+  },
+  {
+    id: 'exceptions',
+    label: 'Exceptions raised',
+    query: 'MATCH (f:Function)-[:RAISES]->(e) RETURN f, e LIMIT 100',
+  },
+  {
+    id: 'repo-files',
+    label: 'Repository file tree',
+    query:
+      'MATCH (r:Repository)-[:CONTAINS]->(f:File) RETURN r, f LIMIT 100',
+  },
+  {
+    id: 'files',
+    label: 'All files (A–Z)',
+    query: 'MATCH (f:File) RETURN f ORDER BY f.path LIMIT 100',
+  },
+  {
+    id: 'variables',
+    label: 'Variables',
+    query: 'MATCH (v:Variable) RETURN v LIMIT 100',
+  },
+  {
+    id: 'repositories',
+    label: 'Repositories',
+    query: 'MATCH (r:Repository) RETURN r',
+  },
+]
+
 export function loadPhrases(): Phrase[] {
   return (
     lsGetMigrated<Phrase[] | null>(LS.phrases, LS_LEGACY.phrases, null) ??
