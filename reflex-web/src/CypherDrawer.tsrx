@@ -39,6 +39,7 @@ import {
   type SavedQuery,
 } from './cypher'
 import { scheduleWrite, setLinkQueryView } from './deepLink'
+import { sceneAction } from './explore'
 import { exportResultsCsv, exportResultsJson } from './exporters'
 import { loadPrefs, savePrefs } from './prefs'
 import { schemaSnapshot } from './schema'
@@ -443,6 +444,19 @@ export function CypherDrawer(props: CypherDrawerProps) {
           {sceneStatus()}
         </span>
         {results && <span className="cy-tel">{telText}</span>}
+        {deps.scene.hidden.size > 0 && (
+          <button
+            id="cy-unhide"
+            type="button"
+            title="unhide all hidden nodes"
+            onClick={(e) => {
+              e.stopPropagation()
+              sceneAction('unhide')
+            }}
+          >
+            unhide {deps.scene.hidden.size}
+          </button>
+        )}
         <span className="cy-note-line">{noteText}</span>
         <div
           id="cy-views"
@@ -659,14 +673,11 @@ export function CypherDrawer(props: CypherDrawerProps) {
           </button>
         </div>
       )}
-      <div id="cy-results">
-        {!results && <div className="cy-empty">run a query to see results</div>}
-        {results && (
-          <div className="cy-empty">
-            applied to the scene — Table for rows, JSON for the raw payload
-          </div>
-        )}
-      </div>
+      {!results && (
+        <div id="cy-results">
+          <div className="cy-empty">run a query to see results</div>
+        </div>
+      )}
       </div>
       {view !== 'graph' &&
         wsMount &&

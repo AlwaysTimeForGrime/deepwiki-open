@@ -115,11 +115,11 @@ const PRESETS: Record<string, () => void> = {
 }
 
 export const SCENE_BTNS: [string, string, string][] = [
-  ['sc-pin', 'pin', 'pin selected (survives Replace)'],
   ['sc-hide', 'hide', 'hide selected from view + scene'],
+  ['sc-unhide', 'unhide', 'unhide all hidden nodes'],
+  ['sc-pin', 'pin', 'pin selected (survives Replace)'],
   ['sc-clear', 'clear', 'clear scene + highlight'],
   ['sc-undo', 'undo', 'undo last scene change'],
-  ['sc-unhide', 'unhide', 'unhide all hidden nodes'],
   ['sc-frame', 'frame', 'frame camera on scene'],
 ]
 
@@ -463,7 +463,7 @@ export function ViewerPanel(props: ViewerPanelProps) {
         }
         onClick={() => void props.expandNeighbors()}
       >
-        Expand neighbors
+        expand neighbors
         {selNeighbors !== null ? ` (${selVisible})` : ''}
       </button>
 
@@ -753,7 +753,7 @@ export function ViewerPanel(props: ViewerPanelProps) {
         >
           {sceneStatus()}
         </div>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '3px' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '3px' }}>
           @for (const [id, label, title] of SCENE_BTNS; key id) {
             <button
               id={id}
@@ -763,7 +763,9 @@ export function ViewerPanel(props: ViewerPanelProps) {
               style={{ padding: '3px 9px', cursor: 'pointer' }}
               onClick={() => props.sceneAction(id.slice(3))}
             >
-              {label}
+              {id === 'sc-unhide' && scene.hidden.size > 0
+                ? `unhide (${scene.hidden.size})`
+                : label}
             </button>
           }
         </div>
@@ -809,18 +811,7 @@ export function ViewerPanel(props: ViewerPanelProps) {
         @for (const p of phrases; key p.id) {
           <button
             type="button"
-            style={{
-              display: 'block',
-              width: '100%',
-              textAlign: 'left',
-              margin: '2px 0',
-              padding: '3px 7px',
-              cursor: 'pointer',
-              background: 'var(--bg-control)',
-              color: 'var(--text-primary)',
-              border: '1px solid var(--line-strong)',
-              borderRadius: '4px',
-            }}
+            className="phrase-btn"
             onClick={() => loadPhrase(p)}
           >
             {p.label}
@@ -868,17 +859,9 @@ export function ViewerPanel(props: ViewerPanelProps) {
           <div style={{ display: 'flex', gap: '3px', alignItems: 'center', margin: '2px 0' }}>
             <button
               type="button"
+              className="phrase-btn"
+              style={{ flex: '1', minWidth: '0' }}
               title={`artifact ${p.artifactId?.slice(0, 12) ?? '?'} — applies style + phrases, resets scene`}
-              style={{
-                flex: '1',
-                textAlign: 'left',
-                padding: '2px 7px',
-                cursor: 'pointer',
-                background: 'var(--bg-control)',
-                color: 'var(--text-primary)',
-                border: '1px solid var(--line-strong)',
-                borderRadius: '4px',
-              }}
               onClick={() => applyPerspective(p)}
             >
               {p.name}
