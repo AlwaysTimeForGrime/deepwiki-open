@@ -236,6 +236,22 @@ export function ViewerPanel(props: ViewerPanelProps) {
 
   const { rebuild } = props
 
+  // Slider drags fire onChange per pixel; rebuild once the drag settles.
+  const rebuildTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  useEffect(
+    () => () => {
+      if (rebuildTimer.current) clearTimeout(rebuildTimer.current)
+    },
+    [],
+  )
+  function queueRebuild() {
+    if (rebuildTimer.current) clearTimeout(rebuildTimer.current)
+    rebuildTimer.current = setTimeout(() => {
+      rebuildTimer.current = null
+      rebuild()
+    }, 60)
+  }
+
   function loadPhrase(p: Phrase) {
     props.drawerApi.applyEntry({
       query: p.query,
@@ -541,7 +557,7 @@ export function ViewerPanel(props: ViewerPanelProps) {
                   onChange={(e) => {
                     const v = Number(e.target.value)
                     setRange([Math.min(v, range[1]), Math.max(v, range[1])])
-                    rebuild()
+                    queueRebuild()
                   }}
                 />
                 <input
@@ -554,7 +570,7 @@ export function ViewerPanel(props: ViewerPanelProps) {
                   onChange={(e) => {
                     const v = Number(e.target.value)
                     setRange([Math.min(range[0], v), Math.max(range[0], v)])
-                    rebuild()
+                    queueRebuild()
                   }}
                 />
                 <div className="hist">

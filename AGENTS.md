@@ -26,11 +26,10 @@ progressive disclosure. The TOC table above lists those top-level routers.
 
 ## Repository hosting
 
-Azure DevOps (`origin`) is the authoritative repository host. GitHub (`personal`)
-is a read-only mirror. Create pull requests, merge changes, and perform other
-repository writes through Azure DevOps only; never push branches or open or
-merge pull requests on GitHub.
-
+Azure DevOps (`origin`) is the authoritative repository host. GitHub
+(`github-mirror`) accepts branch pushes as a writable mirror. Create pull
+requests, merge changes, and perform other repository writes through Azure
+DevOps; do not open or merge pull requests on GitHub unless explicitly asked.
 
 Attn all agents, the following tools are made available to you when working
 in this repository. Make sure you are certain which tools need non-interactive
@@ -52,6 +51,7 @@ The following CLI tools are installed in this environment (note: repo-level conf
 
 - **Codemap MCP:** Use its repository-intelligence tools when they help with a task; they are optional navigation aids, not required startup steps. See [the agent workflow](docs/workflow/agent-workflow.myst.md#1-orient-before-editing) for when to use them and how to verify their results.
 - **Codemap task context:** For `prep`/`finalize` dependency snapshots (`_AGENTCTX_<uuid>/`), use `scripts/codemap_ctx.py` per [codemap-task-context](.agents/skills/codemap-task-context/SKILL.md).
+
 ### Agent Execution Rules
 
 - **Verify config files first:** Check for `Taskfile.yml`, `hk.pkl`, `tach.toml`, or `.cz.toml` before invoking workflow targets; fall back to direct commands if unconfigured.
@@ -75,7 +75,7 @@ Cerberus is a Python monorepo of four independent uv projects that share a repos
 ### Project Structure
 
 | Project | Directory | Purpose | Python |
-|---------|-----------|---------|--------|
+| --------- | ----------- | --------- | -------- |
 | `cerberus-api` | `api/` | Backend API - smart code analysis and AI-powered documentation generation | 3.14 |
 | `cerberus-bench` | `bench/` | Reusable evaluation bench for codebase intelligence research | 3.14 |
 | `cerberus-inference` | `inference/` | Client for local inference endpoints (rerank, tokenize) | 3.11 (`<3.12`) |
@@ -107,6 +107,7 @@ uv add --project api <package>
 ```
 
 Or use the VS Code tasks defined in `cerberus.code-workspace`:
+
 - `uv sync api` / `uv sync bench` / `uv sync inference` / `uv sync guardian`
 - `uv sync all` (syncs all four)
 
@@ -115,6 +116,7 @@ Or use the VS Code tasks defined in `cerberus.code-workspace`:
 Moonrepo is configured in `.moon/workspace.yml` and tracks all projects: `root`, `docs`, `api`, `bench`, `inference`, `guardian`.
 
 Run moon tasks from the repo root:
+
 ```powershell
 moon run api:tests
 moon run bench:tests
