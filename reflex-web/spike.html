@@ -163,38 +163,13 @@
     <div id="graph"></div>
     <div id="panel"></div>
     <div id="hud">loading…</div>
-    <div id="scene-badge"></div>
+    <div id="scene-badge-mount"></div>
     <div id="tip"></div>
-    <div id="info"></div>
-    <input id="search" placeholder="search: label:x  group:Function  path:src/  calls" autocomplete="off" />
-    <div id="suggest"></div>
+    <div id="info-mount"></div>
+    <div id="search-mount"></div>
     <label id="statstoggle"><input type="checkbox" /> stats</label>
     <canvas id="minimap" width="180" height="120"></canvas>
-    <div id="cypher">
-      <div class="cy-head">cypher<span class="cy-stat" id="cy-stat"></span></div>
-      <div id="cy-params"></div>
-      <textarea id="cy-query" spellcheck="false" placeholder="MATCH (n) RETURN n LIMIT 25"></textarea>
-      <div class="cy-row">
-        <select id="cy-mode" title="what Run does to the scene">
-          <option value="replace">Replace scene</option>
-          <option value="add">Add to scene</option>
-          <option value="intersect">Intersect</option>
-          <option value="subtract">Subtract</option>
-          <option value="highlight">Highlight only</option>
-          <option value="off">Off (table only)</option>
-        </select>
-        <button id="cy-run" type="button">Run</button>
-        <select id="cy-history" title="query history"><option value="">history…</option></select>
-        <input id="cy-savename" placeholder="save as" />
-        <button id="cy-save" type="button">Save</button>
-      </div>
-      <div id="cy-row2">
-        <select id="cy-saved" title="saved queries"><option value="">saved…</option></select>
-        <button id="cy-delete" type="button">Delete</button>
-        <span id="cy-note"></span>
-      </div>
-      <div id="cy-results"></div>
-    </div>
+    <div id="cypher"></div>
     <script type="module" src="/src/spike.ts"></script>
   </body>
 </html>

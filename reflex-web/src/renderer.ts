@@ -33,7 +33,6 @@ import { buildViewGraph, edgeStyle, hullBorders, hullFills, hullPoints, rebuildH
 
 const container = document.getElementById('graph') as HTMLDivElement
 const hud = document.getElementById('hud') as HTMLDivElement
-const info = document.getElementById('info') as HTMLDivElement
 
 export interface RendererDeps {
   onNodeHover: (node: GpuGraphNodeEvent | null) => void
@@ -120,8 +119,6 @@ export function applyView() {
   setSvcPath(undefined)
   deps.clearAllTransient()
   ;(window as unknown as { __viewer?: GpuGraph }).__viewer = v // debug hook
-  info.textContent = ''
-  info.style.display = 'none'
   // #panel is a fixed 280px overlay at left:8px — keep fitted bounds clear of it
   v.fitBounds(GRAPH_BOUNDS, { insets: { left: 296 } })
   v.setSpotlight(deps.spotlightIds()) // restore scene/selection focus

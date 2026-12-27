@@ -108,6 +108,15 @@ export function setExpansion(
   expansion = value
 }
 
+/* ---- drawer status note (#cy-note) — last writer wins, shared by the
+ * cypher drawer and the expand-neighbors controller ---- */
+
+export let drawerNote = ''
+export function setDrawerNote(note: string) {
+  drawerNote = note
+  bump()
+}
+
 /* ---- renderer ---- */
 
 export let viewer: GpuGraph | null = null
@@ -147,6 +156,7 @@ export interface StoreSnapshot {
   sceneVersion: number
   svcState: SvcState
   svcErr: string
+  drawerNote: string
 }
 
 type Listener = () => void
@@ -179,6 +189,7 @@ function buildSnapshot(): StoreSnapshot {
     sceneVersion,
     svcState: svcInfo.state,
     svcErr: svcInfo.err,
+    drawerNote,
   }
 }
 

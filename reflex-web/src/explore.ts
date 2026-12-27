@@ -12,7 +12,8 @@ import type {
 } from '@lodge-labs/gpu-graph'
 
 import { resolveServicePath } from './query-identity'
-import { nodeIdsForKeys } from './cypherDrawer'
+import { nodeIdsForKeys } from './cypher'
+import { nodeInfo } from './nodeInfo'
 import {
   cohort,
   cohortClear,
@@ -21,6 +22,7 @@ import {
   pathEnd,
   scene,
   selected,
+  setDrawerNote,
   setExpansion,
   setPathEnd,
   setSelected,
@@ -28,7 +30,7 @@ import {
   svcPath,
   viewer,
 } from './state'
-import { byIndex, meta, METRICS, nodeKeyToIndex, RELTYPES, shorten } from './graph'
+import { byIndex, nodeKeyToIndex, RELTYPES } from './graph'
 import { adj, bfs, nodeVisible } from './filters'
 import { pushOverlay, rebuild, sceneEdgesFrom } from './renderer'
 import {
@@ -40,8 +42,6 @@ import {
 } from './service'
 
 const tip = document.getElementById('tip') as HTMLDivElement
-const info = document.getElementById('info') as HTMLDivElement
-const cyNote = document.getElementById('cy-note') as HTMLSpanElement
 const container = document.getElementById('graph') as HTMLDivElement
 
 export interface ExploreDeps {
@@ -98,31 +98,6 @@ export function clearExpansion() {
 }
 
 /* ---- node info / hover ---- */
-
-function nodeInfo(id: number): string {
-  const n = byIndex.get(id)
-  if (!n) return `#${id}`
-  // rawLabel is a 3-line blob: "Label name\nC:/abs/path:line\nmetric=… …" —
-  // take the head + location lines only (path root stripped), then append
-  // our own rounded metrics so nothing prints twice
-  const lines = (n.rawLabel ?? n.label).split('\n')
-  const head = shorten(lines[0] ?? n.label)
-  const loc = shorten(lines[1] ?? n.path ?? '')
-  const METRIC_SET = new Set(METRICS)
-  const metrics = Object.entries(n)
-    .filter(
-      ([k, v]) =>
-        typeof v === 'number' &&
-        !['x', 'y', 'size'].includes(k) &&
-        METRIC_SET.has(k),
-    )
-    .map(([k, v]) => {
-      const num = v as number
-      return `${k}=${Number.isInteger(num) ? num : Number(num.toPrecision(4))}`
-    })
-    .join(' ')
-  return [head, loc, metrics].filter(Boolean).join('\n')
-}
 
 export function showTip(node: GpuGraphNodeEvent | null) {
   window.clearTimeout(hoverTimer)
@@ -270,7 +245,9 @@ export async function expandNeighbors() {
       scene.mode = mode
       pushOverlay()
       viewer?.setSpotlight(spotlightIds())
-      cyNote.textContent = `expanded ${allNodes.size} nodes · ${allEdges.length} edges`
+      setDrawerNote(
+        `expanded ${allNodes.size} nodes · ${allEdges.length} edges`,
+      )
     } catch (e) {
       if (gen === expansionGen) {
         if (
@@ -281,10 +258,11 @@ export async function expandNeighbors() {
           )
         )
           deps.svc.fail(e)
-        cyNote.textContent =
+        setDrawerNote(
           e instanceof ServiceQueryError
             ? `${e.code ?? 'error'}: ${e.message}`
-            : describeErr(e)
+            : describeErr(e),
+        )
       }
     }
     return
@@ -368,11 +346,6 @@ export function toggleCohortMany(ids: number[]) {
   } else {
     viewer?.setSpotlight([...cohort])
   }
-  info.textContent =
-    cohort.size > 0
-      ? `${cohort.size} nodes in cohort\n${[...cohort].map((id) => `#${id}`).join(' ')}`
-      : ''
-  info.style.display = cohort.size > 0 ? 'block' : 'none'
   pushOverlay()
 }
 
@@ -389,8 +362,6 @@ export function clearSelection() {
   clearExpansion()
   viewer?.setSpotlight(null)
   viewer?.setOverlay(null)
-  info.textContent = ''
-  info.style.display = 'none'
 }
 
 export function selectNode(id: number) {
@@ -408,27 +379,6 @@ export function selectNode(id: number) {
   }
   clearExpansion()
   viewer?.setSpotlight(spotlightIds())
-  // adj lists can hold parallel-edge duplicates — count distinct neighbors
-  const nb = new Set(adj.get(selected!) ?? []).size
-  // adj respects display filters — count unfiltered neighbors too so a
-  // filtered-out leaf doesn't read as "0 neighbors"
-  const seen = new Set<number>()
-  for (const e of meta.edges) {
-    const s = Number(e.source)
-    const t = Number(e.target)
-    if (s === selected) seen.add(t)
-    else if (t === selected) seen.add(s)
-  }
-  const total = seen.size
-  const nbText =
-    nb === total
-      ? `${nb} neighbors`
-      : `${nb} visible / ${total} neighbors (${total - nb} hidden by filters)`
-  info.textContent =
-    `selected #${selected}${pathEnd !== null ? ` → #${pathEnd}` : ''}\n` +
-    `${nbText}\n` +
-    nodeInfo(selected!)
-  info.style.display = 'block'
   pushOverlay()
 }
 

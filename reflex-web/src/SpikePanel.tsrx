@@ -37,7 +37,7 @@ import { metricValue, nodeVisible } from './filters'
 import { metricStats } from './viewGraph'
 import { lsGet, lsSet } from './ls'
 import { svcText } from './service'
-import type { CypherDrawerApi } from './cypherDrawer'
+import type { CypherDrawerApi } from './cypher'
 
 export interface SpikePanelProps {
   rebuild: () => void

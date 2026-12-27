@@ -1,0 +1,411 @@
+/* Cypher drawer + results table — the query workbench half of the
+ * Bloom-parity UI, as a React component. Owns query state, $param
+ * inputs, apply-mode, history/saved queries, the results table, and
+ * POST /cypher execution. Canvas-side behavior is injected through
+ * CypherDrawerDeps; the imperative api (applyEntry/run) is exposed via
+ * apiRef for phrase/perspective callers. */
+
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+
+import type { GpuGraph } from '@lodge-labs/gpu-graph'
+
+import { lsGet, lsSet } from './ls'
+import type { SceneStore, SceneMode } from './scene'
+import { getSnapshot, sceneStatus, setDrawerNote, subscribe } from './state'
+import {
+  cellInfo,
+  cellNodeKeys,
+  LS,
+  nodeIdsForKeys,
+  SCENE_MODES,
+  type CypherDrawerApi,
+  type CypherResponse,
+  type EdgeWire,
+  type HistoryEntry,
+  type QueryErrorLike,
+  type SavedQuery,
+} from './cypher'
+import type { MetaNode } from './types'
+
+export interface CypherDrawerDeps {
+  scene: SceneStore
+  nodeKeyToIndex: Map<string, number>
+  byIndex: Map<number, MetaNode>
+  getViewer: () => GpuGraph | null
+  isNodeVisible: (id: number) => boolean
+  selectNode: (id: number) => void
+  svcPost: <T>(path: string, body: object, timeoutMs?: number) => Promise<T>
+  getSvcState: () => 'checking' | 'ok' | 'down'
+  svcFail: (e: unknown) => void
+  isQueryError: (e: unknown) => e is QueryErrorLike
+  describeErr: (e: unknown) => string
+  onSceneEdges: (keys: EdgeWire[]) => void
+  pushOverlay: () => void
+  spotlightIds: () => number[] | null
+  toggleCohortMany: (ids: number[]) => void
+}
+
+export interface CypherDrawerProps {
+  deps: CypherDrawerDeps
+  apiRef: { current: CypherDrawerApi | null }
+}
+
+const PARAM_RE = /\$([A-Za-z_]\w*)/g
+
+export function CypherDrawer(props: CypherDrawerProps) {
+  const snap = useSyncExternalStore(subscribe, getSnapshot)
+  const { deps } = props
+
+  const [query, setQuery] = useState('')
+  const [params, setParams] = useState<Record<string, string>>({})
+  const [mode, setMode] = useState<SceneMode>('replace')
+  const [running, setRunning] = useState(false)
+  const [results, setResults] = useState<CypherResponse | null>(null)
+  const [history, setHistory] = useState<HistoryEntry[]>(() =>
+    lsGet<HistoryEntry[]>(LS.history, []),
+  )
+  const [saved, setSaved] = useState<SavedQuery[]>(() =>
+    lsGet<SavedQuery[]>(LS.saved, []),
+  )
+  const [saveName, setSaveName] = useState('')
+  const [histSel, setHistSel] = useState('')
+  const [savedSel, setSavedSel] = useState('')
+
+  const paramNames = useMemo(() => {
+    const names = new Set<string>()
+    for (const m of query.matchAll(PARAM_RE)) names.add(m[1])
+    return [...names]
+  }, [query])
+
+  const rowMeta = useMemo(() => {
+    if (!results) return []
+    return results.rows.map((row, i) => {
+      const keys = [...new Set(row.flatMap((cell) => cellNodeKeys(cell)))]
+      return {
+        i,
+        keys,
+        ids: nodeIdsForKeys(keys, deps.nodeKeyToIndex),
+        cells: row.map((cell, j) => ({
+          j,
+          ...cellInfo(cell, deps.nodeKeyToIndex, deps.byIndex),
+        })),
+      }
+    })
+  }, [results, deps])
+
+  function setParam(name: string, value: string) {
+    setParams((p) => ({ ...p, [name]: value }))
+  }
+
+  function collectParams(): Record<string, unknown> {
+    const out: Record<string, unknown> = {}
+    for (const [name, raw0] of Object.entries(params)) {
+      const raw = raw0.trim()
+      if (!raw) continue
+      try {
+        out[name] = JSON.parse(raw)
+      } catch {
+        out[name] = raw
+      }
+    }
+    return out
+  }
+
+  function focusNodeByKey(nodeKey: string) {
+    const id = deps.nodeKeyToIndex.get(nodeKey)
+    if (id === undefined || !deps.isNodeVisible(id)) return
+    const n = deps.byIndex.get(id)
+    const viewer = deps.getViewer()
+    if (!n || !viewer) return
+    viewer.setView({
+      x: n.x,
+      y: n.y,
+      zoom: Math.max(viewer.stats().zoom, 8),
+    })
+    deps.selectNode(id)
+  }
+
+  function applyEntry(entry: {
+    query: string
+    params: Record<string, unknown>
+  }) {
+    setQuery(entry.query)
+    setParams(
+      Object.fromEntries(
+        Object.entries(entry.params).map(([k, v]) => [k, String(v)]),
+      ),
+    )
+  }
+
+  function pushHistory(queryText: string, p: Record<string, unknown>) {
+    setHistory((h) => {
+      const next = h.filter((e) => e.query !== queryText)
+      next.unshift({ query: queryText, params: p, ts: Date.now() })
+      const trimmed = next.slice(0, 50)
+      lsSet(LS.history, trimmed)
+      return trimmed
+    })
+  }
+
+  async function runCypher() {
+    const queryText = query.trim()
+    if (!queryText || deps.getSvcState() !== 'ok') return
+    setRunning(true)
+    setDrawerNote('running…')
+    const p = collectParams()
+    try {
+      const j = await deps.svcPost<CypherResponse>('/cypher', {
+        query: queryText,
+        params: p,
+        limit: 500,
+      })
+      // replacing the table can drop a hovered row without mouseleave —
+      // restore the scene/selection spotlight before repainting
+      deps.getViewer()?.setSpotlight(deps.spotlightIds())
+      setResults(j)
+      deps.onSceneEdges(j.edgeKeys)
+      deps.scene.mode = mode
+      deps.scene.apply(nodeIdsForKeys(j.nodeKeys, deps.nodeKeyToIndex))
+      pushHistory(queryText, p)
+      deps.pushOverlay()
+      deps.getViewer()?.setSpotlight(deps.spotlightIds())
+      const trunc = j.truncatedBy ? ` · truncated (${j.truncatedBy})` : ''
+      setDrawerNote(
+        `${j.nodeKeys.length} nodes · ${j.edgeKeys.length} edges · ` +
+          `${j.elapsedMs.toFixed(0)}ms${trunc}`,
+      )
+    } catch (e) {
+      if (deps.isQueryError(e) && e.status === 503) {
+        setDrawerNote('cypher unavailable on service')
+      } else {
+        // 4xx query errors don't mark the service down; 409 mismatch and
+        // transport/5xx failures do (svcFail filters the rest)
+        if (
+          !(deps.isQueryError(e) && e.status < 500 && e.status !== 409)
+        )
+          deps.svcFail(e)
+        setDrawerNote(
+          deps.isQueryError(e)
+            ? `${e.code ?? 'error'}: ${e.message}`
+            : deps.describeErr(e),
+        )
+      }
+    } finally {
+      setRunning(false)
+    }
+  }
+
+  const runRef = useRef(runCypher)
+  runRef.current = runCypher
+  const applyRef = useRef(applyEntry)
+  applyRef.current = applyEntry
+
+  useEffect(() => {
+    props.apiRef.current = {
+      applyEntry: (entry) => applyRef.current(entry),
+      run: () => runRef.current(),
+    }
+    return () => {
+      props.apiRef.current = null
+    }
+  }, [props.apiRef])
+
+  function saveQuery() {
+    const name = saveName.trim() || query.trim().slice(0, 40)
+    if (!name || !query.trim()) return
+    setSaved((s) => {
+      const next = s.filter((q) => q.name !== name)
+      next.unshift({ name, query, params: collectParams() })
+      const trimmed = next.slice(0, 50)
+      lsSet(LS.saved, trimmed)
+      return trimmed
+    })
+    setSaveName('')
+  }
+
+  function deleteSaved() {
+    const i = Number(savedSel)
+    setSaved((s) => {
+      if (!Number.isInteger(i) || !s[i]) return s
+      const next = [...s]
+      next.splice(i, 1)
+      lsSet(LS.saved, next)
+      return next
+    })
+    setSavedSel('')
+  }
+
+  return (
+    <>
+      <div className="cy-head">
+        cypher<span className="cy-stat" id="cy-stat">{sceneStatus()}</span>
+      </div>
+      <div id="cy-params">
+        {paramNames.map((name) => (
+          <label key={name}>
+            {'$' + name + ' '}
+            <input
+              data-param={name}
+              placeholder={name}
+              value={params[name] ?? ''}
+              onChange={(e) => setParam(name, e.target.value)}
+            />
+          </label>
+        ))}
+      </div>
+      <textarea
+        id="cy-query"
+        spellCheck={false}
+        placeholder="MATCH (n) RETURN n LIMIT 25"
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void runCypher()
+        }}
+      />
+      <div className="cy-row">
+        <select
+          id="cy-mode"
+          title="what Run does to the scene"
+          value={mode}
+          onChange={(e) => {
+            const m = e.target.value as SceneMode
+            setMode(m)
+            deps.scene.mode = m
+          }}
+        >
+          {SCENE_MODES.map((m) => (
+            <option key={m.value} value={m.value}>
+              {m.label}
+            </option>
+          ))}
+        </select>
+        <button
+          id="cy-run"
+          type="button"
+          title={snap.svcState === 'ok' ? undefined : 'query service not ready'}
+          disabled={running}
+          onClick={() => void runCypher()}
+        >
+          Run
+        </button>
+        <select
+          id="cy-history"
+          title="query history"
+          value={histSel}
+          onChange={(e) => {
+            const v = e.target.value
+            setHistSel(v)
+            const entry = history[Number(v)]
+            if (entry) applyEntry(entry)
+          }}
+        >
+          <option value="">history…</option>
+          {history.map((h, i) => (
+            <option key={h.ts} value={String(i)}>
+              {new Date(h.ts).toLocaleTimeString() + ' ' + h.query.slice(0, 42)}
+            </option>
+          ))}
+        </select>
+        <input
+          id="cy-savename"
+          placeholder="save as"
+          value={saveName}
+          onChange={(e) => setSaveName(e.target.value)}
+        />
+        <button id="cy-save" type="button" onClick={saveQuery}>
+          Save
+        </button>
+      </div>
+      <div id="cy-row2">
+        <select
+          id="cy-saved"
+          title="saved queries"
+          value={savedSel}
+          onChange={(e) => {
+            const v = e.target.value
+            setSavedSel(v)
+            const q = saved[Number(v)]
+            if (q) applyEntry(q)
+          }}
+        >
+          <option value="">saved…</option>
+          {saved.map((q, i) => (
+            <option key={q.name} value={String(i)}>
+              {q.name}
+            </option>
+          ))}
+        </select>
+        <button id="cy-delete" type="button" onClick={deleteSaved}>
+          Delete
+        </button>
+        <span id="cy-note">{snap.drawerNote}</span>
+      </div>
+      <div id="cy-results">
+        {results && results.columns.length > 0 && (
+          <table>
+            <thead>
+              <tr>
+                {results.columns.map((c) => (
+                  <th key={c}>{c}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {rowMeta.map((r) => (
+                <tr
+                  key={r.i}
+                  style={r.ids.length ? { cursor: 'pointer' } : undefined}
+                  title={
+                    r.ids.length
+                      ? 'hover to spotlight · click to focus · shift+click cohort'
+                      : undefined
+                  }
+                  onMouseEnter={() => {
+                    if (r.ids.length) deps.getViewer()?.setSpotlight(r.ids)
+                  }}
+                  onMouseLeave={() => {
+                    if (r.ids.length)
+                      deps.getViewer()?.setSpotlight(deps.spotlightIds())
+                  }}
+                  onClick={(e) => {
+                    if (!r.ids.length) return
+                    if (e.shiftKey) {
+                      deps.toggleCohortMany(r.ids)
+                      return
+                    }
+                    focusNodeByKey(r.keys[0])
+                  }}
+                >
+                  {r.cells.map((cell) => (
+                    <td key={cell.j}>
+                      {cell.nodeKey ? (
+                        <span
+                          className="nk"
+                          title={cell.nodeKey}
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            const idx = deps.nodeKeyToIndex.get(cell.nodeKey!)
+                            if (e.shiftKey && idx !== undefined) {
+                              deps.toggleCohortMany([idx])
+                              return
+                            }
+                            focusNodeByKey(cell.nodeKey!)
+                          }}
+                        >
+                          {cell.text}
+                        </span>
+                      ) : (
+                        cell.text
+                      )}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+    </>
+  )
+}

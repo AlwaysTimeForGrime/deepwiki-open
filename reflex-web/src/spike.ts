@@ -40,12 +40,16 @@ import {
   rebuild,
   sceneEdgesFrom,
 } from './renderer'
-import { initSearch } from './search'
 import { initMinimap } from './minimap'
-import { initCypherDrawer, type CypherDrawerApi } from './cypherDrawer'
+import { mountCypherDrawer } from './cypherDrawerMount'
+import {
+  mountNodeInfo,
+  mountSceneBadge,
+  mountSearchBar,
+} from './islandMounts'
 import { mountSpikePanel } from './spikePanelMount'
+import type { CypherDrawerApi } from './cypher'
 import { scene, viewer } from './state'
-import './chrome' // side effect: #cy-stat + #scene-badge store sync
 
 const hud = document.getElementById('hud') as HTMLDivElement
 const statsToggle = document.querySelector<HTMLInputElement>('#statstoggle input')
@@ -82,26 +86,41 @@ initRenderer({
   pathBetween,
 })
 
-const drawerApi: CypherDrawerApi = initCypherDrawer({
-  scene,
-  nodeKeyToIndex,
-  byIndex,
-  getViewer: () => viewer,
-  isNodeVisible: nodeVisible,
-  selectNode,
-  svcPost: svc.post,
-  getSvcState: () => svcState,
-  svcFail: svc.fail,
-  isQueryError: (e): e is ServiceQueryError => e instanceof ServiceQueryError,
-  describeErr,
-  onSceneEdges: sceneEdgesFrom,
-  pushOverlay,
-  spotlightIds,
-  toggleCohortMany,
-})
+const { apiRef: drawerApiRef } = mountCypherDrawer(
+  document.getElementById('cypher') as HTMLElement,
+  {
+    scene,
+    nodeKeyToIndex,
+    byIndex,
+    getViewer: () => viewer,
+    isNodeVisible: nodeVisible,
+    selectNode,
+    svcPost: svc.post,
+    getSvcState: () => svcState,
+    svcFail: svc.fail,
+    isQueryError: (e): e is ServiceQueryError => e instanceof ServiceQueryError,
+    describeErr,
+    onSceneEdges: sceneEdgesFrom,
+    pushOverlay,
+    spotlightIds,
+    toggleCohortMany,
+  },
+)
 
-initSearch({ svc })
+// phrases/perspectives call the drawer before React's effect has
+// necessarily populated apiRef — delegate through a stable facade
+const drawerApi: CypherDrawerApi = {
+  applyEntry: (entry) => drawerApiRef.current?.applyEntry(entry),
+  run: () => drawerApiRef.current?.run() ?? Promise.resolve(),
+}
+
 initMinimap()
+
+mountNodeInfo(document.getElementById('info-mount') as HTMLElement)
+mountSceneBadge(document.getElementById('scene-badge-mount') as HTMLElement)
+mountSearchBar(document.getElementById('search-mount') as HTMLElement, {
+  svc,
+})
 
 const panelEl = document.getElementById('panel') as HTMLDivElement
 mountSpikePanel(panelEl, {
