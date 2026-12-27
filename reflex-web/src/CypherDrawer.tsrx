@@ -72,6 +72,9 @@ export function CypherDrawer(props: CypherDrawerProps) {
   const [histSel, setHistSel] = useState('')
   const [savedSel, setSavedSel] = useState('')
   const [open, setOpen] = useState(false)
+  const [view, setView] = useState<'graph' | 'table' | 'json'>('graph')
+  const [sort, setSort] = useState<{ col: number; dir: 1 | -1 } | null>(null)
+  const [copied, setCopied] = useState(false)
 
   const paramNames = useMemo(() => {
     const names = new Set<string>()
@@ -94,6 +97,53 @@ export function CypherDrawer(props: CypherDrawerProps) {
       }
     })
   }, [results, deps])
+
+  // new result set → drop the column sort
+  useEffect(() => setSort(null), [results])
+
+  const sortedMeta = useMemo(() => {
+    if (!sort || !results) return rowMeta
+    const rawCell = (r: (typeof rowMeta)[number]) => results.rows[r.i]?.[sort.col]
+    const val = (cell: unknown): string | number => {
+      if (typeof cell === 'number') return cell
+      if (typeof cell === 'string') {
+        const t = cell.trim()
+        const n = Number(t)
+        return t !== '' && !Number.isNaN(n) ? n : cell
+      }
+      return cellInfo(cell, deps.nodeKeyToIndex, deps.byIndex).text
+    }
+    return [...rowMeta].sort((a, b) => {
+      const va = val(rawCell(a))
+      const vb = val(rawCell(b))
+      const c =
+        typeof va === 'number' && typeof vb === 'number'
+          ? va - vb
+          : String(va).localeCompare(String(vb))
+      return c * sort.dir
+    })
+  }, [rowMeta, sort, results, deps])
+
+  function toggleSort(col: number) {
+    setSort((s) =>
+      s?.col !== col
+        ? { col, dir: 1 }
+        : s.dir === 1
+          ? { col, dir: -1 }
+          : null,
+    )
+  }
+
+  async function copyJson() {
+    if (!results) return
+    try {
+      await navigator.clipboard.writeText(JSON.stringify(results, null, 2))
+    } catch {
+      // clipboard unavailable (insecure context) — still flash feedback
+    }
+    setCopied(true)
+    window.setTimeout(() => setCopied(false), 1200)
+  }
 
   function setParam(name: string, value: string) {
     setParams((p) => ({ ...p, [name]: value }))
@@ -244,8 +294,14 @@ export function CypherDrawer(props: CypherDrawerProps) {
       <div className="cy-head" onClick={() => setOpen((o) => !o)}>
         cypher
         <span className="cy-stat">{sceneStatus()}</span>
+        {results && (
+          <span className="cy-tel">
+            {results.nodeKeys.length} nodes · {results.edgeKeys.length}{' '}
+            edges · {results.elapsedMs.toFixed(0)}ms
+          </span>
+        )}
         <span className="cy-note-line">{snap.drawerNote}</span>
-        <span className="cy-chevron">{open ? '▾' : '▸'}</span>
+        <span className="cy-chevron">▸</span>
       </div>
       <div className="cy-body">
       <div id="cy-params">
@@ -348,18 +404,56 @@ export function CypherDrawer(props: CypherDrawerProps) {
           Delete
         </button>
       </div>
+      <div id="cy-views">
+        {(['graph', 'table', 'json'] as const).map((v) => (
+          <button
+            key={v}
+            type="button"
+            className={view === v ? 'on' : ''}
+            onClick={() => setView(v)}
+          >
+            {v === 'graph' ? 'Graph' : v === 'table' ? 'Table' : 'JSON'}
+          </button>
+        ))}
+        {view === 'json' && results && (
+          <button
+            id="cy-copy"
+            type="button"
+            onClick={() => void copyJson()}
+          >
+            {copied ? 'copied ✓' : 'Copy JSON'}
+          </button>
+        )}
+      </div>
       <div id="cy-results">
-        {results && results.columns.length > 0 && (
+        {!results && <div className="cy-empty">run a query to see results</div>}
+        {results && view === 'graph' && (
+          <div className="cy-empty">
+            {results.nodeKeys.length} nodes · {results.edgeKeys.length} edges
+            applied to the scene — Table for rows, JSON for the raw payload
+          </div>
+        )}
+        {results && view === 'json' && (
+          <pre id="cy-json">{JSON.stringify(results, null, 2)}</pre>
+        )}
+        {results && view === 'table' && results.columns.length > 0 && (
           <table>
             <thead>
               <tr>
-                {results.columns.map((c) => (
-                  <th key={c}>{c}</th>
+                {results.columns.map((c, ci) => (
+                  <th
+                    key={c}
+                    onClick={() => toggleSort(ci)}
+                    title="click to sort"
+                  >
+                    {c}
+                    {sort?.col === ci ? (sort.dir === 1 ? ' ↑' : ' ↓') : ''}
+                  </th>
                 ))}
               </tr>
             </thead>
             <tbody>
-              {rowMeta.map((r) => (
+              {sortedMeta.map((r) => (
                 <tr
                   key={r.i}
                   style={r.ids.length ? { cursor: 'pointer' } : undefined}

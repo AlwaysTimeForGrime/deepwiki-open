@@ -180,8 +180,37 @@
         user-select: none; flex: none;
       }
       #cypher .cy-head .cy-stat { color: #6d7889; font-weight: 400; }
-      #cypher .cy-note-line { color: #6d7889; font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-      #cypher .cy-chevron { margin-left: auto; color: #6d7889; }
+      #cypher .cy-head .cy-tel {
+        color: #8a93a3; font-weight: 400; font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+      #cypher .cy-note-line { color: #6d7889; font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
+      #cypher .cy-chevron {
+        margin-left: auto; color: #6d7889; flex: none;
+        display: inline-block; transition: transform 0.15s ease;
+      }
+      #cypher .cy-wrap.open .cy-chevron { transform: rotate(90deg); }
+      #cy-views {
+        display: flex; gap: 2px; padding: 8px 12px 0; align-items: center;
+        flex: none;
+      }
+      #cy-views button {
+        background: #14181f; color: #8a93a3; border: 1px solid #2a3242;
+        border-radius: 5px; font: 11px system-ui, sans-serif;
+        padding: 3px 12px; cursor: pointer;
+      }
+      #cy-views button.on {
+        background: #2c4a7c; color: #fff; border-color: #4a6fa5;
+      }
+      #cy-views button:hover:not(.on) { background: #1c2434; color: #cfd8e3; }
+      #cy-copy { margin-left: auto !important; }
+      #cy-results .cy-empty {
+        color: #6d7889; font-size: 12px; padding: 14px 4px; text-align: center;
+      }
+      #cy-json {
+        font: 11px/1.5 monospace; color: #cfd8e3; margin: 0;
+        white-space: pre-wrap; word-break: break-word;
+      }
       #cypher .cy-shell { flex: 1; display: flex; flex-direction: column; min-height: 0; }
       #cypher .cy-body { display: none; flex-direction: column; overflow: hidden; flex: 1; min-height: 0; }
       #cypher .cy-wrap.open .cy-body { display: flex; }
@@ -224,7 +253,9 @@
         position: sticky; top: 0; background: #14181f; color: #8a93a3;
         text-align: left; padding: 4px 8px; border-bottom: 1px solid #2a3242;
         font-family: system-ui, sans-serif; font-size: 10px; letter-spacing: 0.05em; text-transform: uppercase;
+        cursor: pointer; user-select: none; white-space: nowrap;
       }
+      #cy-results th:hover { color: #cfd8e3; }
       #cy-results td {
         padding: 3px 8px; border-bottom: 1px solid #1c2230;
         color: #cfd8e3; max-width: 220px; overflow: hidden;
