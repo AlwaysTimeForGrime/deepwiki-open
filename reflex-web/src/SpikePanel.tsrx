@@ -312,11 +312,6 @@ export function SpikePanel(props: SpikePanelProps) {
 
   return (
     <>
-      <div className="pages">
-        <a className="page" href="/">sigma</a>
-        <a className="page active" href="/spike.html">deckgl</a>
-      </div>
-
       <div
         id="svcrow"
         className={`svcrow ${snap.svcState}`}

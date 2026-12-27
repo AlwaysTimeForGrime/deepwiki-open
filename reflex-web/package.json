@@ -26,11 +26,8 @@
     "@tsrx/react": "^0.5.22",
     "@tsrx/vite-plugin-react": "^0.0.143",
     "chrome-devtools-mcp": "^1.17.0",
-    "fuse.js": "^7.5.0",
-    "graphology": "^0.26.0",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1",
-    "sigma": "^4.1.4"
+    "react-dom": "^19.3.1"
   },
   "devDependencies": {
     "@puppeteer/browsers": "^3.3.3",

@@ -1,4 +1,4 @@
-/* spike.html entry — composition root only.
+/* index.html entry — composition root only.
  * Loads the graph, wires the modules (service client, explore controller,
  * renderer, React panel, search, minimap, cypher drawer), and runs the
  * boot sequence. All behavior lives in the sibling modules. */
@@ -47,7 +47,7 @@ import {
   mountSceneBadge,
   mountSearchBar,
 } from './islandMounts'
-import { mountSpikePanel } from './spikePanelMount'
+import { mountSpikePanel } from './panelMount'
 import type { CypherDrawerApi } from './cypher'
 import { scene, viewer } from './state'
 
