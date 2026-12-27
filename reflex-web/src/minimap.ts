@@ -44,9 +44,15 @@ export function initMinimap() {
     const s = Math.max(1, Math.min(3, Math.sqrt(n.size) * mmScale * 0.4))
     octx.fillRect(p.x - s / 2, p.y - s / 2, s, s)
   }
+  const mmToggle = document.querySelector<HTMLInputElement>('#mmtoggle input')
+  const setVisible = (on: boolean) => {
+    mm.style.display = on ? 'block' : 'none'
+  }
+  mmToggle?.addEventListener('change', () => setVisible(mmToggle.checked))
+
   let lastKey = ''
   const drawMinimap = () => {
-    if (!viewer) return
+    if (!viewer || mmToggle && !mmToggle.checked) return
     const v = viewer.getView()
     const key = `${v.x.toFixed(1)},${v.y.toFixed(1)},${v.zoom.toFixed(3)}`
     if (key === lastKey) return

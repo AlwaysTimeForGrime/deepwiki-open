@@ -97,13 +97,16 @@
       #panel .svcrow.down { color: #e0a060; border-color: #6b4a26; cursor: pointer; }
       #panel .svcrow.checking { color: #9aa4b2; }
       #panel .expand-btn { flex: none; margin: 6px 10px 0; width: calc(100% - 20px); }
-      #statstoggle {
+      #corner {
         position: fixed; right: 8px; bottom: 8px; z-index: 2;
+        display: flex; gap: 6px;
+      }
+      #statstoggle, #mmtoggle {
         background: #000c; color: #9aa4b2; border: 1px solid #3a4356;
         border-radius: 4px; font: 10px monospace; padding: 3px 10px;
         display: flex; align-items: center; gap: 4px; cursor: pointer;
       }
-      #statstoggle input { margin: 0; }
+      #statstoggle input, #mmtoggle input { margin: 0; }
       #minimap {
         position: fixed; right: 8px; bottom: 48px; width: 180px; height: 120px;
         background: rgba(10,13,20,0.72); border: 1px solid #3a4356;
@@ -191,7 +194,10 @@
     <div id="tip"></div>
     <div id="info-mount"></div>
     <div id="search-mount"></div>
-    <label id="statstoggle"><input type="checkbox" /> stats</label>
+    <div id="corner">
+      <label id="statstoggle"><input type="checkbox" /> stats</label>
+      <label id="mmtoggle"><input type="checkbox" checked /> map</label>
+    </div>
     <canvas id="minimap" width="180" height="120"></canvas>
     <div id="cypher"><div class="cy-shell"></div></div>
     <script type="module" src="/src/viewer.ts"></script>
