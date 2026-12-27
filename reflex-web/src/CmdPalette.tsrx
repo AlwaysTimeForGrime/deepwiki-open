@@ -1,0 +1,187 @@
+/* CmdPalette — Ctrl+K command palette. Lists phrases (run cypher),
+ * perspectives (apply saved view), presets, scene actions, and expand;
+ * fuzzy-substring filtered, keyboard navigable, Esc/click-outside to
+ * dismiss. Command data is read fresh from the library on each open. */
+
+import { useEffect, useMemo, useRef, useState } from 'react'
+
+import type { CypherDrawerApi } from './cypher'
+import {
+  loadPhrases,
+  loadPerspectives,
+  type Perspective,
+  type Phrase,
+} from './library'
+import {
+  PRESET_NAMES,
+  SCENE_BTNS,
+  type ViewerPanelApi,
+} from './ViewerPanel.tsrx'
+
+export interface CmdPaletteProps {
+  drawerApi: CypherDrawerApi
+  panelApi: { current: ViewerPanelApi | null }
+  sceneAction: (kind: string) => void
+  expandNeighbors: () => Promise<void> | void
+}
+
+interface Command {
+  id: string
+  group: string
+  label: string
+  hint?: string
+  run: () => void
+}
+
+export function CmdPalette(props: CmdPaletteProps) {
+  const [open, setOpen] = useState(false)
+  const [q, setQ] = useState('')
+  const [sel, setSel] = useState(0)
+  const inputRef = useRef<HTMLInputElement | null>(null)
+  const listRef = useRef<HTMLDivElement | null>(null)
+
+  const commands = useMemo<Command[]>(() => {
+    if (!open) return []
+    const out: Command[] = []
+    for (const p of loadPhrases() as Phrase[]) {
+      out.push({
+        id: `phrase:${p.id}`,
+        group: 'phrase',
+        label: p.label,
+        hint: 'run query',
+        run: () => {
+          props.drawerApi.applyEntry({
+            query: p.query,
+            params: { ...(p.params ?? {}) },
+          })
+          void props.drawerApi.run()
+        },
+      })
+    }
+    for (const p of loadPerspectives() as Perspective[]) {
+      out.push({
+        id: `view:${p.name}`,
+        group: 'perspective',
+        label: p.name,
+        hint: 'apply saved view',
+        run: () => props.panelApi.current?.applyPerspective(p),
+      })
+    }
+    for (const name of PRESET_NAMES) {
+      out.push({
+        id: `preset:${name}`,
+        group: 'preset',
+        label: name,
+        hint: 'filter preset',
+        run: () => props.panelApi.current?.applyPreset(name),
+      })
+    }
+    for (const [id, label, title] of SCENE_BTNS) {
+      out.push({
+        id: `scene:${id}`,
+        group: 'scene',
+        label,
+        hint: title,
+        run: () => props.sceneAction(id.slice(3)),
+      })
+    }
+    out.push({
+      id: 'expand',
+      group: 'action',
+      label: 'Expand neighbors',
+      hint: 'service /expand on selection or cohort',
+      run: () => void props.expandNeighbors(),
+    })
+    return out
+  }, [open, props])
+
+  const filtered = useMemo(() => {
+    const needle = q.trim().toLowerCase()
+    if (!needle) return commands
+    return commands.filter(
+      (c) =>
+        c.label.toLowerCase().includes(needle) ||
+        c.group.includes(needle) ||
+        (c.hint ?? '').toLowerCase().includes(needle),
+    )
+  }, [commands, q])
+
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        setOpen((o) => !o)
+        setQ('')
+        setSel(0)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  useEffect(() => {
+    if (open) inputRef.current?.focus()
+  }, [open])
+
+  useEffect(() => setSel(0), [q])
+
+  function run(cmd: Command | undefined) {
+    if (!cmd) return
+    setOpen(false)
+    setQ('')
+    cmd.run()
+  }
+
+  if (!open) return null
+
+  return (
+    <div
+      id="palette-overlay"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) setOpen(false)
+      }}
+    >
+      <div id="palette">
+        <input
+          ref={inputRef}
+          placeholder="type a command…"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') setOpen(false)
+            else if (e.key === 'ArrowDown') {
+              e.preventDefault()
+              setSel((s) => Math.min(s + 1, filtered.length - 1))
+            } else if (e.key === 'ArrowUp') {
+              e.preventDefault()
+              setSel((s) => Math.max(s - 1, 0))
+            } else if (e.key === 'Enter') {
+              e.preventDefault()
+              run(filtered[sel])
+            }
+          }}
+        />
+        <div id="palette-list" ref={listRef}>
+          {filtered.map((c, i) => (
+            <div
+              key={c.id}
+              className={`pal-item${i === sel ? ' sel' : ''}`}
+              onMouseEnter={() => setSel(i)}
+              onMouseDown={(e) => {
+                e.preventDefault()
+                run(c)
+              }}
+            >
+              <span className="pal-group">{c.group}</span>
+              <span className="pal-label">{c.label}</span>
+              {c.hint && <span className="pal-hint">{c.hint}</span>}
+            </div>
+          ))}
+          {filtered.length === 0 && (
+            <div className="pal-empty">no matches</div>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}

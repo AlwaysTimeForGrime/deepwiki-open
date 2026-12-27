@@ -12,15 +12,20 @@ import { selectNode } from './explore'
 import { viewer } from './state'
 import { svcState, type QueryServiceClient } from './service'
 import { parseQuery, searchNodes, searchSuggestions } from './searchCore'
+import { loadPhrases } from './library'
+import type { CypherDrawerApi } from './cypher'
 
 export interface SearchBarProps {
   svc: QueryServiceClient
+  drawerApi: CypherDrawerApi
 }
 
 export function SearchBar(props: SearchBarProps) {
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState(false)
   const suggestions = open && query.trim() ? searchSuggestions(query) : []
+  // empty input → phrase quick-pick chips instead of text suggestions
+  const chips = open && !query.trim() ? loadPhrases().slice(0, 8) : []
 
   function applyInput(value: string) {
     setQuery(value)
@@ -122,9 +127,10 @@ export function SearchBar(props: SearchBarProps) {
     <>
       <input
         id="search"
-        placeholder="search: label:x  group:Function  path:src/  calls"
+        placeholder="search or Ctrl+K commands…"
         autoComplete="off"
         value={query}
+        onFocus={() => setOpen(true)}
         onChange={(e) => applyInput(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === 'Escape') {
@@ -137,8 +143,32 @@ export function SearchBar(props: SearchBarProps) {
       />
       <div
         id="suggest"
-        style={{ display: suggestions.length ? 'block' : 'none' }}
+        style={{
+          display: suggestions.length || chips.length ? 'block' : 'none',
+        }}
       >
+        {chips.length > 0 && (
+          <div className="chip-row">
+            {chips.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                className="chip"
+                onMouseDown={(e) => {
+                  e.preventDefault()
+                  setOpen(false)
+                  props.drawerApi.applyEntry({
+                    query: p.query,
+                    params: { ...(p.params ?? {}) },
+                  })
+                  void props.drawerApi.run()
+                }}
+              >
+                {p.label}
+              </button>
+            ))}
+          </div>
+        )}
         {suggestions.map((s) => {
           const slash = s.lastIndexOf('/')
           return (

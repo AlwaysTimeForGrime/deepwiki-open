@@ -3,7 +3,7 @@
  * every control reads the snapshot and calls a store action, then
  * props.rebuild() where the change affects graph membership. */
 
-import { useState, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 
 import {
   cohort,
@@ -35,9 +35,23 @@ import {
 } from './graph'
 import { metricValue, nodeVisible } from './filters'
 import { metricStats } from './viewGraph'
-import { lsGetMigrated, lsSet } from './ls'
+import {
+  loadPhrases,
+  loadPerspectives,
+  savePhrases,
+  savePerspectives,
+  type Perspective,
+  type Phrase,
+} from './library'
 import { svcText } from './service'
 import type { CypherDrawerApi } from './cypher'
+
+export interface ViewerPanelApi {
+  /** Apply a saved perspective (filters/style/phrases + scene reset). */
+  applyPerspective(p: Perspective): void
+  /** Run a named preset (Structural/All/Code only/…). */
+  applyPreset(name: string): void
+}
 
 export interface ViewerPanelProps {
   rebuild: () => void
@@ -45,78 +59,8 @@ export interface ViewerPanelProps {
   sceneAction: (kind: string) => void
   drawerApi: CypherDrawerApi
   probeService: () => void
+  apiRef: { current: ViewerPanelApi | null }
 }
-
-const LS = {
-  perspectives: 'reflex.viewer.perspectives.v1',
-  phrases: 'reflex.viewer.phrases.v1',
-} as const
-
-const LS_LEGACY = {
-  perspectives: 'reflex.spike.perspectives.v1',
-  phrases: 'reflex.spike.phrases.v1',
-} as const
-
-interface Phrase {
-  id: string
-  label: string
-  query: string
-  params?: Record<string, string>
-}
-interface Perspective {
-  name: string
-  artifactId?: string
-  state: {
-    groups: string[]
-    relTypes: string[]
-    colorBy: string | null
-    sizeBy: string | null
-    metric: string | null
-    range: [number, number] | null
-    showHulls: boolean
-    hubEdgesOnly: boolean
-    showShelf: boolean
-  }
-  phrases?: Phrase[]
-}
-
-const DEFAULT_PHRASES: Phrase[] = [
-  {
-    id: 'callers',
-    label: 'Callers of $fn',
-    query:
-      'MATCH (c)-[:CALLS]->(f:Function) WHERE f.name CONTAINS $fn ' +
-      'OR f.qualified_name CONTAINS $fn RETURN c, f LIMIT 100',
-  },
-  {
-    id: 'callees',
-    label: 'Callees of $fn',
-    query:
-      'MATCH (f:Function)-[:CALLS]->(c) WHERE f.name CONTAINS $fn ' +
-      'OR f.qualified_name CONTAINS $fn RETURN f, c LIMIT 100',
-  },
-  {
-    id: 'path',
-    label: 'Path $a to $b',
-    query:
-      'MATCH p = shortestPath((a)-[*..6]-(b)) WHERE a.name = $a ' +
-      'AND b.name = $b RETURN p LIMIT 1',
-  },
-  {
-    id: 'census',
-    label: 'Label census',
-    query:
-      'MATCH (n) UNWIND labels(n) AS l RETURN l, count(*) AS nodes ' +
-      'ORDER BY nodes DESC',
-  },
-  {
-    id: 'importers',
-    label: 'Importers of $path',
-    query:
-      'MATCH (a)-[:IMPORTS]->(b) WHERE b.path CONTAINS $path ' +
-      'RETURN a.path AS importer, b.path AS module LIMIT 50',
-  },
-]
 
 const PRESETS: Record<string, () => void> = {
   Structural: () => {
@@ -161,7 +105,7 @@ const PRESETS: Record<string, () => void> = {
   },
 }
 
-const SCENE_BTNS: [string, string, string][] = [
+export const SCENE_BTNS: [string, string, string][] = [
   ['sc-pin', 'pin', 'pin selected (survives Replace)'],
   ['sc-hide', 'hide', 'hide selected from view + scene'],
   ['sc-clear', 'clear', 'clear scene + highlight'],
@@ -170,21 +114,13 @@ const SCENE_BTNS: [string, string, string][] = [
   ['sc-frame', 'frame', 'frame camera on scene'],
 ]
 
-const PRESET_NAMES = Object.keys(PRESETS)
+export const PRESET_NAMES = Object.keys(PRESETS)
 
 export function ViewerPanel(props: ViewerPanelProps) {
   const snap = useSyncExternalStore(subscribe, getSnapshot)
-  const [phrases, setPhrases] = useState<Phrase[]>(
-    () =>
-      lsGetMigrated<Phrase[] | null>(LS.phrases, LS_LEGACY.phrases, null) ??
-      DEFAULT_PHRASES,
-  )
+  const [phrases, setPhrases] = useState<Phrase[]>(() => loadPhrases())
   const [perspectives, setPerspectives] = useState<Perspective[]>(() =>
-    lsGetMigrated<Perspective[]>(
-      LS.perspectives,
-      LS_LEGACY.perspectives,
-      [],
-    ),
+    loadPerspectives(),
   )
   const [pvName, setPvName] = useState('')
   const [tab, setTab] = useState<'filter' | 'style' | 'scenes'>('filter')
@@ -239,7 +175,7 @@ export function ViewerPanel(props: ViewerPanelProps) {
     if (p.phrases) {
       const next = p.phrases.map((x) => ({ ...x }))
       setPhrases(next)
-      lsSet(LS.phrases, next)
+      savePhrases(next)
     }
     scene.clear() // transient scene state resets on perspective switch
     rebuild()
@@ -266,7 +202,7 @@ export function ViewerPanel(props: ViewerPanelProps) {
         for (const p of incoming) if (p?.name) byName.set(p.name, p)
         const next = [...byName.values()]
         setPerspectives(next)
-        lsSet(LS.perspectives, next)
+        savePerspectives(next)
       } catch {
         // import failure surfaces via the cy-note line in the drawer
       }
@@ -315,6 +251,25 @@ export function ViewerPanel(props: ViewerPanelProps) {
     if (kind === 'frame') return scene.scene.size === 0
     return false
   }
+
+  const apiRefInner = useRef<ViewerPanelApi>({
+    applyPerspective: (p) => applyPerspective(p),
+    applyPreset: (name) => {
+      PRESETS[name]?.()
+      rebuild()
+    },
+  })
+  apiRefInner.current.applyPerspective = applyPerspective
+  apiRefInner.current.applyPreset = (name) => {
+    PRESETS[name]?.()
+    rebuild()
+  }
+  useEffect(() => {
+    props.apiRef.current = apiRefInner.current
+    return () => {
+      props.apiRef.current = null
+    }
+  }, [props.apiRef])
 
   const svcDown = snap.svcState === 'down'
   const expandDisabled =
@@ -658,7 +613,7 @@ export function ViewerPanel(props: ViewerPanelProps) {
                 capturePerspective(name),
               ]
               setPerspectives(next)
-              lsSet(LS.perspectives, next)
+              savePerspectives(next)
               setPvName('')
             }}
           >
@@ -690,7 +645,7 @@ export function ViewerPanel(props: ViewerPanelProps) {
               onClick={() => {
                 const next = perspectives.filter((x) => x.name !== p.name)
                 setPerspectives(next)
-                lsSet(LS.perspectives, next)
+                savePerspectives(next)
               }}
             >
               ×

@@ -5,6 +5,10 @@ import { createRoot } from 'react-dom/client'
 
 import { NodeInfo } from './NodeInfo.tsrx'
 import { SearchBar, type SearchBarProps } from './SearchBar.tsrx'
+import {
+  CmdPalette,
+  type CmdPaletteProps,
+} from './CmdPalette.tsrx'
 
 export function mountNodeInfo(container: HTMLElement) {
   createRoot(container).render(<NodeInfo />)
@@ -15,4 +19,11 @@ export function mountSearchBar(
   props: SearchBarProps,
 ) {
   createRoot(container).render(<SearchBar {...props} />)
+}
+
+export function mountCmdPalette(
+  container: HTMLElement,
+  props: CmdPaletteProps,
+) {
+  createRoot(container).render(<CmdPalette {...props} />)
 }

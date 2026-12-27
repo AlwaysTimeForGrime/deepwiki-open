@@ -43,11 +43,13 @@ import {
 import { initMinimap } from './minimap'
 import { mountCypherDrawer } from './cypherDrawerMount'
 import {
+  mountCmdPalette,
   mountNodeInfo,
   mountSearchBar,
 } from './islandMounts'
 import { mountPanel } from './panelMount'
 import type { CypherDrawerApi } from './cypher'
+import type { ViewerPanelApi } from './ViewerPanel.tsrx'
 import { scene, viewer } from './state'
 
 const hud = document.getElementById('hud') as HTMLDivElement
@@ -118,15 +120,25 @@ initMinimap()
 mountNodeInfo(document.getElementById('info-mount') as HTMLElement)
 mountSearchBar(document.getElementById('search-mount') as HTMLElement, {
   svc,
+  drawerApi,
 })
 
 const panelEl = document.getElementById('panel') as HTMLDivElement
-mountPanel(panelEl, {
+const { apiRef: panelApiRef } = mountPanel(panelEl, {
   rebuild,
   expandNeighbors,
   sceneAction,
   drawerApi,
   probeService: () => void svc.probe(),
+})
+
+const panelApi: { current: ViewerPanelApi | null } = panelApiRef
+
+mountCmdPalette(document.getElementById('palette-mount') as HTMLElement, {
+  drawerApi,
+  panelApi,
+  sceneAction,
+  expandNeighbors,
 })
 
 void svc.probe()
