@@ -5,6 +5,7 @@
 
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 
+import { canRedo, canUndo, redo, undo } from '../core/state'
 import type { CypherDrawerApi } from '../data/cypher'
 import {
   loadPhrases,
@@ -120,6 +121,28 @@ export function CmdPalette(props: CmdPaletteProps) {
       hint: 'service /expand on selection or cohort',
       run: () => void props.expandNeighbors(),
     })
+    if (canUndo()) {
+      out.push({
+        id: 'action:undo',
+        group: 'action',
+        label: 'Undo',
+        hint: 'revert last filter/selection change',
+        run: () => {
+          undo()
+        },
+      })
+    }
+    if (canRedo()) {
+      out.push({
+        id: 'action:redo',
+        group: 'action',
+        label: 'Redo',
+        hint: 'reapply undone change',
+        run: () => {
+          redo()
+        },
+      })
+    }
     return out
   }, [open, props])
 

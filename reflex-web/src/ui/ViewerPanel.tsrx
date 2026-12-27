@@ -18,7 +18,7 @@ import {
   svcPath,
   setDisplay,
   setFilterState,
-  setRange,
+  setRangeLive,
   showHulls,
   showShelf,
   hubEdgesOnly,
@@ -32,7 +32,7 @@ import { clearSnapshotCache, snapshotInfo } from '../data/snapshotCache'
 import { artifactId, GROUP_COLOR, GROUP_COUNT, GROUPS, METRICS, N, RELTYPES } from '../data/graph'
 import { metricValue, nodeVisible } from '../data/filters'
 import { inOutNeighbors, neighborText } from '../data/nodeInfo'
-import { metricStats } from '../render/viewGraph'
+import { metricStats, viewportNodeCount } from '../render/viewGraph'
 import {
   loadPhrases,
   loadPerspectives,
@@ -194,6 +194,7 @@ function DebugStats() {
             {row('frame p50', debugInfo.fps > 0.5 ? `${s.frameMsP50.toFixed(1)}ms` : '—')}
             {row('frame p95', debugInfo.fps > 0.5 ? `${s.frameMsP95.toFixed(1)}ms` : '—')}
             {row('drawn', `${s.loadedNodes}n · ${s.drawnEdges}e`)}
+            {row('viewport', `${viewportNodeCount()}n`)}
             {row('labels', `${vi?.labels?.length ?? 0}`)}
             {row('hover', vi?.hovered != null ? `#${vi.hovered}` : '—')}
             {row('zoom', s.zoom.toFixed(2))}
@@ -556,7 +557,7 @@ export function ViewerPanel(props: ViewerPanelProps) {
                   style={{ width: '100%' }}
                   onChange={(e) => {
                     const v = Number(e.target.value)
-                    setRange([Math.min(v, range[1]), Math.max(v, range[1])])
+                    setRangeLive([Math.min(v, range[1]), Math.max(v, range[1])])
                     queueRebuild()
                   }}
                 />
@@ -569,7 +570,7 @@ export function ViewerPanel(props: ViewerPanelProps) {
                   style={{ width: '100%' }}
                   onChange={(e) => {
                     const v = Number(e.target.value)
-                    setRange([Math.min(range[0], v), Math.max(range[0], v)])
+                    setRangeLive([Math.min(range[0], v), Math.max(range[0], v)])
                     queueRebuild()
                   }}
                 />

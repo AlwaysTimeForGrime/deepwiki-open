@@ -11,9 +11,9 @@ import type {
   StaticGraph,
 } from '@lodge-labs/gpu-graph'
 
-import { base, byIndex, deg, degK, islandX, meta, N, PAIR_REL } from '../data/graph'
+import { base, byIndex, deg, degK, islandX, meta, N, nodesInBounds, PAIR_REL } from '../data/graph'
 import { adj, edgeVisible, metricValue, nodeVisible } from '../data/filters'
-import { filters, showHulls } from '../core/state'
+import { filters, showHulls, viewer } from '../core/state'
 
 /* ---------------- per-relType edge colors ---------------- */
 
@@ -86,6 +86,18 @@ function rampColor(t: number): [number, number, number] {
     Math.round(a[1] + (b[1] - a[1]) * f),
     Math.round(a[2] + (b[2] - a[2]) * f),
   ]
+}
+
+/* Nodes inside the current camera viewport — a flatbush bbox query,
+ * the CPU-side complement to gpu-graph's GPU picking. */
+export function viewportNodeCount(): number {
+  const v = viewer?.getView()
+  const el = document.getElementById('graph')
+  if (!v || !el) return 0
+  const pxPerUnit = Math.pow(2, v.zoom)
+  const hw = el.clientWidth / 2 / pxPerUnit
+  const hh = el.clientHeight / 2 / pxPerUnit
+  return nodesInBounds(v.x - hw, v.y - hh, v.x + hw, v.y + hh).length
 }
 
 export function metricStats(key: string): { min: number; max: number } {

@@ -6,6 +6,8 @@
 
 import type { GpuGraph, OverlayPath, OverlayPoint } from '@lodge-labs/gpu-graph'
 import { createStore } from 'zustand/vanilla'
+import { immer } from 'zustand/middleware/immer'
+import { temporal } from 'zundo'
 
 import { SceneStore } from './scene'
 
@@ -207,7 +209,131 @@ function buildSnapshot(): StoreSnapshot {
   }
 }
 
-export const uiStore = createStore<StoreSnapshot>(() => buildSnapshot())
+/* ---- undo/redo (zundo temporal + immer) ----
+ * Only user-meaningful slices are tracked — filters, display toggles,
+ * selection, path end, cohort. Ephemeral fields (version counters,
+ * svcState, drawerNote) stay out, and the SceneStore keeps its own
+ * undo (scene.ts) since it's a live mutable object, not snapshot data.
+ * equality() deep-compares the slice so unrelated bumps (notes, svc
+ * transitions) don't fill the history. */
+
+type TrackedSlice = Pick<StoreSnapshot, 'filters' | 'display' | 'selected' | 'pathEnd' | 'cohort'>
+
+const setEq = (a: ReadonlySet<unknown>, b: ReadonlySet<unknown>) =>
+  a.size === b.size && [...a].every((x) => b.has(x))
+
+const rangeEq = (a: readonly [number, number] | null, b: readonly [number, number] | null) =>
+  a === b || (a !== null && b !== null && a[0] === b[0] && a[1] === b[1])
+
+function trackedEqual(a: TrackedSlice, b: TrackedSlice): boolean {
+  return (
+    a.selected === b.selected &&
+    a.pathEnd === b.pathEnd &&
+    a.display.showHulls === b.display.showHulls &&
+    a.display.hubEdgesOnly === b.display.hubEdgesOnly &&
+    a.display.showShelf === b.display.showShelf &&
+    a.display.isolateScene === b.display.isolateScene &&
+    a.display.showMinimap === b.display.showMinimap &&
+    a.filters.colorBy === b.filters.colorBy &&
+    a.filters.sizeBy === b.filters.sizeBy &&
+    a.filters.metric === b.filters.metric &&
+    rangeEq(a.filters.range, b.filters.range) &&
+    setEq(a.filters.groups, b.filters.groups) &&
+    setEq(a.filters.relTypes, b.filters.relTypes) &&
+    setEq(a.cohort, b.cohort)
+  )
+}
+
+export const uiStore = createStore<StoreSnapshot>()(
+  temporal(
+    immer(() => buildSnapshot()),
+    {
+      limit: 50,
+      partialize: (s): TrackedSlice => ({
+        filters: s.filters,
+        display: s.display,
+        selected: s.selected,
+        pathEnd: s.pathEnd,
+        cohort: s.cohort,
+      }),
+      equality: trackedEqual,
+    },
+  ),
+)
+
+function temporalState() {
+  return uiStore.temporal.getState()
+}
+
+/** Copy a restored tracked slice back into the live bindings — the
+ *  snapshot is a projection, so a store merge alone can't reach the
+ *  imperative readers (filters.ts, renderer) that own the truth. */
+function applyTracked(t: TrackedSlice) {
+  filters.groups = new Set(t.filters.groups)
+  filters.relTypes = new Set(t.filters.relTypes)
+  filters.colorBy = t.filters.colorBy
+  filters.sizeBy = t.filters.sizeBy
+  filters.metric = t.filters.metric
+  filters.range = t.filters.range ? ([...t.filters.range] as [number, number]) : null
+  showHulls = t.display.showHulls
+  hubEdgesOnly = t.display.hubEdgesOnly
+  showShelf = t.display.showShelf
+  isolateScene = t.display.isolateScene
+  showMinimap = t.display.showMinimap
+  selected = t.selected
+  pathEnd = t.pathEnd
+  cohort.clear()
+  for (const id of t.cohort) cohort.add(id)
+}
+
+export function undo(): boolean {
+  const t = temporalState()
+  if (!t.pastStates.length) return false
+  t.pause()
+  try {
+    t.undo()
+    applyTracked(uiStore.getState())
+    uiStore.setState(buildSnapshot())
+  } finally {
+    t.resume()
+  }
+  return true
+}
+
+export function redo(): boolean {
+  const t = temporalState()
+  if (!t.futureStates.length) return false
+  t.pause()
+  try {
+    t.redo()
+    applyTracked(uiStore.getState())
+    uiStore.setState(buildSnapshot())
+  } finally {
+    t.resume()
+  }
+  return true
+}
+
+export function canUndo(): boolean {
+  return temporalState().pastStates.length > 0
+}
+
+export function canRedo(): boolean {
+  return temporalState().futureStates.length > 0
+}
+
+/** setRange without recording history — slider drags fire onChange per
+ *  pixel, and a hundred ticks shouldn't become a hundred undo steps.
+ *  The last tracked state stays pre-drag, so one undo reverts the drag. */
+export function setRangeLive(range: [number, number] | null) {
+  const t = temporalState()
+  t.pause()
+  try {
+    setRange(range)
+  } finally {
+    t.resume()
+  }
+}
 
 export function getSnapshot(): StoreSnapshot {
   return uiStore.getState()

@@ -3,6 +3,7 @@
  * bindings populated by loadGraph(); importers read current values. */
 
 import { decodeGraph, type StaticGraph } from '@lodge-labs/gpu-graph'
+import Flatbush from 'flatbush'
 
 import { loadSnapshot } from './snapshotCache'
 import { DEFAULT_HIDDEN_GROUPS, DEFAULT_HIDDEN_RELS, setFilterState } from '../core/state'
@@ -78,6 +79,16 @@ export let METRICS: string[] = []
 // the first type's color — acceptable at this scale, noted for the format
 // extension later.
 export const PAIR_REL = new Map<string, string>()
+
+/* Static R-tree over the baked (x, y) layout — CPU-side bbox queries
+ * (viewport counts, future box-select/snapping) that complement GPU
+ * picking. Indices line up with node indices: matchesBinaryGraph()
+ * enforces node.key === String(i). */
+let nodeIndex: Flatbush | null = null
+
+export function nodesInBounds(minX: number, minY: number, maxX: number, maxY: number): number[] {
+  return nodeIndex?.search(minX, minY, maxX, maxY) ?? []
+}
 
 export async function loadGraph(): Promise<void> {
   const { ggraphBytes, graphJson } = await loadSnapshot()
@@ -206,4 +217,8 @@ export async function loadGraph(): Promise<void> {
     groups: new Set(GROUPS.filter((g) => !DEFAULT_HIDDEN_GROUPS.has(g))),
     relTypes: new Set(RELTYPES.filter((r) => !DEFAULT_HIDDEN_RELS.has(r))),
   })
+
+  nodeIndex = new Flatbush(meta.nodes.length)
+  for (const n of meta.nodes) nodeIndex.add(n.x, n.y, n.x, n.y)
+  nodeIndex.finish()
 }

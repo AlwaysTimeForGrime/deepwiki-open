@@ -1,19 +1,18 @@
-/* Graph snapshot cache — thin native IndexedDB wrapper (no deps).
+/* Graph snapshot cache — Dexie-backed (core/db.ts `snapshots` store).
  *
- * DB `reflex_web_cache` v1, single store `snapshots`. Entries are keyed
- * by artifact id (`graph:<artifactId>`) with a `latest` pointer record.
- * Freshness is validated with a cheap HEAD request on /graph.json
- * (etag / last-modified) before trusting the cached payload, so a
- * regenerated graph falls back to the network automatically. Writes are
- * fire-and-forget after load so they never block first paint. Every
- * path is try/catch-guarded: no IDB (private mode, old browser) or a
- * failed HEAD simply means a normal network load. */
+ * Entries are keyed by artifact id (`graph:<artifactId>`) with a `latest`
+ * pointer record in `kv`. Freshness is validated with a cheap HEAD
+ * request on /graph.json (etag / last-modified) before trusting the
+ * cached payload, so a regenerated graph falls back to the network
+ * automatically. Writes are fire-and-forget after load so they never
+ * block first paint. Every path is try/catch-guarded: no IDB (private
+ * mode, old browser) or a failed HEAD simply means a normal network
+ * load. */
 
+import { db, type SnapshotRow } from '../core/db'
 import type { GraphFile } from '../core/types'
 
-const DB_NAME = 'reflex_web_cache'
-const STORE = 'snapshots'
-const LATEST_KEY = 'latest'
+const LATEST_KEY = 'snapshot:latest'
 
 export interface SnapshotInfo {
   state: 'idle' | 'hit' | 'miss' | 'error' | 'cleared'
@@ -31,48 +30,7 @@ export const snapshotInfo: SnapshotInfo = {
   savedAt: 0,
 }
 
-interface CachedSnapshot {
-  ggraph: ArrayBuffer
-  graph: GraphFile
-  etag?: string
-  lastModified?: string
-  savedAt: number
-  bytes: number
-}
-
-let dbp: Promise<IDBDatabase> | null = null
-
-function db(): Promise<IDBDatabase> {
-  dbp ??= new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, 1)
-    req.onupgradeneeded = () => {
-      req.result.createObjectStore(STORE)
-    }
-    req.onsuccess = () => resolve(req.result)
-    req.onerror = () => reject(req.error)
-  })
-  return dbp
-}
-
-function request<T>(
-  mode: IDBTransactionMode,
-  run: (store: IDBObjectStore) => IDBRequest<T>,
-): Promise<T> {
-  return db().then(
-    (d) =>
-      new Promise<T>((resolve, reject) => {
-        const t = d.transaction(STORE, mode)
-        const q = run(t.objectStore(STORE))
-        q.onsuccess = () => resolve(q.result)
-        q.onerror = () => reject(q.error)
-      }),
-  )
-}
-
-const idbGet = <T>(key: string) => request('readonly', (s) => s.get(key)) as Promise<T | undefined>
-const idbPut = (key: string, value: unknown) =>
-  request('readwrite', (s) => s.put(value, key)).then(() => undefined)
-const idbClear = () => request('readwrite', (s) => s.clear()).then(() => undefined)
+type CachedSnapshot = Omit<SnapshotRow, 'key'>
 
 async function headValidators(): Promise<{
   etag?: string
@@ -110,9 +68,9 @@ export async function loadSnapshot(): Promise<LoadedSnapshot> {
   const head = await headValidators()
   if (head) {
     try {
-      const pointer = await idbGet<string>(LATEST_KEY)
+      const pointer = (await db.kv.get(LATEST_KEY))?.value as string | undefined
       if (pointer) {
-        const cached = await idbGet<CachedSnapshot>(pointer)
+        const cached = await db.snapshots.get(pointer)
         if (cached && matches(cached, head)) {
           snapshotInfo.state = 'hit'
           snapshotInfo.source = 'idb'
@@ -150,8 +108,9 @@ export async function loadSnapshot(): Promise<LoadedSnapshot> {
       savedAt: Date.now(),
       bytes: ggraphBytes.byteLength + JSON.stringify(graphJson).length,
     }
-    void idbPut(key, entry)
-      .then(() => idbPut(LATEST_KEY, key))
+    void db.snapshots
+      .put({ key, ...entry })
+      .then(() => db.kv.put({ key: LATEST_KEY, value: key }))
       .then(() => {
         snapshotInfo.bytes = entry.bytes
         snapshotInfo.savedAt = entry.savedAt
@@ -163,7 +122,8 @@ export async function loadSnapshot(): Promise<LoadedSnapshot> {
 
 export async function clearSnapshotCache(): Promise<void> {
   try {
-    await idbClear()
+    await db.snapshots.clear()
+    await db.kv.delete(LATEST_KEY)
     snapshotInfo.state = 'cleared'
     snapshotInfo.source = ''
     snapshotInfo.bytes = 0

@@ -39,10 +39,11 @@ import type { CypherDrawerApi } from './data/cypher'
 import { applyLink, decodeLink, scheduleWrite } from './data/deepLink'
 import type { ViewerPanelApi } from './ui/ViewerPanel.tsrx'
 import { debugInfo } from './core/debugInfo'
-import { scene, subscribe, viewer } from './core/state'
+import { redo, scene, subscribe, undo, viewer } from './core/state'
+import { lsReady } from './core/ls'
 
 const t0 = performance.now()
-await loadGraph()
+await Promise.all([loadGraph(), lsReady()])
 debugInfo.loadMs = performance.now() - t0
 debugInfo.totalNodes = base.nodeCount
 debugInfo.totalEdges = base.edgeCount
@@ -206,6 +207,18 @@ window.setInterval(() => {
 window.addEventListener('pagehide', () => {
   const v = viewer?.getView()
   if (v) savePrefs({ camera: v })
+})
+
+// store-level undo/redo (filters, display, selection, cohort) — skip
+// form fields where Ctrl+Z means text undo, and the palette input
+window.addEventListener('keydown', (e) => {
+  if (!(e.ctrlKey || e.metaKey)) return
+  const k = e.key.toLowerCase()
+  if (k !== 'z' && k !== 'y') return
+  const el = e.target
+  if (el instanceof Element && el.closest('input, textarea, [contenteditable="true"]')) return
+  const done = k === 'y' || e.shiftKey ? redo() : undo()
+  if (done) e.preventDefault()
 })
 
 // fps over a trailing wall-clock window: deck.gl renders on demand, so
