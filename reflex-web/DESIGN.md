@@ -156,8 +156,8 @@ across bars.
 
 - **Cypher `<textarea>`:** Always `width: 100%; box-sizing:
   border-box; min-width: 0; display: block; min-height: 44px;
-  max-height: 180px; resize: none;` (auto-grows with content; the
-  native resize grip is browser chrome we don't ship). Never share a
+  max-height: 180px; resize: vertical;` (auto-grows with content up
+  to the cap; manual drag allowed for complex queries). Never share a
   horizontal
   flex row with Run / history / saved controls.
 - **Zero Telemetry Duplication:** Do not repeat header counts

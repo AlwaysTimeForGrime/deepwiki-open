@@ -118,11 +118,11 @@ const PRESETS: Record<string, () => void> = {
  * utility, 'btn-danger' destructive — see DESIGN.md */
 export const SCENE_BTNS: [string, string, string, string][] = [
   ['sc-pin', 'Pin', 'pin selected (survives Replace)', ''],
-  ['sc-frame', 'Frame', 'frame camera on scene', ''],
   ['sc-hide', 'Hide', 'hide selected from view + scene', ''],
   ['sc-unhide', 'Unhide', 'unhide all hidden nodes', ''],
   ['sc-undo', 'Undo', 'undo last scene change', 'btn-ghost'],
-  ['sc-clear', 'Clear', 'clear scene + highlight', 'btn-danger'],
+  ['sc-frame', 'Frame', 'frame camera on scene', ''],
+  ['sc-clear', 'Clear', 'clear scene + highlight', 'btn-danger sc-span'],
 ]
 
 export const PRESET_NAMES = Object.keys(PRESETS)
@@ -405,6 +405,27 @@ export function ViewerPanel(props: ViewerPanelProps) {
     if (kind === 'unhide') return scene.hidden.size === 0
     if (kind === 'frame') return scene.scene.size === 0
     return false
+  }
+
+  // render one SCENE_BTNS entry — grid order is explicit in JSX so
+  // related actions stay adjacent
+  const sbtn = (id: string) => {
+    const [, label, title, cls] = SCENE_BTNS.find((b) => b[0] === id)!
+    return (
+      <button
+        id={id}
+        type="button"
+        className={cls || undefined}
+        title={title}
+        disabled={sceneDisabled(id.slice(3))}
+        style={{ cursor: 'pointer' }}
+        onClick={() => props.sceneAction(id.slice(3))}
+      >
+        {id === 'sc-unhide' && scene.hidden.size > 0
+          ? `Unhide (${scene.hidden.size})`
+          : label}
+      </button>
+    )
   }
 
   const apiRefInner = useRef<ViewerPanelApi>({
@@ -763,29 +784,23 @@ export function ViewerPanel(props: ViewerPanelProps) {
           </div>
         )}
         <div className="sc-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '4px' }}>
-          @for (const [id, label, title, cls] of SCENE_BTNS; key id) {
-            <button
-              id={id}
-              type="button"
-              className={cls || undefined}
-              title={title}
-              disabled={sceneDisabled(id.slice(3))}
-              style={{ cursor: 'pointer' }}
-              onClick={() => props.sceneAction(id.slice(3))}
-            >
-              {id === 'sc-unhide' && scene.hidden.size > 0
-                ? `Unhide (${scene.hidden.size})`
-                : label}
-            </button>
-          }
+          {sbtn('sc-pin')}
           <button
+            id="sc-isolate"
             type="button"
-            className="btn-ghost"
-            title="Download the canvas as PNG"
-            onClick={() => void snapshotPng()}
+            className={snap.display.isolateScene ? 'btn-toggle on' : 'btn-toggle'}
+            title="isolate scene view"
+            style={{ cursor: 'pointer' }}
+            onClick={() => {
+              setDisplay({ isolateScene: !snap.display.isolateScene })
+              rebuild()
+            }}
           >
-            Snapshot PNG
+            Isolate scene
           </button>
+          {sbtn('sc-hide')}
+          {sbtn('sc-unhide')}
+          {sbtn('sc-undo')}
           <button
             type="button"
             className="btn-ghost"
@@ -794,21 +809,17 @@ export function ViewerPanel(props: ViewerPanelProps) {
           >
             Reset view
           </button>
+          {sbtn('sc-frame')}
+          <button
+            type="button"
+            className="btn-ghost"
+            title="Download the canvas as PNG"
+            onClick={() => void snapshotPng()}
+          >
+            Snapshot PNG
+          </button>
+          {sbtn('sc-clear')}
         </div>
-        <label
-          className="chk"
-          style={{ marginTop: '4px', color: 'var(--text-secondary)', cursor: 'pointer' }}
-        >
-          <input
-            type="checkbox"
-            checked={snap.display.isolateScene}
-            onChange={(e) => {
-              setDisplay({ isolateScene: e.target.checked })
-              rebuild()
-            }}
-          />
-          Isolate scene
-        </label>
         </div>
 
         <div className="sect">
