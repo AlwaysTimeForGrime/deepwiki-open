@@ -121,7 +121,7 @@ export const SCENE_BTNS: [string, string, string, string][] = [
   ['sc-frame', 'frame', 'frame camera on scene', 'btn-em'],
   ['sc-hide', 'hide', 'hide selected from view + scene', ''],
   ['sc-unhide', 'unhide', 'unhide all hidden nodes', ''],
-  ['sc-undo', 'undo', 'undo last scene change', ''],
+  ['sc-undo', 'undo', 'undo last scene change', 'btn-ghost'],
   ['sc-clear', 'clear', 'clear scene + highlight', 'btn-danger'],
 ]
 
@@ -773,6 +773,7 @@ export function ViewerPanel(props: ViewerPanelProps) {
           }
           <button
             type="button"
+            className="btn-ghost"
             title="download the canvas as PNG"
             style={{ padding: '3px 9px', cursor: 'pointer' }}
             onClick={() => void snapshotPng()}
@@ -853,6 +854,8 @@ export function ViewerPanel(props: ViewerPanelProps) {
           />
           <button
             type="button"
+            className="btn-ghost"
+            title="save perspective"
             style={{ padding: '2px 8px', cursor: 'pointer' }}
             onClick={() => {
               const name = pvName.trim()
@@ -885,6 +888,8 @@ export function ViewerPanel(props: ViewerPanelProps) {
             </button>
             <button
               type="button"
+              className="btn-danger"
+              title="delete perspective"
               style={{ padding: '0 6px', cursor: 'pointer' }}
               onClick={() => {
                 const next = perspectives.filter((x) => x.name !== p.name)
@@ -899,6 +904,8 @@ export function ViewerPanel(props: ViewerPanelProps) {
         <div style={{ display: 'flex', gap: '4px', marginTop: '8px' }}>
           <button
             type="button"
+            className="btn-ghost"
+            title="export perspectives as JSON"
             style={{ padding: '2px 8px', cursor: 'pointer' }}
             onClick={exportPerspectives}
           >
@@ -906,6 +913,8 @@ export function ViewerPanel(props: ViewerPanelProps) {
           </button>
           <button
             type="button"
+            className="btn-ghost"
+            title="import perspectives from JSON"
             style={{ padding: '2px 8px', cursor: 'pointer' }}
             onClick={() => {
               const inp = document.createElement('input')

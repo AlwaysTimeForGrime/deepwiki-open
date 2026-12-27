@@ -25,7 +25,7 @@ noise, crisp edges.
 | `--text-primary` | `#e5e7eb` | Headings, active labels, code, JSON keys |
 | `--text-secondary` | `#9ca3af` | Metadata, telemetry labels, inactive tabs |
 | `--text-muted` | `#6b7280` | Disabled/filtered-out rows, placeholder text |
-| `--accent` | `#3b82f6` | Primary action (`Run`), active `Graph \| Table \| JSON` segment |
+| `--accent` | `#3b82f6` | Primary executable action (`Run`) only — never state toggles |
 | `--status-ok` | `#22c55e` | Connected status dot, copied confirmation |
 | `--status-warn` | `#f59e0b` | Filtered/hidden neighbor hints, isolated state |
 | `--status-danger` | `#ef4444` | Destructive actions (`clear`, deletes) |
@@ -66,10 +66,11 @@ Not every control is equally loud:
 
 | Type | Appearance | Purpose |
 | --- | --- | --- |
-| Primary | Filled `--accent` | `Run`, confirm |
-| Secondary | Subtle fill (`--bg-control` + border) | Default actions (`hide`, `unhide`, `undo`) |
+| Primary | Filled `--accent` | `Run`, confirm — executable commands only |
+| State toggle | `--accent` 14% tint + `--accent-line` border | Active `Graph\|Table\|JSON` segment, open `save` panel |
+| Secondary | Subtle fill (`--bg-control` + border) | Default actions (`hide`, `unhide`, `reset view`) |
 | Emphasized | `--bg-control-hover` + `--line-strong` + 600 weight (`.btn-em`) | Key scene actions (`pin`, `frame`) |
-| Ghost | Borderless hover-fill row (`.phrase-btn`) + trailing `›` | Long picker lists (search phrases, perspectives) |
+| Ghost | Borderless hover-fill (`.btn-ghost`, `.phrase-btn`) + trailing `›` on pickers | Infrequent utilities (`undo`, `snapshot png`, `export`, `import`) |
 | Tertiary | Muted text link | Repeated per-row actions (`focus`) |
 | Destructive | `--status-danger` text/border (`.btn-danger`) | `clear`, deletes |
 

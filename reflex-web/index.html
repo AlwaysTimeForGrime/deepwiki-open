@@ -269,7 +269,7 @@
         font: 11px monospace; color: var(--accent);
       }
       #panel .phrase-btn .ph-chev {
-        flex: none; color: var(--text-muted); font-size: 13px;
+        flex: none; color: var(--text-secondary); font-size: 13px;
       }
       #panel .phrase-btn:hover .ph-chev { color: var(--text-secondary); }
       #panel select { background: var(--bg-control); color: var(--text-primary); border: var(--border-subtle); font: 12px system-ui, sans-serif; width: 100%; border-radius: 5px; padding: 3px 5px; }
@@ -282,6 +282,12 @@
         font-weight: 600;
       }
       #panel .btn-danger { color: var(--status-danger); }
+      /* lowest tier: borderless hover-fill for infrequent utilities */
+      #panel .btn-ghost {
+        background: transparent; border-color: transparent;
+        color: var(--text-secondary);
+      }
+      #panel .btn-ghost:hover { background: var(--bg-control-hover); color: var(--text-primary); }
       #panel .btn-danger:hover {
         background: color-mix(in srgb, var(--status-danger) 14%, transparent);
         border-color: color-mix(in srgb, var(--status-danger) 45%, transparent);
@@ -312,7 +318,8 @@
         content: ''; width: 7px; height: 7px; border-radius: 50%;
         background: var(--text-muted); flex: none;
       }
-      #panel .svcrow.ok { color: var(--status-ok); border-color: color-mix(in srgb, var(--status-ok) 40%, transparent); }
+      /* ok state stays calm — quiet dot + neutral text; warn/down keep
+         their color because they ask for attention */
       #panel .svcrow.ok::before { background: var(--status-ok); }
       #panel .svcrow.down { color: var(--status-warn); border-color: color-mix(in srgb, var(--status-warn) 40%, transparent); cursor: pointer; }
       #panel .svcrow.down::before { background: var(--status-warn); }
@@ -373,9 +380,13 @@
         border-radius: 5px; font: 10px system-ui, sans-serif;
         padding: 2px 9px; cursor: pointer;
       }
+      /* state toggles get a subtle accent tint — solid --accent fill is
+         reserved for executable commands (Run) */
       #cy-views button.on {
-        background: var(--accent); color: var(--text-primary);
+        background: color-mix(in srgb, var(--accent) 14%, transparent);
+        color: var(--text-primary);
         border-color: var(--accent-line);
+        font-weight: 600;
       }
       #cy-views button:hover:not(.on) { background: var(--bg-control-hover); color: var(--text-primary); }
       #cy-copy { margin-left: 6px !important; }
@@ -614,7 +625,10 @@
       }
       #cypher button:hover { background: var(--bg-control-hover); }
       #cypher button:disabled { opacity: 0.45; cursor: default; }
-      #cy-save-toggle.on { background: var(--accent); border-color: var(--accent-line); }
+      #cy-save-toggle.on {
+        background: color-mix(in srgb, var(--accent) 14%, transparent);
+        border-color: var(--accent-line); color: var(--text-primary);
+      }
       #cy-run { background: var(--accent) !important; border-color: var(--accent-line) !important; }
       #cy-results {
         flex: 1; min-height: 0; overflow-y: auto; overflow-x: auto;
