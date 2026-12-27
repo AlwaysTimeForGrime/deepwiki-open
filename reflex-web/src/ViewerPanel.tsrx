@@ -114,11 +114,11 @@ const PRESETS: Record<string, () => void> = {
   },
 }
 
-/* cls is a visual-hierarchy hint: btn-em emphasized secondary,
- * btn-danger destructive — see DESIGN.md */
+/* cls is a visual-hierarchy hint: '' secondary, 'btn-ghost' quiet
+ * utility, 'btn-danger' destructive — see DESIGN.md */
 export const SCENE_BTNS: [string, string, string, string][] = [
-  ['sc-pin', 'pin', 'pin selected (survives Replace)', 'btn-em'],
-  ['sc-frame', 'frame', 'frame camera on scene', 'btn-em'],
+  ['sc-pin', 'pin', 'pin selected (survives Replace)', ''],
+  ['sc-frame', 'frame', 'frame camera on scene', ''],
   ['sc-hide', 'hide', 'hide selected from view + scene', ''],
   ['sc-unhide', 'unhide', 'unhide all hidden nodes', ''],
   ['sc-undo', 'undo', 'undo last scene change', 'btn-ghost'],
@@ -782,6 +782,7 @@ export function ViewerPanel(props: ViewerPanelProps) {
           </button>
           <button
             type="button"
+            className="btn-ghost"
             title="reset camera to the full graph"
             style={{ padding: '3px 9px', cursor: 'pointer' }}
             onClick={() => props.sceneAction('resetview')}
@@ -869,7 +870,7 @@ export function ViewerPanel(props: ViewerPanelProps) {
               setPvName('')
             }}
           >
-            save
+            save view
           </button>
         </div>
         @for (const p of perspectives; key p.name) {

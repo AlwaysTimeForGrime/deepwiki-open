@@ -68,9 +68,8 @@ Not every control is equally loud:
 | --- | --- | --- |
 | Primary | Filled `--accent` | `Run`, confirm — executable commands only |
 | State toggle | `--accent` 14% tint + `--accent-line` border | Active `Graph\|Table\|JSON` segment, open `save` panel |
-| Secondary | Subtle fill (`--bg-control` + border) | Default actions (`hide`, `unhide`, `reset view`) |
-| Emphasized | `--bg-control-hover` + `--line-strong` + 600 weight (`.btn-em`) | Key scene actions (`pin`, `frame`) |
-| Ghost | Borderless hover-fill (`.btn-ghost`, `.phrase-btn`) + trailing `›` on pickers | Infrequent utilities (`undo`, `snapshot png`, `export`, `import`) |
+| Secondary | Subtle fill (`--bg-control` + border) | Default actions (`pin`, `frame`, `hide`, `unhide`) |
+| Ghost | Transparent + `--border-subtle` + secondary text (`.btn-ghost`); borderless hover-fill rows (`.phrase-btn`) + trailing `›` on pickers | Infrequent utilities (`undo`, `snapshot png`, `reset view`, `export`, `import`) |
 | Tertiary | Muted text link | Repeated per-row actions (`focus`) |
 | Destructive | `--status-danger` text/border (`.btn-danger`) | `clear`, deletes |
 
@@ -156,7 +155,7 @@ across bars.
 ## 4. Micro-UX & Readability Rules
 
 - **Cypher `<textarea>`:** Always `width: 100%; box-sizing:
-  border-box; min-width: 0; display: block; min-height: 52px;
+  border-box; min-width: 0; display: block; min-height: 44px;
   max-height: 180px; resize: none;` (auto-grows with content; the
   native resize grip is browser chrome we don't ship). Never share a
   horizontal

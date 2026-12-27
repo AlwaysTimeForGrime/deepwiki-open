@@ -830,7 +830,7 @@ export function CypherDrawer(props: CypherDrawerProps) {
           className={saveOpen ? 'on' : ''}
           onClick={() => setSaveOpen((o) => !o)}
         >
-          save
+          save query
         </button>
       </div>
       {saveOpen && (
