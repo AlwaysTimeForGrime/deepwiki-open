@@ -556,12 +556,18 @@
       }
       #ws-bar button:hover { background: var(--bg-control-hover); }
       #ws-body {
-        flex: 1; min-height: 0; overflow: auto; padding: 4px 12px 10px;
+        /* no top padding — it would leave a strip above the sticky
+           header where scrolled rows bleed through */
+        flex: 1; min-height: 0; overflow: auto; padding: 0 12px 10px;
         scrollbar-width: thin; scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
         /* soft bottom fade so a sliced last row reads as scrollable,
-           not broken */
-        -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent);
-        mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent);
+           not broken; matching right fade signals more columns */
+        -webkit-mask-image:
+          linear-gradient(to right, #000 calc(100% - 20px), transparent),
+          linear-gradient(to bottom, #000 calc(100% - 28px), transparent);
+        mask-image:
+          linear-gradient(to right, #000 calc(100% - 20px), transparent),
+          linear-gradient(to bottom, #000 calc(100% - 28px), transparent);
       }
       #ws-body::-webkit-scrollbar { width: 8px; height: 8px; }
       #ws-body::-webkit-scrollbar-thumb {
@@ -578,7 +584,12 @@
       #ws-body table { border-collapse: separate; border-spacing: 0; width: max-content; min-width: 100%; font: 11px monospace; }
       #ws-body thead th {
         position: sticky; top: 0; z-index: 2;
-        background: var(--bg-glass-opaque);
+        /* solid canvas, not glass — scrolled rows must not bleed
+           through the header at 2% alpha */
+        background: var(--bg-canvas);
+        /* the gap the container's old top padding used to provide —
+           lives inside the sticky element so nothing shows above it */
+        padding-top: 8px;
         color: color-mix(in srgb, var(--text-primary) 70%, var(--text-secondary));
       }
       #ws-body th {
