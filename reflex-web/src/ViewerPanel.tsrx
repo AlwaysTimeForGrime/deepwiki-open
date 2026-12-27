@@ -574,85 +574,6 @@ export function ViewerPanel(props: ViewerPanelProps) {
             }
           </div>
         </div>
-        </div>
-      )}
-
-      {tab === 'style' && (
-        <div className="tabbody">
-        <div className="sect">
-          <div className="sect-title">Color &amp; size</div>
-          <label className="fld">
-            <span>Color by</span>
-            <select
-              value={snap.filters.colorBy ?? ''}
-              onChange={(e) => {
-                setFilterState({ colorBy: e.target.value || null })
-                rebuild()
-              }}
-            >
-              <option value="">(Authored)</option>
-              @for (const m of METRICS; key m) {
-                <option value={m}>{m}</option>
-              }
-            </select>
-          </label>
-          <label className="fld">
-            <span>Size by</span>
-            <select
-              value={snap.filters.sizeBy ?? ''}
-              onChange={(e) => {
-                setFilterState({ sizeBy: e.target.value || null })
-                rebuild()
-              }}
-            >
-              <option value="">(Authored)</option>
-              @for (const m of METRICS; key m) {
-                <option value={m}>{m}</option>
-              }
-            </select>
-          </label>
-        </div>
-        <div className="sect">
-          <div className="sect-title">Display</div>
-          <label className="chk">
-            <input
-              type="checkbox"
-              checked={snap.display.showHulls}
-              onChange={(e) => {
-                setDisplay({ showHulls: e.target.checked })
-                rebuild()
-              }}
-            />
-            Community hulls
-          </label>
-          <label className="chk">
-            <input
-              type="checkbox"
-              checked={snap.display.hubEdgesOnly}
-              onChange={(e) => {
-                setDisplay({ hubEdgesOnly: e.target.checked })
-                rebuild()
-              }}
-            />
-            Hub edges only
-          </label>
-          <label className="chk">
-            <input
-              type="checkbox"
-              checked={snap.display.showShelf}
-              onChange={(e) => {
-                setDisplay({ showShelf: e.target.checked })
-                rebuild()
-              }}
-            />
-            External shelf
-          </label>
-        </div>
-        </div>
-      )}
-
-      {tab === 'filter' && (
-        <div className="tabbody">
         <div className="sect">
           <div className="sect-title">Slicer</div>
         <label className="fld">
@@ -764,6 +685,80 @@ export function ViewerPanel(props: ViewerPanelProps) {
               </div>
             </>
           )}
+        </div>
+        </div>
+      )}
+
+      {tab === 'style' && (
+        <div className="tabbody">
+        <div className="sect">
+          <div className="sect-title">Color &amp; size</div>
+          <label className="fld">
+            <span>Color by</span>
+            <select
+              value={snap.filters.colorBy ?? ''}
+              onChange={(e) => {
+                setFilterState({ colorBy: e.target.value || null })
+                rebuild()
+              }}
+            >
+              <option value="">(Authored)</option>
+              @for (const m of METRICS; key m) {
+                <option value={m}>{m}</option>
+              }
+            </select>
+          </label>
+          <label className="fld">
+            <span>Size by</span>
+            <select
+              value={snap.filters.sizeBy ?? ''}
+              onChange={(e) => {
+                setFilterState({ sizeBy: e.target.value || null })
+                rebuild()
+              }}
+            >
+              <option value="">(Authored)</option>
+              @for (const m of METRICS; key m) {
+                <option value={m}>{m}</option>
+              }
+            </select>
+          </label>
+        </div>
+        <div className="sect">
+          <div className="sect-title">Display</div>
+          <label className="chk">
+            <input
+              type="checkbox"
+              checked={snap.display.showHulls}
+              onChange={(e) => {
+                setDisplay({ showHulls: e.target.checked })
+                rebuild()
+              }}
+            />
+            Community hulls
+          </label>
+          <label className="chk">
+            <input
+              type="checkbox"
+              checked={snap.display.hubEdgesOnly}
+              onChange={(e) => {
+                setDisplay({ hubEdgesOnly: e.target.checked })
+                rebuild()
+              }}
+            />
+            Hub edges only
+          </label>
+          <label className="chk">
+            <input
+              type="checkbox"
+              checked={snap.display.showShelf}
+              onChange={(e) => {
+                setDisplay({ showShelf: e.target.checked })
+                rebuild()
+              }}
+            />
+            External shelf
+          </label>
         </div>
         </div>
       )}

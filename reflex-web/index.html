@@ -708,9 +708,8 @@
         letter-spacing: 0.06em; text-transform: uppercase;
         margin: 6px 0 2px;
       }
-      #panel .sch-list { max-height: 180px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track); }
-      #panel .sch-list::-webkit-scrollbar { width: 8px; }
-      #panel .sch-list::-webkit-scrollbar-thumb { background: var(--scrollbar-thumb); border-radius: 4px; }
+      /* schema lists flow in the tabbody — one primary scrollbar per
+         panel, no nested scrollers */
       #panel .sch-item {
         display: block; width: 100%; text-align: left;
         background: var(--bg-control); color: var(--text-primary); border: var(--border-subtle);
