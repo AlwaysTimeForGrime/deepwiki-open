@@ -23,7 +23,9 @@ import {
   subscribe,
   toggleGroup,
   toggleRelType,
+  viewer,
 } from './state'
+import { debugInfo } from './debugInfo'
 import {
   artifactId,
   GROUP_COLOR,
@@ -116,6 +118,57 @@ export const SCENE_BTNS: [string, string, string][] = [
 
 export const PRESET_NAMES = Object.keys(PRESETS)
 
+/* DebugStats — polls the live GpuGraph stats at 4Hz for the Debug tab.
+ * Kept out of the store snapshot: high-frequency render telemetry isn't
+ * UI state and would thrash useSyncExternalStore subscribers. */
+function DebugStats() {
+  const [s, setS] = useState<ReturnType<
+    NonNullable<typeof viewer>['stats']
+  > | null>(null)
+  useEffect(() => {
+    const tick = () => setS(viewer ? viewer.stats() : null)
+    tick()
+    const id = window.setInterval(tick, 250)
+    return () => window.clearInterval(id)
+  }, [])
+  return (
+    <>
+      <div className="sect">
+        <div className="sect-title">Load</div>
+        <div className="dbg">artifact {artifactId?.slice(0, 12) ?? '—'}</div>
+        <div className="dbg">load {debugInfo.loadMs.toFixed(0)}ms</div>
+        <div className="dbg">
+          graph {debugInfo.totalNodes} nodes · {debugInfo.totalEdges} edges
+        </div>
+        <div className="dbg">
+          view {debugInfo.viewNodes} nodes · {debugInfo.viewEdges} edges
+        </div>
+      </div>
+      <div className="sect">
+        <div className="sect-title">Render</div>
+        {s ? (
+          <>
+            <div className="dbg">
+              fps {s.fps.toFixed(0)} · frame p50 {s.frameMsP50.toFixed(1)}ms ·
+              p95 {s.frameMsP95.toFixed(1)}ms
+            </div>
+            <div className="dbg">
+              drawn {s.loadedNodes} nodes · {s.drawnEdges} edges · zoom{' '}
+              {s.zoom.toFixed(2)}
+            </div>
+            <div className="dbg">
+              window {s.lastWindowMs.toFixed(0)}ms · settled{' '}
+              {viewer?.isSettled() ? 'yes' : 'no'}
+            </div>
+          </>
+        ) : (
+          <div className="dbg">viewer not ready</div>
+        )}
+      </div>
+    </>
+  )
+}
+
 export function ViewerPanel(props: ViewerPanelProps) {
   const snap = useSyncExternalStore(subscribe, getSnapshot)
   const [phrases, setPhrases] = useState<Phrase[]>(() => loadPhrases())
@@ -123,7 +176,9 @@ export function ViewerPanel(props: ViewerPanelProps) {
     loadPerspectives(),
   )
   const [pvName, setPvName] = useState('')
-  const [tab, setTab] = useState<'filter' | 'style' | 'scenes'>('filter')
+  const [tab, setTab] = useState<'filter' | 'style' | 'scenes' | 'debug'>(
+    'filter',
+  )
 
   const { rebuild } = props
 
@@ -299,14 +354,20 @@ export function ViewerPanel(props: ViewerPanelProps) {
       </button>
 
       <div className="tabbar">
-        {(['filter', 'style', 'scenes'] as const).map((t) => (
+        {(['filter', 'style', 'scenes', 'debug'] as const).map((t) => (
           <button
             key={t}
             type="button"
             className={`tab${tab === t ? ' active' : ''}`}
             onClick={() => setTab(t)}
           >
-            {t === 'filter' ? 'Filter' : t === 'style' ? 'Style' : 'Scenes'}
+            {t === 'filter'
+              ? 'Filter'
+              : t === 'style'
+                ? 'Style'
+                : t === 'scenes'
+                  ? 'Scenes'
+                  : 'Debug'}
           </button>
         ))}
       </div>
@@ -678,6 +739,25 @@ export function ViewerPanel(props: ViewerPanelProps) {
           </button>
         </div>
         </div>
+        </div>
+      )}
+
+      {tab === 'debug' && (
+        <div className="tabbody">
+          <DebugStats />
+          <div className="sect">
+            <div className="sect-title">View</div>
+            <label className="chk">
+              <input
+                type="checkbox"
+                checked={snap.display.showMinimap}
+                onChange={(e) =>
+                  setDisplay({ showMinimap: e.target.checked })
+                }
+              />
+              minimap
+            </label>
+          </div>
         </div>
       )}
     </>

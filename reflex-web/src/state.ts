@@ -63,17 +63,21 @@ export let showShelf = false
 // Bloom-style isolate: when on, only scene+pinned nodes stay visible
 // (no-op while the scene is empty so the canvas can't blank out)
 export let isolateScene = false
+// corner minimap canvas — view chrome, toggled from the Debug tab
+export let showMinimap = true
 
 export function setDisplay(patch: {
   showHulls?: boolean
   hubEdgesOnly?: boolean
   showShelf?: boolean
   isolateScene?: boolean
+  showMinimap?: boolean
 }) {
   if (patch.showHulls !== undefined) showHulls = patch.showHulls
   if (patch.hubEdgesOnly !== undefined) hubEdgesOnly = patch.hubEdgesOnly
   if (patch.showShelf !== undefined) showShelf = patch.showShelf
   if (patch.isolateScene !== undefined) isolateScene = patch.isolateScene
+  if (patch.showMinimap !== undefined) showMinimap = patch.showMinimap
   bump()
 }
 
@@ -148,6 +152,7 @@ export interface StoreSnapshot {
     hubEdgesOnly: boolean
     showShelf: boolean
     isolateScene: boolean
+    showMinimap: boolean
   }
   selected: number | null
   pathEnd: number | null
@@ -181,7 +186,7 @@ function buildSnapshot(): StoreSnapshot {
       metric: filters.metric,
       range: filters.range ? ([...filters.range] as [number, number]) : null,
     },
-    display: { showHulls, hubEdgesOnly, showShelf, isolateScene },
+    display: { showHulls, hubEdgesOnly, showShelf, isolateScene, showMinimap },
     selected,
     pathEnd,
     cohort: new Set(cohort),

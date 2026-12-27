@@ -28,11 +28,11 @@ import {
   viewer,
 } from './state'
 import { byIndex, GRAPH_BOUNDS, meta, nodeKeyToIndex } from './graph'
+import { debugInfo } from './debugInfo'
 import { adj, bfs, metricValue, rebuildAdj } from './filters'
 import { buildViewGraph, edgeStyle, hullBorders, hullFills, hullPoints, rebuildHulls } from './viewGraph'
 
 const container = document.getElementById('graph') as HTMLDivElement
-const hud = document.getElementById('hud') as HTMLDivElement
 
 export interface RendererDeps {
   onNodeHover: (node: GpuGraphNodeEvent | null) => void
@@ -123,7 +123,8 @@ export function applyView() {
   v.fitBounds(GRAPH_BOUNDS, { insets: { left: 296 } })
   v.setSpotlight(deps.spotlightIds()) // restore scene/selection focus
   pushOverlay() // hulls + any restored selection state
-  hud.textContent = `${graph.nodeCount} nodes, ${graph.edgeCount} edges (filtered)`
+  debugInfo.viewNodes = graph.nodeCount
+  debugInfo.viewEdges = graph.edgeCount
 }
 
 export function pushOverlay() {

@@ -50,19 +50,14 @@ import {
 import { mountPanel } from './panelMount'
 import type { CypherDrawerApi } from './cypher'
 import type { ViewerPanelApi } from './ViewerPanel.tsrx'
+import { debugInfo } from './debugInfo'
 import { scene, viewer } from './state'
-
-const hud = document.getElementById('hud') as HTMLDivElement
-const statsToggle = document.querySelector<HTMLInputElement>('#statstoggle input')
-if (statsToggle) {
-  hud.style.display = 'none'
-  statsToggle.addEventListener('change', () => {
-    hud.style.display = statsToggle.checked ? 'block' : 'none'
-  })
-}
 
 const t0 = performance.now()
 await loadGraph()
+debugInfo.loadMs = performance.now() - t0
+debugInfo.totalNodes = base.nodeCount
+debugInfo.totalEdges = base.edgeCount
 
 const svc = createQueryService({
   artifactId: () => artifactId,
@@ -144,18 +139,3 @@ mountCmdPalette(document.getElementById('palette-mount') as HTMLElement, {
 void svc.probe()
 rebuild()
 applyView()
-
-hud.textContent =
-  `load ${(performance.now() - t0).toFixed(0)}ms | ` +
-  `${base.nodeCount} nodes, ${base.edgeCount} edges | ` +
-  `filtered view active`
-
-setInterval(() => {
-  if (!viewer) return
-  const s = viewer.stats()
-  hud.textContent =
-    `fps=${s.fps.toFixed(0)} p50=${s.frameMsP50.toFixed(1)}ms ` +
-    `p95=${s.frameMsP95.toFixed(1)}ms nodes=${s.loadedNodes} ` +
-    `edges=${s.drawnEdges} zoom=${s.zoom.toFixed(2)} ` +
-    `win=${s.lastWindowMs.toFixed(0)}ms settled=${viewer.isSettled()}`
-}, 500)

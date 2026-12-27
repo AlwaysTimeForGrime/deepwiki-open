@@ -2,7 +2,7 @@
  * canvas, then each RAF draws only the camera viewport rect. */
 
 import { meta } from './graph'
-import { viewer } from './state'
+import { showMinimap, viewer } from './state'
 
 export function initMinimap() {
   const mm = document.getElementById('minimap') as HTMLCanvasElement | null
@@ -44,15 +44,17 @@ export function initMinimap() {
     const s = Math.max(1, Math.min(3, Math.sqrt(n.size) * mmScale * 0.4))
     octx.fillRect(p.x - s / 2, p.y - s / 2, s, s)
   }
-  const mmToggle = document.querySelector<HTMLInputElement>('#mmtoggle input')
+  let lastVisible = true
   const setVisible = (on: boolean) => {
+    if (on === lastVisible) return
+    lastVisible = on
     mm.style.display = on ? 'block' : 'none'
   }
-  mmToggle?.addEventListener('change', () => setVisible(mmToggle.checked))
 
   let lastKey = ''
   const drawMinimap = () => {
-    if (!viewer || mmToggle && !mmToggle.checked) return
+    setVisible(showMinimap)
+    if (!viewer || !showMinimap) return
     const v = viewer.getView()
     const key = `${v.x.toFixed(1)},${v.y.toFixed(1)},${v.zoom.toFixed(3)}`
     if (key === lastKey) return
