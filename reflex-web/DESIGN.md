@@ -178,11 +178,12 @@ across bars.
   ellipsis; white-space: nowrap;` + `gap` on neighbor rows so module
   paths never collide with right-aligned edge badges (CONTAINS,
   CALLS, etc.).
-- **Casing convention:** Section titles uppercase (via `.sect-title`),
-  action buttons/links lowercase (`hide`, `unhide`, `snapshot png`,
-  `focus`, `expand neighbors`), primary commands may Title Case
-  (`Run`, `Table`, `JSON`, `Copy JSON`). Never mix within one control
-  group.
+- **Casing convention:** ALL-CAPS + `letter-spacing: 0.05em` (11px,
+  weight 600, muted) is reserved for section/panel/column headers
+  (`SCENE`, `SEARCH PHRASES`, `TABLE`, `CYPHER`, `F`, `FILE`…).
+  Everything interactive — buttons, tabs, dropdowns, placeholders,
+  checkbox labels, action links — is sentence case (`Pin`, `Snapshot
+  PNG`, `Save query`, `Focus`). No all-lowercase controls anywhere.
 - **High-Zoom Graph Readability (zoom >= 2.8):** Prioritize labels
   for selected, hovered, spotlighted, and high-degree nodes; cull
   colliding pill labels and lower background node opacity so
