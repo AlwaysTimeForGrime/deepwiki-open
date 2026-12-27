@@ -58,6 +58,9 @@ interface RowMeta {
   i: number
   keys: string[]
   ids: number[]
+  /** lowercase join of every rendered cell — the filter haystack,
+   *  built once per result set instead of per keystroke */
+  search: string
   cells: {
     j: number
     text: string
@@ -220,11 +223,7 @@ export function CypherDrawer(props: CypherDrawerProps) {
     }
     const rows: RowMeta[] = results.rows.map((row, i) => {
       const keys = [...new Set(row.flatMap((cell) => cellNodeKeys(cell)))]
-      return {
-        i,
-        keys,
-        ids: nodeIdsForKeys(keys, deps.nodeKeyToIndex),
-        cells: cols.map((c, ci) => {
+      const cells = cols.map((c, ci) => {
           const raw = row[c.src]
           if (c.kind === 'raw') {
             return {
@@ -254,7 +253,13 @@ export function CypherDrawer(props: CypherDrawerProps) {
             }
           const deg = adj.get(hit.id)?.length ?? 0
           return { j: ci, text: String(deg), num: deg, dim: true }
-        }),
+        })
+      return {
+        i,
+        keys,
+        ids: nodeIdsForKeys(keys, deps.nodeKeyToIndex),
+        cells,
+        search: cells.map((c) => c.text).join('\n').toLowerCase(),
       }
     })
     return { cols, rows, pathPrefix }
@@ -329,13 +334,18 @@ export function CypherDrawer(props: CypherDrawerProps) {
     return hits
   }, [jsonLines, selNodeCanon, displayResults])
 
-  // quick filter: substring match across all rendered cell text
+  // quick filter: substring match against the precomputed per-row
+  // haystack — wsQuery is the immediate input state, wsFilter the
+  // debounced commit so typing never stalls on the filter pass
+  const [wsQuery, setWsQuery] = useState('')
+  useEffect(() => {
+    const t = window.setTimeout(() => setWsFilter(wsQuery), 100)
+    return () => window.clearTimeout(t)
+  }, [wsQuery])
   const filteredMeta = useMemo(() => {
     const needle = wsFilter.trim().toLowerCase()
     if (!needle) return rowMeta
-    return rowMeta.filter((r) =>
-      r.cells.some((c) => c.text.toLowerCase().includes(needle)),
-    )
+    return rowMeta.filter((r) => r.search.includes(needle))
   }, [rowMeta, wsFilter])
 
   const sortedMeta = useMemo(() => {
@@ -947,8 +957,10 @@ export function CypherDrawer(props: CypherDrawerProps) {
                 <input
                   id="ws-filter"
                   placeholder="Filter rows…"
-                  value={wsFilter}
-                  onChange={(e) => setWsFilter(e.target.value)}
+                  value={wsQuery}
+                  autoComplete="off"
+                  spellCheck={false}
+                  onChange={(e) => setWsQuery(e.target.value)}
                 />
               )}
               <span className="ws-count">
