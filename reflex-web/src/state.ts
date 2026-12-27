@@ -280,7 +280,7 @@ export function setSvcInfo(state: SvcState, err = '') {
 export function sceneStatus(): string {
   const parts = [`scene ${scene.scene.size}`]
   if (scene.highlighted.size !== scene.scene.size)
-    parts.push(`hi ${scene.highlighted.size}`)
+    parts.push(`highlight ${scene.highlighted.size}`)
   if (scene.pinned.size) parts.push(`pin ${scene.pinned.size}`)
   if (scene.hidden.size) parts.push(`hide ${scene.hidden.size}`)
   if (isolateScene) parts.push('iso')

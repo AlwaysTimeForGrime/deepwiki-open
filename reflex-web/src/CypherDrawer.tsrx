@@ -401,7 +401,12 @@ export function CypherDrawer(props: CypherDrawerProps) {
     <div className={`cy-wrap${open ? ' open' : ''} view-${view}`}>
       <div className="cy-head" onClick={() => setOpen((o) => !o)}>
         cypher
-        <span className="cy-stat">{sceneStatus()}</span>
+        <span
+          className="cy-stat"
+          title="scene membership · highlight spotlight · pins · hidden · isolation"
+        >
+          {sceneStatus()}
+        </span>
         {results && <span className="cy-tel">{telText}</span>}
         <span className="cy-note-line">{noteText}</span>
         <div

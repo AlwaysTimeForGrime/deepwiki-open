@@ -37,6 +37,7 @@ import {
   RELTYPES,
 } from './graph'
 import { metricValue, nodeVisible } from './filters'
+import { inOutNeighbors, neighborText } from './nodeInfo'
 import { metricStats } from './viewGraph'
 import {
   loadPhrases,
@@ -375,10 +376,18 @@ export function ViewerPanel(props: ViewerPanelProps) {
   }, [props.apiRef])
 
   const svcDown = snap.svcState === 'down'
+  const selNeighbors =
+    selected !== null && cohort.size === 0
+      ? inOutNeighbors(selected)
+      : null
+  const selVisible = selNeighbors
+    ? selNeighbors.into.length + selNeighbors.out.length
+    : 0
   const expandDisabled =
     snap.svcState !== 'ok' ||
     (selected === null && cohort.size === 0) ||
-    snap.pathEnd !== null
+    snap.pathEnd !== null ||
+    (selNeighbors !== null && selVisible === 0)
 
   return (
     <>
@@ -396,9 +405,17 @@ export function ViewerPanel(props: ViewerPanelProps) {
         className="expand-btn"
         type="button"
         disabled={expandDisabled}
+        title={
+          selNeighbors !== null
+            ? `visible neighbors — ${neighborText(selected!)}`
+            : cohort.size > 0
+              ? `expand ${cohort.size} cohort members`
+              : 'select a node first'
+        }
         onClick={() => void props.expandNeighbors()}
       >
         Expand neighbors
+        {selNeighbors !== null ? ` (${selVisible})` : ''}
       </button>
 
       <div className="tabbar">

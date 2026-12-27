@@ -332,9 +332,13 @@ export async function expandNeighbors(depth = 1) {
       return
     const nodes = new Map<string, ExpandedNode>()
     const points: OverlayPoint[] = []
+    let filterHidden = 0
     for (const node of payload.nodes) {
       const id = nodeKeyToIndex.get(node.nodeKey)
-      if (id === undefined || !nodeVisible(id)) continue
+      if (id === undefined || !nodeVisible(id)) {
+        if (id !== undefined) filterHidden++
+        continue
+      }
       if (!Number.isFinite(node.viz_x) || !Number.isFinite(node.viz_y)) continue
       nodes.set(node.nodeKey, node)
       if (node.nodeKey !== center) {
@@ -364,6 +368,13 @@ export async function expandNeighbors(depth = 1) {
     }
     setExpansion({ points, paths })
     pushOverlay()
+    const shown = Math.max(0, nodes.size - 1) // minus the center node
+    setDrawerNote(
+      `expanded ${shown} neighbor${shown === 1 ? '' : 's'}` +
+        (filterHidden
+          ? ` · ${filterHidden} hidden by filters`
+          : ''),
+    )
   } catch (error) {
     if (gen === expansionGen) deps.svc.fail(error)
   }

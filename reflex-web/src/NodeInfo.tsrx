@@ -157,7 +157,7 @@ export function NodeInfo() {
           </span>
           <span className="ni-id">#{id}</span>
         </div>
-        <div className="ni-meta">{nodeInfo(id)}</div>
+        <div className="ni-meta">{nodeInfo(id, true)}</div>
         {loc?.path && (
           <div className="ni-loc" title={loc.path}>
             {loc.path}
@@ -183,6 +183,11 @@ export function NodeInfo() {
           {btn('hide', 'hide node from view + scene', () =>
             sceneAction('hide'),
           )}
+          {(snap.scene.scene.size > 0 ||
+            snap.scene.highlighted.size > 0) &&
+            btn('reset scene', 'clear scene + highlight', () =>
+              sceneAction('clear'),
+            )}
           {btn('copy id', 'copy node id + key', () =>
             copyText(`#${id}${n.nodeKey ? ` ${n.nodeKey}` : ''}`, () =>
               flash('copy id'),

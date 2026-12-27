@@ -139,11 +139,14 @@ export function buildViewGraph(): {
     // the user picked an explicit 'size by' metric — Bloom-style hierarchy
     radii[j] = sizeStats
       ? 4
-      : (base.radii?.[old] ?? 4) * (0.65 + 0.75 * Math.sqrt(deg[old]) * degK)
+      : (base.radii?.[old] ?? 4) * (0.6 + 0.6 * Math.sqrt(deg[old]) * degK)
     colors[4 * j] = base.colors?.[4 * old] ?? 140
     colors[4 * j + 1] = base.colors?.[4 * old + 1] ?? 140
     colors[4 * j + 2] = base.colors?.[4 * old + 2] ?? 160
-    colors[4 * j + 3] = base.colors?.[4 * old + 3] ?? 255
+    // slightly translucent fill — dense clusters overlap into a muddy
+    // ring at high zoom; the spotlight dim pass still reads clearly
+    // against this baseline. Authored alpha is respected as a ceiling.
+    colors[4 * j + 3] = Math.min(base.colors?.[4 * old + 3] ?? 255, 225)
 
     // externals live in the residual island — desaturate them toward slate
     // so the shelf reads as background context, not a pink wedge
@@ -162,7 +165,7 @@ export function buildViewGraph(): {
         colors[4 * j] = r
         colors[4 * j + 1] = g
         colors[4 * j + 2] = b
-        colors[4 * j + 3] = 255
+        colors[4 * j + 3] = 225
       } else {
         colors[4 * j] = 90
         colors[4 * j + 1] = 90
@@ -177,7 +180,7 @@ export function buildViewGraph(): {
       radii[j] =
         v === null
           ? (base.radii?.[old] ?? 4) *
-            (0.65 + 0.75 * Math.sqrt(deg[old]) * degK)
+            (0.6 + 0.6 * Math.sqrt(deg[old]) * degK)
           : 3 +
             24 *
               ((v - sizeStats.min) / (sizeStats.max - sizeStats.min))

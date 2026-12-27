@@ -5,15 +5,20 @@ import { byIndex, meta, METRICS, shorten } from './graph'
 import { adj, edgeVisible } from './filters'
 import type { MetaNode } from './types'
 
-export function nodeInfo(id: number): string {
+export function nodeInfo(id: number, compact = false): string {
   const n = byIndex.get(id)
   if (!n) return `#${id}`
   // rawLabel is a 3-line blob: "Label name\nC:/abs/path:line\nmetric=… …" —
   // take the head + location lines only (path root stripped), then append
-  // our own rounded metrics so nothing prints twice
+  // our own rounded metrics so nothing prints twice. Compact mode (the
+  // inspector panel) drops the name — the title already shows it — and
+  // the location line, which the panel renders separately.
   const lines = (n.rawLabel ?? n.label).split('\n')
-  const head = shorten(lines[0] ?? n.label)
-  const loc = shorten(lines[1] ?? n.path ?? '')
+  let headRaw = lines[0] ?? n.label
+  if (compact && n.label && headRaw.endsWith(` ${n.label}`))
+    headRaw = headRaw.slice(0, headRaw.length - n.label.length - 1)
+  const head = shorten(headRaw)
+  const loc = compact ? '' : shorten(lines[1] ?? n.path ?? '')
   const METRIC_SET = new Set(METRICS)
   const metrics = Object.entries(n)
     .filter(
@@ -49,10 +54,7 @@ export function neighborText(id: number): string {
     : `${nb} visible / ${total} neighbors (${total - nb} hidden by filters)`
 }
 
-/** Absolute path + optional trailing :line from rawLabel's location line
- *  (falls back to n.path). Windows drive letters are safe — only a
- *  trailing :<digits> is treated as a line number. */
-export function nodeLocation(n: MetaNode): {
+function rawLocation(n: MetaNode): {
   path?: string
   line?: number
 } {
@@ -60,6 +62,51 @@ export function nodeLocation(n: MetaNode): {
   const m = /^(.*?):(\d+)$/.exec(loc.trim())
   if (m) return { path: m[1], line: Number(m[2]) }
   return { path: loc || n.path }
+}
+
+/* Module nodes carry no location line — their rawLabel is just
+ * "Module a.b.c". Recover the file path by suffix-matching the dotted
+ * name against every other node's location path
+ * ("a.b.c" -> "a/b/c.py"), longest tail first. Index is rebuilt when the
+ * loaded graph changes (meta identity). */
+let locIndexMeta: unknown = null
+let locPaths: string[] = []
+
+function locationPaths(): string[] {
+  if (locIndexMeta === meta) return locPaths
+  locIndexMeta = meta
+  locPaths = []
+  for (const n of byIndex.values()) {
+    const p = rawLocation(n).path
+    if (p) locPaths.push(p.replace(/\\/g, '/'))
+  }
+  return locPaths
+}
+
+function modulePath(n: MetaNode): string | undefined {
+  if (n.group !== 'Module') return undefined
+  const segs = n.label.split('.')
+  const paths = locationPaths()
+  for (let k = segs.length; k >= 1; k--) {
+    const tail = segs.slice(-k).join('/') + '.py'
+    const hit = paths.find((p) => p === tail || p.endsWith(`/${tail}`))
+    if (hit) return hit
+  }
+  return undefined
+}
+
+/** Absolute path + optional trailing :line from rawLabel's location line
+ *  (falls back to n.path, then to a dotted-name -> file suffix match for
+ *  Modules). Windows drive letters are safe — only a trailing :<digits>
+ *  is treated as a line number. */
+export function nodeLocation(n: MetaNode): {
+  path?: string
+  line?: number
+} {
+  const loc = rawLocation(n)
+  if (loc.path) return loc
+  const mp = modulePath(n)
+  return mp ? { path: mp } : loc
 }
 
 export interface NeighborRef {
