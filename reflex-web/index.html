@@ -56,12 +56,15 @@
            stable 4-column track instead of sizing to content */
         width: min(380px, calc(100vw - 24px)); overflow-y: auto;
         backdrop-filter: blur(8px);
-        scrollbar-width: thin; scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+        /* inspector scrolls often — keep its thumb discoverable even
+           though global scrollbars are intentionally quiet */
+        scrollbar-width: thin;
+        scrollbar-color: rgba(255, 255, 255, 0.22) rgba(10, 12, 16, 0.40);
       }
       /* drawer open → reserve its full 46vh; closed → just its header */
       body:has(#cypher .cy-wrap.open) #info { bottom: calc(46vh + 16px); }
       #info::-webkit-scrollbar { width: 8px; }
-      #info::-webkit-scrollbar-thumb { background: var(--scrollbar-thumb); border-radius: 4px; }
+      #info::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.22); border-radius: 4px; }
       #info::-webkit-scrollbar-thumb:hover { background: var(--scrollbar-thumb-hover); }
       #info::-webkit-scrollbar-track { background: transparent; }
       #info .ni-head {
@@ -75,13 +78,14 @@
         margin-bottom: 3px; word-break: break-all;
       }
       #info .ni-metrics {
-        display: flex; flex-wrap: wrap; gap: 2px 10px;
+        display: flex; flex-wrap: wrap; gap: 3px 14px;
       }
-      #info .ni-m { color: var(--text-primary); font: 11px monospace; }
+      #info .ni-m { color: var(--text-primary); font: 11px monospace; white-space: nowrap; }
       #info .ni-m .k { color: var(--text-muted); }
       #info .ni-loc {
         color: var(--text-muted); font: 10px monospace; margin-bottom: 6px;
-        overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+        /* wrap rather than truncate — the full path is the point */
+        overflow-wrap: anywhere;
       }
       /* uniform grid cells — no ragged two-row wrap */
       #info .ni-actions {
@@ -496,7 +500,11 @@
         border: var(--border-subtle); border-radius: 10px;
         backdrop-filter: blur(8px);
         font: 12px/1.5 system-ui, sans-serif;
+        transition: right 0.15s ease;
       }
+      /* inspector visible → dock the workspace's right edge left of it
+         so Table/JSON columns are never covered */
+      body:has(#info.on) #workspace { right: 412px; }
       body.ws-data #workspace { display: flex; }
       /* clear the floating search/command pill (top ~10–46px) */
       body.ws-data #workspace { top: 54px; }
@@ -646,6 +654,10 @@
         font: 11px/1.5 monospace; color: var(--text-primary); margin: 0;
         white-space: pre-wrap; word-break: break-word;
       }
+      /* one block per line so the selected node's key can highlight
+         full-width; .jkh marks every line containing it */
+      #ws-json .jline, #ws-json .jkh { display: block; }
+      #ws-json .jkh { background: rgba(59, 130, 246, 0.16); }
       #cy-params { padding: 4px 12px 0; display: flex; flex-direction: column; gap: 3px; }
       #cy-params label { display: flex; gap: 6px; align-items: center; color: var(--text-secondary); }
       #cy-params input {

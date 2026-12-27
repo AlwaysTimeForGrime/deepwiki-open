@@ -175,7 +175,7 @@ export function NodeInfo() {
             <div className="ni-metrics">
               {infoMetrics.map(([k, v]) => (
                 <span key={k} className="ni-m">
-                  <span className="k">{k}</span> {v}
+                  <span className="k">{k}=</span> {v}
                 </span>
               ))}
             </div>
@@ -253,7 +253,13 @@ export function NodeInfo() {
   }
 
   return (
-    <div id="info" style={{ display: body ? 'block' : 'none' }}>
+    /* .on lets CSS dock #workspace left of the inspector via :has() —
+       display stays inline so nothing else has to know about it */
+    <div
+      id="info"
+      className={body ? 'on' : undefined}
+      style={{ display: body ? 'block' : 'none' }}
+    >
       {body}
     </div>
   )

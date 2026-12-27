@@ -270,6 +270,64 @@ export function CypherDrawer(props: CypherDrawerProps) {
     () => (results ? deepParseJson(results) : null),
     [results],
   )
+  const jsonText = useMemo(
+    () =>
+      displayResults ? JSON.stringify(displayResults, null, 2) : '',
+    [displayResults],
+  )
+  const jsonLines = useMemo(() => jsonText.split('\n'), [jsonText])
+  // selected node's key canonicalized for deep-equality against the
+  // parsed cell.node arrays in the payload — matching ROWS get their
+  // line ranges highlighted so Table and JSON read as two views of
+  // the same selection
+  const selNodeCanon = useMemo(() => {
+    const k =
+      snap.selected !== null ? byIndex.get(snap.selected)?.nodeKey : null
+    if (!k) return null
+    try {
+      return JSON.stringify(JSON.parse(k))
+    } catch {
+      return null
+    }
+  }, [snap.selected])
+  // line indices of every result row containing the selected node —
+  // "rows" elements are the only 4-space-indented `[`/`]` pairs, so
+  // scanning that section maps row index → line range unambiguously
+  const jsonHits = useMemo(() => {
+    const hits = new Set<number>()
+    if (!selNodeCanon || !displayResults) return hits
+    const rows = (displayResults as { rows?: unknown }).rows
+    if (!Array.isArray(rows)) return hits
+    const matchRows = new Set<number>()
+    rows.forEach((row, ri) => {
+      if (!Array.isArray(row)) return
+      for (const cell of row) {
+        const node = (cell as { node?: unknown } | null)?.node
+        if (node !== undefined && JSON.stringify(node) === selNodeCanon) {
+          matchRows.add(ri)
+          break
+        }
+      }
+    })
+    if (!matchRows.size) return hits
+    const rs = jsonLines.findIndex((l) => l.includes('"rows"'))
+    if (rs < 0) return hits
+    let re = rs + 1
+    while (re < jsonLines.length && !/^  \]/.test(jsonLines[re])) re++
+    let ri = -1,
+      start = -1
+    for (let i = rs + 1; i < re; i++) {
+      const l = jsonLines[i]
+      if (/^    \[$/.test(l)) {
+        ri++
+        start = i
+      } else if (/^    \],?$/.test(l) && start >= 0) {
+        if (matchRows.has(ri)) for (let k = start; k <= i; k++) hits.add(k)
+        start = -1
+      }
+    }
+    return hits
+  }, [jsonLines, selNodeCanon, displayResults])
 
   // quick filter: substring match across all rendered cell text
   const filteredMeta = useMemo(() => {
@@ -323,6 +381,14 @@ export function CypherDrawer(props: CypherDrawerProps) {
       .querySelector('#ws-body tr.sel')
       ?.scrollIntoView({ block: 'nearest' })
   }, [rowSel])
+  // JSON view: scroll the selected node's highlighted record into view —
+  // same selection context the table's .sel row provides
+  useEffect(() => {
+    if (view !== 'json' || !jsonHits.size) return
+    document
+      .querySelector('#ws-json .jkh')
+      ?.scrollIntoView({ block: 'center' })
+  }, [view, jsonHits, results])
 
   function toggleSort(col: number) {
     setSort((s) =>
@@ -337,9 +403,7 @@ export function CypherDrawer(props: CypherDrawerProps) {
   async function copyJson() {
     if (!displayResults) return
     try {
-      await navigator.clipboard.writeText(
-        JSON.stringify(displayResults, null, 2),
-      )
+      await navigator.clipboard.writeText(jsonText)
     } catch {
       // clipboard unavailable (insecure context) — still flash feedback
     }
@@ -960,7 +1024,14 @@ export function CypherDrawer(props: CypherDrawerProps) {
               )}
               {displayResults && view === 'json' && (
                 <pre id="ws-json">
-                  {JSON.stringify(displayResults, null, 2)}
+                  {jsonLines.map((l, i) => (
+                    <span
+                      key={i}
+                      className={jsonHits.has(i) ? 'jkh' : 'jline'}
+                    >
+                      {l}
+                    </span>
+                  ))}
                 </pre>
               )}
               {results && view === 'table' && tableMeta.cols.length > 0 && (
