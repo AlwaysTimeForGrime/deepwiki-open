@@ -13,6 +13,7 @@ import type {
 
 import { base, byIndex, deg, degK, islandX, meta, N, PAIR_REL } from './graph'
 import {
+  adj,
   edgeVisible,
   metricValue,
   nodeVisible,
@@ -196,6 +197,26 @@ export function buildViewGraph(): {
   }
 
   const baseLabelAt = base.labelAt
+  // Ambient labels: admit only the top-K nodes by the same score the
+  // renderer ranks candidates with (pagerank dominates, degree breaks
+  // ties). gpu-graph's declutter prevents overlap but not stacking, so
+  // in dense clusters hundreds of mid-ranked pills crowd the view;
+  // capping candidates keeps only the genuinely important labels.
+  let labelSet: Set<number> | null = null
+  if (baseLabelAt) {
+    const LABEL_TOP_K = 220
+    labelSet = new Set(
+      keptOld
+        .map((old) => {
+          const pr = metricValue(old, 'pagerank')
+          const d = adj.get(old)?.length ?? 0
+          return { old, score: pr !== null ? pr * 1e12 + d : d }
+        })
+        .sort((a, b) => b.score - a.score)
+        .slice(0, LABEL_TOP_K)
+        .map((e) => e.old),
+    )
+  }
   const graph: StaticGraph = {
     nodeCount: n,
     ids,
@@ -205,7 +226,11 @@ export function buildViewGraph(): {
     colors,
     edgeCount: edgePairs.length / 2,
     edges: new Uint32Array(edgePairs),
-    labelAt: baseLabelAt ? (i: number) => baseLabelAt(keptOld[i]) : undefined,
+    labelAt:
+      baseLabelAt && labelSet
+        ? (i: number) =>
+            labelSet.has(keptOld[i]) ? baseLabelAt(keptOld[i]) : null
+        : undefined,
   }
   return { graph, keptOld }
 }

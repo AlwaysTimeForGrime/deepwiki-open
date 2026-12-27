@@ -205,6 +205,7 @@ function DebugStats() {
             <span className="v">not ready</span>
           </div>
         )}
+        <div className="sect-title sub">View</div>
         <label className="chk">
           <input
             type="checkbox"
