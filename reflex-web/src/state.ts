@@ -64,7 +64,7 @@ export let showShelf = false
 // (no-op while the scene is empty so the canvas can't blank out)
 export let isolateScene = false
 // corner minimap canvas — view chrome, toggled from the Debug tab
-export let showMinimap = true
+export let showMinimap = false
 
 export function setDisplay(patch: {
   showHulls?: boolean
