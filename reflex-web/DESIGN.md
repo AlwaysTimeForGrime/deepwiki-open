@@ -81,7 +81,7 @@ including `<textarea>`, `<pre>`, table wrappers, left rail, and
 
 ```css
 scrollbar-width: thin;
-scrollbar-color: rgba(255, 255, 255, 0.18) rgba(10, 12, 16, 0.40);
+scrollbar-color: rgba(255, 255, 255, 0.10) rgba(10, 12, 16, 0.40);
 /* + ::-webkit-scrollbar / -thumb / -track equivalents */
 ```
 
@@ -107,7 +107,10 @@ scrollbar-color: rgba(255, 255, 255, 0.18) rgba(10, 12, 16, 0.40);
 1. **Graph mode (default):**
    - Full-viewport deck.gl WebGL canvas.
    - Left rail docked left; `NodeInfo` floats top-right only when a
-     node/cohort is selected.
+     node/cohort is selected. Its bottom edge is constrained above
+     the Cypher drawer (`bottom: 56px`, or `46vh + 16px` while the
+     drawer is open) so it never covers table columns — content
+     scrolls inside the card instead.
    - Centered floating `search or Ctrl+K commands...` bar at top
      center.
    - Bottom Cypher drawer collapsible; never overlaps the active

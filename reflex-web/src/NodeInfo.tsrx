@@ -19,6 +19,7 @@ import {
   currentPathIds,
   expandNeighbors,
   focusNode,
+  frameSelection,
   sceneAction,
 } from './explore'
 
@@ -149,6 +150,17 @@ export function NodeInfo() {
     )
   } else if (id !== null && n) {
     const degN = deg[id] ?? 0
+    // nodeInfo returns "head\nk=v k=v …" — split into a head line plus
+    // key/value metric chips so values don't read as one raw blob
+    const infoLines = nodeInfo(id, true).split('\n')
+    const infoHead = infoLines[0] ?? ''
+    const infoMetrics = infoLines
+      .slice(1)
+      .flatMap((l) =>
+        [...l.matchAll(/([A-Za-z_]\w*)=([^\s]+)/g)].map(
+          (m) => [m[1], m[2]] as const,
+        ),
+      )
     body = (
       <>
         <div className="ni-head">
@@ -157,7 +169,18 @@ export function NodeInfo() {
           </span>
           <span className="ni-id">#{id}</span>
         </div>
-        <div className="ni-meta">{nodeInfo(id, true)}</div>
+        <div className="ni-meta">
+          <div className="ni-mhead">{infoHead}</div>
+          {infoMetrics.length > 0 && (
+            <div className="ni-metrics">
+              {infoMetrics.map(([k, v]) => (
+                <span key={k} className="ni-m">
+                  <span className="k">{k}</span> {v}
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
         {loc?.path && (
           <div className="ni-loc" title={loc.path}>
             {loc.path}
@@ -176,6 +199,9 @@ export function NodeInfo() {
             'expand neighbors, depth 2',
             () => void expandNeighbors(2),
             neighbors.into.length + neighbors.out.length === 0,
+          )}
+          {btn('Frame', 'frame selected + neighbors', () =>
+            frameSelection(),
           )}
           {btn('Isolate', 'highlight node + 1-hop', () =>
             sceneAction('isolate'),

@@ -177,6 +177,22 @@ function DebugStats() {
             : '…'
   return (
     <>
+      {/* Scene state first — it's the live diagnostic users actually
+          check; Load/Cache/Render telemetry sinks below the fold */}
+      <div className="sect">
+        <div className="sect-title">Scene</div>
+        {row('status', sceneStatus())}
+        {row('selected', snap.selected !== null ? `#${snap.selected}` : '—')}
+        {row('path end', snap.pathEnd !== null ? `#${snap.pathEnd}` : '—')}
+        {row('cohort', `${snap.cohort.size}`)}
+        {row('svc path', svcPath?.length ? `${svcPath.length} hops` : '—')}
+        {row(
+          'expansion',
+          expansion
+            ? `${expansion.points.length} pts · ${expansion.paths.length} paths`
+            : '—',
+        )}
+      </div>
       <div className="sect">
         <div className="sect-title">Load</div>
         {row('artifact', artifactId?.slice(0, 12) ?? '—')}
@@ -241,20 +257,6 @@ function DebugStats() {
           />
           Minimap
         </label>
-      </div>
-      <div className="sect">
-        <div className="sect-title">Scene</div>
-        {row('status', sceneStatus())}
-        {row('selected', snap.selected !== null ? `#${snap.selected}` : '—')}
-        {row('path end', snap.pathEnd !== null ? `#${snap.pathEnd}` : '—')}
-        {row('cohort', `${snap.cohort.size}`)}
-        {row('svc path', svcPath?.length ? `${svcPath.length} hops` : '—')}
-        {row(
-          'expansion',
-          expansion
-            ? `${expansion.points.length} pts · ${expansion.paths.length} paths`
-            : '—',
-        )}
       </div>
     </>
   )

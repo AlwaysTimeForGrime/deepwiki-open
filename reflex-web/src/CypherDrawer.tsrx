@@ -39,8 +39,9 @@ import {
   type SavedQuery,
 } from './cypher'
 import { scheduleWrite, setLinkQueryView } from './deepLink'
-import { sceneAction } from './explore'
+import { focusNode, sceneAction } from './explore'
 import { adj } from './filters'
+import { byIndex } from './graph'
 import { nodeLocation } from './nodeInfo'
 import { exportResultsCsv, exportResultsJson } from './exporters'
 import { loadPrefs, savePrefs } from './prefs'
@@ -863,6 +864,21 @@ export function CypherDrawer(props: CypherDrawerProps) {
               <span className="ws-title">
                 {view === 'table' ? 'Table' : 'JSON'}
               </span>
+              {snap.selected !== null && (
+                <button
+                  type="button"
+                  className="ws-sel"
+                  title={`Selected node #${snap.selected} — shared with the graph view; click to focus`}
+                  onClick={() => focusNode(snap.selected!)}
+                >
+                  <span className="ws-sel-label">
+                    ● #{snap.selected}
+                    {byIndex.get(snap.selected)?.label
+                      ? ` ${byIndex.get(snap.selected)!.label}`
+                      : ''}
+                  </span>
+                </button>
+              )}
               {view === 'table' && results && (
                 <input
                   id="ws-filter"

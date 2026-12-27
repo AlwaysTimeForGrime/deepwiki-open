@@ -46,14 +46,20 @@
         max-width: 420px; white-space: pre-wrap;
       }
       #info {
-        position: fixed; right: 8px; top: 40px; display: none; z-index: 2;
+        /* top+bottom (not max-height) so the panel can never slide
+           under the cypher drawer — it scrolls internally instead */
+        position: fixed; right: 8px; top: 40px; bottom: 56px; display: none; z-index: 2;
         background: var(--bg-glass); color: var(--text-primary);
         border: 1px solid var(--line-strong);
         font: 12px/1.5 system-ui, sans-serif; padding: 8px 10px; border-radius: 8px;
-        max-width: 380px; max-height: 70vh; overflow-y: auto;
+        /* fixed width (not shrink-to-fit) so the action grid gets a
+           stable 4-column track instead of sizing to content */
+        width: min(380px, calc(100vw - 24px)); overflow-y: auto;
         backdrop-filter: blur(8px);
         scrollbar-width: thin; scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
       }
+      /* drawer open → reserve its full 46vh; closed → just its header */
+      body:has(#cypher .cy-wrap.open) #info { bottom: calc(46vh + 16px); }
       #info::-webkit-scrollbar { width: 8px; }
       #info::-webkit-scrollbar-thumb { background: var(--scrollbar-thumb); border-radius: 4px; }
       #info::-webkit-scrollbar-thumb:hover { background: var(--scrollbar-thumb-hover); }
@@ -63,23 +69,31 @@
       }
       #info .ni-title { font-weight: 600; color: var(--text-primary); word-break: break-all; }
       #info .ni-id { color: var(--text-muted); font: 10px monospace; flex: none; }
-      #info .ni-meta {
-        white-space: pre-wrap; color: var(--text-secondary); font: 11px/1.5 monospace;
-        margin-bottom: 4px;
+      #info .ni-meta { margin-bottom: 4px; }
+      #info .ni-mhead {
+        color: var(--text-secondary); font: 11px/1.5 monospace;
+        margin-bottom: 3px; word-break: break-all;
       }
+      #info .ni-metrics {
+        display: flex; flex-wrap: wrap; gap: 2px 10px;
+      }
+      #info .ni-m { color: var(--text-primary); font: 11px monospace; }
+      #info .ni-m .k { color: var(--text-muted); }
       #info .ni-loc {
         color: var(--text-muted); font: 10px monospace; margin-bottom: 6px;
         overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
       }
+      /* uniform grid cells — no ragged two-row wrap */
       #info .ni-actions {
-        display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0;
+        display: grid; grid-template-columns: repeat(auto-fill, minmax(80px, 1fr));
+        gap: 4px; margin: 6px 0;
       }
       #info .ni-btn {
         background: var(--bg-control); color: var(--text-secondary);
         border: var(--border-subtle);
         border-radius: 5px; font: 10px system-ui, sans-serif;
         padding: 3px 8px; cursor: pointer; text-decoration: none;
-        display: inline-block;
+        display: inline-block; width: 100%; text-align: center;
       }
       #info .ni-btn:hover { background: var(--bg-control-hover); color: var(--text-primary); }
       #info .ni-btn:disabled { opacity: 0.4; cursor: default; }
@@ -105,7 +119,13 @@
         overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
         min-width: 0; flex: 1;
       }
-      #info .ni-nb-rel { color: var(--text-muted); font: 9px monospace; flex: none; }
+      /* long rel types wrap onto a second right-aligned line instead of
+         overflowing; the button title still carries the full name */
+      #info .ni-nb-rel {
+        color: var(--text-secondary); font: 9px monospace;
+        flex: 0 1 auto; min-width: 0; max-width: 55%; text-align: right;
+        overflow-wrap: anywhere;
+      }
       #info .ni-path {
         margin-top: 6px; padding-top: 6px; border-top: var(--border-subtle);
         color: var(--gold); font-size: 11px;
@@ -554,6 +574,18 @@
         transition: opacity 0.12s ease;
       }
       #ws-body th:hover .th-hint { opacity: 0.7; }
+      /* shared graph↔table selection chip in the workspace bar */
+      #ws-bar .ws-sel {
+        display: inline-flex; align-items: center; gap: 5px; flex: none;
+        font: 11px system-ui, sans-serif; color: var(--text-primary);
+        background: rgba(59, 130, 246, 0.14);
+        border: 1px solid var(--accent-line); border-radius: 999px;
+        padding: 1px 8px; cursor: pointer; max-width: 220px;
+      }
+      #ws-bar .ws-sel:hover { background: rgba(59, 130, 246, 0.22); }
+      #ws-bar .ws-sel .ws-sel-label {
+        overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+      }
       #ws-bar .ws-keys {
         color: var(--text-muted); font-size: 10px; flex: none;
         white-space: nowrap; font-variant-numeric: tabular-nums;

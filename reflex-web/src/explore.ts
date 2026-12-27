@@ -232,6 +232,39 @@ export function focusNode(id: number) {
   selectPlain(id)
 }
 
+/** Frame the selected node plus its visible neighbors — the "where am I"
+ *  view after picking a table row or clicking the canvas. Falls back to
+ *  focusNode when the neighborhood is a single point. */
+export function frameSelection() {
+  if (!viewer || selected === null) return
+  const ids = new Set<number>([selected])
+  for (const nid of adj.get(selected) ?? []) {
+    if (nid !== selected && nodeVisible(nid)) ids.add(nid)
+  }
+  let minX = Infinity,
+    minY = Infinity,
+    maxX = -Infinity,
+    maxY = -Infinity
+  for (const id of ids) {
+    const n = byIndex.get(id)
+    if (!n) continue
+    if (n.x < minX) minX = n.x
+    if (n.x > maxX) maxX = n.x
+    if (n.y < minY) minY = n.y
+    if (n.y > maxY) maxY = n.y
+  }
+  if (!isFinite(minX) || (minX === maxX && minY === maxY)) {
+    focusNode(selected)
+    return
+  }
+  const mx = (maxX - minX) * 0.15,
+    my = (maxY - minY) * 0.15
+  viewer.fitBounds(
+    { minX: minX + mx, minY: minY + my, maxX: maxX - mx, maxY: maxY - my },
+    { insets: { left: 296 } },
+  )
+}
+
 /* ---- expansion ---- */
 
 interface ExpandedNode {
