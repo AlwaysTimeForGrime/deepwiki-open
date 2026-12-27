@@ -881,6 +881,14 @@ export function CypherDrawer(props: CypherDrawerProps) {
                   </button>
                 </>
               )}
+              {view === 'table' && results && (
+                <span
+                  className="ws-keys"
+                  title="click the table body first to focus it"
+                >
+                  j/k move · enter focus · o open
+                </span>
+              )}
             </div>
             <div
               id="ws-body"
@@ -943,7 +951,15 @@ export function CypherDrawer(props: CypherDrawerProps) {
                           }
                         >
                           {c.label}
-                          {sort?.col === ci ? (sort.dir === 1 ? ' ↑' : ' ↓') : ''}
+                          {sort?.col === ci ? (
+                            sort.dir === 1 ? (
+                              ' ↑'
+                            ) : (
+                              ' ↓'
+                            )
+                          ) : (
+                            <span className="th-hint"> ⇅</span>
+                          )}
                         </th>
                       ))}
                       <th className="ws-act-col" />

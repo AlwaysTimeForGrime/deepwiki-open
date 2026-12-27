@@ -447,6 +447,15 @@
         cursor: pointer; user-select: none; white-space: nowrap;
       }
       #ws-body th:hover { color: var(--text-primary); }
+      #ws-body th .th-hint {
+        color: var(--text-muted); opacity: 0;
+        transition: opacity 0.12s ease;
+      }
+      #ws-body th:hover .th-hint { opacity: 0.7; }
+      #ws-bar .ws-keys {
+        color: var(--text-muted); font-size: 10px; flex: none;
+        white-space: nowrap; font-variant-numeric: tabular-nums;
+      }
       #ws-body td {
         padding: 3px 8px; border-bottom: 1px solid var(--line);
         color: var(--text-primary); max-width: 320px; overflow: hidden;
@@ -466,7 +475,11 @@
         text-align: right;
         font-variant-numeric: tabular-nums;
       }
-      #ws-body td .nk { color: var(--text-primary); cursor: pointer; }
+      #ws-body td .nk {
+        color: var(--text-primary); cursor: pointer;
+        display: inline-block; max-width: 100%; vertical-align: bottom;
+        overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+      }
       #ws-body td .nk:hover { color: var(--accent); text-decoration: underline; }
       #ws-body .ws-act-col { width: 1%; white-space: nowrap; padding-right: 4px; }
       #ws-body .ws-focus {
