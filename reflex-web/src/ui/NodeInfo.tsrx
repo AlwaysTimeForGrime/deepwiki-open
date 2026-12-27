@@ -62,10 +62,7 @@ function nodeCypher(id: number): string {
   }
 }
 
-function NeighborGroup(props: {
-  title: string
-  items: NeighborRef[]
-}) {
+function NeighborGroup(props: { title: string; items: NeighborRef[] }) {
   const [open, setOpen] = useState(false)
   const { items } = props
   if (!items.length) return null
@@ -75,11 +72,7 @@ function NeighborGroup(props: {
       <div className="ni-grp-title">
         {props.title} ({items.length})
         {items.length > NB_CAP && (
-          <button
-            type="button"
-            className="ni-more"
-            onClick={() => setOpen((o) => !o)}
-          >
+          <button type="button" className="ni-more" onClick={() => setOpen((o) => !o)}>
             {open ? 'less' : `+${items.length - NB_CAP} more`}
           </button>
         )}
@@ -118,12 +111,7 @@ export function NodeInfo() {
   )
   const pathIds = id !== null ? currentPathIds() : null
 
-  const btn = (
-    label: string,
-    title: string,
-    run: () => void,
-    disabled = false,
-  ) => (
+  const btn = (label: string, title: string, run: () => void, disabled = false) => (
     <button
       key={label}
       type="button"
@@ -140,12 +128,8 @@ export function NodeInfo() {
   if (snap.cohort.size > 0) {
     body = (
       <>
-        <div className="ni-head">
-          {snap.cohort.size} nodes in cohort
-        </div>
-        <div className="ni-meta">
-          {[...snap.cohort].map((cid) => `#${cid}`).join(' ')}
-        </div>
+        <div className="ni-head">{snap.cohort.size} nodes in cohort</div>
+        <div className="ni-meta">{[...snap.cohort].map((cid) => `#${cid}`).join(' ')}</div>
       </>
     )
   } else if (id !== null && n) {
@@ -156,11 +140,7 @@ export function NodeInfo() {
     const infoHead = infoLines[0] ?? ''
     const infoMetrics = infoLines
       .slice(1)
-      .flatMap((l) =>
-        [...l.matchAll(/([A-Za-z_]\w*)=([^\s]+)/g)].map(
-          (m) => [m[1], m[2]] as const,
-        ),
-      )
+      .flatMap((l) => [...l.matchAll(/([A-Za-z_]\w*)=([^\s]+)/g)].map((m) => [m[1], m[2]] as const))
     body = (
       <>
         <div className="ni-head">
@@ -186,7 +166,9 @@ export function NodeInfo() {
           <div className="ni-loc" title={loc.path}>
             {loc.path}
             {loc.line !== undefined && (
-              <span className="ni-loc-suf">{'\u2060'}:{loc.line}</span>
+              <span className="ni-loc-suf">
+                {'\u2060'}:{loc.line}
+              </span>
             )}
           </div>
         )}
@@ -203,24 +185,13 @@ export function NodeInfo() {
             () => void expandNeighbors(2),
             neighbors.into.length + neighbors.out.length === 0,
           )}
-          {btn('Frame', 'frame selected + neighbors', () =>
-            frameSelection(),
-          )}
-          {btn('Isolate', 'highlight node + 1-hop', () =>
-            sceneAction('isolate'),
-          )}
-          {btn('Hide', 'hide node from view + scene', () =>
-            sceneAction('hide'),
-          )}
-          {(snap.scene.scene.size > 0 ||
-            snap.scene.highlighted.size > 0) &&
-            btn('Reset scene', 'clear scene + highlight', () =>
-              sceneAction('clear'),
-            )}
+          {btn('Frame', 'frame selected + neighbors', () => frameSelection())}
+          {btn('Isolate', 'highlight node + 1-hop', () => sceneAction('isolate'))}
+          {btn('Hide', 'hide node from view + scene', () => sceneAction('hide'))}
+          {(snap.scene.scene.size > 0 || snap.scene.highlighted.size > 0) &&
+            btn('Reset scene', 'clear scene + highlight', () => sceneAction('clear'))}
           {btn('Copy ID', 'copy node id + key', () =>
-            copyText(`#${id}${n.nodeKey ? ` ${n.nodeKey}` : ''}`, () =>
-              flash('Copy ID'),
-            ),
+            copyText(`#${id}${n.nodeKey ? ` ${n.nodeKey}` : ''}`, () => flash('Copy ID')),
           )}
           {btn('Copy JSON', 'copy node properties', () =>
             copyText(nodeJson(id), () => flash('Copy JSON')),
@@ -244,9 +215,7 @@ export function NodeInfo() {
           <div className="ni-path">
             Path · {pathIds.length - 1} hops
             <div className="ni-path-chain">
-              {pathIds
-                .map((pid) => byIndex.get(pid)?.label ?? `#${pid}`)
-                .join(' → ')}
+              {pathIds.map((pid) => byIndex.get(pid)?.label ?? `#${pid}`).join(' → ')}
             </div>
           </div>
         )}
@@ -258,11 +227,7 @@ export function NodeInfo() {
   return (
     /* .on lets CSS dock #workspace left of the inspector via :has() —
        display stays inline so nothing else has to know about it */
-    <div
-      id="info"
-      className={body ? 'on' : undefined}
-      style={{ display: body ? 'block' : 'none' }}
-    >
+    <div id="info" className={body ? 'on' : undefined} style={{ display: body ? 'block' : 'none' }}>
       {body}
     </div>
   )

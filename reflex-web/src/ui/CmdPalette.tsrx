@@ -13,11 +13,7 @@ import {
   type Perspective,
   type Phrase,
 } from '../data/library'
-import {
-  PRESET_NAMES,
-  SCENE_BTNS,
-  type ViewerPanelApi,
-} from './ViewerPanel.tsrx'
+import { PRESET_NAMES, SCENE_BTNS, type ViewerPanelApi } from './ViewerPanel.tsrx'
 
 export interface CmdPaletteProps {
   drawerApi: CypherDrawerApi
@@ -204,15 +200,10 @@ export function CmdPalette(props: CmdPaletteProps) {
           {filtered.map((c, i) => {
             const sect = SECTION_OF[c.group] ?? c.group
             const prevSect =
-              i > 0
-                ? (SECTION_OF[filtered[i - 1].group] ??
-                  filtered[i - 1].group)
-                : null
+              i > 0 ? (SECTION_OF[filtered[i - 1].group] ?? filtered[i - 1].group) : null
             return (
               <Fragment key={c.id}>
-                {sect !== prevSect && (
-                  <div className="pal-sect">{sect}</div>
-                )}
+                {sect !== prevSect && <div className="pal-sect">{sect}</div>}
                 <div
                   className={`pal-item${i === sel ? ' sel' : ''}`}
                   onMouseEnter={() => setSel(i)}
@@ -222,8 +213,7 @@ export function CmdPalette(props: CmdPaletteProps) {
                   }}
                 >
                   <span className="pal-group">
-                    {GROUP_LABEL[c.group] ??
-                      c.group.charAt(0).toUpperCase() + c.group.slice(1)}
+                    {GROUP_LABEL[c.group] ?? c.group.charAt(0).toUpperCase() + c.group.slice(1)}
                   </span>
                   <span className="pal-label">{c.label}</span>
                   {c.hint && (
@@ -235,9 +225,7 @@ export function CmdPalette(props: CmdPaletteProps) {
               </Fragment>
             )
           })}
-          {filtered.length === 0 && (
-            <div className="pal-empty">No matches</div>
-          )}
+          {filtered.length === 0 && <div className="pal-empty">No matches</div>}
         </div>
       </div>
     </div>

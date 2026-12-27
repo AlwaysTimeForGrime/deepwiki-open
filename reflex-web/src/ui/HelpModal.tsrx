@@ -18,7 +18,13 @@ const SHORTCUTS: [string, string][] = [
 
 function inField(e: KeyboardEvent): boolean {
   const t = e.target as HTMLElement | null
-  return !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)
+  return (
+    !!t &&
+    (t.tagName === 'INPUT' ||
+      t.tagName === 'TEXTAREA' ||
+      t.tagName === 'SELECT' ||
+      t.isContentEditable)
+  )
 }
 
 export function HelpModal() {

@@ -46,13 +46,10 @@ export function SearchBar(props: SearchBarProps) {
     viewer?.setOverlay({
       points: hits.map((n) => {
         let label: string | undefined
-        const clear = labeled.every(
-          (p) => (p.x - n.x) ** 2 + (p.y - n.y) ** 2 >= minDist * minDist,
-        )
+        const clear = labeled.every((p) => (p.x - n.x) ** 2 + (p.y - n.y) ** 2 >= minDist * minDist)
         if (clear && labeled.length < 24) {
           labeled.push({ x: n.x, y: n.y })
-          label =
-            n.label.length > 40 ? `${n.label.slice(0, 39)}…` : n.label
+          label = n.label.length > 40 ? `${n.label.slice(0, 39)}…` : n.label
         }
         return {
           x: n.x,
@@ -84,8 +81,7 @@ export function SearchBar(props: SearchBarProps) {
     let svcHit: number | null = null
     if (svcState === 'ok' && q) {
       const p = parseQuery(q)
-      const unsupported =
-        p.label !== undefined || p.path !== undefined || p.raw !== undefined
+      const unsupported = p.label !== undefined || p.path !== undefined || p.raw !== undefined
       if (!unsupported && (p.text.length > 0 || p.group)) {
         const params = new URLSearchParams({
           q: p.text.join(' '),
@@ -93,10 +89,7 @@ export function SearchBar(props: SearchBarProps) {
         })
         if (p.group) params.set('label', p.group)
         try {
-          const j = await props.svc.get<{ results: { nodeKey: string }[] }>(
-            '/search',
-            params,
-          )
+          const j = await props.svc.get<{ results: { nodeKey: string }[] }>('/search', params)
           if (svcState === 'ok') {
             for (const result of j.results) {
               const index = nodeKeyToIndex.get(result.nodeKey)

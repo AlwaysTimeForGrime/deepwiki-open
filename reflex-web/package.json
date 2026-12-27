@@ -34,6 +34,7 @@
   "devDependencies": {
     "@puppeteer/browsers": "^3.3.3",
     "@tsrx/content-mapper": "^0.1.7",
+    "@tsrx/prettier-plugin": "^0.7.28",
     "@tsrx/typescript-plugin": "^0.7.29",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",

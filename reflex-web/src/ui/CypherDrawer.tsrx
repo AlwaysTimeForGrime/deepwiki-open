@@ -12,13 +12,7 @@ import type { GpuGraph } from '@lodge-labs/gpu-graph'
 
 import { lsGetMigrated, lsSet } from '../core/ls'
 import type { SceneStore, SceneMode } from '../core/scene'
-import {
-  getSnapshot,
-  sceneStatus,
-  setActiveView,
-  setDrawerNote,
-  subscribe,
-} from '../core/state'
+import { getSnapshot, sceneStatus, setActiveView, setDrawerNote, subscribe } from '../core/state'
 import {
   cellInfo,
   cellNodeKeys,
@@ -147,8 +141,7 @@ export function CypherDrawer(props: CypherDrawerProps) {
   // stops being a wall of identical names. File paths render relative
   // to the common directory prefix of the result set.
   const tableMeta = useMemo(() => {
-    if (!results)
-      return { cols: [] as TableCol[], rows: [] as RowMeta[], pathPrefix: '' }
+    if (!results) return { cols: [] as TableCol[], rows: [] as RowMeta[], pathPrefix: '' }
     const ncols = results.columns.length
     const isNodeCol = (j: number) => {
       let hits = 0
@@ -224,42 +217,41 @@ export function CypherDrawer(props: CypherDrawerProps) {
     const rows: RowMeta[] = results.rows.map((row, i) => {
       const keys = [...new Set(row.flatMap((cell) => cellNodeKeys(cell)))]
       const cells = cols.map((c, ci) => {
-          const raw = row[c.src]
-          if (c.kind === 'raw') {
-            return {
-              j: ci,
-              ...cellInfo(raw, deps.nodeKeyToIndex, deps.byIndex),
-            }
+        const raw = row[c.src]
+        if (c.kind === 'raw') {
+          return {
+            j: ci,
+            ...cellInfo(raw, deps.nodeKeyToIndex, deps.byIndex),
           }
-          const hit = nodeFor(raw)
-          if (!hit?.n) return { j: ci, text: '∅', dim: true }
-          const loc = locForId(hit.id)
-          if (c.kind === 'type')
-            return { j: ci, text: hit.n.group || '—', dim: true }
-          if (c.kind === 'file') {
-            const p = loc.path
-            const rel =
-              p && pathPrefix && p.startsWith(pathPrefix)
-                ? p.slice(pathPrefix.length)
-                : p
-            return { j: ci, text: rel ?? '—', dim: true, clip: true }
+        }
+        const hit = nodeFor(raw)
+        if (!hit?.n) return { j: ci, text: '∅', dim: true }
+        const loc = locForId(hit.id)
+        if (c.kind === 'type') return { j: ci, text: hit.n.group || '—', dim: true }
+        if (c.kind === 'file') {
+          const p = loc.path
+          const rel = p && pathPrefix && p.startsWith(pathPrefix) ? p.slice(pathPrefix.length) : p
+          return { j: ci, text: rel ?? '—', dim: true, clip: true }
+        }
+        if (c.kind === 'line')
+          return {
+            j: ci,
+            text: loc.line !== undefined ? String(loc.line) : '—',
+            num: loc.line,
+            dim: true,
           }
-          if (c.kind === 'line')
-            return {
-              j: ci,
-              text: loc.line !== undefined ? String(loc.line) : '—',
-              num: loc.line,
-              dim: true,
-            }
-          const deg = adj.get(hit.id)?.length ?? 0
-          return { j: ci, text: String(deg), num: deg, dim: true }
-        })
+        const deg = adj.get(hit.id)?.length ?? 0
+        return { j: ci, text: String(deg), num: deg, dim: true }
+      })
       return {
         i,
         keys,
         ids: nodeIdsForKeys(keys, deps.nodeKeyToIndex),
         cells,
-        search: cells.map((c) => c.text).join('\n').toLowerCase(),
+        search: cells
+          .map((c) => c.text)
+          .join('\n')
+          .toLowerCase(),
       }
     })
     return { cols, rows, pathPrefix }
@@ -271,13 +263,9 @@ export function CypherDrawer(props: CypherDrawerProps) {
   useEffect(() => setSort(null), [results])
 
   // JSON view shows the payload with stringified-JSON cell values parsed
-  const displayResults = useMemo(
-    () => (results ? deepParseJson(results) : null),
-    [results],
-  )
+  const displayResults = useMemo(() => (results ? deepParseJson(results) : null), [results])
   const jsonText = useMemo(
-    () =>
-      displayResults ? JSON.stringify(displayResults, null, 2) : '',
+    () => (displayResults ? JSON.stringify(displayResults, null, 2) : ''),
     [displayResults],
   )
   const jsonLines = useMemo(() => jsonText.split('\n'), [jsonText])
@@ -286,8 +274,7 @@ export function CypherDrawer(props: CypherDrawerProps) {
   // line ranges highlighted so Table and JSON read as two views of
   // the same selection
   const selNodeCanon = useMemo(() => {
-    const k =
-      snap.selected !== null ? byIndex.get(snap.selected)?.nodeKey : null
+    const k = snap.selected !== null ? byIndex.get(snap.selected)?.nodeKey : null
     if (!k) return null
     try {
       return JSON.stringify(JSON.parse(k))
@@ -364,13 +351,9 @@ export function CypherDrawer(props: CypherDrawerProps) {
       const ca = a.cells[sort.col]
       const cb = b.cells[sort.col]
       const va =
-        desc?.kind === 'raw'
-          ? rawVal(results.rows[a.i]?.[desc.src])
-          : (ca?.num ?? ca?.text ?? '')
+        desc?.kind === 'raw' ? rawVal(results.rows[a.i]?.[desc.src]) : (ca?.num ?? ca?.text ?? '')
       const vb =
-        desc?.kind === 'raw'
-          ? rawVal(results.rows[b.i]?.[desc.src])
-          : (cb?.num ?? cb?.text ?? '')
+        desc?.kind === 'raw' ? rawVal(results.rows[b.i]?.[desc.src]) : (cb?.num ?? cb?.text ?? '')
       const c =
         typeof va === 'number' && typeof vb === 'number'
           ? va - vb
@@ -381,33 +364,20 @@ export function CypherDrawer(props: CypherDrawerProps) {
 
   // new result set / sort / filter → anchor the keyboard cursor on
   // row 0 so j/k/Enter/o always have a visible target
-  useEffect(
-    () => setRowSel(sortedMeta.length ? 0 : -1),
-    [sortedMeta],
-  )
+  useEffect(() => setRowSel(sortedMeta.length ? 0 : -1), [sortedMeta])
   useEffect(() => {
     if (rowSel < 0) return
-    document
-      .querySelector('#ws-body tr.sel')
-      ?.scrollIntoView({ block: 'nearest' })
+    document.querySelector('#ws-body tr.sel')?.scrollIntoView({ block: 'nearest' })
   }, [rowSel])
   // JSON view: scroll the selected node's highlighted record into view —
   // same selection context the table's .sel row provides
   useEffect(() => {
     if (view !== 'json' || !jsonHits.size) return
-    document
-      .querySelector('#ws-json .jkh')
-      ?.scrollIntoView({ block: 'center' })
+    document.querySelector('#ws-json .jkh')?.scrollIntoView({ block: 'center' })
   }, [view, jsonHits, results])
 
   function toggleSort(col: number) {
-    setSort((s) =>
-      s?.col !== col
-        ? { col, dir: 1 }
-        : s.dir === 1
-          ? { col, dir: -1 }
-          : null,
-    )
+    setSort((s) => (s?.col !== col ? { col, dir: 1 } : s.dir === 1 ? { col, dir: -1 } : null))
   }
 
   async function copyJson() {
@@ -460,10 +430,7 @@ export function CypherDrawer(props: CypherDrawerProps) {
     if (!n) return
     const loc = nodeLocation(n)
     if (!loc.path) return
-    window.open(
-      `vscode://file/${loc.path}${loc.line ? `:${loc.line}` : ''}`,
-      '_blank',
-    )
+    window.open(`vscode://file/${loc.path}${loc.line ? `:${loc.line}` : ''}`, '_blank')
   }
 
   function focusNodeByKey(nodeKey: string) {
@@ -481,10 +448,7 @@ export function CypherDrawer(props: CypherDrawerProps) {
     deps.selectNode(id)
   }
 
-  function applyEntry(entry: {
-    query: string
-    params: Record<string, unknown>
-  }) {
+  function applyEntry(entry: { query: string; params: Record<string, unknown> }) {
     setOpen(true)
     const paramStrs = Object.fromEntries(
       Object.entries(entry.params).map(([k, v]) => [k, String(v)]),
@@ -539,14 +503,9 @@ export function CypherDrawer(props: CypherDrawerProps) {
       } else {
         // 4xx query errors don't mark the service down; 409 mismatch and
         // transport/5xx failures do (svcFail filters the rest)
-        if (
-          !(deps.isQueryError(e) && e.status < 500 && e.status !== 409)
-        )
-          deps.svcFail(e)
+        if (!(deps.isQueryError(e) && e.status < 500 && e.status !== 409)) deps.svcFail(e)
         setDrawerNote(
-          deps.isQueryError(e)
-            ? `${e.code ?? 'error'}: ${e.message}`
-            : deps.describeErr(e),
+          deps.isQueryError(e) ? `${e.code ?? 'error'}: ${e.message}` : deps.describeErr(e),
         )
       }
     } finally {
@@ -709,10 +668,7 @@ export function CypherDrawer(props: CypherDrawerProps) {
           </button>
         )}
         <span className="cy-note-line">{noteText}</span>
-        <div
-          id="cy-views"
-          onClick={(e) => e.stopPropagation()}
-        >
+        <div id="cy-views" onClick={(e) => e.stopPropagation()}>
           {(['graph', 'table', 'json'] as const).map((v) => (
             <button
               key={v}
@@ -747,197 +703,186 @@ export function CypherDrawer(props: CypherDrawerProps) {
         <span className="cy-chevron">▸</span>
       </div>
       <div className="cy-body">
-      <div id="cy-params">
-        {paramNames.map((name) => (
-          <label key={name}>
-            {'$' + name + ' '}
-            <input
-              data-param={name}
-              placeholder={name}
-              value={params[name] ?? ''}
-              onChange={(e) => setParam(name, e.target.value)}
-            />
-          </label>
-        ))}
-      </div>
-      <div className="cy-qwrap">
-        <textarea
-          id="cy-query"
-          ref={taRef}
-          rows={1}
-          spellCheck={false}
-          placeholder="MATCH (n) RETURN n LIMIT 25"
-          value={query}
-          onChange={(e) => {
-            queryRef.current = e.target.value
-            setQuery(e.target.value)
-            updateAc()
-            // auto-grow with content up to the CSS max-height
-            const el = e.target
-            el.style.height = 'auto'
-            el.style.height = `${Math.min(el.scrollHeight, 160)}px`
-          }}
-          onSelect={updateAc}
-          onClick={updateAc}
-          onBlur={() => setAc(null)}
-          onKeyDown={(e) => {
-            if (ac?.items.length) {
-              if (e.key === 'ArrowDown') {
-                e.preventDefault()
-                setAc((a) =>
-                  a ? { ...a, sel: (a.sel + 1) % a.items.length } : a,
-                )
-                return
-              }
-              if (e.key === 'ArrowUp') {
-                e.preventDefault()
-                setAc((a) =>
-                  a
-                    ? { ...a, sel: (a.sel - 1 + a.items.length) % a.items.length }
-                    : a,
-                )
-                return
-              }
-              if (e.key === 'Tab' || e.key === 'Enter') {
-                e.preventDefault()
-                acceptAc(ac.items[ac.sel])
-                return
-              }
-              if (e.key === 'Escape') {
-                e.preventDefault()
-                setAc(null)
-                return
-              }
-            }
-            if (e.key === 'Enter' && (e.ctrlKey || e.metaKey))
-              void runCypher()
-          }}
-        />
-        {ac && ac.items.length > 0 && (
-          <div id="cy-ac">
-            {ac.items.map((it, i) => (
-              <div
-                key={it.insert}
-                className={`ac-item${i === ac.sel ? ' sel' : ''}`}
-                onMouseDown={(e) => {
+        <div id="cy-params">
+          {paramNames.map((name) => (
+            <label key={name}>
+              {'$' + name + ' '}
+              <input
+                data-param={name}
+                placeholder={name}
+                value={params[name] ?? ''}
+                onChange={(e) => setParam(name, e.target.value)}
+              />
+            </label>
+          ))}
+        </div>
+        <div className="cy-qwrap">
+          <textarea
+            id="cy-query"
+            ref={taRef}
+            rows={1}
+            spellCheck={false}
+            placeholder="MATCH (n) RETURN n LIMIT 25"
+            value={query}
+            onChange={(e) => {
+              queryRef.current = e.target.value
+              setQuery(e.target.value)
+              updateAc()
+              // auto-grow with content up to the CSS max-height
+              const el = e.target
+              el.style.height = 'auto'
+              el.style.height = `${Math.min(el.scrollHeight, 160)}px`
+            }}
+            onSelect={updateAc}
+            onClick={updateAc}
+            onBlur={() => setAc(null)}
+            onKeyDown={(e) => {
+              if (ac?.items.length) {
+                if (e.key === 'ArrowDown') {
                   e.preventDefault()
-                  acceptAc(it)
-                }}
-              >
-                <span className={`ac-kind ${it.kind}`}>{it.kind}</span>
-                {it.insert}
-                {it.detail && <span className="ac-detail">{it.detail}</span>}
-              </div>
+                  setAc((a) => (a ? { ...a, sel: (a.sel + 1) % a.items.length } : a))
+                  return
+                }
+                if (e.key === 'ArrowUp') {
+                  e.preventDefault()
+                  setAc((a) =>
+                    a ? { ...a, sel: (a.sel - 1 + a.items.length) % a.items.length } : a,
+                  )
+                  return
+                }
+                if (e.key === 'Tab' || e.key === 'Enter') {
+                  e.preventDefault()
+                  acceptAc(ac.items[ac.sel])
+                  return
+                }
+                if (e.key === 'Escape') {
+                  e.preventDefault()
+                  setAc(null)
+                  return
+                }
+              }
+              if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void runCypher()
+            }}
+          />
+          {ac && ac.items.length > 0 && (
+            <div id="cy-ac">
+              {ac.items.map((it, i) => (
+                <div
+                  key={it.insert}
+                  className={`ac-item${i === ac.sel ? ' sel' : ''}`}
+                  onMouseDown={(e) => {
+                    e.preventDefault()
+                    acceptAc(it)
+                  }}
+                >
+                  <span className={`ac-kind ${it.kind}`}>{it.kind}</span>
+                  {it.insert}
+                  {it.detail && <span className="ac-detail">{it.detail}</span>}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+        <div className="cy-row">
+          <select
+            id="cy-mode"
+            title="What Run does to the scene"
+            value={mode}
+            onChange={(e) => {
+              const m = e.target.value as SceneMode
+              setMode(m)
+              deps.scene.mode = m
+            }}
+          >
+            {SCENE_MODES.map((m) => (
+              <option key={m.value} value={m.value}>
+                {m.label}
+              </option>
             ))}
+          </select>
+          <button
+            id="cy-run"
+            type="button"
+            title={snap.svcState === 'ok' ? 'run query (Ctrl+Enter)' : 'Query service not ready'}
+            disabled={running}
+            onClick={() => void runCypher()}
+          >
+            Run
+          </button>
+          <select
+            id="cy-history"
+            title="Query history"
+            value={histSel}
+            onChange={(e) => {
+              const v = e.target.value
+              setHistSel(v)
+              const entry = history[Number(v)]
+              if (entry) applyEntry(entry)
+            }}
+          >
+            <option value="">History…</option>
+            {history.map((h, i) => (
+              <option key={h.ts} value={String(i)}>
+                {new Date(h.ts).toLocaleTimeString() + ' ' + h.query.slice(0, 42)}
+              </option>
+            ))}
+          </select>
+          <select
+            id="cy-saved"
+            title="Saved queries"
+            value={savedSel}
+            onChange={(e) => {
+              const v = e.target.value
+              setSavedSel(v)
+              const q = saved[Number(v)]
+              if (q) applyEntry(q)
+            }}
+          >
+            <option value="">Saved…</option>
+            {saved.map((q, i) => (
+              <option key={q.name} value={String(i)}>
+                {q.name}
+              </option>
+            ))}
+          </select>
+          <button
+            id="cy-save-toggle"
+            type="button"
+            title="Save / delete queries"
+            className={saveOpen ? 'on' : ''}
+            onClick={() => setSaveOpen((o) => !o)}
+          >
+            Save query
+          </button>
+        </div>
+        {saveOpen && (
+          <div id="cy-row2">
+            <input
+              id="cy-savename"
+              placeholder="Save as"
+              value={saveName}
+              onChange={(e) => setSaveName(e.target.value)}
+            />
+            <button id="cy-save" type="button" onClick={saveQuery}>
+              Save
+            </button>
+            <button id="cy-delete" type="button" onClick={deleteSaved}>
+              Delete
+            </button>
           </div>
         )}
-      </div>
-      <div className="cy-row">
-        <select
-          id="cy-mode"
-          title="What Run does to the scene"
-          value={mode}
-          onChange={(e) => {
-            const m = e.target.value as SceneMode
-            setMode(m)
-            deps.scene.mode = m
-          }}
-        >
-          {SCENE_MODES.map((m) => (
-            <option key={m.value} value={m.value}>
-              {m.label}
-            </option>
-          ))}
-        </select>
-        <button
-          id="cy-run"
-          type="button"
-          title={
-            snap.svcState === 'ok'
-              ? 'run query (Ctrl+Enter)'
-              : 'Query service not ready'
-          }
-          disabled={running}
-          onClick={() => void runCypher()}
-        >
-          Run
-        </button>
-        <select
-          id="cy-history"
-          title="Query history"
-          value={histSel}
-          onChange={(e) => {
-            const v = e.target.value
-            setHistSel(v)
-            const entry = history[Number(v)]
-            if (entry) applyEntry(entry)
-          }}
-        >
-          <option value="">History…</option>
-          {history.map((h, i) => (
-            <option key={h.ts} value={String(i)}>
-              {new Date(h.ts).toLocaleTimeString() + ' ' + h.query.slice(0, 42)}
-            </option>
-          ))}
-        </select>
-        <select
-          id="cy-saved"
-          title="Saved queries"
-          value={savedSel}
-          onChange={(e) => {
-            const v = e.target.value
-            setSavedSel(v)
-            const q = saved[Number(v)]
-            if (q) applyEntry(q)
-          }}
-        >
-          <option value="">Saved…</option>
-          {saved.map((q, i) => (
-            <option key={q.name} value={String(i)}>
-              {q.name}
-            </option>
-          ))}
-        </select>
-        <button
-          id="cy-save-toggle"
-          type="button"
-          title="Save / delete queries"
-          className={saveOpen ? 'on' : ''}
-          onClick={() => setSaveOpen((o) => !o)}
-        >
-          Save query
-        </button>
-      </div>
-      {saveOpen && (
-        <div id="cy-row2">
-          <input
-            id="cy-savename"
-            placeholder="Save as"
-            value={saveName}
-            onChange={(e) => setSaveName(e.target.value)}
-          />
-          <button id="cy-save" type="button" onClick={saveQuery}>
-            Save
-          </button>
-          <button id="cy-delete" type="button" onClick={deleteSaved}>
-            Delete
-          </button>
-        </div>
-      )}
-      {!results && (
-        <div id="cy-results">
-          <div className="cy-empty">Run a query to see results</div>
-        </div>
-      )}
+        {!results && (
+          <div id="cy-results">
+            <div className="cy-empty">Run a query to see results</div>
+          </div>
+        )}
       </div>
       {view !== 'graph' &&
         wsMount &&
         createPortal(
           <>
             <div id="ws-bar">
-              <span className="ws-title">
-                {view === 'table' ? 'Table' : 'JSON'}
-              </span>
+              <span className="ws-title">{view === 'table' ? 'Table' : 'JSON'}</span>
               {snap.selected !== null && (
                 <button
                   type="button"
@@ -994,10 +939,7 @@ export function CypherDrawer(props: CypherDrawerProps) {
                 </>
               )}
               {view === 'table' && results && (
-                <span
-                  className="ws-keys"
-                  title="Click the table body first to focus it"
-                >
+                <span className="ws-keys" title="Click the table body first to focus it">
                   j/k Move · Enter Focus · o Open
                 </span>
               )}
@@ -1012,12 +954,7 @@ export function CypherDrawer(props: CypherDrawerProps) {
                   e.preventDefault()
                   const d = down ? 1 : -1
                   setRowSel((s) => {
-                    const next =
-                      s < 0
-                        ? d > 0
-                          ? 0
-                          : sortedMeta.length - 1
-                        : s + d
+                    const next = s < 0 ? (d > 0 ? 0 : sortedMeta.length - 1) : s + d
                     return Math.max(0, Math.min(sortedMeta.length - 1, next))
                   })
                 } else if (e.key === 'Enter' && rowSel >= 0) {
@@ -1031,16 +968,11 @@ export function CypherDrawer(props: CypherDrawerProps) {
                 }
               }}
             >
-              {!results && (
-                <div className="ws-empty">Run a query to see results</div>
-              )}
+              {!results && <div className="ws-empty">Run a query to see results</div>}
               {displayResults && view === 'json' && (
                 <pre id="ws-json">
                   {jsonLines.map((l, i) => (
-                    <span
-                      key={i}
-                      className={jsonHits.has(i) ? 'jkh' : 'jline'}
-                    >
+                    <span key={i} className={jsonHits.has(i) ? 'jkh' : 'jline'}>
                       {l}
                     </span>
                   ))}
@@ -1056,8 +988,7 @@ export function CypherDrawer(props: CypherDrawerProps) {
                           className={
                             [
                               c.kind !== 'raw' && 'derived',
-                              (c.kind === 'line' || c.kind === 'degree') &&
-                                'num',
+                              (c.kind === 'line' || c.kind === 'degree') && 'num',
                             ]
                               .filter(Boolean)
                               .join(' ') || undefined
@@ -1091,90 +1022,88 @@ export function CypherDrawer(props: CypherDrawerProps) {
                       const dups = new Set<number>()
                       for (const cell of r.cells) {
                         if (tableMeta.cols[cell.j]?.kind !== 'file') continue
-                        if (filePrev.get(cell.j) === cell.text)
-                          dups.add(cell.j)
+                        if (filePrev.get(cell.j) === cell.text) dups.add(cell.j)
                         else filePrev.set(cell.j, cell.text)
                       }
                       return (
-                      <tr
-                        key={r.i}
-                        className={ri === rowSel ? 'sel' : undefined}
-                        style={r.ids.length ? { cursor: 'pointer' } : undefined}
-                        title={
-                          r.ids.length
-                            ? 'click to focus in graph · shift+click cohort'
-                            : undefined
-                        }
-                        onMouseEnter={() => {
-                          if (r.ids.length) deps.getViewer()?.setSpotlight(r.ids)
-                        }}
-                        onMouseLeave={() => {
-                          if (r.ids.length)
-                            deps.getViewer()?.setSpotlight(deps.spotlightIds())
-                        }}
-                        onClick={(e) => {
-                          setRowSel(ri)
-                          if (!r.ids.length) return
-                          if (e.shiftKey) {
-                            deps.toggleCohortMany(r.ids)
-                            return
+                        <tr
+                          key={r.i}
+                          className={ri === rowSel ? 'sel' : undefined}
+                          style={r.ids.length ? { cursor: 'pointer' } : undefined}
+                          title={
+                            r.ids.length
+                              ? 'click to focus in graph · shift+click cohort'
+                              : undefined
                           }
-                          focusNodeByKey(r.keys[0])
-                        }}
-                      >
-                        {r.cells.map((cell) => (
-                          <td
-                            key={cell.j}
-                            className={
-                              [
-                                cell.dim && 'dim',
-                                cell.clip && 'file',
-                                cell.num !== undefined && 'num',
-                                cell.nodeKey && 'wide',
-                                dups.has(cell.j) && 'dup',
-                              ]
-                                .filter(Boolean)
-                                .join(' ') || undefined
+                          onMouseEnter={() => {
+                            if (r.ids.length) deps.getViewer()?.setSpotlight(r.ids)
+                          }}
+                          onMouseLeave={() => {
+                            if (r.ids.length) deps.getViewer()?.setSpotlight(deps.spotlightIds())
+                          }}
+                          onClick={(e) => {
+                            setRowSel(ri)
+                            if (!r.ids.length) return
+                            if (e.shiftKey) {
+                              deps.toggleCohortMany(r.ids)
+                              return
                             }
-                            title={cell.text}
-                          >
-                            {cell.nodeKey ? (
-                              <span
-                                className="nk"
-                                title={cell.nodeKey}
+                            focusNodeByKey(r.keys[0])
+                          }}
+                        >
+                          {r.cells.map((cell) => (
+                            <td
+                              key={cell.j}
+                              className={
+                                [
+                                  cell.dim && 'dim',
+                                  cell.clip && 'file',
+                                  cell.num !== undefined && 'num',
+                                  cell.nodeKey && 'wide',
+                                  dups.has(cell.j) && 'dup',
+                                ]
+                                  .filter(Boolean)
+                                  .join(' ') || undefined
+                              }
+                              title={cell.text}
+                            >
+                              {cell.nodeKey ? (
+                                <span
+                                  className="nk"
+                                  title={cell.nodeKey}
+                                  onClick={(e) => {
+                                    e.stopPropagation()
+                                    const idx = deps.nodeKeyToIndex.get(cell.nodeKey!)
+                                    if (e.shiftKey && idx !== undefined) {
+                                      deps.toggleCohortMany([idx])
+                                      return
+                                    }
+                                    focusNodeByKey(cell.nodeKey!)
+                                  }}
+                                >
+                                  {cell.text}
+                                </span>
+                              ) : (
+                                cell.text
+                              )}
+                            </td>
+                          ))}
+                          <td className="ws-act-col">
+                            {r.ids.length > 0 && (
+                              <button
+                                type="button"
+                                className="ws-focus"
+                                title="Switch to Graph and focus this node"
                                 onClick={(e) => {
                                   e.stopPropagation()
-                                  const idx = deps.nodeKeyToIndex.get(cell.nodeKey!)
-                                  if (e.shiftKey && idx !== undefined) {
-                                    deps.toggleCohortMany([idx])
-                                    return
-                                  }
-                                  focusNodeByKey(cell.nodeKey!)
+                                  focusNodeByKey(r.keys[0])
                                 }}
                               >
-                                {cell.text}
-                              </span>
-                            ) : (
-                              cell.text
+                                Focus
+                              </button>
                             )}
                           </td>
-                        ))}
-                        <td className="ws-act-col">
-                          {r.ids.length > 0 && (
-                            <button
-                              type="button"
-                              className="ws-focus"
-                              title="Switch to Graph and focus this node"
-                              onClick={(e) => {
-                                e.stopPropagation()
-                                focusNodeByKey(r.keys[0])
-                              }}
-                            >
-                              Focus
-                            </button>
-                          )}
-                        </td>
-                      </tr>
+                        </tr>
                       )
                     })}
                     {sortedMeta.length === 0 && (
