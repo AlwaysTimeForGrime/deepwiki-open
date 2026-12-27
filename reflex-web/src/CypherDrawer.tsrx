@@ -242,6 +242,7 @@ export function CypherDrawer(props: CypherDrawerProps) {
             return {
               j: ci,
               text: loc.line !== undefined ? String(loc.line) : '—',
+              num: loc.line,
               dim: true,
             }
           const deg = adj.get(hit.id)?.length ?? 0
@@ -925,7 +926,15 @@ export function CypherDrawer(props: CypherDrawerProps) {
                       {tableMeta.cols.map((c, ci) => (
                         <th
                           key={c.label}
-                          className={c.kind === 'raw' ? '' : 'derived'}
+                          className={
+                            [
+                              c.kind !== 'raw' && 'derived',
+                              (c.kind === 'line' || c.kind === 'degree') &&
+                                'num',
+                            ]
+                              .filter(Boolean)
+                              .join(' ') || undefined
+                          }
                           onClick={() => toggleSort(ci)}
                           title={
                             c.kind === 'raw'
@@ -972,7 +981,11 @@ export function CypherDrawer(props: CypherDrawerProps) {
                           <td
                             key={cell.j}
                             className={
-                              [cell.dim && 'dim', cell.clip && 'file']
+                              [
+                                cell.dim && 'dim',
+                                cell.clip && 'file',
+                                cell.num !== undefined && 'num',
+                              ]
                                 .filter(Boolean)
                                 .join(' ') || undefined
                             }

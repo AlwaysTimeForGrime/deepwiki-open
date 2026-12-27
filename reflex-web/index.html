@@ -461,6 +461,11 @@
          the start so the filename tail stays visible */
       #ws-body td.file { direction: rtl; text-align: left; }
       #ws-body th.derived { color: var(--text-muted); font-style: italic; }
+      #ws-body th.num,
+      #ws-body td.num {
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+      }
       #ws-body td .nk { color: var(--text-primary); cursor: pointer; }
       #ws-body td .nk:hover { color: var(--accent); text-decoration: underline; }
       #ws-body .ws-act-col { width: 1%; white-space: nowrap; padding-right: 4px; }
