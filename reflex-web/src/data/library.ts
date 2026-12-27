@@ -3,30 +3,10 @@
  * localStorage. Shared by ViewerPanel, the Ctrl+K palette, and the
  * search chips so all three see the same data. */
 
-import { lsGetMigrated, lsSet } from '../core/ls'
+import { lsGetMigratedSchema, lsSet } from '../core/ls'
+import { perspectiveListSchema, phraseListSchema, type Perspective, type Phrase } from './schemas'
 
-export interface Phrase {
-  id: string
-  label: string
-  query: string
-  params?: Record<string, string>
-}
-export interface Perspective {
-  name: string
-  artifactId?: string
-  state: {
-    groups: string[]
-    relTypes: string[]
-    colorBy: string | null
-    sizeBy: string | null
-    metric: string | null
-    range: [number, number] | null
-    showHulls: boolean
-    hubEdgesOnly: boolean
-    showShelf: boolean
-  }
-  phrases?: Phrase[]
-}
+export type { Perspective, Phrase }
 
 const LS = {
   perspectives: 'reflex.viewer.perspectives.v1',
@@ -149,7 +129,10 @@ export const PRESET_QUERIES: PresetQuery[] = [
 ]
 
 export function loadPhrases(): Phrase[] {
-  return lsGetMigrated<Phrase[] | null>(LS.phrases, LS_LEGACY.phrases, null) ?? DEFAULT_PHRASES
+  return (
+    lsGetMigratedSchema(LS.phrases, LS_LEGACY.phrases, phraseListSchema.nullable(), null) ??
+    DEFAULT_PHRASES
+  )
 }
 
 export function savePhrases(phrases: Phrase[]) {
@@ -157,7 +140,7 @@ export function savePhrases(phrases: Phrase[]) {
 }
 
 export function loadPerspectives(): Perspective[] {
-  return lsGetMigrated<Perspective[]>(LS.perspectives, LS_LEGACY.perspectives, [])
+  return lsGetMigratedSchema(LS.perspectives, LS_LEGACY.perspectives, perspectiveListSchema, [])
 }
 
 export function savePerspectives(perspectives: Perspective[]) {

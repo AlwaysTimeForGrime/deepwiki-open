@@ -10,32 +10,9 @@
 import type { ResultView } from './cypher'
 import { GROUPS, RELTYPES, artifactId } from './graph'
 import { getSnapshot, scene, setDisplay, setFilterState } from '../core/state'
+import { linkStateSchema, type LinkState } from './schemas'
 
-export interface LinkState {
-  v?: 1
-  /** artifact the link was captured on — ids are meaningless elsewhere */
-  a?: string
-  f?: {
-    g?: string[]
-    r?: string[]
-    cb?: string | null
-    sb?: string | null
-    mt?: string | null
-    rg?: [number, number] | null
-  }
-  d?: {
-    h?: boolean
-    hub?: boolean
-    shelf?: boolean
-    iso?: boolean
-    mm?: boolean
-  }
-  q?: string
-  vw?: ResultView
-  sc?: number[]
-  hd?: number[]
-  pn?: number[]
-}
+export type { LinkState }
 
 const PREFIX = '#v1='
 const SCENE_CAP = 400
@@ -47,8 +24,10 @@ export function encodeLink(s: LinkState): string {
 export function decodeLink(hash: string): LinkState | null {
   if (!hash.startsWith(PREFIX)) return null
   try {
-    const s = JSON.parse(decodeURIComponent(hash.slice(PREFIX.length))) as LinkState
-    return s && typeof s === 'object' ? s : null
+    const parsed = linkStateSchema.safeParse(
+      JSON.parse(decodeURIComponent(hash.slice(PREFIX.length))),
+    )
+    return parsed.success ? parsed.data : null
   } catch {
     return null
   }

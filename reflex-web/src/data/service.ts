@@ -6,7 +6,10 @@
  * never touches the DOM or canvas. `svcState`/`svcErr` are live
  * bindings: importers always read the current values. */
 
+import type { z } from 'zod'
+
 import { setSvcInfo, type SvcState } from '../core/state'
+import { healthSchema, serviceErrorSchema } from './schemas'
 
 export const SVC = '/svc'
 const SVC_TIMEOUT_MS = 2500
@@ -58,8 +61,13 @@ export interface ServiceDeps {
 
 export interface QueryServiceClient {
   probe(): Promise<void>
-  get<T>(path: string, params: URLSearchParams): Promise<T>
-  post<T>(path: string, body: object, timeoutMs?: number): Promise<T>
+  get<S extends z.ZodType>(schema: S, path: string, params: URLSearchParams): Promise<z.infer<S>>
+  post<S extends z.ZodType>(
+    schema: S,
+    path: string,
+    body: object,
+    timeoutMs?: number,
+  ): Promise<z.infer<S>>
   fail(e: unknown): void
 }
 
@@ -79,7 +87,7 @@ export function createQueryService(deps: ServiceDeps): QueryServiceClient {
         signal: AbortSignal.timeout(2000),
       })
       if (!r.ok) throw new Error(`HTTP ${r.status}`)
-      const health = (await r.json()) as { artifactId?: string }
+      const health = healthSchema.parse(await r.json())
       if (health.artifactId !== deps.artifactId()) throw new Error('snapshot artifact mismatch')
       setState('ok')
     } catch (e) {
@@ -87,7 +95,11 @@ export function createQueryService(deps: ServiceDeps): QueryServiceClient {
     }
   }
 
-  async function get<T>(path: string, params: URLSearchParams): Promise<T> {
+  async function get<S extends z.ZodType>(
+    schema: S,
+    path: string,
+    params: URLSearchParams,
+  ): Promise<z.infer<S>> {
     const artifactId = deps.artifactId()
     if (!artifactId) throw new Error('missing snapshot artifact ID')
     params.set('artifact', artifactId)
@@ -95,10 +107,15 @@ export function createQueryService(deps: ServiceDeps): QueryServiceClient {
       signal: AbortSignal.timeout(SVC_TIMEOUT_MS),
     })
     if (!r.ok) throw new ServiceStatusError(r.status)
-    return (await r.json()) as T
+    return schema.parse(await r.json())
   }
 
-  async function post<T>(path: string, body: object, timeoutMs = 12000): Promise<T> {
+  async function post<S extends z.ZodType>(
+    schema: S,
+    path: string,
+    body: object,
+    timeoutMs = 12000,
+  ): Promise<z.infer<S>> {
     const artifactId = deps.artifactId()
     if (!artifactId) throw new Error('missing snapshot artifact ID')
     const r = await fetch(`${SVC}${path}?artifact=${encodeURIComponent(artifactId)}`, {
@@ -108,13 +125,10 @@ export function createQueryService(deps: ServiceDeps): QueryServiceClient {
       signal: AbortSignal.timeout(timeoutMs),
     })
     if (!r.ok) {
-      const j = (await r.json().catch(() => ({}))) as {
-        error?: string
-        code?: string
-      }
+      const j = serviceErrorSchema.catch({}).parse(await r.json().catch(() => ({})))
       throw new ServiceQueryError(r.status, j.error ?? `HTTP ${r.status}`, j.code)
     }
-    return (await r.json()) as T
+    return schema.parse(await r.json())
   }
 
   function fail(e: unknown) {

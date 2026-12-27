@@ -9,6 +9,12 @@ import type { GpuGraphNodeEvent, OverlayPath, OverlayPoint } from '@lodge-labs/g
 
 import { resolveServicePath } from '../data/query-identity'
 import { nodeIdsForKeys } from '../data/cypher'
+import {
+  expandResponseSchema,
+  expansionPayloadSchema,
+  pathResponseSchema,
+  type ExpandedNode,
+} from '../data/schemas'
 import { nodeInfo, nodeTip } from '../data/nodeInfo'
 import {
   cohort,
@@ -172,7 +178,7 @@ export async function fetchPath(a: number, b: number) {
     params.set('types', [...filters.relTypes].join(','))
   }
   try {
-    const j = await deps.svc.get<{ path: string[] | null }>('/path', params)
+    const j = await deps.svc.get(pathResponseSchema, '/path', params)
     if (gen !== pathGen || svcState !== 'ok') return
     setSvcPath(j.path ? resolveServicePath(j.path, nodeKeyToIndex, a, b) : null)
   } catch (e) {
@@ -273,18 +279,6 @@ export function frameSelection() {
 
 /* ---- expansion ---- */
 
-interface ExpandedNode {
-  nodeKey: string
-  viz_x: number
-  viz_y: number
-  label: string
-}
-interface ExpansionPayload {
-  center: string
-  nodes: ExpandedNode[]
-  edges: { s: string; t: string; type: string }[]
-}
-
 export async function expandNeighbors(depth = 1) {
   if (svcState !== 'ok' || pathEnd !== null) return
   // cohort expansion: one POST /expand over all member nodeKeys under a
@@ -301,10 +295,8 @@ export async function expandNeighbors(depth = 1) {
     try {
       for (let i = 0; i < keys.length; i += 50) {
         const chunk = keys.slice(i, i + 50)
-        const payload = await deps.svc.post<{
-          nodeKeys: string[]
-          edges: { s: string; t: string; type: string }[]
-        }>(
+        const payload = await deps.svc.post(
+          expandResponseSchema,
           '/expand',
           {
             nodes: chunk,
@@ -351,7 +343,7 @@ export async function expandNeighbors(depth = 1) {
     params.set('types', [...filters.relTypes].join(','))
   }
   try {
-    const payload = await deps.svc.get<ExpansionPayload>('/neighbors', params)
+    const payload = await deps.svc.get(expansionPayloadSchema, '/neighbors', params)
     if (gen !== expansionGen || svcState !== 'ok' || payload.center !== center) return
     const nodes = new Map<string, ExpandedNode>()
     const points: OverlayPoint[] = []

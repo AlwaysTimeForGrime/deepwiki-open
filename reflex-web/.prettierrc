@@ -15,9 +15,7 @@
   "htmlWhitespaceSensitivity": "css",
   "embeddedLanguageFormatting": "auto",
   "singleAttributePerLine": false,
-  "plugins": [
-    "@tsrx/prettier-plugin"
-  ],
+  "plugins": ["@tsrx/prettier-plugin"],
   "overrides": [
     {
       "files": "*.cjs",

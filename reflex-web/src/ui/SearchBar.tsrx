@@ -13,6 +13,7 @@ import { viewer } from '../core/state'
 import { svcState, type QueryServiceClient } from '../data/service'
 import { parseQuery, searchNodes, searchSuggestions } from '../data/searchCore'
 import { loadPhrases } from '../data/library'
+import { searchResponseSchema } from '../data/schemas'
 import type { CypherDrawerApi } from '../data/cypher'
 
 export interface SearchBarProps {
@@ -89,7 +90,7 @@ export function SearchBar(props: SearchBarProps) {
         })
         if (p.group) params.set('label', p.group)
         try {
-          const j = await props.svc.get<{ results: { nodeKey: string }[] }>('/search', params)
+          const j = await props.svc.get(searchResponseSchema, '/search', params)
           if (svcState === 'ok') {
             for (const result of j.results) {
               const index = nodeKeyToIndex.get(result.nodeKey)

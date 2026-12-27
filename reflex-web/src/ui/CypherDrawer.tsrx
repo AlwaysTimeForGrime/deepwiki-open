@@ -10,7 +10,8 @@ import { createPortal } from 'react-dom'
 
 import type { GpuGraph } from '@lodge-labs/gpu-graph'
 
-import { lsGetMigrated, lsSet } from '../core/ls'
+import { lsGetMigratedSchema, lsSet } from '../core/ls'
+import { cypherResponseSchema, historyListSchema, savedQueryListSchema } from '../data/schemas'
 import type { SceneStore, SceneMode } from '../core/scene'
 import { getSnapshot, sceneStatus, setActiveView, setDrawerNote, subscribe } from '../core/state'
 import {
@@ -39,6 +40,7 @@ import { byIndex } from '../data/graph'
 import { nodeLocation } from '../data/nodeInfo'
 import { exportResultsCsv, exportResultsJson } from '../data/exporters'
 import { loadPrefs, savePrefs } from '../core/prefs'
+import type { QueryServiceClient } from '../data/service'
 import { schemaSnapshot } from '../data/schema'
 import type { MetaNode } from '../core/types'
 
@@ -72,7 +74,7 @@ export interface CypherDrawerDeps {
   getViewer: () => GpuGraph | null
   isNodeVisible: (id: number) => boolean
   selectNode: (id: number) => void
-  svcPost: <T>(path: string, body: object, timeoutMs?: number) => Promise<T>
+  svcPost: QueryServiceClient['post']
   getSvcState: () => 'checking' | 'ok' | 'down'
   svcFail: (e: unknown) => void
   isQueryError: (e: unknown) => e is QueryErrorLike
@@ -100,10 +102,10 @@ export function CypherDrawer(props: CypherDrawerProps) {
   const [running, setRunning] = useState(false)
   const [results, setResults] = useState<CypherResponse | null>(null)
   const [history, setHistory] = useState<HistoryEntry[]>(() =>
-    lsGetMigrated<HistoryEntry[]>(LS.history, LS_LEGACY.history, []),
+    lsGetMigratedSchema(LS.history, LS_LEGACY.history, historyListSchema, []),
   )
   const [saved, setSaved] = useState<SavedQuery[]>(() =>
-    lsGetMigrated<SavedQuery[]>(LS.saved, LS_LEGACY.saved, []),
+    lsGetMigratedSchema(LS.saved, LS_LEGACY.saved, savedQueryListSchema, []),
   )
   const [saveName, setSaveName] = useState('')
   const [histSel, setHistSel] = useState('')
@@ -477,7 +479,7 @@ export function CypherDrawer(props: CypherDrawerProps) {
     setDrawerNote('running…')
     const p = collectParams()
     try {
-      const j = await deps.svcPost<CypherResponse>('/cypher', {
+      const j = await deps.svcPost(cypherResponseSchema, '/cypher', {
         query: queryText,
         params: p,
         limit: 500,

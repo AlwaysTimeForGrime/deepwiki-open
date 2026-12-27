@@ -9,32 +9,7 @@ export interface QueryErrorLike extends Error {
   code?: string
 }
 
-export interface EdgeWire {
-  s: string
-  t: string
-  type: string
-}
-
-export interface CypherResponse {
-  columns: string[]
-  rows: unknown[][]
-  nodeKeys: string[]
-  edgeKeys: EdgeWire[]
-  elapsedMs: number
-  truncated: boolean
-  truncatedBy: 'rows' | 'bytes' | 'both' | null
-}
-
-export interface HistoryEntry {
-  query: string
-  params: Record<string, unknown>
-  ts: number
-}
-export interface SavedQuery {
-  name: string
-  query: string
-  params: Record<string, unknown>
-}
+export type { CypherResponse, EdgeWire, HistoryEntry, SavedQuery } from './schemas'
 
 export const SCENE_MODES: { value: SceneMode; label: string }[] = [
   { value: 'replace', label: 'Replace scene' },
