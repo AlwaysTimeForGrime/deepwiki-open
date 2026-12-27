@@ -133,14 +133,14 @@ if (wsEl && cyEl) {
   const fitWorkspace = () => {
     const bottom = `${cyEl.getBoundingClientRect().height + 12}px`
     wsEl.style.bottom = bottom
-    // in table/json views the inspector docks as a right rail with the
-    // workspace's exact vertical bounds; graph view keeps its CSS box.
-    // #info is rendered by React into #info-mount, so resolve lazily.
+    // the inspector is a right rail in every view: top clears the
+    // floating search pill (54px, same as #workspace), bottom rides
+    // just above the cypher drawer. #info is rendered by React into
+    // #info-mount, so resolve lazily.
     const infoEl = document.getElementById('info')
     if (infoEl) {
-      const docked = document.body.classList.contains('ws-data')
-      infoEl.style.top = docked ? '54px' : ''
-      infoEl.style.bottom = docked ? bottom : ''
+      infoEl.style.top = '54px'
+      infoEl.style.bottom = bottom
     }
   }
   new ResizeObserver(fitWorkspace).observe(cyEl)

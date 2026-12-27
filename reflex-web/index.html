@@ -565,6 +565,10 @@
            header where scrolled rows bleed through */
         flex: 1; min-height: 0; overflow: auto; padding: 0 12px 10px;
         scrollbar-width: thin; scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+        /* horizontal scroll snaps to column boundaries so headers land
+           flush instead of resting sliced mid-word at the edge */
+        scroll-snap-type: x proximity;
+        scroll-padding-left: 12px;
         /* soft bottom fade so a sliced last row reads as scrollable,
            not broken; matching right fade signals more columns */
         -webkit-mask-image:
@@ -589,6 +593,7 @@
       #ws-body table { border-collapse: separate; border-spacing: 0; width: max-content; min-width: 100%; font: 11px monospace; }
       #ws-body thead th {
         position: sticky; top: 0; z-index: 2;
+        scroll-snap-align: start;
         /* solid canvas, not glass — scrolled rows must not bleed
            through the header at 2% alpha */
         background: var(--bg-canvas);
