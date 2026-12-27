@@ -24,7 +24,7 @@
   "dependencies": {
     "@deck.gl/core": "^9.4.3",
     "@deck.gl/layers": "^9.4.3",
-    "@lodge-labs/gpu-graph": "^0.2.0",
+    "@lodge-labs/gpu-graph": "0.2.0",
     "@tsrx/react": "^0.5.22",
     "@tsrx/vite-plugin-react": "^0.0.143",
     "chrome-devtools-mcp": "^1.17.0",
