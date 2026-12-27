@@ -175,7 +175,8 @@ export function NodeInfo() {
             <div className="ni-metrics">
               {infoMetrics.map(([k, v]) => (
                 <span key={k} className="ni-m">
-                  <span className="k">{k}=</span> {v}
+                  <span className="k">{k}</span>
+                  <span className="v">{v}</span>
                 </span>
               ))}
             </div>

@@ -131,9 +131,35 @@ const wsEl = document.getElementById('workspace')
 const cyEl = document.getElementById('cypher')
 if (wsEl && cyEl) {
   const fitWorkspace = () => {
-    wsEl.style.bottom = `${cyEl.getBoundingClientRect().height + 12}px`
+    const bottom = `${cyEl.getBoundingClientRect().height + 12}px`
+    wsEl.style.bottom = bottom
+    // in table/json views the inspector docks as a right rail with the
+    // workspace's exact vertical bounds; graph view keeps its CSS box.
+    // #info is rendered by React into #info-mount, so resolve lazily.
+    const infoEl = document.getElementById('info')
+    if (infoEl) {
+      const docked = document.body.classList.contains('ws-data')
+      infoEl.style.top = docked ? '54px' : ''
+      infoEl.style.bottom = docked ? bottom : ''
+    }
   }
   new ResizeObserver(fitWorkspace).observe(cyEl)
+  // view toggles flip body.ws-data without resizing the drawer
+  new MutationObserver(fitWorkspace).observe(document.body, {
+    attributes: true,
+    attributeFilter: ['class'],
+  })
+  // #info mounts into #info-mount and toggles .on on selection —
+  // re-dock whenever the inspector appears or its visibility flips
+  const infoMount = document.getElementById('info-mount')
+  if (infoMount) {
+    new MutationObserver(fitWorkspace).observe(infoMount, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['class'],
+    })
+  }
   fitWorkspace()
 }
 

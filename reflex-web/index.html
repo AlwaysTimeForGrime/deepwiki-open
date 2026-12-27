@@ -78,14 +78,19 @@
         margin-bottom: 3px; word-break: break-all;
       }
       #info .ni-metrics {
-        display: flex; flex-wrap: wrap; gap: 3px 14px;
+        display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px;
       }
-      #info .ni-m { color: var(--text-primary); font: 11px monospace; white-space: nowrap; }
+      #info .ni-m {
+        display: flex; justify-content: space-between; gap: 8px;
+        color: var(--text-primary); font: 11px monospace;
+      }
       #info .ni-m .k { color: var(--text-muted); }
+      #info .ni-m .v { font-variant-numeric: tabular-nums; }
       #info .ni-loc {
         color: var(--text-muted); font: 10px monospace; margin-bottom: 6px;
-        /* wrap rather than truncate — the full path is the point */
-        overflow-wrap: anywhere;
+        /* wrap at word boundaries — break-word splits a path segment
+           only when it alone exceeds the line, never mid-filename */
+        overflow-wrap: break-word;
       }
       /* uniform grid cells — no ragged two-row wrap */
       #info .ni-actions {
