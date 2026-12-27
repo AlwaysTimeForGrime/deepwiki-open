@@ -131,7 +131,7 @@ export function NodeInfo() {
       disabled={disabled}
       onClick={run}
     >
-      {copied === label ? 'copied ✓' : label}
+      {copied === label ? 'Copied ✓' : label}
     </button>
   )
 
@@ -177,27 +177,27 @@ export function NodeInfo() {
             () => void expandNeighbors(2),
             neighbors.into.length + neighbors.out.length === 0,
           )}
-          {btn('isolate', 'highlight node + 1-hop', () =>
+          {btn('Isolate', 'highlight node + 1-hop', () =>
             sceneAction('isolate'),
           )}
-          {btn('hide', 'hide node from view + scene', () =>
+          {btn('Hide', 'hide node from view + scene', () =>
             sceneAction('hide'),
           )}
           {(snap.scene.scene.size > 0 ||
             snap.scene.highlighted.size > 0) &&
-            btn('reset scene', 'clear scene + highlight', () =>
+            btn('Reset scene', 'clear scene + highlight', () =>
               sceneAction('clear'),
             )}
-          {btn('copy id', 'copy node id + key', () =>
+          {btn('Copy ID', 'copy node id + key', () =>
             copyText(`#${id}${n.nodeKey ? ` ${n.nodeKey}` : ''}`, () =>
-              flash('copy id'),
+              flash('Copy ID'),
             ),
           )}
-          {btn('copy json', 'copy node properties', () =>
-            copyText(nodeJson(id), () => flash('copy json')),
+          {btn('Copy JSON', 'copy node properties', () =>
+            copyText(nodeJson(id), () => flash('Copy JSON')),
           )}
-          {btn('copy cypher', 'copy MATCH query for this node', () =>
-            copyText(nodeCypher(id), () => flash('copy cypher')),
+          {btn('Copy Cypher', 'copy MATCH query for this node', () =>
+            copyText(nodeCypher(id), () => flash('Copy Cypher')),
           )}
           {loc?.path && (
             <a
@@ -205,15 +205,15 @@ export function NodeInfo() {
               title={`open ${loc.path}${loc.line ? `:${loc.line}` : ''}`}
               href={`vscode://file/${loc.path}${loc.line ? `:${loc.line}` : ''}`}
             >
-              editor
+              Editor
             </a>
           )}
         </div>
-        <NeighborGroup title="in" items={neighbors.into} />
-        <NeighborGroup title="out" items={neighbors.out} />
+        <NeighborGroup title="In" items={neighbors.into} />
+        <NeighborGroup title="Out" items={neighbors.out} />
         {pathIds && pathIds.length > 1 && (
           <div className="ni-path">
-            path · {pathIds.length - 1} hops
+            Path · {pathIds.length - 1} hops
             <div className="ni-path-chain">
               {pathIds
                 .map((pid) => byIndex.get(pid)?.label ?? `#${pid}`)

@@ -147,7 +147,7 @@ function itemsFor(id: number): MenuItem[] {
     { label: 'Set as path start', run: () => selectPlain(id) },
     {
       label: 'Find path from start',
-      hint: hasStart ? undefined : 'select a start node first',
+      hint: hasStart ? undefined : 'Select a start node first',
       run: () => {
         if (hasStart) findLocalPathTo(id)
         else selectPlain(id)

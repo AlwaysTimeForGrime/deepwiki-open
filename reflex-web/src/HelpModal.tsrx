@@ -4,16 +4,16 @@
 import { useEffect, useState } from 'react'
 
 const SHORTCUTS: [string, string][] = [
-  ['Ctrl K / ⌘K', 'command palette'],
-  ['Ctrl Enter', 'run cypher query'],
-  ['Esc', 'close palette / clear selection / dismiss menus'],
-  ['?', 'this cheat sheet'],
-  ['click node', 'inspect · second click = path'],
-  ['shift+click', 'cohort toggle, or path when a node is selected'],
-  ['right-click node', 'context menu (inspect, expand, path, copy)'],
-  ['drag / scroll', 'pan / zoom canvas'],
-  ['Tab / Enter', 'accept cypher autocomplete'],
-  ['↑ ↓', 'move autocomplete / palette selection'],
+  ['Ctrl K / ⌘K', 'Command palette'],
+  ['Ctrl Enter', 'Run cypher query'],
+  ['Esc', 'Close palette / clear selection / dismiss menus'],
+  ['?', 'This cheat sheet'],
+  ['Click node', 'Inspect · second click = path'],
+  ['Shift+click', 'Cohort toggle, or path when a node is selected'],
+  ['Right-click node', 'Context menu (inspect, expand, path, copy)'],
+  ['Drag / scroll', 'Pan / zoom canvas'],
+  ['Tab / Enter', 'Accept cypher autocomplete'],
+  ['↑ ↓', 'Move autocomplete / palette selection'],
 ]
 
 function inField(e: KeyboardEvent): boolean {
@@ -48,7 +48,7 @@ export function HelpModal() {
       }}
     >
       <div id="help-card">
-        <div className="help-title">keyboard shortcuts</div>
+        <div className="help-title">Keyboard shortcuts</div>
         {SHORTCUTS.map(([k, d]) => (
           <div className="help-row" key={k}>
             <kbd>{k}</kbd>

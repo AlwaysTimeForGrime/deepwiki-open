@@ -164,7 +164,7 @@ export function CmdPalette(props: CmdPaletteProps) {
       <div id="palette">
         <input
           ref={inputRef}
-          placeholder="type a command…"
+          placeholder="Type a command…"
           value={q}
           onChange={(e) => setQ(e.target.value)}
           onKeyDown={(e) => {
@@ -192,13 +192,19 @@ export function CmdPalette(props: CmdPaletteProps) {
                 run(c)
               }}
             >
-              <span className="pal-group">{c.group}</span>
+              <span className="pal-group">
+                {c.group.charAt(0).toUpperCase() + c.group.slice(1)}
+              </span>
               <span className="pal-label">{c.label}</span>
-              {c.hint && <span className="pal-hint">{c.hint}</span>}
+              {c.hint && (
+                <span className="pal-hint">
+                  {c.hint.charAt(0).toUpperCase() + c.hint.slice(1)}
+                </span>
+              )}
             </div>
           ))}
           {filtered.length === 0 && (
-            <div className="pal-empty">no matches</div>
+            <div className="pal-empty">No matches</div>
           )}
         </div>
       </div>

@@ -133,7 +133,7 @@ export function SearchBar(props: SearchBarProps) {
             ? 'live filter active — clear to return to idle'
             : 'search or Ctrl+K commands…'
         }
-        placeholder="search or Ctrl+K commands…"
+        placeholder="Search or Ctrl+K commands…"
         autoComplete="off"
         value={query}
         onFocus={() => setOpen(true)}

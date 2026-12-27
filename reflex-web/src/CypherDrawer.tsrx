@@ -460,7 +460,7 @@ export function CypherDrawer(props: CypherDrawerProps) {
       )
     } catch (e) {
       if (deps.isQueryError(e) && e.status === 503) {
-        setDrawerNote('cypher unavailable on service')
+        setDrawerNote('Cypher unavailable on service')
       } else {
         // 4xx query errors don't mark the service down; 409 mismatch and
         // transport/5xx failures do (svcFail filters the rest)
@@ -607,7 +607,7 @@ export function CypherDrawer(props: CypherDrawerProps) {
         CYPHER
         <span
           className="cy-stat"
-          title="scene membership · highlight spotlight · pins · hidden · isolation"
+          title="Scene membership · highlight spotlight · pins · hidden · isolation"
         >
           {sceneStatus(
             // drop "scene N" when it just repeats the result count
@@ -624,13 +624,13 @@ export function CypherDrawer(props: CypherDrawerProps) {
           <button
             id="cy-unhide"
             type="button"
-            title="unhide all hidden nodes"
+            title="Unhide all hidden nodes"
             onClick={(e) => {
               e.stopPropagation()
               sceneAction('unhide')
             }}
           >
-            unhide {deps.scene.hidden.size}
+            Unhide {deps.scene.hidden.size}
           </button>
         )}
         <span className="cy-note-line">{noteText}</span>
@@ -653,18 +653,18 @@ export function CypherDrawer(props: CypherDrawerProps) {
               <button
                 id="cy-exp-csv"
                 type="button"
-                title="download results as CSV"
+                title="Download results as CSV"
                 onClick={() => exportResultsCsv(results)}
               >
-                ⤓ csv
+                ⤓ CSV
               </button>
               <button
                 id="cy-exp-json"
                 type="button"
-                title="download results as JSON"
+                title="Download results as JSON"
                 onClick={() => exportResultsJson(results)}
               >
-                ⤓ json
+                ⤓ JSON
               </button>
             </>
           )}
@@ -760,7 +760,7 @@ export function CypherDrawer(props: CypherDrawerProps) {
       <div className="cy-row">
         <select
           id="cy-mode"
-          title="what Run does to the scene"
+          title="What Run does to the scene"
           value={mode}
           onChange={(e) => {
             const m = e.target.value as SceneMode
@@ -780,7 +780,7 @@ export function CypherDrawer(props: CypherDrawerProps) {
           title={
             snap.svcState === 'ok'
               ? 'run query (Ctrl+Enter)'
-              : 'query service not ready'
+              : 'Query service not ready'
           }
           disabled={running}
           onClick={() => void runCypher()}
@@ -789,7 +789,7 @@ export function CypherDrawer(props: CypherDrawerProps) {
         </button>
         <select
           id="cy-history"
-          title="query history"
+          title="Query history"
           value={histSel}
           onChange={(e) => {
             const v = e.target.value
@@ -798,7 +798,7 @@ export function CypherDrawer(props: CypherDrawerProps) {
             if (entry) applyEntry(entry)
           }}
         >
-          <option value="">history…</option>
+          <option value="">History…</option>
           {history.map((h, i) => (
             <option key={h.ts} value={String(i)}>
               {new Date(h.ts).toLocaleTimeString() + ' ' + h.query.slice(0, 42)}
@@ -807,7 +807,7 @@ export function CypherDrawer(props: CypherDrawerProps) {
         </select>
         <select
           id="cy-saved"
-          title="saved queries"
+          title="Saved queries"
           value={savedSel}
           onChange={(e) => {
             const v = e.target.value
@@ -816,7 +816,7 @@ export function CypherDrawer(props: CypherDrawerProps) {
             if (q) applyEntry(q)
           }}
         >
-          <option value="">saved…</option>
+          <option value="">Saved…</option>
           {saved.map((q, i) => (
             <option key={q.name} value={String(i)}>
               {q.name}
@@ -826,18 +826,18 @@ export function CypherDrawer(props: CypherDrawerProps) {
         <button
           id="cy-save-toggle"
           type="button"
-          title="save / delete queries"
+          title="Save / delete queries"
           className={saveOpen ? 'on' : ''}
           onClick={() => setSaveOpen((o) => !o)}
         >
-          save query
+          Save query
         </button>
       </div>
       {saveOpen && (
         <div id="cy-row2">
           <input
             id="cy-savename"
-            placeholder="save as"
+            placeholder="Save as"
             value={saveName}
             onChange={(e) => setSaveName(e.target.value)}
           />
@@ -851,7 +851,7 @@ export function CypherDrawer(props: CypherDrawerProps) {
       )}
       {!results && (
         <div id="cy-results">
-          <div className="cy-empty">run a query to see results</div>
+          <div className="cy-empty">Run a query to see results</div>
         </div>
       )}
       </div>
@@ -866,7 +866,7 @@ export function CypherDrawer(props: CypherDrawerProps) {
               {view === 'table' && results && (
                 <input
                   id="ws-filter"
-                  placeholder="filter rows…"
+                  placeholder="Filter rows…"
                   value={wsFilter}
                   onChange={(e) => setWsFilter(e.target.value)}
                 />
@@ -876,37 +876,37 @@ export function CypherDrawer(props: CypherDrawerProps) {
                   ? view === 'table'
                     ? `${filteredMeta.length}/${rowMeta.length} rows · ${tableMeta.cols.length} cols`
                     : `${results.rows.length} rows · ${((JSON.stringify(displayResults)?.length ?? 0) / 1024).toFixed(1)} KB`
-                  : 'no results'}
+                  : 'No results'}
               </span>
               {view === 'json' && results && (
                 <button type="button" onClick={() => void copyJson()}>
-                  {copied ? 'copied ✓' : 'Copy JSON'}
+                  {copied ? 'Copied ✓' : 'Copy JSON'}
                 </button>
               )}
               {results && (
                 <>
                   <button
                     type="button"
-                    title="download results as CSV"
+                    title="Download results as CSV"
                     onClick={() => exportResultsCsv(results)}
                   >
-                    ⤓ csv
+                    ⤓ CSV
                   </button>
                   <button
                     type="button"
-                    title="download results as JSON"
+                    title="Download results as JSON"
                     onClick={() => exportResultsJson(results)}
                   >
-                    ⤓ json
+                    ⤓ JSON
                   </button>
                 </>
               )}
               {view === 'table' && results && (
                 <span
                   className="ws-keys"
-                  title="click the table body first to focus it"
+                  title="Click the table body first to focus it"
                 >
-                  j/k move · enter focus · o open
+                  j/k Move · Enter Focus · o Open
                 </span>
               )}
             </div>
@@ -940,7 +940,7 @@ export function CypherDrawer(props: CypherDrawerProps) {
               }}
             >
               {!results && (
-                <div className="ws-empty">run a query to see results</div>
+                <div className="ws-empty">Run a query to see results</div>
               )}
               {displayResults && view === 'json' && (
                 <pre id="ws-json">
@@ -966,8 +966,8 @@ export function CypherDrawer(props: CypherDrawerProps) {
                           onClick={() => toggleSort(ci)}
                           title={
                             c.kind === 'raw'
-                              ? 'click to sort'
-                              : `derived from ${results.columns[c.src]} — click to sort`
+                              ? 'Click to sort'
+                              : `Derived from ${results.columns[c.src]} — click to sort`
                           }
                         >
                           {c.label}
@@ -1064,13 +1064,13 @@ export function CypherDrawer(props: CypherDrawerProps) {
                             <button
                               type="button"
                               className="ws-focus"
-                              title="switch to Graph and focus this node"
+                              title="Switch to Graph and focus this node"
                               onClick={(e) => {
                                 e.stopPropagation()
                                 focusNodeByKey(r.keys[0])
                               }}
                             >
-                              focus
+                              Focus
                             </button>
                           )}
                         </td>
@@ -1080,7 +1080,7 @@ export function CypherDrawer(props: CypherDrawerProps) {
                     {sortedMeta.length === 0 && (
                       <tr>
                         <td colSpan={tableMeta.cols.length + 1}>
-                          <div className="ws-empty">no rows match filter</div>
+                          <div className="ws-empty">No rows match filter</div>
                         </td>
                       </tr>
                     )}

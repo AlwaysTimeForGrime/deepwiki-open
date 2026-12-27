@@ -117,12 +117,12 @@ const PRESETS: Record<string, () => void> = {
 /* cls is a visual-hierarchy hint: '' secondary, 'btn-ghost' quiet
  * utility, 'btn-danger' destructive — see DESIGN.md */
 export const SCENE_BTNS: [string, string, string, string][] = [
-  ['sc-pin', 'pin', 'pin selected (survives Replace)', ''],
-  ['sc-frame', 'frame', 'frame camera on scene', ''],
-  ['sc-hide', 'hide', 'hide selected from view + scene', ''],
-  ['sc-unhide', 'unhide', 'unhide all hidden nodes', ''],
-  ['sc-undo', 'undo', 'undo last scene change', 'btn-ghost'],
-  ['sc-clear', 'clear', 'clear scene + highlight', 'btn-danger'],
+  ['sc-pin', 'Pin', 'pin selected (survives Replace)', ''],
+  ['sc-frame', 'Frame', 'frame camera on scene', ''],
+  ['sc-hide', 'Hide', 'hide selected from view + scene', ''],
+  ['sc-unhide', 'Unhide', 'unhide all hidden nodes', ''],
+  ['sc-undo', 'Undo', 'undo last scene change', 'btn-ghost'],
+  ['sc-clear', 'Clear', 'clear scene + highlight', 'btn-danger'],
 ]
 
 export const PRESET_NAMES = Object.keys(PRESETS)
@@ -143,7 +143,7 @@ function DebugStats() {
   }, [])
   const row = (k: string, v: string) => (
     <div className="dbg">
-      <span>{k}</span>
+      <span>{k.charAt(0).toUpperCase() + k.slice(1)}</span>
       <span className="v">{v}</span>
     </div>
   )
@@ -226,8 +226,8 @@ function DebugStats() {
           </>
         ) : (
           <div className="dbg">
-            <span>viewer</span>
-            <span className="v">not ready</span>
+            <span>Viewer</span>
+            <span className="v">Not ready</span>
           </div>
         )}
         <div className="sect-title sub">View</div>
@@ -239,7 +239,7 @@ function DebugStats() {
               setDisplay({ showMinimap: e.target.checked })
             }
           />
-          minimap
+          Minimap
         </label>
       </div>
       <div className="sect">
@@ -352,7 +352,7 @@ export function ViewerPanel(props: ViewerPanelProps) {
       try {
         const incoming = JSON.parse(text) as Perspective[]
         if (!Array.isArray(incoming))
-          throw new Error('not a perspective list')
+          throw new Error('Not a perspective list')
         const byName = new Map(perspectives.map((p) => [p.name, p]))
         for (const p of incoming) if (p?.name) byName.set(p.name, p)
         const next = [...byName.values()]
@@ -461,11 +461,11 @@ export function ViewerPanel(props: ViewerPanelProps) {
             ? `visible neighbors — ${neighborText(selected!)}`
             : cohort.size > 0
               ? `expand ${cohort.size} cohort members`
-              : 'select a node first'
+              : 'Select a node first'
         }
         onClick={() => void props.expandNeighbors()}
       >
-        expand neighbors
+        Expand neighbors
         {selNeighbors !== null ? ` (${selVisible})` : ''}
       </button>
 
@@ -559,7 +559,7 @@ export function ViewerPanel(props: ViewerPanelProps) {
         <div className="sect">
           <div className="sect-title">Color &amp; size</div>
           <label className="chk" style={{ justifyContent: 'space-between' }}>
-            color by{' '}
+            Color by{' '}
           <select
             value={snap.filters.colorBy ?? ''}
             onChange={(e) => {
@@ -567,14 +567,14 @@ export function ViewerPanel(props: ViewerPanelProps) {
               rebuild()
             }}
           >
-            <option value="">(authored)</option>
+            <option value="">(Authored)</option>
             @for (const m of METRICS; key m) {
               <option value={m}>{m}</option>
             }
           </select>
         </label>
         <label style={{ display: 'block', margin: '3px 0' }}>
-          size by{' '}
+          Size by{' '}
           <select
             value={snap.filters.sizeBy ?? ''}
             onChange={(e) => {
@@ -582,7 +582,7 @@ export function ViewerPanel(props: ViewerPanelProps) {
               rebuild()
             }}
           >
-            <option value="">(authored)</option>
+            <option value="">(Authored)</option>
             @for (const m of METRICS; key m) {
               <option value={m}>{m}</option>
             }
@@ -600,7 +600,7 @@ export function ViewerPanel(props: ViewerPanelProps) {
                 rebuild()
               }}
             />
-            community hulls
+            Community hulls
           </label>
           <label className="chk">
             <input
@@ -611,7 +611,7 @@ export function ViewerPanel(props: ViewerPanelProps) {
                 rebuild()
               }}
             />
-            hub edges only
+            Hub edges only
           </label>
           <label className="chk">
             <input
@@ -622,7 +622,7 @@ export function ViewerPanel(props: ViewerPanelProps) {
                 rebuild()
               }}
             />
-            external shelf
+            External shelf
           </label>
         </div>
         </div>
@@ -633,7 +633,7 @@ export function ViewerPanel(props: ViewerPanelProps) {
         <div className="sect">
           <div className="sect-title">Slicer</div>
         <label style={{ display: 'block', margin: '3px 0' }}>
-          metric{' '}
+          Metric{' '}
           <select
             value={snap.filters.metric ?? ''}
             onChange={(e) => {
@@ -643,7 +643,7 @@ export function ViewerPanel(props: ViewerPanelProps) {
               rebuild()
             }}
           >
-            <option value="">(off)</option>
+            <option value="">(Off)</option>
             @for (const m of METRICS; key m) {
               <option value={m}>{m}</option>
             }
@@ -767,7 +767,7 @@ export function ViewerPanel(props: ViewerPanelProps) {
               onClick={() => props.sceneAction(id.slice(3))}
             >
               {id === 'sc-unhide' && scene.hidden.size > 0
-                ? `unhide (${scene.hidden.size})`
+                ? `Unhide (${scene.hidden.size})`
                 : label}
             </button>
           }
@@ -778,7 +778,7 @@ export function ViewerPanel(props: ViewerPanelProps) {
             style={{ padding: '3px 9px', cursor: 'pointer' }}
             onClick={() => void snapshotPng()}
           >
-            snapshot png
+            Snapshot PNG
           </button>
           <button
             type="button"
@@ -787,7 +787,7 @@ export function ViewerPanel(props: ViewerPanelProps) {
             style={{ padding: '3px 9px', cursor: 'pointer' }}
             onClick={() => props.sceneAction('resetview')}
           >
-            reset view
+            Reset view
           </button>
         </div>
         <label
@@ -802,14 +802,14 @@ export function ViewerPanel(props: ViewerPanelProps) {
               rebuild()
             }}
           />
-          isolate scene
+          Isolate scene
         </label>
         </div>
 
         <div className="sect">
           <div className="sect-title">Search phrases</div>
         <div style={{ color: 'var(--text-muted)', marginBottom: '4px', whiteSpace: 'nowrap' }}>
-          templates — click to run
+          Templates — click to run
         </div>
         @for (const p of phrases; key p.id) {
           <button
@@ -840,7 +840,7 @@ export function ViewerPanel(props: ViewerPanelProps) {
         <div style={{ display: 'flex', gap: '3px', marginBottom: '4px' }}>
           <input
             id="pv-name"
-            placeholder="name"
+            placeholder="Name"
             value={pvName}
             onChange={(e) => setPvName(e.target.value)}
             style={{
@@ -870,7 +870,7 @@ export function ViewerPanel(props: ViewerPanelProps) {
               setPvName('')
             }}
           >
-            save view
+            Save view
           </button>
         </div>
         @for (const p of perspectives; key p.name) {
@@ -910,7 +910,7 @@ export function ViewerPanel(props: ViewerPanelProps) {
             style={{ padding: '2px 8px', cursor: 'pointer' }}
             onClick={exportPerspectives}
           >
-            export
+            Export
           </button>
           <button
             type="button"
@@ -928,7 +928,7 @@ export function ViewerPanel(props: ViewerPanelProps) {
               inp.click()
             }}
           >
-            import
+            Import
           </button>
         </div>
         </div>
