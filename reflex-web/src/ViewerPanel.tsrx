@@ -768,22 +768,6 @@ export function ViewerPanel(props: ViewerPanelProps) {
                 : label}
             </button>
           }
-        </div>
-        <label
-          className="chk"
-          style={{ marginTop: '4px', color: 'var(--text-secondary)', cursor: 'pointer' }}
-        >
-          <input
-            type="checkbox"
-            checked={snap.display.isolateScene}
-            onChange={(e) => {
-              setDisplay({ isolateScene: e.target.checked })
-              rebuild()
-            }}
-          />
-          isolate scene
-        </label>
-        <div style={{ display: 'flex', gap: '3px', marginTop: '6px' }}>
           <button
             type="button"
             title="download the canvas as PNG"
@@ -801,6 +785,20 @@ export function ViewerPanel(props: ViewerPanelProps) {
             reset view
           </button>
         </div>
+        <label
+          className="chk"
+          style={{ marginTop: '4px', color: 'var(--text-secondary)', cursor: 'pointer' }}
+        >
+          <input
+            type="checkbox"
+            checked={snap.display.isolateScene}
+            onChange={(e) => {
+              setDisplay({ isolateScene: e.target.checked })
+              rebuild()
+            }}
+          />
+          isolate scene
+        </label>
         </div>
 
         <div className="sect">

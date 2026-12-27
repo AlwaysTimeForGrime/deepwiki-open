@@ -178,11 +178,16 @@ export function CypherDrawer(props: CypherDrawerProps) {
       const idx = deps.nodeKeyToIndex.get(k)
       return idx === undefined ? undefined : { id: idx, n: deps.byIndex.get(idx) }
     }
-    // longest common directory prefix across all node file paths
+    // longest common directory prefix across all node file paths;
+    // also collect per-column type values to suppress a uniform
+    // TYPE column (every row "Function" is pure noise)
     const paths: string[] = []
+    const typeSets = new Map<number, Set<string>>()
+    for (const j of nodeColSet) typeSets.set(j, new Set())
     for (const row of results.rows) {
       for (const j of nodeColSet) {
         const hit = nodeFor(row[j])
+        if (hit?.n) typeSets.get(j)!.add(hit.n.group || '')
         const p = hit ? locForId(hit.id).path : undefined
         if (p) paths.push(p)
       }
@@ -204,6 +209,7 @@ export function CypherDrawer(props: CypherDrawerProps) {
       cols.push({ label: name, src: j, kind: 'raw' })
       if (!nodeColSet.has(j)) continue
       for (const kind of ['type', 'file', 'line', 'degree'] as const) {
+        if (kind === 'type' && (typeSets.get(j)?.size ?? 0) <= 1) continue
         cols.push({
           label: singleVar ? kind.toUpperCase() : `${name}·${kind}`,
           src: j,
@@ -304,8 +310,12 @@ export function CypherDrawer(props: CypherDrawerProps) {
     })
   }, [filteredMeta, sort, results, deps, tableMeta])
 
-  // new result set / sort / filter → drop the keyboard cursor
-  useEffect(() => setRowSel(-1), [sortedMeta])
+  // new result set / sort / filter → anchor the keyboard cursor on
+  // row 0 so j/k/Enter/o always have a visible target
+  useEffect(
+    () => setRowSel(sortedMeta.length ? 0 : -1),
+    [sortedMeta],
+  )
   useEffect(() => {
     if (rowSel < 0) return
     document
@@ -585,6 +595,8 @@ export function CypherDrawer(props: CypherDrawerProps) {
     ? `${results.nodeKeys.length} nodes · ${results.edgeKeys.length} edges · ` +
       `${results.elapsedMs.toFixed(0)}ms`
     : ''
+  // per-render tracker for dimming consecutive duplicate FILE cells
+  const filePrev = new Map<number, string>()
   // runCypher writes the same string to drawerNote — don't render it twice
   const noteText = snap.drawerNote === telText ? '' : snap.drawerNote
   const wsMount = document.getElementById('workspace')
@@ -966,7 +978,17 @@ export function CypherDrawer(props: CypherDrawerProps) {
                     </tr>
                   </thead>
                   <tbody>
-                    {sortedMeta.map((r, ri) => (
+                    {sortedMeta.map((r, ri) => {
+                      // dim FILE cells identical to the row above —
+                      // repeated module paths are visual noise
+                      const dups = new Set<number>()
+                      for (const cell of r.cells) {
+                        if (tableMeta.cols[cell.j]?.kind !== 'file') continue
+                        if (filePrev.get(cell.j) === cell.text)
+                          dups.add(cell.j)
+                        else filePrev.set(cell.j, cell.text)
+                      }
+                      return (
                       <tr
                         key={r.i}
                         className={ri === rowSel ? 'sel' : undefined}
@@ -1001,6 +1023,7 @@ export function CypherDrawer(props: CypherDrawerProps) {
                                 cell.dim && 'dim',
                                 cell.clip && 'file',
                                 cell.num !== undefined && 'num',
+                                dups.has(cell.j) && 'dup',
                               ]
                                 .filter(Boolean)
                                 .join(' ') || undefined
@@ -1044,7 +1067,8 @@ export function CypherDrawer(props: CypherDrawerProps) {
                           )}
                         </td>
                       </tr>
-                    ))}
+                      )
+                    })}
                     {sortedMeta.length === 0 && (
                       <tr>
                         <td colSpan={tableMeta.cols.length + 1}>
