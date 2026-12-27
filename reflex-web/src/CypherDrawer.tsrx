@@ -289,18 +289,20 @@ export function CypherDrawer(props: CypherDrawerProps) {
     setSavedSel('')
   }
 
+  const telText = results
+    ? `${results.nodeKeys.length} nodes · ${results.edgeKeys.length} edges · ` +
+      `${results.elapsedMs.toFixed(0)}ms`
+    : ''
+  // runCypher writes the same string to drawerNote — don't render it twice
+  const noteText = snap.drawerNote === telText ? '' : snap.drawerNote
+
   return (
-    <div className={open ? 'cy-wrap open' : 'cy-wrap'}>
+    <div className={`cy-wrap${open ? ' open' : ''} view-${view}`}>
       <div className="cy-head" onClick={() => setOpen((o) => !o)}>
         cypher
         <span className="cy-stat">{sceneStatus()}</span>
-        {results && (
-          <span className="cy-tel">
-            {results.nodeKeys.length} nodes · {results.edgeKeys.length}{' '}
-            edges · {results.elapsedMs.toFixed(0)}ms
-          </span>
-        )}
-        <span className="cy-note-line">{snap.drawerNote}</span>
+        {results && <span className="cy-tel">{telText}</span>}
+        <span className="cy-note-line">{noteText}</span>
         <span className="cy-chevron">▸</span>
       </div>
       <div className="cy-body">

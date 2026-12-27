@@ -212,6 +212,7 @@
         white-space: pre-wrap; word-break: break-word;
       }
       #cypher .cy-shell { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+      #cypher .cy-wrap { display: flex; flex-direction: column; flex: 1; min-height: 0; }
       #cypher .cy-body { display: none; flex-direction: column; overflow: hidden; flex: 1; min-height: 0; }
       #cypher .cy-wrap.open .cy-body { display: flex; }
       #cy-params { padding: 4px 12px 0; display: flex; flex-direction: column; gap: 3px; }
@@ -227,6 +228,9 @@
         tab-size: 2;
       }
       #cy-query:focus { border-color: #5a8fd6; outline: none; }
+      /* Table/JSON views need the vertical room — shrink the editor */
+      .cy-wrap.view-table #cy-query,
+      .cy-wrap.view-json #cy-query { height: 44px; }
       .cy-row { display: flex; gap: 6px; padding: 0 12px 8px; align-items: center; flex-wrap: wrap; }
       .cy-row select, .cy-row input {
         background: #14181f; color: #e6ebf2; border: 1px solid #2a3242;
@@ -245,7 +249,7 @@
       #cypher button:disabled { opacity: 0.45; cursor: default; }
       #cy-run { background: #2c4a7c !important; border-color: #4a6fa5 !important; color: #fff !important; }
       #cy-results {
-        flex: 1; overflow: auto; border-top: 1px solid #2a3242;
+        flex: 1; min-height: 0; overflow: auto; border-top: 1px solid #2a3242;
         padding: 4px 12px 10px;
       }
       #cy-results table { border-collapse: collapse; width: 100%; font: 11px monospace; }
