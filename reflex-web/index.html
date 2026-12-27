@@ -253,12 +253,25 @@
       /* borderless hover-fill rows for phrase/perspective pickers —
          calmer than full-bordered buttons in a long column */
       #panel .phrase-btn {
-        display: block; width: 100%; text-align: left;
+        display: flex; align-items: baseline; gap: 6px;
+        width: 100%; text-align: left;
         margin: 1px 0; padding: 4px 8px; cursor: pointer;
         background: none; border: none; border-radius: 5px;
         color: var(--text-primary); font: 12px system-ui, sans-serif;
       }
       #panel .phrase-btn:hover { background: var(--bg-control-hover); }
+      #panel .phrase-btn .ph-label {
+        flex: 1; min-width: 0;
+        overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+      }
+      /* $param tokens read as fill-in slots, not literal text */
+      #panel .phrase-btn .ph-param {
+        font: 11px monospace; color: var(--accent);
+      }
+      #panel .phrase-btn .ph-chev {
+        flex: none; color: var(--text-muted); font-size: 13px;
+      }
+      #panel .phrase-btn:hover .ph-chev { color: var(--text-secondary); }
       #panel select { background: var(--bg-control); color: var(--text-primary); border: var(--border-subtle); font: 12px system-ui, sans-serif; width: 100%; border-radius: 5px; padding: 3px 5px; }
       #panel input[type=range] { width: 100%; }
       #panel button { background: var(--bg-control); color: var(--text-primary); border: var(--border-subtle); border-radius: 5px; font-family: inherit; }
@@ -268,11 +281,6 @@
         background: var(--bg-control-hover); border-color: var(--line-strong);
         font-weight: 600;
       }
-      #panel .btn-ghost {
-        background: transparent; border-color: transparent;
-        color: var(--text-secondary);
-      }
-      #panel .btn-ghost:hover { background: var(--bg-control-hover); color: var(--text-primary); }
       #panel .btn-danger { color: var(--status-danger); }
       #panel .btn-danger:hover {
         background: color-mix(in srgb, var(--status-danger) 14%, transparent);

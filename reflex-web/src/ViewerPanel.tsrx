@@ -115,7 +115,7 @@ const PRESETS: Record<string, () => void> = {
 }
 
 /* cls is a visual-hierarchy hint: btn-em emphasized secondary,
- * btn-ghost utility, btn-danger destructive — see DESIGN.md */
+ * btn-danger destructive — see DESIGN.md */
 export const SCENE_BTNS: [string, string, string, string][] = [
   ['sc-pin', 'pin', 'pin selected (survives Replace)', 'btn-em'],
   ['sc-frame', 'frame', 'frame camera on scene', 'btn-em'],
@@ -773,7 +773,6 @@ export function ViewerPanel(props: ViewerPanelProps) {
           }
           <button
             type="button"
-            className="btn-ghost"
             title="download the canvas as PNG"
             style={{ padding: '3px 9px', cursor: 'pointer' }}
             onClick={() => void snapshotPng()}
@@ -816,7 +815,20 @@ export function ViewerPanel(props: ViewerPanelProps) {
             className="phrase-btn"
             onClick={() => loadPhrase(p)}
           >
-            {p.label}
+            <span className="ph-label">
+              {p.label.split(/(\$[\w.]+)/).map((seg, i) =>
+                seg.startsWith('$') ? (
+                  <span key={i} className="ph-param">
+                    {seg}
+                  </span>
+                ) : (
+                  seg
+                ),
+              )}
+            </span>
+            <span className="ph-chev" aria-hidden="true">
+              ›
+            </span>
           </button>
         }
         </div>
@@ -866,7 +878,10 @@ export function ViewerPanel(props: ViewerPanelProps) {
               title={`artifact ${p.artifactId?.slice(0, 12) ?? '?'} — applies style + phrases, resets scene`}
               onClick={() => applyPerspective(p)}
             >
-              {p.name}
+              <span className="ph-label">{p.name}</span>
+              <span className="ph-chev" aria-hidden="true">
+                ›
+              </span>
             </button>
             <button
               type="button"

@@ -69,7 +69,7 @@ Not every control is equally loud:
 | Primary | Filled `--accent` | `Run`, confirm |
 | Secondary | Subtle fill (`--bg-control` + border) | Default actions (`hide`, `unhide`, `undo`) |
 | Emphasized | `--bg-control-hover` + `--line-strong` + 600 weight (`.btn-em`) | Key scene actions (`pin`, `frame`) |
-| Ghost | Borderless, `--text-secondary` (`.btn-ghost`) | Utilities (`snapshot png`, phrase rows) |
+| Ghost | Borderless hover-fill row (`.phrase-btn`) + trailing `›` | Long picker lists (search phrases, perspectives) |
 | Tertiary | Muted text link | Repeated per-row actions (`focus`) |
 | Destructive | `--status-danger` text/border (`.btn-danger`) | `clear`, deletes |
 
