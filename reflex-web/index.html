@@ -227,12 +227,26 @@
       #panel .tabbody::-webkit-scrollbar-thumb:hover { background: var(--scrollbar-thumb-hover); }
       #panel .tabbody::-webkit-scrollbar-track { background: transparent; }
       #panel .sect { margin-bottom: 16px; }
-      #panel .sect > .sect-title {
+      #panel .sect > .sect-title,
+      #panel .sc-head .sect-title {
         color: var(--text-secondary); font-size: 10px; font-weight: 700;
         letter-spacing: 0.08em; text-transform: uppercase; margin-bottom: 8px;
       }
       #panel .sect-title.sub {
         margin: 12px 0 4px; font-weight: 600; opacity: 0.75;
+      }
+      /* section header row: title left, compact count pill right */
+      #panel .sc-head {
+        display: flex; justify-content: space-between; align-items: center;
+        margin-bottom: 8px;
+      }
+      #panel .sc-head .sect-title { margin-bottom: 0; }
+      #panel .sc-count {
+        font-size: 11px; font-variant-numeric: tabular-nums;
+        color: var(--text-secondary);
+        background: rgba(255, 255, 255, 0.05);
+        border: var(--border-subtle); border-radius: 999px;
+        padding: 1px 7px; flex: none;
       }
       #panel .chk { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
       #panel .chk input[type=checkbox] {

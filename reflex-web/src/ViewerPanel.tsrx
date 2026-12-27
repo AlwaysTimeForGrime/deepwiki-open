@@ -748,13 +748,20 @@ export function ViewerPanel(props: ViewerPanelProps) {
       {tab === 'scenes' && (
         <div className="tabbody">
         <div className="sect">
-          <div className="sect-title">Scene</div>
-        <div
-          id="sc-status"
-          style={{ color: 'var(--text-secondary)', marginBottom: '8px' }}
-        >
-          {sceneStatus()}
-        </div>
+          <div className="sc-head">
+            <div className="sect-title">Scene</div>
+            <span className="sc-count">
+              {scene.scene.size} {scene.scene.size === 1 ? 'node' : 'nodes'}
+            </span>
+          </div>
+        {sceneStatus(false) && (
+          <div
+            id="sc-status"
+            style={{ color: 'var(--text-secondary)', marginBottom: '8px' }}
+          >
+            {sceneStatus(false)}
+          </div>
+        )}
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '4px' }}>
           @for (const [id, label, title, cls] of SCENE_BTNS; key id) {
             <button
