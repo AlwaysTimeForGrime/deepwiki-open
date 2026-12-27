@@ -13,7 +13,7 @@ import type {
 
 import { resolveServicePath } from '../data/query-identity'
 import { nodeIdsForKeys } from '../data/cypher'
-import { nodeInfo } from '../data/nodeInfo'
+import { nodeInfo, nodeTip } from '../data/nodeInfo'
 import {
   cohort,
   cohortClear,
@@ -43,6 +43,8 @@ import {
 
 const tip = document.getElementById('tip') as HTMLDivElement
 const container = document.getElementById('graph') as HTMLDivElement
+const cyEl = document.getElementById('cypher')
+const infoEl = document.getElementById('info')
 
 export interface ExploreDeps {
   svc: QueryServiceClient
@@ -101,13 +103,26 @@ export function clearExpansion() {
 
 export function showTip(node: GpuGraphNodeEvent | null) {
   window.clearTimeout(hoverTimer)
-  if (!node) {
+  // the selected node's details already live in the inspector — a hover
+  // card on top of it is pure redundancy
+  if (!node || selected === node.id) {
     tip.style.display = 'none'
-    // hover ended: restore selection spotlight (or clear the hover dim)
-    viewer?.setSpotlight(spotlightIds())
+    if (!node) {
+      // hover ended: restore selection spotlight (or clear the hover dim)
+      viewer?.setSpotlight(spotlightIds())
+    }
     return
   }
-  tip.textContent = nodeInfo(node.id)
+  // keep the tip strictly above the cypher drawer's top edge so it can
+  // never slide behind the bottom bar; closed drawer ≈ old 48px offset
+  const cyTop = cyEl?.getBoundingClientRect().top ?? 0
+  tip.style.bottom =
+    cyTop > 0 ? `${Math.max(48, window.innerHeight - cyTop + 8)}px` : ''
+  // inspector open → it already shows full metrics; keep the hover card
+  // to identity (head) + location only
+  tip.textContent = infoEl?.classList.contains('on')
+    ? nodeTip(node.id)
+    : nodeInfo(node.id)
   tip.style.display = 'block'
   // Bloom-style peek: after a short settle, dim everything outside the
   // hovered node's 1-hop neighborhood. Selection/cohort/path state wins —

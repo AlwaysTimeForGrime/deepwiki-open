@@ -35,6 +35,17 @@ export function nodeInfo(id: number, compact = false): string {
   return [head, loc, metrics].filter(Boolean).join('\n')
 }
 
+/** Minimal hover card — head + location only, no metric dump. Used when
+ *  the inspector is open and already owns the full property list. */
+export function nodeTip(id: number): string {
+  const n = byIndex.get(id)
+  if (!n) return `#${id}`
+  const lines = (n.rawLabel ?? n.label).split('\n')
+  const head = shorten(lines[0] ?? n.label)
+  const loc = shorten(lines[1] ?? n.path ?? '')
+  return [head, loc].filter(Boolean).join('\n')
+}
+
 /** "N neighbors" / "N visible / M neighbors (K hidden by filters)". */
 export function neighborText(id: number): string {
   // adj lists can hold parallel-edge duplicates — count distinct neighbors

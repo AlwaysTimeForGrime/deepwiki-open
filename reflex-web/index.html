@@ -43,7 +43,7 @@
         background: var(--bg-glass-opaque); color: var(--text-primary);
         border: 1px solid var(--line-strong);
         font: 11px/1.4 monospace; padding: 6px 8px; border-radius: 4px;
-        max-width: 420px; white-space: pre-wrap;
+        max-width: min(420px, calc(100vw - 320px)); white-space: pre-wrap;
       }
       #info {
         /* top+bottom (not max-height) so the panel can never slide
@@ -102,6 +102,9 @@
            only when it alone exceeds the line, never mid-filename */
         overflow-wrap: break-word;
       }
+      /* the :line suffix stays glued to the path — word-joiner blocks a
+         break at the boundary, nowrap keeps the digits atomic */
+      #info .ni-loc-suf { white-space: nowrap; }
       /* uniform grid cells — no ragged two-row wrap */
       #info .ni-actions {
         display: grid; grid-template-columns: repeat(auto-fill, minmax(80px, 1fr));

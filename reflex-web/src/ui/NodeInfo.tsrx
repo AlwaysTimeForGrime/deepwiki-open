@@ -185,7 +185,9 @@ export function NodeInfo() {
         {loc?.path && (
           <div className="ni-loc" title={loc.path}>
             {loc.path}
-            {loc.line !== undefined ? `:${loc.line}` : ''}
+            {loc.line !== undefined && (
+              <span className="ni-loc-suf">{'\u2060'}:{loc.line}</span>
+            )}
           </div>
         )}
         <div className="ni-actions">
