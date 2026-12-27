@@ -127,6 +127,7 @@ export const PRESET_NAMES = Object.keys(PRESETS)
  * Kept out of the store snapshot: high-frequency render telemetry isn't
  * UI state and would thrash useSyncExternalStore subscribers. */
 function DebugStats() {
+  const snap = useSyncExternalStore(subscribe, getSnapshot)
   const [s, setS] = useState<ReturnType<
     NonNullable<typeof viewer>['stats']
   > | null>(null)
@@ -204,6 +205,16 @@ function DebugStats() {
             <span className="v">not ready</span>
           </div>
         )}
+        <label className="chk">
+          <input
+            type="checkbox"
+            checked={snap.display.showMinimap}
+            onChange={(e) =>
+              setDisplay({ showMinimap: e.target.checked })
+            }
+          />
+          minimap
+        </label>
       </div>
     </>
   )
@@ -879,19 +890,6 @@ export function ViewerPanel(props: ViewerPanelProps) {
       {tab === 'debug' && (
         <div className="tabbody">
           <DebugStats />
-          <div className="sect">
-            <div className="sect-title">View</div>
-            <label className="chk">
-              <input
-                type="checkbox"
-                checked={snap.display.showMinimap}
-                onChange={(e) =>
-                  setDisplay({ showMinimap: e.target.checked })
-                }
-              />
-              minimap
-            </label>
-          </div>
         </div>
       )}
     </>

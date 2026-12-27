@@ -637,7 +637,6 @@ export function CypherDrawer(props: CypherDrawerProps) {
         {!results && <div className="cy-empty">run a query to see results</div>}
         {results && view === 'graph' && (
           <div className="cy-empty">
-            {results.nodeKeys.length} nodes · {results.edgeKeys.length} edges
             applied to the scene — Table for rows, JSON for the raw payload
           </div>
         )}

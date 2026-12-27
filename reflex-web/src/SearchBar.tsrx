@@ -127,6 +127,12 @@ export function SearchBar(props: SearchBarProps) {
     <>
       <input
         id="search"
+        className={query.trim() ? 'active' : undefined}
+        title={
+          query.trim()
+            ? 'live filter active — clear to return to idle'
+            : 'search or Ctrl+K commands…'
+        }
         placeholder="search or Ctrl+K commands…"
         autoComplete="off"
         value={query}
