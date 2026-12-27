@@ -28,17 +28,50 @@ noise, crisp edges.
 | `--accent` | `#3b82f6` | Primary action (`Run`), active `Graph \| Table \| JSON` segment |
 | `--status-ok` | `#22c55e` | Connected status dot, copied confirmation |
 | `--status-warn` | `#f59e0b` | Filtered/hidden neighbor hints, isolated state |
+| `--status-danger` | `#ef4444` | Destructive actions (`clear`, deletes) |
+| `--fw-primary` | `500` | Medium weight for primary data (`.nk` names) |
 | `--scrollbar-thumb` | `rgba(255, 255, 255, 0.18)` | Thin dark scrollbar thumb |
 | `--scrollbar-track` | `rgba(10, 12, 16, 0.40)` | Thin dark scrollbar track |
 
 ### Typography
 
-- **UI & Labels:** System sans-serif, compact scale (`11px`–`13px`).
-- **Telemetry, Counts, IDs, Cypher, JSON:** Monospace with
-  `font-variant-numeric: tabular-nums`.
+Three text roles — do not let headings, controls, table values, and
+metadata compete at the same intensity:
+
+| Role | Spec | Usage |
+| --- | --- | --- |
+| Primary | 14px / `--fw-primary` (500) | Functions, filenames, important values (NodeInfo title, `.nk` cells) |
+| Secondary | 12px regular | Paths, descriptions, metadata, controls |
+| Tertiary | 11px muted | Diagnostics, telemetry, shortcuts, hints |
+
+- **UI & Labels:** System sans-serif.
+- **Telemetry, Counts, IDs, Cypher, JSON, table cells:** Monospace
+  with `font-variant-numeric: tabular-nums` (data grids keep the
+  compact 11px mono density; the primary role shows as weight, not
+  size, inside them).
 - **No decorative gradients, drop-shadow bloat, or rounded pill
   soup.** Border radius: `6px`–`8px` for cards/panels,
   `4px`–`6px` for buttons/inputs.
+
+### Spacing Scale
+
+4px base — tightly related `4px`, controls in a group `8px`,
+related groups `12px`, section separation `16px`, major regions
+`24px`. Section titles get `8px` below; `.sect` blocks get `16px`
+between them.
+
+### Button Hierarchy
+
+Not every control is equally loud:
+
+| Type | Appearance | Purpose |
+| --- | --- | --- |
+| Primary | Filled `--accent` | `Run`, confirm |
+| Secondary | Subtle fill (`--bg-control` + border) | Default actions (`hide`, `unhide`, `undo`) |
+| Emphasized | `--bg-control-hover` + `--line-strong` + 600 weight (`.btn-em`) | Key scene actions (`pin`, `frame`) |
+| Ghost | Borderless, `--text-secondary` (`.btn-ghost`) | Utilities (`snapshot png`, phrase rows) |
+| Tertiary | Muted text link | Repeated per-row actions (`focus`) |
+| Destructive | `--status-danger` text/border (`.btn-danger`) | `clear`, deletes |
 
 ### Universal Scrollbars
 
@@ -185,4 +218,7 @@ across bars.
   bleed behind/above.
 - ❌ Default white browser scrollbars on any element.
 - ❌ Duplicate `JSON` / `json` buttons sitting side by side.
+- ❌ Every button at the same visual intensity — use the hierarchy
+  classes (`.btn-em` / `.btn-ghost` / `.btn-danger`) or plain
+  secondary fill.
 - ❌ Hardcoded placeholder/mock data or extra npm dependencies.

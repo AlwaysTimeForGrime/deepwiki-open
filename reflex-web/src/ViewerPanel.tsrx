@@ -114,13 +114,15 @@ const PRESETS: Record<string, () => void> = {
   },
 }
 
-export const SCENE_BTNS: [string, string, string][] = [
-  ['sc-hide', 'hide', 'hide selected from view + scene'],
-  ['sc-unhide', 'unhide', 'unhide all hidden nodes'],
-  ['sc-pin', 'pin', 'pin selected (survives Replace)'],
-  ['sc-clear', 'clear', 'clear scene + highlight'],
-  ['sc-undo', 'undo', 'undo last scene change'],
-  ['sc-frame', 'frame', 'frame camera on scene'],
+/* cls is a visual-hierarchy hint: btn-em emphasized secondary,
+ * btn-ghost utility, btn-danger destructive — see DESIGN.md */
+export const SCENE_BTNS: [string, string, string, string][] = [
+  ['sc-pin', 'pin', 'pin selected (survives Replace)', 'btn-em'],
+  ['sc-frame', 'frame', 'frame camera on scene', 'btn-em'],
+  ['sc-hide', 'hide', 'hide selected from view + scene', ''],
+  ['sc-unhide', 'unhide', 'unhide all hidden nodes', ''],
+  ['sc-undo', 'undo', 'undo last scene change', ''],
+  ['sc-clear', 'clear', 'clear scene + highlight', 'btn-danger'],
 ]
 
 export const PRESET_NAMES = Object.keys(PRESETS)
@@ -749,15 +751,16 @@ export function ViewerPanel(props: ViewerPanelProps) {
           <div className="sect-title">Scene</div>
         <div
           id="sc-status"
-          style={{ color: 'var(--text-secondary)', marginBottom: '4px' }}
+          style={{ color: 'var(--text-secondary)', marginBottom: '8px' }}
         >
           {sceneStatus()}
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '3px' }}>
-          @for (const [id, label, title] of SCENE_BTNS; key id) {
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '4px' }}>
+          @for (const [id, label, title, cls] of SCENE_BTNS; key id) {
             <button
               id={id}
               type="button"
+              className={cls || undefined}
               title={title}
               disabled={sceneDisabled(id.slice(3))}
               style={{ padding: '3px 9px', cursor: 'pointer' }}
@@ -770,6 +773,7 @@ export function ViewerPanel(props: ViewerPanelProps) {
           }
           <button
             type="button"
+            className="btn-ghost"
             title="download the canvas as PNG"
             style={{ padding: '3px 9px', cursor: 'pointer' }}
             onClick={() => void snapshotPng()}
@@ -854,7 +858,7 @@ export function ViewerPanel(props: ViewerPanelProps) {
           </button>
         </div>
         @for (const p of perspectives; key p.name) {
-          <div style={{ display: 'flex', gap: '3px', alignItems: 'center', margin: '2px 0' }}>
+          <div style={{ display: 'flex', gap: '4px', alignItems: 'center', margin: '4px 0' }}>
             <button
               type="button"
               className="phrase-btn"
