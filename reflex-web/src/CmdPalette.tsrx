@@ -125,6 +125,13 @@ export function CmdPalette(props: CmdPaletteProps) {
 
   useEffect(() => setSel(0), [q])
 
+  // keep the keyboard-selected row inside the scrollable list
+  useEffect(() => {
+    listRef.current
+      ?.querySelector('.pal-item.sel')
+      ?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [sel, filtered])
+
   function run(cmd: Command | undefined) {
     if (!cmd) return
     setOpen(false)
