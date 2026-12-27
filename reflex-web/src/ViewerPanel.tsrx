@@ -183,9 +183,15 @@ function DebugStats() {
         <div className="sect-title">Render</div>
         {s ? (
           <>
-            {row('fps', s.fps.toFixed(0))}
-            {row('frame p50', `${s.frameMsP50.toFixed(1)}ms`)}
-            {row('frame p95', `${s.frameMsP95.toFixed(1)}ms`)}
+            {row('fps', debugInfo.fps > 0.5 ? debugInfo.fps.toFixed(0) : 'idle')}
+            {row(
+              'frame p50',
+              debugInfo.fps > 0.5 ? `${s.frameMsP50.toFixed(1)}ms` : '—',
+            )}
+            {row(
+              'frame p95',
+              debugInfo.fps > 0.5 ? `${s.frameMsP95.toFixed(1)}ms` : '—',
+            )}
             {row('drawn', `${s.loadedNodes}n · ${s.drawnEdges}e`)}
             {row('zoom', s.zoom.toFixed(2))}
             {row('window', `${s.lastWindowMs.toFixed(0)}ms`)}

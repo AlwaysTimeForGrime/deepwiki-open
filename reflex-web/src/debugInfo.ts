@@ -9,4 +9,8 @@ export const debugInfo = {
   totalEdges: 0,
   viewNodes: 0,
   viewEdges: 0,
+  // frames drawn per second over a trailing ~1.5s wall-clock window,
+  // sampled by viewer.ts — 0 when the canvas is idle (deck.gl draws
+  // on demand, so vendor stats().fps is a stale burst percentile)
+  fps: 0,
 }

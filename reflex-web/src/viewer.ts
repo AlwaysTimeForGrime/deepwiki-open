@@ -193,3 +193,19 @@ window.addEventListener('pagehide', () => {
   const v = viewer?.getView()
   if (v) savePrefs({ camera: v })
 })
+
+// fps over a trailing wall-clock window: deck.gl renders on demand, so
+// idle time must not dilute the rate — 0 frames in the window reads as
+// idle, not a bogus average
+const fpsSamples: { t: number; fc: number }[] = []
+window.setInterval(() => {
+  const fc = viewer?.frameCount()
+  if (fc === undefined) return
+  const now = performance.now()
+  fpsSamples.push({ t: now, fc })
+  while (fpsSamples.length > 2 && now - fpsSamples[0].t > 1500)
+    fpsSamples.shift()
+  const a = fpsSamples[0]
+  const b = fpsSamples[fpsSamples.length - 1]
+  debugInfo.fps = b.t > a.t ? ((b.fc - a.fc) / (b.t - a.t)) * 1000 : 0
+}, 250)
