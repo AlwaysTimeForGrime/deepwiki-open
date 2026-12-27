@@ -40,10 +40,25 @@ import {
 } from './cypher'
 import { scheduleWrite, setLinkQueryView } from './deepLink'
 import { sceneAction } from './explore'
+import { adj } from './filters'
+import { nodeLocation } from './nodeInfo'
 import { exportResultsCsv, exportResultsJson } from './exporters'
 import { loadPrefs, savePrefs } from './prefs'
 import { schemaSnapshot } from './schema'
 import type { MetaNode } from './types'
+
+type TableColKind = 'raw' | 'type' | 'file' | 'line' | 'degree'
+interface TableCol {
+  label: string
+  src: number
+  kind: TableColKind
+}
+interface RowMeta {
+  i: number
+  keys: string[]
+  ids: number[]
+  cells: { j: number; text: string; nodeKey?: string; num?: number; dim?: boolean }[]
+}
 
 export interface CypherDrawerDeps {
   scene: SceneStore
@@ -95,6 +110,7 @@ export function CypherDrawer(props: CypherDrawerProps) {
   })
   const [sort, setSort] = useState<{ col: number; dir: 1 | -1 } | null>(null)
   const [wsFilter, setWsFilter] = useState('')
+  const [rowSel, setRowSel] = useState(-1)
   const [copied, setCopied] = useState(false)
   const [saveOpen, setSaveOpen] = useState(false)
   const [ac, setAc] = useState<(AcContext & { sel: number }) | null>(null)
@@ -115,21 +131,74 @@ export function CypherDrawer(props: CypherDrawerProps) {
     return [...names]
   }, [query])
 
-  const rowMeta = useMemo(() => {
-    if (!results) return []
-    return results.rows.map((row, i) => {
+  // table columns: raw result columns plus derived type/file/line/
+  // degree columns after each node-valued column, so `RETURN f`
+  // stops being a wall of identical names
+  const tableMeta = useMemo(() => {
+    if (!results) return { cols: [] as TableCol[], rows: [] as RowMeta[] }
+    const ncols = results.columns.length
+    const isNodeCol = (j: number) => {
+      let hits = 0
+      let total = 0
+      for (const row of results.rows) {
+        const c = row[j]
+        if (c === null || c === undefined) continue
+        total++
+        if (cellNodeKeys(c).length > 0) hits++
+      }
+      return total > 0 && hits / total > 0.5
+    }
+    const cols: TableCol[] = []
+    for (let j = 0; j < ncols; j++) {
+      const name = results.columns[j]
+      cols.push({ label: name, src: j, kind: 'raw' })
+      if (!isNodeCol(j)) continue
+      for (const kind of ['type', 'file', 'line', 'degree'] as const) {
+        cols.push({ label: `${name}·${kind}`, src: j, kind })
+      }
+    }
+    const nodeFor = (cell: unknown) => {
+      const k = cellNodeKeys(cell)[0]
+      if (!k) return undefined
+      const idx = deps.nodeKeyToIndex.get(k)
+      return idx === undefined ? undefined : { id: idx, n: deps.byIndex.get(idx) }
+    }
+    const rows: RowMeta[] = results.rows.map((row, i) => {
       const keys = [...new Set(row.flatMap((cell) => cellNodeKeys(cell)))]
       return {
         i,
         keys,
         ids: nodeIdsForKeys(keys, deps.nodeKeyToIndex),
-        cells: row.map((cell, j) => ({
-          j,
-          ...cellInfo(cell, deps.nodeKeyToIndex, deps.byIndex),
-        })),
+        cells: cols.map((c, ci) => {
+          const raw = row[c.src]
+          if (c.kind === 'raw') {
+            return {
+              j: ci,
+              ...cellInfo(raw, deps.nodeKeyToIndex, deps.byIndex),
+            }
+          }
+          const hit = nodeFor(raw)
+          if (!hit?.n) return { j: ci, text: '∅', dim: true }
+          const loc = nodeLocation(hit.n)
+          if (c.kind === 'type')
+            return { j: ci, text: hit.n.group || '—', dim: true }
+          if (c.kind === 'file')
+            return { j: ci, text: loc.path ?? '—', dim: true }
+          if (c.kind === 'line')
+            return {
+              j: ci,
+              text: loc.line !== undefined ? String(loc.line) : '—',
+              dim: true,
+            }
+          const deg = adj.get(hit.id)?.length ?? 0
+          return { j: ci, text: String(deg), num: deg, dim: true }
+        }),
       }
     })
+    return { cols, rows }
   }, [results, deps])
+
+  const rowMeta = tableMeta.rows
 
   // new result set → drop the column sort
   useEffect(() => setSort(null), [results])
@@ -151,9 +220,8 @@ export function CypherDrawer(props: CypherDrawerProps) {
 
   const sortedMeta = useMemo(() => {
     if (!sort || !results) return filteredMeta
-    const rawCell = (r: (typeof filteredMeta)[number]) =>
-      results.rows[r.i]?.[sort.col]
-    const val = (cell: unknown): string | number => {
+    const desc = tableMeta.cols[sort.col]
+    const rawVal = (cell: unknown): string | number => {
       if (typeof cell === 'number') return cell
       if (typeof cell === 'string') {
         const t = cell.trim()
@@ -163,15 +231,32 @@ export function CypherDrawer(props: CypherDrawerProps) {
       return cellInfo(cell, deps.nodeKeyToIndex, deps.byIndex).text
     }
     return [...filteredMeta].sort((a, b) => {
-      const va = val(rawCell(a))
-      const vb = val(rawCell(b))
+      const ca = a.cells[sort.col]
+      const cb = b.cells[sort.col]
+      const va =
+        desc?.kind === 'raw'
+          ? rawVal(results.rows[a.i]?.[desc.src])
+          : (ca?.num ?? ca?.text ?? '')
+      const vb =
+        desc?.kind === 'raw'
+          ? rawVal(results.rows[b.i]?.[desc.src])
+          : (cb?.num ?? cb?.text ?? '')
       const c =
         typeof va === 'number' && typeof vb === 'number'
           ? va - vb
           : String(va).localeCompare(String(vb))
       return c * sort.dir
     })
-  }, [filteredMeta, sort, results, deps])
+  }, [filteredMeta, sort, results, deps, tableMeta])
+
+  // new result set / sort / filter → drop the keyboard cursor
+  useEffect(() => setRowSel(-1), [sortedMeta])
+  useEffect(() => {
+    if (rowSel < 0) return
+    document
+      .querySelector('#ws-body tr.sel')
+      ?.scrollIntoView({ block: 'nearest' })
+  }, [rowSel])
 
   function toggleSort(col: number) {
     setSort((s) =>
@@ -698,7 +783,7 @@ export function CypherDrawer(props: CypherDrawerProps) {
               <span className="ws-count">
                 {results
                   ? view === 'table'
-                    ? `${filteredMeta.length}/${rowMeta.length} rows · ${results.columns.length} cols`
+                    ? `${filteredMeta.length}/${rowMeta.length} rows · ${tableMeta.cols.length} cols`
                     : `${results.rows.length} rows · ${((JSON.stringify(displayResults)?.length ?? 0) / 1024).toFixed(1)} KB`
                   : 'no results'}
               </span>
@@ -726,7 +811,30 @@ export function CypherDrawer(props: CypherDrawerProps) {
                 </>
               )}
             </div>
-            <div id="ws-body">
+            <div
+              id="ws-body"
+              tabIndex={0}
+              onKeyDown={(e) => {
+                if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                  e.preventDefault()
+                  const d = e.key === 'ArrowDown' ? 1 : -1
+                  setRowSel((s) => {
+                    const next =
+                      s < 0
+                        ? d > 0
+                          ? 0
+                          : sortedMeta.length - 1
+                        : s + d
+                    return Math.max(0, Math.min(sortedMeta.length - 1, next))
+                  })
+                } else if (e.key === 'Enter' && rowSel >= 0) {
+                  const r = sortedMeta[rowSel]
+                  if (r?.ids.length) focusNodeByKey(r.keys[0])
+                } else if (e.key === 'Escape') {
+                  setRowSel(-1)
+                }
+              }}
+            >
               {!results && (
                 <div className="ws-empty">run a query to see results</div>
               )}
@@ -735,17 +843,22 @@ export function CypherDrawer(props: CypherDrawerProps) {
                   {JSON.stringify(displayResults, null, 2)}
                 </pre>
               )}
-              {results && view === 'table' && results.columns.length > 0 && (
+              {results && view === 'table' && tableMeta.cols.length > 0 && (
                 <table>
                   <thead>
                     <tr>
-                      {results.columns.map((c, ci) => (
+                      {tableMeta.cols.map((c, ci) => (
                         <th
-                          key={c}
+                          key={c.label}
+                          className={c.kind === 'raw' ? '' : 'derived'}
                           onClick={() => toggleSort(ci)}
-                          title="click to sort"
+                          title={
+                            c.kind === 'raw'
+                              ? 'click to sort'
+                              : `derived from ${results.columns[c.src]} — click to sort`
+                          }
                         >
-                          {c}
+                          {c.label}
                           {sort?.col === ci ? (sort.dir === 1 ? ' ↑' : ' ↓') : ''}
                         </th>
                       ))}
@@ -753,9 +866,10 @@ export function CypherDrawer(props: CypherDrawerProps) {
                     </tr>
                   </thead>
                   <tbody>
-                    {sortedMeta.map((r) => (
+                    {sortedMeta.map((r, ri) => (
                       <tr
                         key={r.i}
+                        className={ri === rowSel ? 'sel' : undefined}
                         style={r.ids.length ? { cursor: 'pointer' } : undefined}
                         title={
                           r.ids.length
@@ -770,6 +884,7 @@ export function CypherDrawer(props: CypherDrawerProps) {
                             deps.getViewer()?.setSpotlight(deps.spotlightIds())
                         }}
                         onClick={(e) => {
+                          setRowSel(ri)
                           if (!r.ids.length) return
                           if (e.shiftKey) {
                             deps.toggleCohortMany(r.ids)
@@ -779,7 +894,11 @@ export function CypherDrawer(props: CypherDrawerProps) {
                         }}
                       >
                         {r.cells.map((cell) => (
-                          <td key={cell.j} title={cell.text}>
+                          <td
+                            key={cell.j}
+                            className={cell.dim ? 'dim' : undefined}
+                            title={cell.text}
+                          >
                             {cell.nodeKey ? (
                               <span
                                 className="nk"
@@ -820,7 +939,7 @@ export function CypherDrawer(props: CypherDrawerProps) {
                     ))}
                     {sortedMeta.length === 0 && (
                       <tr>
-                        <td colSpan={results.columns.length + 1}>
+                        <td colSpan={tableMeta.cols.length + 1}>
                           <div className="ws-empty">no rows match filter</div>
                         </td>
                       </tr>

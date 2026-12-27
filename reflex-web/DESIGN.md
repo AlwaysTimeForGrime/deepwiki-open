@@ -14,7 +14,7 @@ Translucent dark glass shell. High information density, zero visual
 noise, crisp edges.
 
 | Token | Value | Usage |
-|---|---|---|
+| --- | --- | --- |
 | `--bg-canvas` | `#0a0c10` | Base viewport & WebGL canvas clear color |
 | `--bg-glass` | `rgba(10, 12, 16, 0.92)` | Panels, rails, drawers, modals, tooltips |
 | `--bg-glass-opaque` | `rgba(10, 12, 16, 0.98)` | Sticky table headers (`thead th`), context menus |
@@ -90,6 +90,9 @@ scrollbar-color: rgba(255, 255, 255, 0.18) rgba(10, 12, 16, 0.40);
      header.
    - Clicking a row's `focus` link switches to Graph, pans/selects
      the node, and spotlights it.
+   - Node-valued columns auto-expand into derived `·type` / `·file` /
+     `·line` / `·degree` columns; `↑`/`↓` + `Enter` triages rows
+     without a mouse.
 3. **JSON mode:**
    - Suspend/hide the WebGL render loop while active.
    - Full-width, full-height monospace JSON viewer with safe
@@ -105,7 +108,7 @@ Every control belongs in one obvious place. Do not duplicate controls
 across bars.
 
 | Control / Feature | Canonical Owner | Never Put In |
-|---|---|---|
+| --- | --- | --- |
 | Global PRESETS, NODE GROUPS, SLICER, Schema | Left Rail (Filter) | Floating over canvas |
 | Expand neighbors, 1-hop, 2-hop, Isolate/Unisolate, Hide, Copy ID/JSON/Cypher, Open in VSCodium, In/Out jump list | NodeInfo (top-right card) | Pinned at top of Left Rail |
 | `Graph \| Table \| JSON` switcher | Cypher / Workspace Header | Mixed with download buttons |
@@ -135,11 +138,16 @@ across bars.
   clickable-looking rows.
 - **No Redundant Subtitles:** In NodeInfo, if the subtitle repeats
   the exact title prefixed by its label, show only the concise label
-  + relative file path (if available).
+  - relative file path (if available).
 - **Long Paths:** Always apply `overflow: hidden; text-overflow:
   ellipsis; white-space: nowrap;` + `gap` on neighbor rows so module
   paths never collide with right-aligned edge badges (CONTAINS,
   CALLS, etc.).
+- **Casing convention:** Section titles uppercase (via `.sect-title`),
+  action buttons/links lowercase (`hide`, `unhide`, `snapshot png`,
+  `focus`, `expand neighbors`), primary commands may Title Case
+  (`Run`, `Table`, `JSON`, `Copy JSON`). Never mix within one control
+  group.
 - **High-Zoom Graph Readability (zoom >= 2.8):** Prioritize labels
   for selected, hovered, spotlighted, and high-degree nodes; cull
   colliding pill labels and lower background node opacity so

@@ -805,8 +805,8 @@ export function ViewerPanel(props: ViewerPanelProps) {
 
         <div className="sect">
           <div className="sect-title">Search phrases</div>
-        <div style={{ color: 'var(--text-muted)', marginBottom: '4px' }}>
-          parameterized cypher templates — click to run
+        <div style={{ color: 'var(--text-muted)', marginBottom: '4px', whiteSpace: 'nowrap' }}>
+          templates — click to run
         </div>
         @for (const p of phrases; key p.id) {
           <button
