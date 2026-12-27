@@ -4,6 +4,7 @@
 
 import { decodeGraph, type StaticGraph } from '@lodge-labs/gpu-graph'
 
+import { loadSnapshot } from './snapshotCache'
 import {
   DEFAULT_HIDDEN_GROUPS,
   DEFAULT_HIDDEN_RELS,
@@ -84,10 +85,7 @@ export let METRICS: string[] = []
 export const PAIR_REL = new Map<string, string>()
 
 export async function loadGraph(): Promise<void> {
-  const [ggraphBytes, graphJson] = await Promise.all([
-    fetch('/graph.ggraph').then((r) => r.arrayBuffer()),
-    fetch('/graph.json').then((r) => r.json() as Promise<GraphFile>),
-  ])
+  const { ggraphBytes, graphJson } = await loadSnapshot()
   base = decodeGraph(ggraphBytes)
   meta = graphJson
   N = base.nodeCount

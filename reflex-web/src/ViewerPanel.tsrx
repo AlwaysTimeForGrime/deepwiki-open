@@ -26,6 +26,7 @@ import {
   viewer,
 } from './state'
 import { debugInfo } from './debugInfo'
+import { clearSnapshotCache, snapshotInfo } from './snapshotCache'
 import {
   artifactId,
   GROUP_COLOR,
@@ -138,6 +139,19 @@ function DebugStats() {
       <span className="v">{v}</span>
     </div>
   )
+  const ci = snapshotInfo
+  const fmtBytes = (b: number) =>
+    b >= 1048576 ? `${(b / 1048576).toFixed(1)}MB` : `${(b / 1024).toFixed(0)}KB`
+  const stateLabel =
+    ci.state === 'hit'
+      ? 'hit'
+      : ci.state === 'miss'
+        ? 'miss'
+        : ci.state === 'cleared'
+          ? 'cleared'
+          : ci.state === 'error'
+            ? 'error'
+            : '…'
   return (
     <>
       <div className="sect">
@@ -146,6 +160,22 @@ function DebugStats() {
         {row('load', `${debugInfo.loadMs.toFixed(0)}ms`)}
         {row('graph', `${debugInfo.totalNodes}n · ${debugInfo.totalEdges}e`)}
         {row('view', `${debugInfo.viewNodes}n · ${debugInfo.viewEdges}e`)}
+      </div>
+      <div className="sect">
+        <div className="sect-title">Cache</div>
+        {row('snapshot', `${stateLabel}${ci.source ? ` (${ci.source})` : ''}`)}
+        {row('size', ci.bytes ? fmtBytes(ci.bytes) : '—')}
+        {row(
+          'saved',
+          ci.savedAt ? new Date(ci.savedAt).toLocaleTimeString() : '—',
+        )}
+        <button
+          type="button"
+          className="dbg-clear"
+          onClick={() => void clearSnapshotCache()}
+        >
+          Clear cache
+        </button>
       </div>
       <div className="sect">
         <div className="sect-title">Render</div>
