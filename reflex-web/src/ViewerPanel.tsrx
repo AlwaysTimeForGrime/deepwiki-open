@@ -855,9 +855,8 @@ export function ViewerPanel(props: ViewerPanelProps) {
           />
           <button
             type="button"
-            className="btn-ghost"
-            title="save perspective"
-            style={{ padding: '2px 8px', cursor: 'pointer' }}
+            className="btn-soft"
+            title="Save perspective"
             onClick={() => {
               const name = pvName.trim()
               if (!name) return
@@ -890,7 +889,7 @@ export function ViewerPanel(props: ViewerPanelProps) {
             <button
               type="button"
               className="btn-danger"
-              title="delete perspective"
+              title="Delete perspective"
               style={{ padding: '0 6px', cursor: 'pointer' }}
               onClick={() => {
                 const next = perspectives.filter((x) => x.name !== p.name)
@@ -902,21 +901,26 @@ export function ViewerPanel(props: ViewerPanelProps) {
             </button>
           </div>
         }
-        <div style={{ display: 'flex', gap: '4px', marginTop: '8px' }}>
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: '1fr 1fr',
+            gap: '6px',
+            marginTop: '6px',
+          }}
+        >
           <button
             type="button"
-            className="btn-ghost"
-            title="export perspectives as JSON"
-            style={{ padding: '2px 8px', cursor: 'pointer' }}
+            className="btn-soft"
+            title="Export perspectives as JSON"
             onClick={exportPerspectives}
           >
             Export
           </button>
           <button
             type="button"
-            className="btn-ghost"
-            title="import perspectives from JSON"
-            style={{ padding: '2px 8px', cursor: 'pointer' }}
+            className="btn-soft"
+            title="Import perspectives from JSON"
             onClick={() => {
               const inp = document.createElement('input')
               inp.type = 'file'

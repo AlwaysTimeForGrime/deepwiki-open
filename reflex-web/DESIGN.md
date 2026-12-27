@@ -68,7 +68,7 @@ Not every control is equally loud:
 | --- | --- | --- |
 | Primary | Filled `--accent` | `Run`, confirm — executable commands only |
 | State toggle | `--accent` 14% tint + `--accent-line` border | Active `Graph\|Table\|JSON` segment, open `save` panel |
-| Secondary | Subtle fill (`--bg-control` + border) | Default actions (`pin`, `frame`, `hide`, `unhide`) |
+| Secondary | Subtle fill (`--bg-control` + border) | Default actions (`Pin`, `Frame`, `Hide`, `Unhide`); small clusters use `.btn-soft` (6px radius, `5px 10px` pad) |
 | Ghost | Transparent + `--border-subtle` + secondary text (`.btn-ghost`); borderless hover-fill rows (`.phrase-btn`) + trailing `›` on pickers | Infrequent utilities (`undo`, `snapshot png`, `reset view`, `export`, `import`) |
 | Tertiary | Muted text link | Repeated per-row actions (`focus`) |
 | Destructive | `--status-danger` text/border (`.btn-danger`) | `clear`, deletes |

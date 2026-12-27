@@ -286,11 +286,23 @@
       /* quiet utility tier: transparent at rest, subtle border,
          fills on hover — reads as available but not insistent */
       #panel .btn-ghost {
-        background: transparent; border: 1px solid var(--border-subtle);
+        background: transparent; border: var(--border-subtle);
         color: var(--text-secondary);
       }
       #panel .btn-ghost:hover {
         color: var(--text-primary); background: var(--bg-control);
+      }
+      /* quiet chrome for small action clusters (Save view / Export /
+         Import) — filled but calmer than the default button */
+      #panel .btn-soft {
+        background: var(--bg-control);
+        border: var(--border-subtle);
+        border-radius: 6px; padding: 5px 10px;
+        font-size: 12px; color: var(--text-primary); cursor: pointer;
+      }
+      #panel .btn-soft:hover {
+        background: rgba(255, 255, 255, 0.08);
+        border-color: rgba(255, 255, 255, 0.2);
       }
       #panel .btn-danger:hover {
         background: color-mix(in srgb, var(--status-danger) 14%, transparent);
