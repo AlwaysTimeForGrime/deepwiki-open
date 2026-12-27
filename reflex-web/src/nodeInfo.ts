@@ -2,7 +2,7 @@
  * hover tip (explore.ts) and the React NodeInfo panel. */
 
 import { byIndex, meta, METRICS, shorten } from './graph'
-import { adj, nodeVisible } from './filters'
+import { adj, edgeVisible } from './filters'
 import type { MetaNode } from './types'
 
 export function nodeInfo(id: number): string {
@@ -78,11 +78,14 @@ export function inOutNeighbors(id: number): {
   const into = new Map<number, string>()
   const out = new Map<number, string>()
   for (const e of meta.edges) {
+    // edgeVisible covers rel-type filters, hub-edge mode, and both
+    // endpoints' node visibility — same predicate adj/neighborText use,
+    // so the jump list never contradicts the "N visible" count
+    if (!edgeVisible(e)) continue
     const s = Number(e.source)
     const t = Number(e.target)
-    if (s === id && nodeVisible(t) && !out.has(t)) out.set(t, e.relType)
-    else if (t === id && nodeVisible(s) && !into.has(s))
-      into.set(s, e.relType)
+    if (s === id && t !== id && !out.has(t)) out.set(t, e.relType)
+    else if (t === id && s !== id && !into.has(s)) into.set(s, e.relType)
   }
   const ref = ([nid, rel]: [number, string]): NeighborRef => ({
     id: nid,

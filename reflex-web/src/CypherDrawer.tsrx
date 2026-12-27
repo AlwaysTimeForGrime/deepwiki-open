@@ -435,7 +435,7 @@ export function CypherDrawer(props: CypherDrawerProps) {
                 title="download results as CSV"
                 onClick={() => exportResultsCsv(results)}
               >
-                csv
+                ⤓ csv
               </button>
               <button
                 id="cy-exp-json"
@@ -443,7 +443,7 @@ export function CypherDrawer(props: CypherDrawerProps) {
                 title="download results as JSON"
                 onClick={() => exportResultsJson(results)}
               >
-                json
+                ⤓ json
               </button>
             </>
           )}

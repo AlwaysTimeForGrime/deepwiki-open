@@ -511,7 +511,9 @@ export function sceneAction(kind: string) {
     scene.apply(ids)
     pushOverlay()
     viewer?.setSpotlight(spotlightIds())
-    setDrawerNote(`isolated ${ids.length} nodes`)
+    setDrawerNote(
+      `isolated ${ids.length} node${ids.length === 1 ? '' : 's'}`,
+    )
     return
   } else {
     return

@@ -117,12 +117,18 @@ export function NodeInfo() {
   )
   const pathIds = id !== null ? currentPathIds() : null
 
-  const btn = (label: string, title: string, run: () => void) => (
+  const btn = (
+    label: string,
+    title: string,
+    run: () => void,
+    disabled = false,
+  ) => (
     <button
       key={label}
       type="button"
       className="ni-btn"
       title={title}
+      disabled={disabled}
       onClick={run}
     >
       {copied === label ? 'copied ✓' : label}
@@ -159,11 +165,17 @@ export function NodeInfo() {
           </div>
         )}
         <div className="ni-actions">
-          {btn('1-hop', `expand neighbors (${degN})`, () =>
-            void expandNeighbors(1),
+          {btn(
+            '1-hop',
+            `expand neighbors (${degN})`,
+            () => void expandNeighbors(1),
+            neighbors.into.length + neighbors.out.length === 0,
           )}
-          {btn('2-hop', 'expand neighbors, depth 2', () =>
-            void expandNeighbors(2),
+          {btn(
+            '2-hop',
+            'expand neighbors, depth 2',
+            () => void expandNeighbors(2),
+            neighbors.into.length + neighbors.out.length === 0,
           )}
           {btn('isolate', 'highlight node + 1-hop', () =>
             sceneAction('isolate'),
