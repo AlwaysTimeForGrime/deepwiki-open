@@ -51,6 +51,57 @@ export function initMinimap() {
     mm.style.display = on ? 'block' : 'none'
   }
 
+  /* click/drag pans the main view: click recenters on the cursor's world
+   * point; drag moves the viewport rect while preserving the grab offset
+   * between cursor and view center. */
+  const m2w = (px: number, py: number) => ({
+    x: minX + (px - mmOX) / mmScale,
+    y: minY + (py - mmOY) / mmScale,
+  })
+  let gesture: {
+    sx: number
+    sy: number
+    wx: number
+    wy: number
+    moved: boolean
+  } | null = null
+  mm.addEventListener('pointerdown', (e) => {
+    const v = viewer?.getView()
+    if (!v) return
+    mm.setPointerCapture(e.pointerId)
+    const w = m2w(e.offsetX, e.offsetY)
+    gesture = {
+      sx: e.offsetX,
+      sy: e.offsetY,
+      wx: w.x - v.x,
+      wy: w.y - v.y,
+      moved: false,
+    }
+  })
+  mm.addEventListener('pointermove', (e) => {
+    if (!gesture || !viewer) return
+    if (
+      !gesture.moved &&
+      Math.abs(e.offsetX - gesture.sx) + Math.abs(e.offsetY - gesture.sy) > 3
+    )
+      gesture.moved = true
+    if (!gesture.moved) return
+    const w = m2w(e.offsetX, e.offsetY)
+    viewer.setView({
+      x: w.x - gesture.wx,
+      y: w.y - gesture.wy,
+      zoom: viewer.getView().zoom,
+    })
+  })
+  mm.addEventListener('pointerup', (e) => {
+    if (!gesture) return
+    if (!gesture.moved && viewer) {
+      const w = m2w(e.offsetX, e.offsetY)
+      viewer.setView({ ...w, zoom: viewer.getView().zoom })
+    }
+    gesture = null
+  })
+
   let lastKey = ''
   const drawMinimap = () => {
     setVisible(showMinimap)

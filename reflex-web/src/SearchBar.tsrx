@@ -141,6 +141,7 @@ export function SearchBar(props: SearchBarProps) {
         }}
         onBlur={() => setOpen(false)}
       />
+      {!query && <kbd id="search-kbd">Ctrl K</kbd>}
       <div
         id="suggest"
         style={{

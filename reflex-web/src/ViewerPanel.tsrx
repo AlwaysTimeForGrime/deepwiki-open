@@ -131,38 +131,38 @@ function DebugStats() {
     const id = window.setInterval(tick, 250)
     return () => window.clearInterval(id)
   }, [])
+  const row = (k: string, v: string) => (
+    <div className="dbg">
+      <span>{k}</span>
+      <span className="v">{v}</span>
+    </div>
+  )
   return (
     <>
       <div className="sect">
         <div className="sect-title">Load</div>
-        <div className="dbg">artifact {artifactId?.slice(0, 12) ?? '—'}</div>
-        <div className="dbg">load {debugInfo.loadMs.toFixed(0)}ms</div>
-        <div className="dbg">
-          graph {debugInfo.totalNodes} nodes · {debugInfo.totalEdges} edges
-        </div>
-        <div className="dbg">
-          view {debugInfo.viewNodes} nodes · {debugInfo.viewEdges} edges
-        </div>
+        {row('artifact', artifactId?.slice(0, 12) ?? '—')}
+        {row('load', `${debugInfo.loadMs.toFixed(0)}ms`)}
+        {row('graph', `${debugInfo.totalNodes}n · ${debugInfo.totalEdges}e`)}
+        {row('view', `${debugInfo.viewNodes}n · ${debugInfo.viewEdges}e`)}
       </div>
       <div className="sect">
         <div className="sect-title">Render</div>
         {s ? (
           <>
-            <div className="dbg">
-              fps {s.fps.toFixed(0)} · frame p50 {s.frameMsP50.toFixed(1)}ms ·
-              p95 {s.frameMsP95.toFixed(1)}ms
-            </div>
-            <div className="dbg">
-              drawn {s.loadedNodes} nodes · {s.drawnEdges} edges · zoom{' '}
-              {s.zoom.toFixed(2)}
-            </div>
-            <div className="dbg">
-              window {s.lastWindowMs.toFixed(0)}ms · settled{' '}
-              {viewer?.isSettled() ? 'yes' : 'no'}
-            </div>
+            {row('fps', s.fps.toFixed(0))}
+            {row('frame p50', `${s.frameMsP50.toFixed(1)}ms`)}
+            {row('frame p95', `${s.frameMsP95.toFixed(1)}ms`)}
+            {row('drawn', `${s.loadedNodes}n · ${s.drawnEdges}e`)}
+            {row('zoom', s.zoom.toFixed(2))}
+            {row('window', `${s.lastWindowMs.toFixed(0)}ms`)}
+            {row('settled', viewer?.isSettled() ? 'yes' : 'no')}
           </>
         ) : (
-          <div className="dbg">viewer not ready</div>
+          <div className="dbg">
+            <span>viewer</span>
+            <span className="v">not ready</span>
+          </div>
         )}
       </div>
     </>

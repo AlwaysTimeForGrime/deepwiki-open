@@ -20,17 +20,28 @@
         font: 12px/1.5 system-ui, sans-serif; padding: 8px 10px; border-radius: 6px;
         max-width: 380px; white-space: pre-wrap;
       }
-      #search {
+      #search-mount {
         position: fixed; top: 10px; left: 50%; transform: translateX(-50%);
-        z-index: 3; width: 440px; padding: 8px 12px;
-        background: #14181fdd; color: #e6ebf2; border: 1px solid #3a4356;
+        width: 440px; z-index: 3;
+      }
+      #search {
+        width: 100%; box-sizing: border-box; padding: 8px 78px 8px 14px;
+        background: rgba(10, 12, 16, 0.92); color: #e6ebf2;
+        border: 1px solid rgba(255, 255, 255, 0.14);
         border-radius: 8px; font: 13px system-ui, sans-serif; outline: none;
         backdrop-filter: blur(8px);
       }
       #search:focus { border-color: #5a8fd6; }
+      #search-kbd {
+        position: absolute; right: 12px; top: 50%; transform: translateY(-50%);
+        padding: 2px 7px; border: 1px solid #3a4356; border-bottom-width: 2px;
+        border-radius: 5px; background: #1a2230; color: #8a93a3;
+        font: 10px system-ui, sans-serif; letter-spacing: 0.04em;
+        pointer-events: none; user-select: none;
+      }
       #suggest {
-        position: fixed; top: 46px; left: 50%; transform: translateX(-50%);
-        width: 440px; z-index: 4; background: #14181ff2; border: 1px solid #3a4356;
+        position: absolute; top: calc(100% + 6px); left: 0; width: 100%;
+        z-index: 4; background: #14181ff2; border: 1px solid #3a4356;
         border-radius: 8px; display: none; max-height: 260px; overflow-y: auto;
       }
       #suggest div { padding: 5px 12px; font: 12px system-ui, sans-serif; color: #9fb0c8; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; }
@@ -101,8 +112,9 @@
       }
       #panel .tab:hover { color: #cfd8e3; }
       #panel .tab.active {
-        color: #e6ebf2; background: #161c28;
+        color: #eef2f8; background: #1c2434;
         border-color: #2a3242;
+        box-shadow: inset 0 -2px 0 #5a8fd6;
       }
       #panel .tabbody { flex: 1; overflow-y: auto; padding: 8px 10px; scrollbar-width: thin; scrollbar-color: #2a3242 transparent; }
       #panel .tabbody::-webkit-scrollbar { width: 8px; }
@@ -123,21 +135,30 @@
         border-radius: 5px; font: 12px system-ui, sans-serif; padding: 3px 6px;
       }
       #panel .dbg {
-        font: 11px/1.6 monospace; color: #8a93a3; padding: 1px 0;
+        display: flex; justify-content: space-between; gap: 10px;
+        font: 11px/1.7 monospace; color: #8a93a3; padding: 0 2px;
       }
+      #panel .dbg .v { color: #cfd8e3; font-variant-numeric: tabular-nums; }
       #panel .svcrow {
-        font: 11px system-ui, sans-serif; padding: 5px 8px; border-radius: 6px;
+        display: flex; align-items: center; gap: 6px;
+        font: 11px system-ui, sans-serif; padding: 3px 8px; border-radius: 999px;
         margin: 8px 10px 0; border: 1px solid #2a3242; color: #8a93a3;
-        flex: none;
+        flex: none; width: fit-content;
+      }
+      #panel .svcrow::before {
+        content: ''; width: 7px; height: 7px; border-radius: 50%;
+        background: #6d7889; flex: none;
       }
       #panel .svcrow.ok { color: #7fd6a0; border-color: #2c5c40; }
+      #panel .svcrow.ok::before { background: #7fd6a0; }
       #panel .svcrow.down { color: #e0a060; border-color: #6b4a26; cursor: pointer; }
-      #panel .svcrow.checking { color: #9aa4b2; }
+      #panel .svcrow.down::before { background: #e0a060; }
+      #panel .svcrow.checking::before { background: #9aa4b2; }
       #panel .expand-btn { flex: none; margin: 6px 10px 0; width: calc(100% - 20px); }
       #minimap {
         position: fixed; right: 8px; bottom: 48px; width: 180px; height: 120px;
         background: rgba(10,13,20,0.72); border: 1px solid #3a4356;
-        border-radius: 8px; z-index: 2; pointer-events: none;
+        border-radius: 8px; z-index: 2; cursor: pointer;
       }
       #panel .lg { display: flex; align-items: center; gap: 5px; }
       #panel .lg .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
@@ -221,7 +242,7 @@
     <div id="info-mount"></div>
     <div id="search-mount"></div>
     <div id="palette-mount"></div>
-    <canvas id="minimap" width="180" height="120"></canvas>
+    <canvas id="minimap" width="180" height="120" title="minimap — click to center, drag to pan"></canvas>
     <div id="cypher"><div class="cy-shell"></div></div>
     <script type="module" src="/src/viewer.ts"></script>
   </body>
