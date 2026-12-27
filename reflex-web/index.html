@@ -310,6 +310,8 @@
         font: 12px/1.5 system-ui, sans-serif;
       }
       body.ws-data #workspace { display: flex; }
+      /* clear the floating search/command pill (top ~10–46px) */
+      body.ws-data #workspace { top: 54px; }
       /* data views own the workspace — hide the WebGL canvas, its hover
          tooltip, and the graph-only minimap */
       body.ws-data #graph,

@@ -216,7 +216,10 @@ function DebugStats() {
             {row('labels', `${vi?.labels?.length ?? 0}`)}
             {row('hover', vi?.hovered != null ? `#${vi.hovered}` : '—')}
             {row('zoom', s.zoom.toFixed(2))}
-            {row('window', `${s.lastWindowMs.toFixed(0)}ms`)}
+            {row(
+              'window',
+              debugInfo.fps > 0.5 ? `${s.lastWindowMs.toFixed(0)}ms` : '—',
+            )}
             {row('settled', viewer?.isSettled() ? 'yes' : 'no')}
           </>
         ) : (

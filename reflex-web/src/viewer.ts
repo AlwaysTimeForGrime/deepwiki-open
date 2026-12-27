@@ -125,6 +125,18 @@ const drawerApi: CypherDrawerApi = {
 initMinimap()
 initContextMenu()
 
+// the floating cypher console overlaps the workspace pane when open —
+// track its real height so Table/JSON rows scroll fully into view
+const wsEl = document.getElementById('workspace')
+const cyEl = document.getElementById('cypher')
+if (wsEl && cyEl) {
+  const fitWorkspace = () => {
+    wsEl.style.bottom = `${cyEl.getBoundingClientRect().height + 12}px`
+  }
+  new ResizeObserver(fitWorkspace).observe(cyEl)
+  fitWorkspace()
+}
+
 mountNodeInfo(document.getElementById('info-mount') as HTMLElement)
 mountSearchBar(document.getElementById('search-mount') as HTMLElement, {
   svc,
