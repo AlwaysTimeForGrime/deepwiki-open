@@ -44,7 +44,6 @@ import { initMinimap } from './minimap'
 import { mountCypherDrawer } from './cypherDrawerMount'
 import {
   mountNodeInfo,
-  mountSceneBadge,
   mountSearchBar,
 } from './islandMounts'
 import { mountPanel } from './panelMount'
@@ -117,7 +116,6 @@ const drawerApi: CypherDrawerApi = {
 initMinimap()
 
 mountNodeInfo(document.getElementById('info-mount') as HTMLElement)
-mountSceneBadge(document.getElementById('scene-badge-mount') as HTMLElement)
 mountSearchBar(document.getElementById('search-mount') as HTMLElement, {
   svc,
 })

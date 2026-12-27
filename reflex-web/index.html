@@ -22,28 +22,23 @@
       #info {
         position: fixed; right: 8px; top: 40px; display: none; z-index: 2;
         background: #000d; color: #cfd8e3; border: 1px solid #3a4356;
-        font: 11px/1.5 monospace; padding: 8px 10px; border-radius: 6px;
+        font: 12px/1.5 system-ui, sans-serif; padding: 8px 10px; border-radius: 6px;
         max-width: 380px; white-space: pre-wrap;
       }
-      #scene-badge {
-        position: fixed; left: 296px; bottom: 12px; display: none; z-index: 2;
-        background: #000a; color: #9fd0a8; border: 1px solid #2f4a3a;
-        font: 11px monospace; padding: 4px 8px; border-radius: 5px;
-        pointer-events: none; white-space: nowrap;
-      }
       #search {
-        position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%);
-        z-index: 2; width: 340px; padding: 7px 10px;
-        background: #14181f; color: #e6ebf2; border: 1px solid #3a4356;
-        border-radius: 6px; font: 13px monospace; outline: none;
+        position: fixed; top: 10px; left: 50%; transform: translateX(-50%);
+        z-index: 3; width: 440px; padding: 8px 12px;
+        background: #14181fdd; color: #e6ebf2; border: 1px solid #3a4356;
+        border-radius: 8px; font: 13px system-ui, sans-serif; outline: none;
+        backdrop-filter: blur(8px);
       }
       #search:focus { border-color: #5a8fd6; }
       #suggest {
-        position: fixed; bottom: 46px; left: 50%; transform: translateX(-50%);
-        width: 340px; z-index: 3; background: #14181ff2; border: 1px solid #3a4356;
-        border-radius: 6px; display: none; max-height: 220px; overflow-y: auto;
+        position: fixed; top: 46px; left: 50%; transform: translateX(-50%);
+        width: 440px; z-index: 4; background: #14181ff2; border: 1px solid #3a4356;
+        border-radius: 8px; display: none; max-height: 260px; overflow-y: auto;
       }
-      #suggest div { padding: 4px 10px; font: 11px monospace; color: #9fb0c8; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; }
+      #suggest div { padding: 5px 12px; font: 12px system-ui, sans-serif; color: #9fb0c8; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; }
       #suggest div .sdir { color: #8a93a3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 0 1 auto; }
       #suggest div .sbase { color: #e6ebf2; flex: none; }
       #suggest div:hover { background: #243044; color: #e6ebf2; }
@@ -51,27 +46,57 @@
       .hist i { flex: 1; background: #3a4356; border-radius: 1px 1px 0 0; min-height: 1px; }
       .hist i.in { background: #5a8fd6; }
       #panel {
-        position: fixed; left: 8px; top: 8px; bottom: 48px; width: 280px;
-        overflow-y: auto; z-index: 2; background: #000c; color: #cfd8e3;
-        border: 1px solid #3a4356; border-radius: 6px; padding: 6px 8px;
-        font: 11px monospace;
+        position: fixed; left: 8px; top: 8px; bottom: 8px; width: 264px;
+        z-index: 2; display: flex; flex-direction: column;
+        background: #0d1117cc; color: #cfd8e3;
+        border: 1px solid #2a3242; border-radius: 10px;
+        backdrop-filter: blur(10px);
+        font: 12px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+        overflow: hidden;
       }
-      #panel details { margin-bottom: 6px; }
-      #panel summary { cursor: pointer; color: #8a93a3; font-weight: 600; padding: 2px 0; }
-      #panel .chk { display: flex; align-items: center; gap: 5px; margin: 1px 0; white-space: nowrap; }
+      #panel .tabbar {
+        display: flex; gap: 2px; padding: 6px 8px 0; flex: none;
+        border-bottom: 1px solid #2a3242;
+      }
+      #panel .tab {
+        flex: 1; text-align: center; padding: 5px 4px; cursor: pointer;
+        color: #8a93a3; font-size: 11px; font-weight: 600; letter-spacing: 0.02em;
+        border: 1px solid transparent; border-bottom: none; border-radius: 6px 6px 0 0;
+        background: none; font-family: inherit;
+      }
+      #panel .tab:hover { color: #cfd8e3; }
+      #panel .tab.active {
+        color: #e6ebf2; background: #161c28;
+        border-color: #2a3242;
+      }
+      #panel .tabbody { flex: 1; overflow-y: auto; padding: 8px 10px; scrollbar-width: thin; scrollbar-color: #2a3242 transparent; }
+      #panel .tabbody::-webkit-scrollbar { width: 8px; }
+      #panel .tabbody::-webkit-scrollbar-thumb { background: #2a3242; border-radius: 4px; }
+      #panel .sect { margin-bottom: 10px; }
+      #panel .sect > .sect-title {
+        color: #8a93a3; font-size: 10px; font-weight: 700;
+        letter-spacing: 0.08em; text-transform: uppercase; margin-bottom: 4px;
+      }
+      #panel .chk { display: flex; align-items: center; gap: 6px; margin: 2px 0; }
       #panel .chk input { margin: 0; flex: none; }
-      #panel select { background: #14181f; color: #e6ebf2; border: 1px solid #3a4356; font: 11px monospace; width: 100%; }
+      #panel select { background: #14181f; color: #e6ebf2; border: 1px solid #2a3242; font: 12px system-ui, sans-serif; width: 100%; border-radius: 5px; padding: 3px 5px; }
       #panel input[type=range] { width: 100%; }
-      #panel button { background: #1a2230; color: #cfd8e3; border: 1px solid #3a4356; border-radius: 4px; }
+      #panel button { background: #1a2230; color: #cfd8e3; border: 1px solid #2a3242; border-radius: 5px; font-family: inherit; }
       #panel button:hover { background: #243044; }
-      #hud { top: 8px; left: 296px; }
+      #panel input:not([type=checkbox]):not([type=range]), #panel input[type=text] {
+        background: #14181f; color: #e6ebf2; border: 1px solid #2a3242;
+        border-radius: 5px; font: 12px system-ui, sans-serif; padding: 3px 6px;
+      }
+      #hud { top: 8px; left: 280px; }
       #panel .svcrow {
-        font: 11px monospace; padding: 4px 6px; border-radius: 4px;
-        margin-bottom: 6px; border: 1px solid #3a4356; color: #8a93a3;
+        font: 11px system-ui, sans-serif; padding: 5px 8px; border-radius: 6px;
+        margin: 8px 10px 0; border: 1px solid #2a3242; color: #8a93a3;
+        flex: none;
       }
       #panel .svcrow.ok { color: #7fd6a0; border-color: #2c5c40; }
       #panel .svcrow.down { color: #e0a060; border-color: #6b4a26; cursor: pointer; }
       #panel .svcrow.checking { color: #9aa4b2; }
+      #panel .expand-btn { flex: none; margin: 6px 10px 0; width: calc(100% - 20px); }
       #statstoggle {
         position: fixed; right: 8px; bottom: 8px; z-index: 2;
         background: #000c; color: #9aa4b2; border: 1px solid #3a4356;
@@ -84,82 +109,91 @@
         background: rgba(10,13,20,0.72); border: 1px solid #3a4356;
         border-radius: 8px; z-index: 2; pointer-events: none;
       }
-      #panel .lg { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
-      #panel .lg .dot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+      #panel .lg { display: flex; align-items: center; gap: 5px; }
+      #panel .lg .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
       #panel .lg .cnt { color: #6d7889; }
+      #panel .reltable { columns: 2; column-gap: 8px; }
+      #panel .reltable .chk { break-inside: avoid; }
       #cypher {
-        position: fixed; right: 8px; top: 320px; bottom: 56px; width: 400px;
-        z-index: 2; display: flex; flex-direction: column;
-        background: #000d; color: #cfd8e3; border: 1px solid #3a4356;
-        border-radius: 6px; font: 11px monospace;
+        position: fixed; left: 280px; right: 196px; bottom: 8px; z-index: 3;
+        display: flex; flex-direction: column;
+        background: #0d1117ee; color: #cfd8e3;
+        border: 1px solid #2a3242; border-radius: 10px;
+        backdrop-filter: blur(10px);
+        font: 12px/1.5 system-ui, sans-serif;
+        max-height: 46vh;
       }
       #cypher .cy-head {
-        padding: 6px 8px; color: #8a93a3; font-weight: 600;
-        border-bottom: 1px solid #3a4356; display: flex; gap: 8px;
-        align-items: center;
+        padding: 7px 12px; color: #8a93a3; font-weight: 600; font-size: 12px;
+        display: flex; gap: 10px; align-items: center; cursor: pointer;
+        user-select: none; flex: none;
       }
       #cypher .cy-head .cy-stat { color: #6d7889; font-weight: 400; }
-      #cy-params { padding: 4px 8px 0; display: flex; flex-direction: column; gap: 3px; }
+      #cypher .cy-note-line { color: #6d7889; font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      #cypher .cy-chevron { margin-left: auto; color: #6d7889; }
+      #cypher .cy-shell { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+      #cypher .cy-body { display: none; flex-direction: column; overflow: hidden; flex: 1; min-height: 0; }
+      #cypher .cy-wrap.open .cy-body { display: flex; }
+      #cy-params { padding: 4px 12px 0; display: flex; flex-direction: column; gap: 3px; }
       #cy-params label { display: flex; gap: 6px; align-items: center; color: #8a93a3; }
       #cy-params input {
-        flex: 1; background: #14181f; color: #e6ebf2; border: 1px solid #3a4356;
-        border-radius: 4px; font: 11px monospace; padding: 2px 6px; min-width: 0;
+        flex: 1; background: #14181f; color: #e6ebf2; border: 1px solid #2a3242;
+        border-radius: 5px; font: 12px monospace; padding: 3px 7px; min-width: 0;
       }
       #cy-query {
-        flex: none; height: 90px; margin: 6px 8px 0; resize: vertical;
-        background: #14181f; color: #e6ebf2; border: 1px solid #3a4356;
-        border-radius: 6px; font: 11px/1.4 monospace; padding: 6px 8px;
+        flex: none; height: 84px; margin: 6px 12px 0; resize: vertical;
+        background: #14181f; color: #e6ebf2; border: 1px solid #2a3242;
+        border-radius: 6px; font: 12px/1.5 monospace; padding: 7px 9px;
         tab-size: 2;
       }
       #cy-query:focus { border-color: #5a8fd6; outline: none; }
-      .cy-row { display: flex; gap: 4px; padding: 0 8px 6px; align-items: center; flex-wrap: wrap; }
+      .cy-row { display: flex; gap: 6px; padding: 0 12px 8px; align-items: center; flex-wrap: wrap; }
       .cy-row select, .cy-row input {
-        background: #14181f; color: #e6ebf2; border: 1px solid #3a4356;
-        border-radius: 4px; font: 10px monospace; padding: 3px 4px; max-width: 110px;
+        background: #14181f; color: #e6ebf2; border: 1px solid #2a3242;
+        border-radius: 5px; font: 12px system-ui, sans-serif; padding: 4px 6px;
       }
-      #cy-row2 { display: flex; gap: 4px; padding: 0 8px 6px; align-items: center; flex-wrap: wrap; }
+      #cy-row2 { display: flex; gap: 6px; padding: 0 12px 8px; align-items: center; flex-wrap: wrap; }
       #cy-row2 select, #cy-row2 input {
-        background: #14181f; color: #e6ebf2; border: 1px solid #3a4356;
-        border-radius: 4px; font: 10px monospace; padding: 3px 4px; max-width: 130px;
+        background: #14181f; color: #e6ebf2; border: 1px solid #2a3242;
+        border-radius: 5px; font: 12px system-ui, sans-serif; padding: 4px 6px;
       }
       #cypher button {
-        background: #1a2230; color: #cfd8e3; border: 1px solid #3a4356;
-        border-radius: 4px; font: 10px monospace; padding: 3px 8px; cursor: pointer;
+        background: #1a2230; color: #cfd8e3; border: 1px solid #2a3242;
+        border-radius: 5px; font: 12px system-ui, sans-serif; padding: 4px 10px; cursor: pointer;
       }
       #cypher button:hover { background: #243044; }
       #cypher button:disabled { opacity: 0.45; cursor: default; }
       #cy-run { background: #2c4a7c !important; border-color: #4a6fa5 !important; color: #fff !important; }
       #cy-results {
-        flex: 1; overflow: auto; border-top: 1px solid #3a4356;
-        padding: 4px 8px; display: none;
+        flex: 1; overflow: auto; border-top: 1px solid #2a3242;
+        padding: 4px 12px 10px;
       }
-      #cy-results table { border-collapse: collapse; width: 100%; font: 10px monospace; }
+      #cy-results table { border-collapse: collapse; width: 100%; font: 11px monospace; }
       #cy-results th {
         position: sticky; top: 0; background: #14181f; color: #8a93a3;
-        text-align: left; padding: 3px 6px; border-bottom: 1px solid #3a4356;
+        text-align: left; padding: 4px 8px; border-bottom: 1px solid #2a3242;
+        font-family: system-ui, sans-serif; font-size: 10px; letter-spacing: 0.05em; text-transform: uppercase;
       }
       #cy-results td {
-        padding: 2px 6px; border-bottom: 1px solid #1c2230;
+        padding: 3px 8px; border-bottom: 1px solid #1c2230;
         color: #cfd8e3; max-width: 220px; overflow: hidden;
         text-overflow: ellipsis; white-space: nowrap;
       }
       #cy-results tr:hover td { background: #1a2230; }
       #cy-results td .nk { color: #7fb3e8; cursor: pointer; }
       #cy-results td .nk:hover { text-decoration: underline; }
-      #cy-note { color: #6d7889; padding: 4px 0; }
     </style>
   </head>
   <body>
     <div id="graph"></div>
     <div id="panel"></div>
     <div id="hud">loading…</div>
-    <div id="scene-badge-mount"></div>
     <div id="tip"></div>
     <div id="info-mount"></div>
     <div id="search-mount"></div>
     <label id="statstoggle"><input type="checkbox" /> stats</label>
     <canvas id="minimap" width="180" height="120"></canvas>
-    <div id="cypher"></div>
+    <div id="cypher"><div class="cy-shell"></div></div>
     <script type="module" src="/src/viewer.ts"></script>
   </body>
 </html>

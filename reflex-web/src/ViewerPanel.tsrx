@@ -187,6 +187,7 @@ export function ViewerPanel(props: ViewerPanelProps) {
     ),
   )
   const [pvName, setPvName] = useState('')
+  const [tab, setTab] = useState<'filter' | 'style' | 'scenes'>('filter')
 
   const { rebuild } = props
 
@@ -334,6 +335,7 @@ export function ViewerPanel(props: ViewerPanelProps) {
       </div>
       <button
         id="expand-neighbors"
+        className="expand-btn"
         type="button"
         disabled={expandDisabled}
         onClick={() => void props.expandNeighbors()}
@@ -341,28 +343,45 @@ export function ViewerPanel(props: ViewerPanelProps) {
         Expand neighbors
       </button>
 
-      <details open={true}>
-        <summary>Perspective</summary>
-        <div>
-          @for (const name of PRESET_NAMES; key name) {
-            <button
-              style={{
-                margin: '2px',
-                padding: '2px 8px',
-                font: '11px monospace',
-                cursor: 'pointer',
-              }}
-              onClick={() => {
-                PRESETS[name]()
-                rebuild()
-              }}
-            >
-              {name}
-            </button>
-          }
+      <div className="tabbar">
+        {(['filter', 'style', 'scenes'] as const).map((t) => (
+          <button
+            key={t}
+            type="button"
+            className={`tab${tab === t ? ' active' : ''}`}
+            onClick={() => setTab(t)}
+          >
+            {t === 'filter' ? 'Filter' : t === 'style' ? 'Style' : 'Scenes'}
+          </button>
+        ))}
+      </div>
+
+      {tab === 'filter' && (
+        <div className="tabbody">
+        <div className="sect">
+          <div className="sect-title">Presets</div>
+          <div>
+            @for (const name of PRESET_NAMES; key name) {
+              <button
+                style={{
+                  margin: '2px',
+                  padding: '3px 10px',
+                  cursor: 'pointer',
+                }}
+                onClick={() => {
+                  PRESETS[name]()
+                  rebuild()
+                }}
+              >
+                {name}
+              </button>
+            }
+          </div>
         </div>
-        <div style={{ font: '11px monospace' }}>
-          @for (const g of GROUPS; key g) {
+        <div className="sect">
+          <div className="sect-title">Node groups</div>
+          <div>
+            @for (const g of GROUPS; key g) {
             <label className="lg">
               <input
                 type="checkbox"
@@ -380,70 +399,35 @@ export function ViewerPanel(props: ViewerPanelProps) {
               <span className="cnt"> {GROUP_COUNT.get(g) ?? 0}</span>
             </label>
           }
+          </div>
         </div>
-        <div style={{ marginTop: '4px', color: '#8a93a3' }}>node groups</div>
-        <div
-          style={{
-            columns: '2',
-            font: '11px monospace',
-            maxHeight: '140px',
-            overflow: 'auto',
-          }}
-        >
-          @for (const r of RELTYPES; key r) {
-            <label className="chk">
-              <input
-                type="checkbox"
-                checked={snap.filters.relTypes.has(r)}
-                onChange={(e) => {
-                  toggleRelType(r, e.target.checked)
-                  rebuild()
-                }}
-              />
-              {r}
-            </label>
-          }
+        <div className="sect">
+          <div className="sect-title">Edge types</div>
+          <div className="reltable">
+            @for (const r of RELTYPES; key r) {
+              <label className="chk">
+                <input
+                  type="checkbox"
+                  checked={snap.filters.relTypes.has(r)}
+                  onChange={(e) => {
+                    toggleRelType(r, e.target.checked)
+                    rebuild()
+                  }}
+                />
+                {r}
+              </label>
+            }
+          </div>
         </div>
-        <div style={{ marginTop: '4px', color: '#8a93a3' }}>edge types</div>
-        <label className="chk">
-          <input
-            type="checkbox"
-            checked={snap.display.showHulls}
-            onChange={(e) => {
-              setDisplay({ showHulls: e.target.checked })
-              rebuild()
-            }}
-          />
-          community hulls
-        </label>
-        <label className="chk">
-          <input
-            type="checkbox"
-            checked={snap.display.hubEdgesOnly}
-            onChange={(e) => {
-              setDisplay({ hubEdgesOnly: e.target.checked })
-              rebuild()
-            }}
-          />
-          hub edges only
-        </label>
-        <label className="chk">
-          <input
-            type="checkbox"
-            checked={snap.display.showShelf}
-            onChange={(e) => {
-              setDisplay({ showShelf: e.target.checked })
-              rebuild()
-            }}
-          />
-          external shelf
-        </label>
-      </details>
+        </div>
+      )}
 
-      <details open={true}>
-        <summary>Style</summary>
-        <label style={{ display: 'block', font: '11px monospace', margin: '3px 0' }}>
-          color by{' '}
+      {tab === 'style' && (
+        <div className="tabbody">
+        <div className="sect">
+          <div className="sect-title">Color &amp; size</div>
+          <label className="chk" style={{ justifyContent: 'space-between' }}>
+            color by{' '}
           <select
             value={snap.filters.colorBy ?? ''}
             onChange={(e) => {
@@ -457,7 +441,7 @@ export function ViewerPanel(props: ViewerPanelProps) {
             }
           </select>
         </label>
-        <label style={{ display: 'block', font: '11px monospace', margin: '3px 0' }}>
+        <label style={{ display: 'block', margin: '3px 0' }}>
           size by{' '}
           <select
             value={snap.filters.sizeBy ?? ''}
@@ -472,11 +456,51 @@ export function ViewerPanel(props: ViewerPanelProps) {
             }
           </select>
         </label>
-      </details>
+        </div>
+        <div className="sect">
+          <div className="sect-title">Display</div>
+          <label className="chk">
+            <input
+              type="checkbox"
+              checked={snap.display.showHulls}
+              onChange={(e) => {
+                setDisplay({ showHulls: e.target.checked })
+                rebuild()
+              }}
+            />
+            community hulls
+          </label>
+          <label className="chk">
+            <input
+              type="checkbox"
+              checked={snap.display.hubEdgesOnly}
+              onChange={(e) => {
+                setDisplay({ hubEdgesOnly: e.target.checked })
+                rebuild()
+              }}
+            />
+            hub edges only
+          </label>
+          <label className="chk">
+            <input
+              type="checkbox"
+              checked={snap.display.showShelf}
+              onChange={(e) => {
+                setDisplay({ showShelf: e.target.checked })
+                rebuild()
+              }}
+            />
+            external shelf
+          </label>
+        </div>
+        </div>
+      )}
 
-      <details open={true}>
-        <summary>Slicer</summary>
-        <label style={{ display: 'block', font: '11px monospace', margin: '3px 0' }}>
+      {tab === 'filter' && (
+        <div className="tabbody">
+        <div className="sect">
+          <div className="sect-title">Slicer</div>
+        <label style={{ display: 'block', margin: '3px 0' }}>
           metric{' '}
           <select
             value={snap.filters.metric ?? ''}
@@ -495,7 +519,7 @@ export function ViewerPanel(props: ViewerPanelProps) {
         </label>
         @if (metric && range && st) {
           <>
-          <div style={{ font: '10px monospace', color: '#8a93a3' }}>
+          <div style={{ color: '#8a93a3' }}>
             {range[0].toPrecision(3)} … {range[1].toPrecision(3)}
           </div>
           <input
@@ -534,13 +558,17 @@ export function ViewerPanel(props: ViewerPanelProps) {
           </div>
           </>
         }
-      </details>
+        </div>
+        </div>
+      )}
 
-      <details open={true}>
-        <summary>Scene</summary>
+      {tab === 'scenes' && (
+        <div className="tabbody">
+        <div className="sect">
+          <div className="sect-title">Scene</div>
         <div
           id="sc-status"
-          style={{ color: '#8a93a3', font: '10px monospace', marginBottom: '3px' }}
+          style={{ color: '#8a93a3', marginBottom: '4px' }}
         >
           {sceneStatus()}
         </div>
@@ -551,7 +579,7 @@ export function ViewerPanel(props: ViewerPanelProps) {
               type="button"
               title={title}
               disabled={sceneDisabled(id.slice(3))}
-              style={{ padding: '2px 7px', font: '10px monospace', cursor: 'pointer' }}
+              style={{ padding: '3px 9px', cursor: 'pointer' }}
               onClick={() => props.sceneAction(id.slice(3))}
             >
               {label}
@@ -572,11 +600,11 @@ export function ViewerPanel(props: ViewerPanelProps) {
           />
           isolate scene
         </label>
-      </details>
+        </div>
 
-      <details open={true}>
-        <summary>Search phrases</summary>
-        <div style={{ color: '#6d7889', font: '10px monospace', marginBottom: '3px' }}>
+        <div className="sect">
+          <div className="sect-title">Search phrases</div>
+        <div style={{ color: '#6d7889', marginBottom: '4px' }}>
           parameterized cypher templates — click to run
         </div>
         @for (const p of phrases; key p.id) {
@@ -588,7 +616,6 @@ export function ViewerPanel(props: ViewerPanelProps) {
               textAlign: 'left',
               margin: '2px 0',
               padding: '3px 7px',
-              font: '10px monospace',
               cursor: 'pointer',
               background: '#1a2230',
               color: '#cfd8e3',
@@ -600,10 +627,10 @@ export function ViewerPanel(props: ViewerPanelProps) {
             {p.label}
           </button>
         }
-      </details>
+        </div>
 
-      <details open={true}>
-        <summary>Perspectives</summary>
+        <div className="sect">
+          <div className="sect-title">Perspectives</div>
         <div style={{ display: 'flex', gap: '3px', marginBottom: '4px' }}>
           <input
             id="pv-name"
@@ -617,13 +644,12 @@ export function ViewerPanel(props: ViewerPanelProps) {
               color: '#e6ebf2',
               border: '1px solid #3a4356',
               borderRadius: '4px',
-              font: '10px monospace',
               padding: '2px 5px',
             }}
           />
           <button
             type="button"
-            style={{ padding: '2px 8px', font: '10px monospace', cursor: 'pointer' }}
+            style={{ padding: '2px 8px', cursor: 'pointer' }}
             onClick={() => {
               const name = pvName.trim()
               if (!name) return
@@ -648,7 +674,6 @@ export function ViewerPanel(props: ViewerPanelProps) {
                 flex: '1',
                 textAlign: 'left',
                 padding: '2px 7px',
-                font: '10px monospace',
                 cursor: 'pointer',
                 background: '#1a2230',
                 color: '#cfd8e3',
@@ -661,7 +686,7 @@ export function ViewerPanel(props: ViewerPanelProps) {
             </button>
             <button
               type="button"
-              style={{ padding: '0 6px', font: '10px monospace', cursor: 'pointer' }}
+              style={{ padding: '0 6px', cursor: 'pointer' }}
               onClick={() => {
                 const next = perspectives.filter((x) => x.name !== p.name)
                 setPerspectives(next)
@@ -675,14 +700,14 @@ export function ViewerPanel(props: ViewerPanelProps) {
         <div style={{ display: 'flex', gap: '4px', marginTop: '4px' }}>
           <button
             type="button"
-            style={{ padding: '2px 8px', font: '10px monospace', cursor: 'pointer' }}
+            style={{ padding: '2px 8px', cursor: 'pointer' }}
             onClick={exportPerspectives}
           >
             export
           </button>
           <button
             type="button"
-            style={{ padding: '2px 8px', font: '10px monospace', cursor: 'pointer' }}
+            style={{ padding: '2px 8px', cursor: 'pointer' }}
             onClick={() => {
               const inp = document.createElement('input')
               inp.type = 'file'
@@ -697,7 +722,9 @@ export function ViewerPanel(props: ViewerPanelProps) {
             import
           </button>
         </div>
-      </details>
+        </div>
+        </div>
+      )}
     </>
   )
 }

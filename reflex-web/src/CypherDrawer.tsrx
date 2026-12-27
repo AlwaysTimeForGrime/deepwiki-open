@@ -71,6 +71,7 @@ export function CypherDrawer(props: CypherDrawerProps) {
   const [saveName, setSaveName] = useState('')
   const [histSel, setHistSel] = useState('')
   const [savedSel, setSavedSel] = useState('')
+  const [open, setOpen] = useState(false)
 
   const paramNames = useMemo(() => {
     const names = new Set<string>()
@@ -130,6 +131,7 @@ export function CypherDrawer(props: CypherDrawerProps) {
     query: string
     params: Record<string, unknown>
   }) {
+    setOpen(true)
     setQuery(entry.query)
     setParams(
       Object.fromEntries(
@@ -151,6 +153,7 @@ export function CypherDrawer(props: CypherDrawerProps) {
   async function runCypher() {
     const queryText = query.trim()
     if (!queryText || deps.getSvcState() !== 'ok') return
+    setOpen(true)
     setRunning(true)
     setDrawerNote('running…')
     const p = collectParams()
@@ -237,10 +240,14 @@ export function CypherDrawer(props: CypherDrawerProps) {
   }
 
   return (
-    <>
-      <div className="cy-head">
-        cypher<span className="cy-stat" id="cy-stat">{sceneStatus()}</span>
+    <div className={open ? 'cy-wrap open' : 'cy-wrap'}>
+      <div className="cy-head" onClick={() => setOpen((o) => !o)}>
+        cypher
+        <span className="cy-stat">{sceneStatus()}</span>
+        <span className="cy-note-line">{snap.drawerNote}</span>
+        <span className="cy-chevron">{open ? '▾' : '▸'}</span>
       </div>
+      <div className="cy-body">
       <div id="cy-params">
         {paramNames.map((name) => (
           <label key={name}>
@@ -340,7 +347,6 @@ export function CypherDrawer(props: CypherDrawerProps) {
         <button id="cy-delete" type="button" onClick={deleteSaved}>
           Delete
         </button>
-        <span id="cy-note">{snap.drawerNote}</span>
       </div>
       <div id="cy-results">
         {results && results.columns.length > 0 && (
@@ -407,6 +413,7 @@ export function CypherDrawer(props: CypherDrawerProps) {
           </table>
         )}
       </div>
-    </>
+      </div>
+    </div>
   )
 }
