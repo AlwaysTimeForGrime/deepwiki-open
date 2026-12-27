@@ -7,6 +7,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 
 import {
   cohort,
+  expansion,
   DEFAULT_HIDDEN_GROUPS,
   DEFAULT_HIDDEN_RELS,
   filters,
@@ -14,6 +15,7 @@ import {
   scene,
   sceneStatus,
   selected,
+  svcPath,
   setDisplay,
   setFilterState,
   setRange,
@@ -146,6 +148,21 @@ function DebugStats() {
   const ci = snapshotInfo
   const fmtBytes = (b: number) =>
     b >= 1048576 ? `${(b / 1048576).toFixed(1)}MB` : `${(b / 1024).toFixed(0)}KB`
+  // viewer internals not on the public API — labels drawn + hovered id
+  const vi = viewer as unknown as {
+    labels?: unknown[]
+    hovered?: number | null
+  } | null
+  let lsBytes = 0
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i)
+      if (k?.startsWith('reflex.'))
+        lsBytes += k.length + (localStorage.getItem(k)?.length ?? 0)
+    }
+  } catch {
+    /* storage disabled */
+  }
   const stateLabel =
     ci.state === 'hit'
       ? 'hit'
@@ -164,6 +181,7 @@ function DebugStats() {
         {row('load', `${debugInfo.loadMs.toFixed(0)}ms`)}
         {row('graph', `${debugInfo.totalNodes}n · ${debugInfo.totalEdges}e`)}
         {row('view', `${debugInfo.viewNodes}n · ${debugInfo.viewEdges}e`)}
+        {row('storage', `${(lsBytes / 1024).toFixed(1)}KB ls`)}
       </div>
       <div className="sect">
         <div className="sect-title">Cache</div>
@@ -195,6 +213,8 @@ function DebugStats() {
               debugInfo.fps > 0.5 ? `${s.frameMsP95.toFixed(1)}ms` : '—',
             )}
             {row('drawn', `${s.loadedNodes}n · ${s.drawnEdges}e`)}
+            {row('labels', `${vi?.labels?.length ?? 0}`)}
+            {row('hover', vi?.hovered != null ? `#${vi.hovered}` : '—')}
             {row('zoom', s.zoom.toFixed(2))}
             {row('window', `${s.lastWindowMs.toFixed(0)}ms`)}
             {row('settled', viewer?.isSettled() ? 'yes' : 'no')}
@@ -216,6 +236,20 @@ function DebugStats() {
           />
           minimap
         </label>
+      </div>
+      <div className="sect">
+        <div className="sect-title">Scene</div>
+        {row('status', sceneStatus())}
+        {row('selected', snap.selected !== null ? `#${snap.selected}` : '—')}
+        {row('path end', snap.pathEnd !== null ? `#${snap.pathEnd}` : '—')}
+        {row('cohort', `${snap.cohort.size}`)}
+        {row('svc path', svcPath?.length ? `${svcPath.length} hops` : '—')}
+        {row(
+          'expansion',
+          expansion
+            ? `${expansion.points.length} pts · ${expansion.paths.length} paths`
+            : '—',
+        )}
       </div>
     </>
   )
