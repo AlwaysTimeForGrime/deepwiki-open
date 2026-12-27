@@ -46,6 +46,7 @@ import {
   type Phrase,
 } from './library'
 import { svcText } from './service'
+import { schemaSnapshot } from './schema'
 import type { CypherDrawerApi } from './cypher'
 
 export interface ViewerPanelApi {
@@ -176,6 +177,7 @@ export function ViewerPanel(props: ViewerPanelProps) {
     loadPerspectives(),
   )
   const [pvName, setPvName] = useState('')
+  const [schemaOpen, setSchemaOpen] = useState(false)
   const [tab, setTab] = useState<'filter' | 'style' | 'scenes' | 'debug'>(
     'filter',
   )
@@ -574,6 +576,57 @@ export function ViewerPanel(props: ViewerPanelProps) {
           </div>
           </>
         }
+        </div>
+
+        <div className="sect">
+          <div
+            className="sect-title"
+            style={{ cursor: 'pointer', userSelect: 'none' }}
+            onClick={() => setSchemaOpen((o) => !o)}
+          >
+            Schema {schemaOpen ? '▾' : '▸'}
+          </div>
+          {schemaOpen && (
+            <>
+              <div className="sch-sub">Node labels</div>
+              <div className="sch-list">
+                {schemaSnapshot().labels.map((l) => (
+                  <button
+                    key={l.name}
+                    type="button"
+                    className="sch-item"
+                    title={`insert :${l.name} — props: ${l.props.join(', ')}`}
+                    onClick={() => props.drawerApi.insertCypher(`:${l.name}`)}
+                  >
+                    <span className="sch-name">{l.name}</span>
+                    <span className="sch-cnt">{l.count}</span>
+                    {l.props.length > 0 && (
+                      <span className="sch-props">
+                        {l.props.slice(0, 5).join(' · ')}
+                      </span>
+                    )}
+                  </button>
+                ))}
+              </div>
+              <div className="sch-sub">Edge types</div>
+              <div className="sch-list">
+                {schemaSnapshot().rels.map((r) => (
+                  <button
+                    key={r.name}
+                    type="button"
+                    className="sch-item"
+                    title={`insert [:${r.name}]`}
+                    onClick={() =>
+                      props.drawerApi.insertCypher(`[:${r.name}]`)
+                    }
+                  >
+                    <span className="sch-name">{r.name}</span>
+                    <span className="sch-cnt">{r.count}</span>
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
         </div>
         </div>
       )}

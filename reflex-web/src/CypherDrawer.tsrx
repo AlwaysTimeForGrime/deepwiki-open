@@ -15,6 +15,7 @@ import { getSnapshot, sceneStatus, setDrawerNote, subscribe } from './state'
 import {
   cellInfo,
   cellNodeKeys,
+  cypherContext,
   deepParseJson,
   LS,
   LS_LEGACY,
@@ -24,11 +25,14 @@ import {
   type CypherResponse,
   type EdgeWire,
   type HistoryEntry,
+  type AcContext,
+  type AcItem,
   type QueryErrorLike,
   type ResultView,
   type SavedQuery,
 } from './cypher'
 import { scheduleWrite, setLinkQueryView } from './deepLink'
+import { schemaSnapshot } from './schema'
 import type { MetaNode } from './types'
 
 export interface CypherDrawerDeps {
@@ -79,6 +83,8 @@ export function CypherDrawer(props: CypherDrawerProps) {
   const [sort, setSort] = useState<{ col: number; dir: 1 | -1 } | null>(null)
   const [copied, setCopied] = useState(false)
   const [saveOpen, setSaveOpen] = useState(false)
+  const [ac, setAc] = useState<(AcContext & { sel: number }) | null>(null)
+  const taRef = useRef<HTMLTextAreaElement>(null)
 
   // applyEntry+run can fire in the same tick (phrases, palette, deep
   // links) — runCypher must read the just-applied values, not the
@@ -275,10 +281,57 @@ export function CypherDrawer(props: CypherDrawerProps) {
     }
   }
 
+  /* ---- inline cypher autocomplete (:label, [:rel, .prop) ---- */
+
+  function updateAc() {
+    const el = taRef.current
+    if (!el) {
+      setAc(null)
+      return
+    }
+    const pos = el.selectionStart ?? queryRef.current.length
+    const ctx = cypherContext(queryRef.current, pos, schemaSnapshot())
+    setAc(ctx && ctx.items.length ? { ...ctx, sel: 0 } : null)
+  }
+
+  function acceptAc(it: AcItem) {
+    if (!ac) return
+    const el = taRef.current
+    const cur = queryRef.current
+    const next = cur.slice(0, ac.start) + it.insert + cur.slice(ac.end)
+    const caret = ac.start + it.insert.length
+    queryRef.current = next
+    setQuery(next)
+    setAc(null)
+    requestAnimationFrame(() => {
+      el?.focus()
+      el?.setSelectionRange(caret, caret)
+    })
+  }
+
+  function insertCypherText(text: string) {
+    setOpen(true)
+    const el = taRef.current
+    const cur = queryRef.current
+    const pos = el?.selectionStart ?? cur.length
+    const next = cur.slice(0, pos) + text + cur.slice(pos)
+    const caret = pos + text.length
+    queryRef.current = next
+    setQuery(next)
+    setAc(null)
+    // drawer may have just opened — focus after the render settles
+    setTimeout(() => {
+      el?.focus()
+      el?.setSelectionRange(caret, caret)
+    }, 0)
+  }
+
   const runRef = useRef(runCypher)
   runRef.current = runCypher
   const applyRef = useRef(applyEntry)
   applyRef.current = applyEntry
+  const insertRef = useRef(insertCypherText)
+  insertRef.current = insertCypherText
 
   // query/view feed the deep-link hash — report changes to deepLink.ts
   const linkRef = useRef({ query: '', view: 'graph' as ResultView })
@@ -294,6 +347,7 @@ export function CypherDrawer(props: CypherDrawerProps) {
       run: () => runRef.current(),
       getLinkState: () => linkRef.current,
       setResultView: (v) => setView(v),
+      insertCypher: (t) => insertRef.current(t),
     }
     return () => {
       props.apiRef.current = null
@@ -379,24 +433,78 @@ export function CypherDrawer(props: CypherDrawerProps) {
           </label>
         ))}
       </div>
-      <textarea
-        id="cy-query"
-        rows={1}
-        spellCheck={false}
-        placeholder="MATCH (n) RETURN n LIMIT 25"
-        value={query}
-        onChange={(e) => {
-          queryRef.current = e.target.value
-          setQuery(e.target.value)
-          // auto-grow with content up to the CSS max-height
-          const el = e.target
-          el.style.height = 'auto'
-          el.style.height = `${Math.min(el.scrollHeight, 160)}px`
-        }}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void runCypher()
-        }}
-      />
+      <div className="cy-qwrap">
+        <textarea
+          id="cy-query"
+          ref={taRef}
+          rows={1}
+          spellCheck={false}
+          placeholder="MATCH (n) RETURN n LIMIT 25"
+          value={query}
+          onChange={(e) => {
+            queryRef.current = e.target.value
+            setQuery(e.target.value)
+            updateAc()
+            // auto-grow with content up to the CSS max-height
+            const el = e.target
+            el.style.height = 'auto'
+            el.style.height = `${Math.min(el.scrollHeight, 160)}px`
+          }}
+          onSelect={updateAc}
+          onClick={updateAc}
+          onBlur={() => setAc(null)}
+          onKeyDown={(e) => {
+            if (ac?.items.length) {
+              if (e.key === 'ArrowDown') {
+                e.preventDefault()
+                setAc((a) =>
+                  a ? { ...a, sel: (a.sel + 1) % a.items.length } : a,
+                )
+                return
+              }
+              if (e.key === 'ArrowUp') {
+                e.preventDefault()
+                setAc((a) =>
+                  a
+                    ? { ...a, sel: (a.sel - 1 + a.items.length) % a.items.length }
+                    : a,
+                )
+                return
+              }
+              if (e.key === 'Tab' || e.key === 'Enter') {
+                e.preventDefault()
+                acceptAc(ac.items[ac.sel])
+                return
+              }
+              if (e.key === 'Escape') {
+                e.preventDefault()
+                setAc(null)
+                return
+              }
+            }
+            if (e.key === 'Enter' && (e.ctrlKey || e.metaKey))
+              void runCypher()
+          }}
+        />
+        {ac && ac.items.length > 0 && (
+          <div id="cy-ac">
+            {ac.items.map((it, i) => (
+              <div
+                key={it.insert}
+                className={`ac-item${i === ac.sel ? ' sel' : ''}`}
+                onMouseDown={(e) => {
+                  e.preventDefault()
+                  acceptAc(it)
+                }}
+              >
+                <span className={`ac-kind ${it.kind}`}>{it.kind}</span>
+                {it.insert}
+                {it.detail && <span className="ac-detail">{it.detail}</span>}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
       <div className="cy-row">
         <select
           id="cy-mode"

@@ -47,6 +47,99 @@ export const SCENE_MODES: { value: SceneMode; label: string }[] = [
 
 export type ResultView = 'graph' | 'table' | 'json'
 
+export interface AcItem {
+  /** text inserted in place of [start,end) */
+  insert: string
+  kind: 'label' | 'rel' | 'prop'
+  /** muted right-side hint (e.g. label population) */
+  detail?: string
+}
+export interface AcContext {
+  start: number
+  end: number
+  items: AcItem[]
+}
+
+function escapeRe(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+/** Detect a cypher autocomplete trigger at the cursor and return the
+ * replacement range + filtered candidates. Pure — schema is passed in. */
+export function cypherContext(
+  query: string,
+  pos: number,
+  schema: {
+    labels: { name: string; count: number; props: string[] }[]
+    rels: { name: string; count: number }[]
+    allProps: string[]
+  },
+): AcContext | null {
+  const before = query.slice(0, pos)
+  const lower = (s: string) => s.toLowerCase()
+  const matchPrefix = (name: string, partial: string) =>
+    lower(name).startsWith(lower(partial))
+
+  // relationship type: [ : partial  — checked first, it also ends in ':'
+  const relBare = /\[\s*:\s*$/.test(before)
+  const relM = before.match(/\[\s*:\s*([A-Za-z_]\w*)$/)
+  if (relBare || relM) {
+    const partial = relM?.[1] ?? ''
+    return {
+      start: pos - partial.length,
+      end: pos,
+      items: schema.rels
+        .filter((r) => matchPrefix(r.name, partial))
+        .slice(0, 12)
+        .map((r) => ({ insert: r.name, kind: 'rel' as const })),
+    }
+  }
+
+  // property: var.partial — scope to the var's label when inferable
+  const propM = before.match(/([A-Za-z_]\w*)\s*\.\s*([A-Za-z_]\w*)?$/)
+  if (propM) {
+    const vari = propM[1]
+    const partial = propM[2] ?? ''
+    const lm = new RegExp(`\\b${escapeRe(vari)}\\s*:\\s*([A-Za-z_]\\w*)`).exec(
+      query,
+    )
+    const label = lm?.[1]
+    const pool =
+      schema.labels.find((l) => l.name === label)?.props ?? schema.allProps
+    return {
+      start: pos - partial.length,
+      end: pos,
+      items: pool
+        .filter((p) => matchPrefix(p, partial))
+        .slice(0, 12)
+        .map((p) => ({ insert: p, kind: 'prop' as const })),
+    }
+  }
+
+  // node label: :partial — only inside an unmatched '(' pattern
+  const labM = before.match(/:\s*([A-Za-z_]\w*)$/)
+  const labBare = /:\s*$/.test(before)
+  if (labM || labBare) {
+    const partial = labM?.[1] ?? ''
+    const colonIdx = before.lastIndexOf(':')
+    const prefix = before.slice(0, colonIdx)
+    if (prefix.lastIndexOf('(') <= prefix.lastIndexOf(')')) return null
+    return {
+      start: pos - partial.length,
+      end: pos,
+      items: schema.labels
+        .filter((l) => matchPrefix(l.name, partial))
+        .slice(0, 12)
+        .map((l) => ({
+          insert: l.name,
+          kind: 'label' as const,
+          detail: String(l.count),
+        })),
+    }
+  }
+  return null
+}
+
 export interface CypherDrawerApi {
   /** Load a query + params into the editor (history/saved/phrase entry). */
   applyEntry(entry: { query: string; params: Record<string, unknown> }): void
@@ -56,6 +149,8 @@ export interface CypherDrawerApi {
   getLinkState(): { query: string; view: ResultView }
   /** Switch the result pane without running a query. */
   setResultView(view: ResultView): void
+  /** Insert text at the textarea cursor and focus it (schema clicks). */
+  insertCypher(text: string): void
 }
 
 export const LS = {

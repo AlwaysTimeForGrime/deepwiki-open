@@ -231,14 +231,55 @@
         flex: 1; background: #14181f; color: #e6ebf2; border: 1px solid #2a3242;
         border-radius: 5px; font: 12px monospace; padding: 3px 7px; min-width: 0;
       }
+      .cy-qwrap { position: relative; flex: none; margin: 6px 12px 0; }
       #cy-query {
-        flex: none; height: 32px; min-height: 32px; max-height: 160px;
-        margin: 6px 12px 0; resize: vertical; box-sizing: border-box;
+        width: 100%; box-sizing: border-box; height: 32px; min-height: 32px;
+        max-height: 160px; resize: vertical;
         background: #14181f; color: #e6ebf2; border: 1px solid #2a3242;
         border-radius: 6px; font: 12px/1.5 monospace; padding: 5px 9px;
         tab-size: 2;
       }
       #cy-query:focus { border-color: #5a8fd6; outline: none; }
+      #cy-ac {
+        position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 6;
+        background: #14181ff5; border: 1px solid #3a4356; border-radius: 8px;
+        max-height: 220px; overflow-y: auto; padding: 3px;
+        box-shadow: 0 8px 24px #000a;
+        scrollbar-width: thin; scrollbar-color: #2a3242 transparent;
+      }
+      #cy-ac .ac-item {
+        display: flex; align-items: baseline; gap: 8px;
+        padding: 5px 9px; border-radius: 5px; cursor: pointer;
+        font: 12px monospace; color: #cfd8e3;
+      }
+      #cy-ac .ac-item.sel { background: #243044; }
+      #cy-ac .ac-kind {
+        flex: none; width: 44px; font-size: 9px; font-weight: 700;
+        letter-spacing: 0.06em; text-transform: uppercase; color: #6d7889;
+        font-family: system-ui, sans-serif;
+      }
+      #cy-ac .ac-kind.rel { color: #7fb3e8; }
+      #cy-ac .ac-kind.prop { color: #b8a7e0; }
+      #cy-ac .ac-detail { margin-left: auto; color: #6d7889; font-size: 10px; }
+      #panel .sch-sub {
+        color: #6d7889; font-size: 10px; font-weight: 700;
+        letter-spacing: 0.06em; text-transform: uppercase;
+        margin: 6px 0 2px;
+      }
+      #panel .sch-list { max-height: 180px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #2a3242 transparent; }
+      #panel .sch-item {
+        display: block; width: 100%; text-align: left;
+        background: #1a2230; color: #cfd8e3; border: 1px solid #2a3242;
+        border-radius: 4px; padding: 3px 7px; margin: 2px 0; cursor: pointer;
+      }
+      #panel .sch-item:hover { background: #243044; }
+      #panel .sch-name { font-weight: 600; }
+      #panel .sch-cnt { float: right; color: #6d7889; font-size: 10px; }
+      #panel .sch-props {
+        display: block; color: #6d7889; font-size: 10px;
+        font-family: monospace; margin-top: 1px;
+        overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+      }
       .cy-row { display: flex; gap: 6px; padding: 0 12px 8px; align-items: center; flex-wrap: wrap; }
       .cy-row select, .cy-row input {
         background: #14181f; color: #e6ebf2; border: 1px solid #2a3242;

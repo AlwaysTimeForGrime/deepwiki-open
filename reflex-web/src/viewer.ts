@@ -116,6 +116,7 @@ const drawerApi: CypherDrawerApi = {
   getLinkState: () =>
     drawerApiRef.current?.getLinkState() ?? { query: '', view: 'graph' },
   setResultView: (v) => drawerApiRef.current?.setResultView(v),
+  insertCypher: (t) => drawerApiRef.current?.insertCypher(t),
 }
 
 initMinimap()
