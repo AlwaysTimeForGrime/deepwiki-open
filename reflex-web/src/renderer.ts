@@ -15,6 +15,7 @@ import {
 } from '@lodge-labs/gpu-graph'
 
 import {
+  activeView,
   cohort,
   expansion,
   pathEnd,
@@ -114,6 +115,9 @@ export function applyView() {
     onNodeClick: (node) => deps.onNodeClick(node),
   })
   setViewer(v)
+  // a rebuilt viewer starts unsuspended — re-apply the workspace view so
+  // a Table/JSON session keeps the hidden canvas from drawing
+  v.setSuspended(activeView !== 'graph')
   setSelected(null)
   setPathEnd(null)
   setSvcPath(undefined)

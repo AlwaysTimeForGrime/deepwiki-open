@@ -66,6 +66,18 @@ export let isolateScene = false
 // corner minimap canvas — view chrome, toggled from the Debug tab
 export let showMinimap = false
 
+/* ---- workspace view (graph | table | json) ----
+ * The drawer owns the React state; this live binding lets non-React
+ * modules (renderer suspend, deep-link) read the current workspace
+ * without importing the component. */
+export type WorkspaceView = 'graph' | 'table' | 'json'
+export let activeView: WorkspaceView = 'graph'
+export function setActiveView(v: WorkspaceView) {
+  if (activeView === v) return
+  activeView = v
+  bump()
+}
+
 export function setDisplay(patch: {
   showHulls?: boolean
   hubEdgesOnly?: boolean

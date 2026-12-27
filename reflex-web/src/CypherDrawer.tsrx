@@ -6,12 +6,19 @@
  * apiRef for phrase/perspective callers. */
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { createPortal } from 'react-dom'
 
 import type { GpuGraph } from '@lodge-labs/gpu-graph'
 
 import { lsGetMigrated, lsSet } from './ls'
 import type { SceneStore, SceneMode } from './scene'
-import { getSnapshot, sceneStatus, setDrawerNote, subscribe } from './state'
+import {
+  getSnapshot,
+  sceneStatus,
+  setActiveView,
+  setDrawerNote,
+  subscribe,
+} from './state'
 import {
   cellInfo,
   cellNodeKeys,
@@ -86,6 +93,7 @@ export function CypherDrawer(props: CypherDrawerProps) {
     return v === 'table' || v === 'json' ? v : 'graph'
   })
   const [sort, setSort] = useState<{ col: number; dir: 1 | -1 } | null>(null)
+  const [wsFilter, setWsFilter] = useState('')
   const [copied, setCopied] = useState(false)
   const [saveOpen, setSaveOpen] = useState(false)
   const [ac, setAc] = useState<(AcContext & { sel: number }) | null>(null)
@@ -131,9 +139,19 @@ export function CypherDrawer(props: CypherDrawerProps) {
     [results],
   )
 
+  // quick filter: substring match across all rendered cell text
+  const filteredMeta = useMemo(() => {
+    const needle = wsFilter.trim().toLowerCase()
+    if (!needle) return rowMeta
+    return rowMeta.filter((r) =>
+      r.cells.some((c) => c.text.toLowerCase().includes(needle)),
+    )
+  }, [rowMeta, wsFilter])
+
   const sortedMeta = useMemo(() => {
-    if (!sort || !results) return rowMeta
-    const rawCell = (r: (typeof rowMeta)[number]) => results.rows[r.i]?.[sort.col]
+    if (!sort || !results) return filteredMeta
+    const rawCell = (r: (typeof filteredMeta)[number]) =>
+      results.rows[r.i]?.[sort.col]
     const val = (cell: unknown): string | number => {
       if (typeof cell === 'number') return cell
       if (typeof cell === 'string') {
@@ -143,7 +161,7 @@ export function CypherDrawer(props: CypherDrawerProps) {
       }
       return cellInfo(cell, deps.nodeKeyToIndex, deps.byIndex).text
     }
-    return [...rowMeta].sort((a, b) => {
+    return [...filteredMeta].sort((a, b) => {
       const va = val(rawCell(a))
       const vb = val(rawCell(b))
       const c =
@@ -152,7 +170,7 @@ export function CypherDrawer(props: CypherDrawerProps) {
           : String(va).localeCompare(String(vb))
       return c * sort.dir
     })
-  }, [rowMeta, sort, results, deps])
+  }, [filteredMeta, sort, results, deps])
 
   function toggleSort(col: number) {
     setSort((s) =>
@@ -199,9 +217,17 @@ export function CypherDrawer(props: CypherDrawerProps) {
     return out
   }
 
+  // every view change funnels here so the shared activeView binding
+  // (renderer suspend, deep link) stays in sync with local state
+  function changeView(v: ResultView) {
+    setView(v)
+    setActiveView(v)
+  }
+
   function focusNodeByKey(nodeKey: string) {
     const id = deps.nodeKeyToIndex.get(nodeKey)
     if (id === undefined || !deps.isNodeVisible(id)) return
+    changeView('graph')
     const n = deps.byIndex.get(id)
     const viewer = deps.getViewer()
     if (!n || !viewer) return
@@ -352,12 +378,20 @@ export function CypherDrawer(props: CypherDrawerProps) {
     savePrefs({ drawerOpen: open, resultView: view })
   }, [open, view])
 
+  // workspace mode: hide the WebGL canvas + suspend its draws while a
+  // data view owns the screen; resume is one repaint on switch back
+  useEffect(() => {
+    setActiveView(view)
+    document.body.classList.toggle('ws-data', view !== 'graph')
+    deps.getViewer()?.setSuspended(view !== 'graph')
+  }, [view, deps])
+
   useEffect(() => {
     props.apiRef.current = {
       applyEntry: (entry) => applyRef.current(entry),
       run: () => runRef.current(),
       getLinkState: () => linkRef.current,
-      setResultView: (v) => setView(v),
+      setResultView: (v) => changeView(v),
       insertCypher: (t) => insertRef.current(t),
     }
     return () => {
@@ -396,6 +430,7 @@ export function CypherDrawer(props: CypherDrawerProps) {
     : ''
   // runCypher writes the same string to drawerNote — don't render it twice
   const noteText = snap.drawerNote === telText ? '' : snap.drawerNote
+  const wsMount = document.getElementById('workspace')
 
   return (
     <div className={`cy-wrap${open ? ' open' : ''} view-${view}`}>
@@ -418,21 +453,12 @@ export function CypherDrawer(props: CypherDrawerProps) {
               key={v}
               type="button"
               className={view === v ? 'on' : ''}
-              onClick={() => setView(v)}
+              onClick={() => changeView(v)}
             >
               {v === 'graph' ? 'Graph' : v === 'table' ? 'Table' : 'JSON'}
             </button>
           ))}
-          {view === 'json' && results && (
-            <button
-              id="cy-copy"
-              type="button"
-              onClick={() => void copyJson()}
-            >
-              {copied ? 'copied ✓' : 'Copy JSON'}
-            </button>
-          )}
-          {results && (
+          {view === 'graph' && results && (
             <>
               <button
                 id="cy-exp-csv"
@@ -635,86 +661,166 @@ export function CypherDrawer(props: CypherDrawerProps) {
       )}
       <div id="cy-results">
         {!results && <div className="cy-empty">run a query to see results</div>}
-        {results && view === 'graph' && (
+        {results && (
           <div className="cy-empty">
             applied to the scene — Table for rows, JSON for the raw payload
           </div>
         )}
-        {displayResults && view === 'json' && (
-          <pre id="cy-json">{JSON.stringify(displayResults, null, 2)}</pre>
-        )}
-        {results && view === 'table' && results.columns.length > 0 && (
-          <table>
-            <thead>
-              <tr>
-                {results.columns.map((c, ci) => (
-                  <th
-                    key={c}
-                    onClick={() => toggleSort(ci)}
-                    title="click to sort"
+      </div>
+      </div>
+      {view !== 'graph' &&
+        wsMount &&
+        createPortal(
+          <>
+            <div id="ws-bar">
+              <span className="ws-title">
+                {view === 'table' ? 'Table' : 'JSON'}
+              </span>
+              {view === 'table' && results && (
+                <input
+                  id="ws-filter"
+                  placeholder="filter rows…"
+                  value={wsFilter}
+                  onChange={(e) => setWsFilter(e.target.value)}
+                />
+              )}
+              <span className="ws-count">
+                {results
+                  ? view === 'table'
+                    ? `${filteredMeta.length}/${rowMeta.length} rows · ${results.columns.length} cols`
+                    : `${results.rows.length} rows · ${((JSON.stringify(displayResults)?.length ?? 0) / 1024).toFixed(1)} KB`
+                  : 'no results'}
+              </span>
+              {view === 'json' && results && (
+                <button type="button" onClick={() => void copyJson()}>
+                  {copied ? 'copied ✓' : 'Copy JSON'}
+                </button>
+              )}
+              {results && (
+                <>
+                  <button
+                    type="button"
+                    title="download results as CSV"
+                    onClick={() => exportResultsCsv(results)}
                   >
-                    {c}
-                    {sort?.col === ci ? (sort.dir === 1 ? ' ↑' : ' ↓') : ''}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {sortedMeta.map((r) => (
-                <tr
-                  key={r.i}
-                  style={r.ids.length ? { cursor: 'pointer' } : undefined}
-                  title={
-                    r.ids.length
-                      ? 'hover to spotlight · click to focus · shift+click cohort'
-                      : undefined
-                  }
-                  onMouseEnter={() => {
-                    if (r.ids.length) deps.getViewer()?.setSpotlight(r.ids)
-                  }}
-                  onMouseLeave={() => {
-                    if (r.ids.length)
-                      deps.getViewer()?.setSpotlight(deps.spotlightIds())
-                  }}
-                  onClick={(e) => {
-                    if (!r.ids.length) return
-                    if (e.shiftKey) {
-                      deps.toggleCohortMany(r.ids)
-                      return
-                    }
-                    focusNodeByKey(r.keys[0])
-                  }}
-                >
-                  {r.cells.map((cell) => (
-                    <td key={cell.j}>
-                      {cell.nodeKey ? (
-                        <span
-                          className="nk"
-                          title={cell.nodeKey}
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            const idx = deps.nodeKeyToIndex.get(cell.nodeKey!)
-                            if (e.shiftKey && idx !== undefined) {
-                              deps.toggleCohortMany([idx])
-                              return
-                            }
-                            focusNodeByKey(cell.nodeKey!)
-                          }}
+                    ⤓ csv
+                  </button>
+                  <button
+                    type="button"
+                    title="download results as JSON"
+                    onClick={() => exportResultsJson(results)}
+                  >
+                    ⤓ json
+                  </button>
+                </>
+              )}
+            </div>
+            <div id="ws-body">
+              {!results && (
+                <div className="ws-empty">run a query to see results</div>
+              )}
+              {displayResults && view === 'json' && (
+                <pre id="ws-json">
+                  {JSON.stringify(displayResults, null, 2)}
+                </pre>
+              )}
+              {results && view === 'table' && results.columns.length > 0 && (
+                <table>
+                  <thead>
+                    <tr>
+                      {results.columns.map((c, ci) => (
+                        <th
+                          key={c}
+                          onClick={() => toggleSort(ci)}
+                          title="click to sort"
                         >
-                          {cell.text}
-                        </span>
-                      ) : (
-                        cell.text
-                      )}
-                    </td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                          {c}
+                          {sort?.col === ci ? (sort.dir === 1 ? ' ↑' : ' ↓') : ''}
+                        </th>
+                      ))}
+                      <th className="ws-act-col" />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {sortedMeta.map((r) => (
+                      <tr
+                        key={r.i}
+                        style={r.ids.length ? { cursor: 'pointer' } : undefined}
+                        title={
+                          r.ids.length
+                            ? 'click to focus in graph · shift+click cohort'
+                            : undefined
+                        }
+                        onMouseEnter={() => {
+                          if (r.ids.length) deps.getViewer()?.setSpotlight(r.ids)
+                        }}
+                        onMouseLeave={() => {
+                          if (r.ids.length)
+                            deps.getViewer()?.setSpotlight(deps.spotlightIds())
+                        }}
+                        onClick={(e) => {
+                          if (!r.ids.length) return
+                          if (e.shiftKey) {
+                            deps.toggleCohortMany(r.ids)
+                            return
+                          }
+                          focusNodeByKey(r.keys[0])
+                        }}
+                      >
+                        {r.cells.map((cell) => (
+                          <td key={cell.j} title={cell.text}>
+                            {cell.nodeKey ? (
+                              <span
+                                className="nk"
+                                title={cell.nodeKey}
+                                onClick={(e) => {
+                                  e.stopPropagation()
+                                  const idx = deps.nodeKeyToIndex.get(cell.nodeKey!)
+                                  if (e.shiftKey && idx !== undefined) {
+                                    deps.toggleCohortMany([idx])
+                                    return
+                                  }
+                                  focusNodeByKey(cell.nodeKey!)
+                                }}
+                              >
+                                {cell.text}
+                              </span>
+                            ) : (
+                              cell.text
+                            )}
+                          </td>
+                        ))}
+                        <td className="ws-act-col">
+                          {r.ids.length > 0 && (
+                            <button
+                              type="button"
+                              className="ws-focus"
+                              title="switch to Graph and focus this node"
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                focusNodeByKey(r.keys[0])
+                              }}
+                            >
+                              focus
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                    {sortedMeta.length === 0 && (
+                      <tr>
+                        <td colSpan={results.columns.length + 1}>
+                          <div className="ws-empty">no rows match filter</div>
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              )}
+            </div>
+          </>,
+          wsMount,
         )}
-      </div>
-      </div>
     </div>
   )
 }

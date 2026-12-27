@@ -406,7 +406,7 @@ export class GpuGraph {
     this.frames.record(performance.now());
     if (this.glow?.hasMoreLayers) {
       requestAnimationFrame(() => {
-        if (!this.destroyed) this.renderLayers();
+        if (!this.destroyed && !this.suspended) this.renderLayers();
       });
     }
   }
@@ -538,6 +538,15 @@ export class GpuGraph {
     this.renderLayers();
   }
 
+  /** Suspend deck draws while the canvas is hidden (data views). State
+   *  changes keep accumulating; resume repaints once. */
+  private suspended = false;
+  setSuspended(suspended: boolean): void {
+    if (this.suspended === suspended) return;
+    this.suspended = suspended;
+    if (!suspended) this.renderLayers();
+  }
+
   private chooseEdges(): void {
     const scene = this.scene ? this.displayScene(this.scene) : null;
     if (!scene || this.glow || this.size.width <= 1 || this.size.height <= 1) {
@@ -569,7 +578,7 @@ export class GpuGraph {
   }
 
   private renderLayers(): void {
-    if (!this.deck) return;
+    if (!this.deck || this.suspended) return;
     if (!this.scene) {
       // No window yet: an overlay can still be shown on its own.
       this.deck.setProps({ layers: [...this.overlayLayers] });

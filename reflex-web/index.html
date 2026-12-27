@@ -253,11 +253,10 @@
         max-height: 46vh;
         transition: max-height 0.18s ease, right 0.18s ease;
       }
-      /* Table/JSON are inspection views — give the drawer real height
-         and let it span to the right edge (minimap yields via z-order) */
+      /* Table/JSON are workspace views now — the drawer is just the query
+         console, so it stays slim but spans the workspace width */
       #cypher:has(.cy-wrap.view-table),
       #cypher:has(.cy-wrap.view-json) {
-        max-height: 62vh;
         right: 12px;
       }
       #cypher .cy-head {
@@ -301,6 +300,88 @@
       #cypher .cy-wrap { display: flex; flex-direction: column; flex: 1; min-height: 0; }
       #cypher .cy-body { display: none; flex-direction: column; overflow: hidden; flex: 1; min-height: 0; }
       #cypher .cy-wrap.open .cy-body { display: flex; }
+      /* ---- workspace: full-viewport Table/JSON views ---- */
+      #workspace {
+        position: fixed; left: 280px; right: 8px; top: 8px; bottom: 48px;
+        z-index: 1; display: none; flex-direction: column; overflow: hidden;
+        background: rgba(10, 12, 16, 0.72); color: #cfd8e3;
+        border: 1px solid rgba(255, 255, 255, 0.10); border-radius: 10px;
+        backdrop-filter: blur(8px);
+        font: 12px/1.5 system-ui, sans-serif;
+      }
+      body.ws-data #workspace { display: flex; }
+      /* data views own the workspace — hide the WebGL canvas, its hover
+         tooltip, and the graph-only minimap */
+      body.ws-data #graph,
+      body.ws-data #minimap,
+      body.ws-data #tip { display: none; }
+      #ws-bar {
+        flex: none; display: flex; align-items: center; gap: 8px;
+        padding: 6px 12px; border-bottom: 1px solid #2a3242;
+      }
+      #ws-bar .ws-title {
+        color: #8a93a3; font-size: 10px; font-weight: 700;
+        letter-spacing: 0.08em; text-transform: uppercase; flex: none;
+      }
+      #ws-bar .ws-count {
+        color: #6d7889; font-size: 11px; font-variant-numeric: tabular-nums;
+        margin-left: auto; white-space: nowrap;
+      }
+      #ws-filter {
+        flex: 0 1 260px; min-width: 120px;
+        background: #14181f; color: #e6ebf2; border: 1px solid #2a3242;
+        border-radius: 5px; font: 12px system-ui, sans-serif;
+        padding: 4px 8px; outline: none;
+      }
+      #ws-filter:focus { border-color: #5a8fd6; }
+      #ws-bar button {
+        background: #1a2230; color: #cfd8e3; border: 1px solid #2a3242;
+        border-radius: 5px; font: 11px system-ui, sans-serif;
+        padding: 4px 9px; cursor: pointer; flex: none;
+      }
+      #ws-bar button:hover { background: #243044; color: #e6ebf2; }
+      #ws-body {
+        flex: 1; min-height: 0; overflow: auto; padding: 4px 12px 10px;
+        scrollbar-width: thin; scrollbar-color: #2a3242 transparent;
+      }
+      #ws-body::-webkit-scrollbar { width: 8px; height: 8px; }
+      #ws-body::-webkit-scrollbar-thumb {
+        background: #2a3242; border-radius: 4px;
+      }
+      #ws-body::-webkit-scrollbar-thumb:hover { background: #3a4356; }
+      #ws-body::-webkit-scrollbar-track { background: transparent; }
+      #ws-body::-webkit-scrollbar-corner { background: transparent; }
+      .ws-empty {
+        color: #6d7889; font-size: 12px; padding: 14px 4px; text-align: center;
+      }
+      #ws-body table { border-collapse: collapse; width: 100%; font: 11px monospace; }
+      #ws-body th {
+        position: sticky; top: 0; background: #14181f; color: #8a93a3;
+        text-align: left; padding: 4px 8px; border-bottom: 1px solid #2a3242;
+        font-family: system-ui, sans-serif; font-size: 10px;
+        letter-spacing: 0.05em; text-transform: uppercase;
+        cursor: pointer; user-select: none; white-space: nowrap;
+      }
+      #ws-body th:hover { color: #cfd8e3; }
+      #ws-body td {
+        padding: 3px 8px; border-bottom: 1px solid #1c2230;
+        color: #cfd8e3; max-width: 320px; overflow: hidden;
+        text-overflow: ellipsis; white-space: nowrap;
+      }
+      #ws-body tr:hover td { background: #1a2230; }
+      #ws-body td .nk { color: #7fb3e8; cursor: pointer; }
+      #ws-body td .nk:hover { text-decoration: underline; }
+      #ws-body .ws-act-col { width: 1%; white-space: nowrap; padding-right: 4px; }
+      #ws-body .ws-focus {
+        background: none; border: none; padding: 0;
+        color: #7fb3e8; cursor: pointer; white-space: nowrap;
+        font: 10px system-ui, sans-serif; letter-spacing: 0.04em;
+      }
+      #ws-body .ws-focus:hover { text-decoration: underline; color: #a8c8f0; }
+      #ws-json {
+        font: 11px/1.5 monospace; color: #cfd8e3; margin: 0;
+        white-space: pre-wrap; word-break: break-word;
+      }
       #cy-params { padding: 4px 12px 0; display: flex; flex-direction: column; gap: 3px; }
       #cy-params label { display: flex; gap: 6px; align-items: center; color: #8a93a3; }
       #cy-params input {
@@ -457,6 +538,7 @@
     <div id="palette-mount"></div>
     <div id="help-mount"></div>
     <canvas id="minimap" width="180" height="120" title="minimap — click to center, drag to pan"></canvas>
+    <div id="workspace"></div>
     <div id="cypher"><div class="cy-shell"></div></div>
     <script type="module" src="/src/viewer.ts"></script>
   </body>
