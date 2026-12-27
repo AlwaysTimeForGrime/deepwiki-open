@@ -2,7 +2,8 @@
  * hover tip (explore.ts) and the React NodeInfo panel. */
 
 import { byIndex, meta, METRICS, shorten } from './graph'
-import { adj } from './filters'
+import { adj, nodeVisible } from './filters'
+import type { MetaNode } from './types'
 
 export function nodeInfo(id: number): string {
   const n = byIndex.get(id)
@@ -46,4 +47,50 @@ export function neighborText(id: number): string {
   return nb === total
     ? `${nb} neighbors`
     : `${nb} visible / ${total} neighbors (${total - nb} hidden by filters)`
+}
+
+/** Absolute path + optional trailing :line from rawLabel's location line
+ *  (falls back to n.path). Windows drive letters are safe — only a
+ *  trailing :<digits> is treated as a line number. */
+export function nodeLocation(n: MetaNode): {
+  path?: string
+  line?: number
+} {
+  const loc = (n.rawLabel ?? n.label).split('\n')[1] ?? n.path ?? ''
+  const m = /^(.*?):(\d+)$/.exec(loc.trim())
+  if (m) return { path: m[1], line: Number(m[2]) }
+  return { path: loc || n.path }
+}
+
+export interface NeighborRef {
+  id: number
+  rel: string
+  label: string
+}
+
+/** Directional neighbor lists for the inspector: `out` = edges where the
+ *  node is source, `in` = where it's target (rel types vary, so the UI
+ *  labels them generically). Filtered to currently visible nodes. */
+export function inOutNeighbors(id: number): {
+  into: NeighborRef[]
+  out: NeighborRef[]
+} {
+  const into = new Map<number, string>()
+  const out = new Map<number, string>()
+  for (const e of meta.edges) {
+    const s = Number(e.source)
+    const t = Number(e.target)
+    if (s === id && nodeVisible(t) && !out.has(t)) out.set(t, e.relType)
+    else if (t === id && nodeVisible(s) && !into.has(s))
+      into.set(s, e.relType)
+  }
+  const ref = ([nid, rel]: [number, string]): NeighborRef => ({
+    id: nid,
+    rel,
+    label: byIndex.get(nid)?.label ?? `#${nid}`,
+  })
+  return {
+    into: [...into.entries()].map(ref),
+    out: [...out.entries()].map(ref),
+  }
 }

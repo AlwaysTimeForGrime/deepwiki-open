@@ -1,34 +1,217 @@
 /* NodeInfo — the #info inspector panel, derived entirely from store
  * state (cohort wins over selection, matching the old last-writer
- * order since selectNode clears the cohort). */
+ * order since selectNode clears the cohort). The selected-node view is
+ * a mini IDE inspector: quick actions, directional neighbor jump list,
+ * and the active path breadcrumb. */
 
-import { useSyncExternalStore } from 'react'
+import { useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
 
+import { byIndex, deg } from './graph'
 import { getSnapshot, subscribe } from './state'
-import { neighborText, nodeInfo } from './nodeInfo'
+import {
+  inOutNeighbors,
+  nodeInfo,
+  nodeLocation,
+  neighborText,
+  type NeighborRef,
+} from './nodeInfo'
+import {
+  currentPathIds,
+  expandNeighbors,
+  focusNode,
+  sceneAction,
+} from './explore'
+
+const NB_CAP = 15
+
+function copyText(text: string, flash: () => void) {
+  void navigator.clipboard
+    .writeText(text)
+    .catch(() => {})
+    .finally(flash)
+}
+
+function nodeJson(id: number): string {
+  const n = byIndex.get(id)
+  if (!n) return '{}'
+  const { x: _x, y: _y, size: _s, color: _c, ...props } = n
+  return JSON.stringify(props, null, 2)
+}
+
+function nodeCypher(id: number): string {
+  const n = byIndex.get(id)
+  const key = n?.nodeKey
+  if (!key) return `MATCH (n) RETURN n LIMIT 1`
+  try {
+    const parts = JSON.parse(key) as unknown[]
+    const labels = Array.isArray(parts[0]) ? (parts[0] as string[]) : []
+    const name = typeof parts[1] === 'string' ? parts[1] : null
+    const path = typeof parts[2] === 'string' ? parts[2] : null
+    const label = labels[0] ? `:${labels[0]}` : ''
+    const esc = (s: string) => s.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
+    const conds = [
+      name !== null ? `n.name = "${esc(name)}"` : null,
+      path !== null ? `n.path = "${esc(path)}"` : null,
+    ].filter(Boolean)
+    return conds.length
+      ? `MATCH (n${label}) WHERE ${conds.join(' AND ')} RETURN n`
+      : `MATCH (n${label}) RETURN n LIMIT 1`
+  } catch {
+    return `MATCH (n) RETURN n LIMIT 1`
+  }
+}
+
+function NeighborGroup(props: {
+  title: string
+  items: NeighborRef[]
+}) {
+  const [open, setOpen] = useState(false)
+  const { items } = props
+  if (!items.length) return null
+  const shown = open ? items : items.slice(0, NB_CAP)
+  return (
+    <div className="ni-grp">
+      <div className="ni-grp-title">
+        {props.title} ({items.length})
+        {items.length > NB_CAP && (
+          <button
+            type="button"
+            className="ni-more"
+            onClick={() => setOpen((o) => !o)}
+          >
+            {open ? 'less' : `+${items.length - NB_CAP} more`}
+          </button>
+        )}
+      </div>
+      {shown.map((nb) => (
+        <button
+          key={nb.id}
+          type="button"
+          className="ni-nb"
+          title={`${nb.rel} · #${nb.id} — click to focus`}
+          onClick={() => focusNode(nb.id)}
+        >
+          <span className="ni-nb-label">{nb.label}</span>
+          <span className="ni-nb-rel">{nb.rel}</span>
+        </button>
+      ))}
+    </div>
+  )
+}
 
 export function NodeInfo() {
   const snap = useSyncExternalStore(subscribe, getSnapshot)
+  const [copied, setCopied] = useState('')
+  const flash = (what: string) => {
+    setCopied(what)
+    window.setTimeout(() => setCopied(''), 1200)
+  }
 
-  let text = ''
+  const id = snap.selected
+  const n = id !== null ? byIndex.get(id) : undefined
+  const loc = n ? nodeLocation(n) : null
+  const neighbors = useMemo(
+    () => (id !== null ? inOutNeighbors(id) : { into: [], out: [] }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [id, snap.version],
+  )
+  const pathIds = id !== null ? currentPathIds() : null
+
+  const btn = (label: string, title: string, run: () => void) => (
+    <button
+      key={label}
+      type="button"
+      className="ni-btn"
+      title={title}
+      onClick={run}
+    >
+      {copied === label ? 'copied ✓' : label}
+    </button>
+  )
+
+  let body: ReactNode = null
   if (snap.cohort.size > 0) {
-    text =
-      `${snap.cohort.size} nodes in cohort\n` +
-      [...snap.cohort].map((id) => `#${id}`).join(' ')
-  } else if (snap.selected !== null) {
-    text =
-      `selected #${snap.selected}` +
-      `${snap.pathEnd !== null ? ` → #${snap.pathEnd}` : ''}\n` +
-      `${neighborText(snap.selected)}\n` +
-      nodeInfo(snap.selected)
+    body = (
+      <>
+        <div className="ni-head">
+          {snap.cohort.size} nodes in cohort
+        </div>
+        <div className="ni-meta">
+          {[...snap.cohort].map((cid) => `#${cid}`).join(' ')}
+        </div>
+      </>
+    )
+  } else if (id !== null && n) {
+    const degN = deg[id] ?? 0
+    body = (
+      <>
+        <div className="ni-head">
+          <span className="ni-title" title={n.nodeKey ?? ''}>
+            {n.label}
+          </span>
+          <span className="ni-id">#{id}</span>
+        </div>
+        <div className="ni-meta">{nodeInfo(id)}</div>
+        {loc?.path && (
+          <div className="ni-loc" title={loc.path}>
+            {loc.path}
+            {loc.line !== undefined ? `:${loc.line}` : ''}
+          </div>
+        )}
+        <div className="ni-actions">
+          {btn('1-hop', `expand neighbors (${degN})`, () =>
+            void expandNeighbors(1),
+          )}
+          {btn('2-hop', 'expand neighbors, depth 2', () =>
+            void expandNeighbors(2),
+          )}
+          {btn('isolate', 'highlight node + 1-hop', () =>
+            sceneAction('isolate'),
+          )}
+          {btn('hide', 'hide node from view + scene', () =>
+            sceneAction('hide'),
+          )}
+          {btn('copy id', 'copy node id + key', () =>
+            copyText(`#${id}${n.nodeKey ? ` ${n.nodeKey}` : ''}`, () =>
+              flash('copy id'),
+            ),
+          )}
+          {btn('copy json', 'copy node properties', () =>
+            copyText(nodeJson(id), () => flash('copy json')),
+          )}
+          {btn('copy cypher', 'copy MATCH query for this node', () =>
+            copyText(nodeCypher(id), () => flash('copy cypher')),
+          )}
+          {loc?.path && (
+            <a
+              className="ni-btn ni-link"
+              title={`open ${loc.path}${loc.line ? `:${loc.line}` : ''}`}
+              href={`vscode://file/${loc.path}${loc.line ? `:${loc.line}` : ''}`}
+            >
+              editor
+            </a>
+          )}
+        </div>
+        <NeighborGroup title="in" items={neighbors.into} />
+        <NeighborGroup title="out" items={neighbors.out} />
+        {pathIds && pathIds.length > 1 && (
+          <div className="ni-path">
+            path · {pathIds.length - 1} hops
+            <div className="ni-path-chain">
+              {pathIds
+                .map((pid) => byIndex.get(pid)?.label ?? `#${pid}`)
+                .join(' → ')}
+            </div>
+          </div>
+        )}
+        <div className="ni-hint">{neighborText(id)}</div>
+      </>
+    )
   }
 
   return (
-    <div
-      id="info"
-      style={{ display: text ? 'block' : 'none' }}
-    >
-      {text}
+    <div id="info" style={{ display: body ? 'block' : 'none' }}>
+      {body}
     </div>
   )
 }

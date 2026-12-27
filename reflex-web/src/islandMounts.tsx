@@ -4,6 +4,7 @@
 import { createRoot } from 'react-dom/client'
 
 import { NodeInfo } from './NodeInfo.tsrx'
+import { HelpModal } from './HelpModal.tsrx'
 import { SearchBar, type SearchBarProps } from './SearchBar.tsrx'
 import {
   CmdPalette,
@@ -26,4 +27,8 @@ export function mountCmdPalette(
   props: CmdPaletteProps,
 ) {
   createRoot(container).render(<CmdPalette {...props} />)
+}
+
+export function mountHelpModal(container: HTMLElement) {
+  createRoot(container).render(<HelpModal />)
 }

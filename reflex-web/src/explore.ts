@@ -30,7 +30,7 @@ import {
   svcPath,
   viewer,
 } from './state'
-import { byIndex, nodeKeyToIndex, RELTYPES } from './graph'
+import { byIndex, GRAPH_BOUNDS, nodeKeyToIndex, RELTYPES } from './graph'
 import { adj, bfs, nodeVisible } from './filters'
 import { pushOverlay, rebuild, sceneEdgesFrom } from './renderer'
 import {
@@ -185,6 +185,53 @@ export function pathBetween(a: number, b: number): number[] | null {
   return svcPath === undefined ? findPath(a, b) : svcPath
 }
 
+/** Path ids for the active selected→pathEnd pair, for the inspector's
+ *  breadcrumb. Null when no path is active. */
+export function currentPathIds(): number[] | null {
+  if (selected === null || pathEnd === null) return null
+  return pathBetween(selected, pathEnd)
+}
+
+/** Client-side shortest path to `id` — no service round-trip. With no
+ *  selection this just selects; otherwise completes selected→id. */
+export function findLocalPathTo(id: number) {
+  if (selected === null || selected === id) {
+    selectNode(id)
+    return
+  }
+  pathGen++
+  setSvcPath(findPath(selected, id))
+  setPathEnd(id)
+  clearExpansion()
+  pushOverlay()
+  viewer?.setSpotlight(spotlightIds())
+}
+
+/** Selection without the two-click path chaining — used by the context
+ *  menu and inspector so inspecting a node never starts a path. */
+export function selectPlain(id: number) {
+  cohortClear()
+  setSelected(id)
+  setPathEnd(null)
+  setSvcPath(undefined)
+  pathGen++
+  clearExpansion()
+  viewer?.setSpotlight(spotlightIds())
+  pushOverlay()
+}
+
+/** Pan the camera onto a node and make it the selection. */
+export function focusNode(id: number) {
+  const n = byIndex.get(id)
+  if (!n || !viewer) return
+  viewer.setView({
+    x: n.x,
+    y: n.y,
+    zoom: Math.max(viewer.stats().zoom, 6),
+  })
+  selectPlain(id)
+}
+
 /* ---- expansion ---- */
 
 interface ExpandedNode {
@@ -199,7 +246,7 @@ interface ExpansionPayload {
   edges: { s: string; t: string; type: string }[]
 }
 
-export async function expandNeighbors() {
+export async function expandNeighbors(depth = 1) {
   if (svcState !== 'ok' || pathEnd !== null) return
   // cohort expansion: one POST /expand over all member nodeKeys under a
   // single server-side budget; results merge into the scene (add mode)
@@ -271,7 +318,11 @@ export async function expandNeighbors() {
   const center = byIndex.get(selected)?.nodeKey
   if (!center) return
   const gen = ++expansionGen
-  const params = new URLSearchParams({ nodeKey: center, depth: '1', limit: '200' })
+  const params = new URLSearchParams({
+    nodeKey: center,
+    depth: String(depth),
+    limit: depth > 1 ? '800' : '200',
+  })
   if (filters.relTypes.size < RELTYPES.length) {
     params.set('types', [...filters.relTypes].join(','))
   }
@@ -390,7 +441,13 @@ export function handleNodeHover(node: GpuGraphNodeEvent | null) {
 
 export function handleNodeClick(node: GpuGraphNodeEvent | null) {
   if (node && shiftClick) {
-    toggleCohort(node.id)
+    // shift+click: path completion when a start is selected, cohort
+    // toggle otherwise (client-side BFS — no service round-trip)
+    if (selected !== null && selected !== node.id) {
+      findLocalPathTo(node.id)
+    } else {
+      toggleCohort(node.id)
+    }
   } else if (node) {
     selectNode(node.id)
   } else {
@@ -441,6 +498,20 @@ export function sceneAction(kind: string) {
     return
   } else if (kind === 'frame') {
     frameScene()
+    return
+  } else if (kind === 'resetview') {
+    viewer?.fitBounds(GRAPH_BOUNDS, { insets: { left: 296 } })
+    return
+  } else if (kind === 'isolate' && selected !== null) {
+    // highlight-only scene mode: spotlight settles on node + 1-hop and
+    // survives deselection; scene undo/clear reverts
+    const ids = [selected]
+    for (const [id, d] of bfs(selected, 1)) if (d === 1) ids.push(id)
+    scene.mode = 'highlight'
+    scene.apply(ids)
+    pushOverlay()
+    viewer?.setSpotlight(spotlightIds())
+    setDrawerNote(`isolated ${ids.length} nodes`)
     return
   } else {
     return

@@ -44,9 +44,12 @@ import { initMinimap } from './minimap'
 import { mountCypherDrawer } from './cypherDrawerMount'
 import {
   mountCmdPalette,
+  mountHelpModal,
   mountNodeInfo,
   mountSearchBar,
 } from './islandMounts'
+import { initContextMenu } from './contextMenu'
+import { loadPrefs, savePrefs } from './prefs'
 import { mountPanel } from './panelMount'
 import type { CypherDrawerApi } from './cypher'
 import {
@@ -120,6 +123,7 @@ const drawerApi: CypherDrawerApi = {
 }
 
 initMinimap()
+initContextMenu()
 
 mountNodeInfo(document.getElementById('info-mount') as HTMLElement)
 mountSearchBar(document.getElementById('search-mount') as HTMLElement, {
@@ -145,6 +149,8 @@ mountCmdPalette(document.getElementById('palette-mount') as HTMLElement, {
   expandNeighbors,
 })
 
+mountHelpModal(document.getElementById('help-mount') as HTMLElement)
+
 // deep link: #v1={...} restores filters/display/scene + seeds the drawer
 const link = decodeLink(location.hash)
 if (link && (!link.a || link.a === artifactId)) {
@@ -167,3 +173,23 @@ void svc.probe()
 subscribe(() => scheduleWrite())
 rebuild()
 applyView()
+
+// session prefs: restore last camera once at boot, then keep it fresh —
+// camera moves don't touch the store, so poll on a slow interval and
+// flush on pagehide
+const savedCam = loadPrefs().camera
+if (savedCam && viewer) viewer.setView(savedCam)
+let lastCam = ''
+window.setInterval(() => {
+  const v = viewer?.getView()
+  if (!v) return
+  const k = `${v.x},${v.y},${v.zoom}`
+  if (k !== lastCam) {
+    lastCam = k
+    savePrefs({ camera: v })
+  }
+}, 2000)
+window.addEventListener('pagehide', () => {
+  const v = viewer?.getView()
+  if (v) savePrefs({ camera: v })
+})

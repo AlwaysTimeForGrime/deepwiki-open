@@ -48,6 +48,8 @@ import {
 } from './library'
 import { svcText } from './service'
 import { schemaSnapshot } from './schema'
+import { loadPrefs, savePrefs } from './prefs'
+import { snapshotPng } from './exporters'
 import type { CypherDrawerApi } from './cypher'
 
 export interface ViewerPanelApi {
@@ -209,8 +211,16 @@ export function ViewerPanel(props: ViewerPanelProps) {
   const [pvName, setPvName] = useState('')
   const [schemaOpen, setSchemaOpen] = useState(false)
   const [tab, setTab] = useState<'filter' | 'style' | 'scenes' | 'debug'>(
-    'filter',
+    () => {
+      const t = loadPrefs().panelTab
+      return t === 'style' || t === 'scenes' || t === 'debug'
+        ? t
+        : 'filter'
+    },
   )
+  useEffect(() => {
+    savePrefs({ panelTab: tab })
+  }, [tab])
 
   const { rebuild } = props
 
@@ -699,6 +709,24 @@ export function ViewerPanel(props: ViewerPanelProps) {
           />
           isolate scene
         </label>
+        <div style={{ display: 'flex', gap: '3px', marginTop: '6px' }}>
+          <button
+            type="button"
+            title="download the canvas as PNG"
+            style={{ padding: '3px 9px', cursor: 'pointer' }}
+            onClick={() => void snapshotPng()}
+          >
+            snapshot png
+          </button>
+          <button
+            type="button"
+            title="reset camera to the full graph"
+            style={{ padding: '3px 9px', cursor: 'pointer' }}
+            onClick={() => props.sceneAction('resetview')}
+          >
+            reset view
+          </button>
+        </div>
         </div>
 
         <div className="sect">

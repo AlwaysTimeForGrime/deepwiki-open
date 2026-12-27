@@ -32,6 +32,8 @@ import {
   type SavedQuery,
 } from './cypher'
 import { scheduleWrite, setLinkQueryView } from './deepLink'
+import { exportResultsCsv, exportResultsJson } from './exporters'
+import { loadPrefs, savePrefs } from './prefs'
 import { schemaSnapshot } from './schema'
 import type { MetaNode } from './types'
 
@@ -78,8 +80,11 @@ export function CypherDrawer(props: CypherDrawerProps) {
   const [saveName, setSaveName] = useState('')
   const [histSel, setHistSel] = useState('')
   const [savedSel, setSavedSel] = useState('')
-  const [open, setOpen] = useState(false)
-  const [view, setView] = useState<ResultView>('graph')
+  const [open, setOpen] = useState(() => loadPrefs().drawerOpen ?? false)
+  const [view, setView] = useState<ResultView>(() => {
+    const v = loadPrefs().resultView
+    return v === 'table' || v === 'json' ? v : 'graph'
+  })
   const [sort, setSort] = useState<{ col: number; dir: 1 | -1 } | null>(null)
   const [copied, setCopied] = useState(false)
   const [saveOpen, setSaveOpen] = useState(false)
@@ -341,6 +346,12 @@ export function CypherDrawer(props: CypherDrawerProps) {
     scheduleWrite()
   }, [query, view])
 
+  // chrome prefs persist across reloads (hash deep-link still wins for
+  // shareable state — these are just last-used defaults)
+  useEffect(() => {
+    savePrefs({ drawerOpen: open, resultView: view })
+  }, [open, view])
+
   useEffect(() => {
     props.apiRef.current = {
       applyEntry: (entry) => applyRef.current(entry),
@@ -415,6 +426,26 @@ export function CypherDrawer(props: CypherDrawerProps) {
             >
               {copied ? 'copied ✓' : 'Copy JSON'}
             </button>
+          )}
+          {results && (
+            <>
+              <button
+                id="cy-exp-csv"
+                type="button"
+                title="download results as CSV"
+                onClick={() => exportResultsCsv(results)}
+              >
+                csv
+              </button>
+              <button
+                id="cy-exp-json"
+                type="button"
+                title="download results as JSON"
+                onClick={() => exportResultsJson(results)}
+              >
+                json
+              </button>
+            </>
           )}
         </div>
         <span className="cy-chevron">▸</span>
