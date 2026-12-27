@@ -123,7 +123,9 @@ across bars.
 
 - **Cypher `<textarea>`:** Always `width: 100%; box-sizing:
   border-box; min-width: 0; display: block; min-height: 52px;
-  max-height: 180px; resize: vertical;`. Never share a horizontal
+  max-height: 180px; resize: none;` (auto-grows with content; the
+  native resize grip is browser chrome we don't ship). Never share a
+  horizontal
   flex row with Run / history / saved controls.
 - **Zero Telemetry Duplication:** Do not repeat header counts
   (`X nodes · Y edges`) in a bottom helper footer. Spell out

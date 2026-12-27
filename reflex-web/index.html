@@ -420,6 +420,10 @@
       #ws-body {
         flex: 1; min-height: 0; overflow: auto; padding: 4px 12px 10px;
         scrollbar-width: thin; scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+        /* soft bottom fade so a sliced last row reads as scrollable,
+           not broken */
+        -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent);
+        mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent);
       }
       #ws-body::-webkit-scrollbar { width: 8px; height: 8px; }
       #ws-body::-webkit-scrollbar-thumb {
@@ -433,7 +437,7 @@
       }
       /* separate (not collapse) so sticky th backgrounds composite
          correctly — collapsed borders bleed scrolled rows through */
-      #ws-body table { border-collapse: separate; border-spacing: 0; width: max-content; font: 11px monospace; }
+      #ws-body table { border-collapse: separate; border-spacing: 0; width: 100%; font: 11px monospace; }
       #ws-body thead th {
         position: sticky; top: 0; z-index: 2;
         background: var(--bg-glass-opaque);
@@ -508,7 +512,7 @@
       .cy-qwrap { position: relative; flex: none; margin: 6px 12px 8px; }
       #cy-query {
         width: 100%; display: block; box-sizing: border-box; min-width: 0;
-        height: 52px; min-height: 52px; max-height: 180px; resize: vertical;
+        height: 52px; min-height: 52px; max-height: 180px; resize: none;
         scrollbar-width: thin; scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
         background: var(--bg-control); color: var(--text-primary);
         border: var(--border-subtle);

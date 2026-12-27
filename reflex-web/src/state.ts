@@ -289,8 +289,8 @@ export function setSvcInfo(state: SvcState, err = '') {
 }
 
 /** Compact scene summary for badges/status rows. */
-export function sceneStatus(): string {
-  const parts = [`scene ${scene.scene.size}`]
+export function sceneStatus(showSceneCount = true): string {
+  const parts = showSceneCount ? [`scene ${scene.scene.size}`] : []
   if (scene.highlighted.size !== scene.scene.size)
     parts.push(`highlight ${scene.highlighted.size}`)
   if (scene.pinned.size) parts.push(`pin ${scene.pinned.size}`)

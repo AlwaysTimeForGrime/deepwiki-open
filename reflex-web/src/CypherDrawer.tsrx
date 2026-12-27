@@ -609,7 +609,15 @@ export function CypherDrawer(props: CypherDrawerProps) {
           className="cy-stat"
           title="scene membership · highlight spotlight · pins · hidden · isolation"
         >
-          {sceneStatus()}
+          {sceneStatus(
+            // drop "scene N" when it just repeats the result count
+            // shown in cy-tel (e.g. Replace scene → 30 nodes · scene 30)
+            !(
+              results &&
+              deps.scene.scene.size === results.nodeKeys.length &&
+              results.nodeKeys.length > 0
+            ),
+          )}
         </span>
         {results && <span className="cy-tel">{telText}</span>}
         {deps.scene.hidden.size > 0 && (

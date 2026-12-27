@@ -877,7 +877,7 @@ export function ViewerPanel(props: ViewerPanelProps) {
             </button>
           </div>
         }
-        <div style={{ display: 'flex', gap: '4px', marginTop: '4px' }}>
+        <div style={{ display: 'flex', gap: '4px', marginTop: '8px' }}>
           <button
             type="button"
             style={{ padding: '2px 8px', cursor: 'pointer' }}
