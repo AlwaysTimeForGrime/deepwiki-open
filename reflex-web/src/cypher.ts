@@ -90,6 +90,30 @@ export function cellNodeKeys(v: unknown): string[] {
   return Object.values(o).flatMap(cellNodeKeys)
 }
 
+/** Recursively JSON.parse string values that hold serialized JSON
+ * (service cells like `"node": "[\"Function\",\"name\"]"`). Only strings
+ * starting with `{`/`[` are attempted, so plain scalars keep their type. */
+export function deepParseJson<T>(v: T): T {
+  if (typeof v === 'string') {
+    const t = v.trim()
+    if (t.startsWith('{') || t.startsWith('[')) {
+      try {
+        return deepParseJson(JSON.parse(t))
+      } catch {
+        return v
+      }
+    }
+    return v
+  }
+  if (Array.isArray(v)) return v.map(deepParseJson) as T
+  if (v !== null && typeof v === 'object') {
+    const o: Record<string, unknown> = {}
+    for (const [k, val] of Object.entries(v)) o[k] = deepParseJson(val)
+    return o as T
+  }
+  return v
+}
+
 export function cellInfo(
   v: unknown,
   nodeKeyToIndex: Map<string, number>,

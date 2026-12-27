@@ -15,6 +15,7 @@ import { getSnapshot, sceneStatus, setDrawerNote, subscribe } from './state'
 import {
   cellInfo,
   cellNodeKeys,
+  deepParseJson,
   LS,
   LS_LEGACY,
   nodeIdsForKeys,
@@ -75,6 +76,7 @@ export function CypherDrawer(props: CypherDrawerProps) {
   const [view, setView] = useState<'graph' | 'table' | 'json'>('graph')
   const [sort, setSort] = useState<{ col: number; dir: 1 | -1 } | null>(null)
   const [copied, setCopied] = useState(false)
+  const [saveOpen, setSaveOpen] = useState(false)
 
   const paramNames = useMemo(() => {
     const names = new Set<string>()
@@ -100,6 +102,12 @@ export function CypherDrawer(props: CypherDrawerProps) {
 
   // new result set → drop the column sort
   useEffect(() => setSort(null), [results])
+
+  // JSON view shows the payload with stringified-JSON cell values parsed
+  const displayResults = useMemo(
+    () => (results ? deepParseJson(results) : null),
+    [results],
+  )
 
   const sortedMeta = useMemo(() => {
     if (!sort || !results) return rowMeta
@@ -135,9 +143,11 @@ export function CypherDrawer(props: CypherDrawerProps) {
   }
 
   async function copyJson() {
-    if (!results) return
+    if (!displayResults) return
     try {
-      await navigator.clipboard.writeText(JSON.stringify(results, null, 2))
+      await navigator.clipboard.writeText(
+        JSON.stringify(displayResults, null, 2),
+      )
     } catch {
       // clipboard unavailable (insecure context) — still flash feedback
     }
@@ -321,6 +331,7 @@ export function CypherDrawer(props: CypherDrawerProps) {
       </div>
       <textarea
         id="cy-query"
+        rows={2}
         spellCheck={false}
         placeholder="MATCH (n) RETURN n LIMIT 25"
         value={query}
@@ -349,11 +360,15 @@ export function CypherDrawer(props: CypherDrawerProps) {
         <button
           id="cy-run"
           type="button"
-          title={snap.svcState === 'ok' ? undefined : 'query service not ready'}
+          title={
+            snap.svcState === 'ok'
+              ? 'run query (Ctrl+Enter)'
+              : 'query service not ready'
+          }
           disabled={running}
           onClick={() => void runCypher()}
         >
-          Run
+          Run <span className="kbd-hint">Ctrl↵</span>
         </button>
         <select
           id="cy-history"
@@ -373,17 +388,6 @@ export function CypherDrawer(props: CypherDrawerProps) {
             </option>
           ))}
         </select>
-        <input
-          id="cy-savename"
-          placeholder="save as"
-          value={saveName}
-          onChange={(e) => setSaveName(e.target.value)}
-        />
-        <button id="cy-save" type="button" onClick={saveQuery}>
-          Save
-        </button>
-      </div>
-      <div id="cy-row2">
         <select
           id="cy-saved"
           title="saved queries"
@@ -402,10 +406,32 @@ export function CypherDrawer(props: CypherDrawerProps) {
             </option>
           ))}
         </select>
-        <button id="cy-delete" type="button" onClick={deleteSaved}>
-          Delete
+        <button
+          id="cy-save-toggle"
+          type="button"
+          title="save / delete queries"
+          className={saveOpen ? 'on' : ''}
+          onClick={() => setSaveOpen((o) => !o)}
+        >
+          save
         </button>
       </div>
+      {saveOpen && (
+        <div id="cy-row2">
+          <input
+            id="cy-savename"
+            placeholder="save as"
+            value={saveName}
+            onChange={(e) => setSaveName(e.target.value)}
+          />
+          <button id="cy-save" type="button" onClick={saveQuery}>
+            Save
+          </button>
+          <button id="cy-delete" type="button" onClick={deleteSaved}>
+            Delete
+          </button>
+        </div>
+      )}
       <div id="cy-views">
         {(['graph', 'table', 'json'] as const).map((v) => (
           <button
@@ -435,8 +461,8 @@ export function CypherDrawer(props: CypherDrawerProps) {
             applied to the scene — Table for rows, JSON for the raw payload
           </div>
         )}
-        {results && view === 'json' && (
-          <pre id="cy-json">{JSON.stringify(results, null, 2)}</pre>
+        {displayResults && view === 'json' && (
+          <pre id="cy-json">{JSON.stringify(displayResults, null, 2)}</pre>
         )}
         {results && view === 'table' && results.columns.length > 0 && (
           <table>
