@@ -68,7 +68,17 @@
       #info::-webkit-scrollbar-thumb:hover { background: var(--scrollbar-thumb-hover); }
       #info::-webkit-scrollbar-track { background: transparent; }
       #info .ni-head {
-        display: flex; align-items: baseline; gap: 8px; margin-bottom: 4px;
+        display: flex; align-items: baseline; gap: 8px;
+        /* stick the heading while properties scroll beneath it —
+           negative side margins + matching padding bleed the bg to the
+           panel edges so scrolled rows can't ghost through the gutters,
+           and the 4px gap lives inside the bg so nothing peeks under.
+           top:-8px compensates #info's 8px top padding — sticky offsets
+           resolve against the content box, so 0 would leave a strip of
+           scrolling text visible above the pinned head */
+        position: sticky; top: -8px; z-index: 1;
+        margin: 0 -10px; padding: 0 10px 4px;
+        background: var(--bg-glass-opaque);
       }
       #info .ni-title { font-weight: 600; color: var(--text-primary); word-break: break-all; }
       #info .ni-id { color: var(--text-muted); font: 10px monospace; flex: none; }
