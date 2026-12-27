@@ -356,10 +356,16 @@
       .ws-empty {
         color: #6d7889; font-size: 12px; padding: 14px 4px; text-align: center;
       }
-      #ws-body table { border-collapse: collapse; width: 100%; font: 11px monospace; }
+      /* separate (not collapse) so sticky th backgrounds composite
+         correctly — collapsed borders bleed scrolled rows through */
+      #ws-body table { border-collapse: separate; border-spacing: 0; width: 100%; font: 11px monospace; }
+      #ws-body thead th {
+        position: sticky; top: 0; z-index: 2; background: #14181f;
+      }
       #ws-body th {
-        position: sticky; top: 0; background: #14181f; color: #8a93a3;
-        text-align: left; padding: 4px 8px; border-bottom: 1px solid #2a3242;
+        color: #8a93a3;
+        text-align: left; padding: 4px 8px;
+        border-bottom: 1px solid #2a3242;
         font-family: system-ui, sans-serif; font-size: 10px;
         letter-spacing: 0.05em; text-transform: uppercase;
         cursor: pointer; user-select: none; white-space: nowrap;
