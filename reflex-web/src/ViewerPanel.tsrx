@@ -1,4 +1,4 @@
-/* SpikePanel — the deck.gl viewer's control panel as a .tsrx component.
+/* ViewerPanel — the gpu-graph viewer's control panel as a .tsrx component.
  * Subscribes to the shared store (state.ts) via useSyncExternalStore;
  * every control reads the snapshot and calls a store action, then
  * props.rebuild() where the change affects graph membership. */
@@ -35,11 +35,11 @@ import {
 } from './graph'
 import { metricValue, nodeVisible } from './filters'
 import { metricStats } from './viewGraph'
-import { lsGet, lsSet } from './ls'
+import { lsGetMigrated, lsSet } from './ls'
 import { svcText } from './service'
 import type { CypherDrawerApi } from './cypher'
 
-export interface SpikePanelProps {
+export interface ViewerPanelProps {
   rebuild: () => void
   expandNeighbors: () => Promise<void> | void
   sceneAction: (kind: string) => void
@@ -48,6 +48,11 @@ export interface SpikePanelProps {
 }
 
 const LS = {
+  perspectives: 'reflex.viewer.perspectives.v1',
+  phrases: 'reflex.viewer.phrases.v1',
+} as const
+
+const LS_LEGACY = {
   perspectives: 'reflex.spike.perspectives.v1',
   phrases: 'reflex.spike.phrases.v1',
 } as const
@@ -167,13 +172,19 @@ const SCENE_BTNS: [string, string, string][] = [
 
 const PRESET_NAMES = Object.keys(PRESETS)
 
-export function SpikePanel(props: SpikePanelProps) {
+export function ViewerPanel(props: ViewerPanelProps) {
   const snap = useSyncExternalStore(subscribe, getSnapshot)
   const [phrases, setPhrases] = useState<Phrase[]>(
-    () => lsGet<Phrase[] | null>(LS.phrases, null) ?? DEFAULT_PHRASES,
+    () =>
+      lsGetMigrated<Phrase[] | null>(LS.phrases, LS_LEGACY.phrases, null) ??
+      DEFAULT_PHRASES,
   )
-  const [perspectives, setPerspectives] = useState<Perspective[]>(
-    () => lsGet<Perspective[]>(LS.perspectives, []),
+  const [perspectives, setPerspectives] = useState<Perspective[]>(() =>
+    lsGetMigrated<Perspective[]>(
+      LS.perspectives,
+      LS_LEGACY.perspectives,
+      [],
+    ),
   )
   const [pvName, setPvName] = useState('')
 

@@ -1,6 +1,6 @@
 /* Scene state for the reflex-web viewer — the Bloom-style working set.
  *
- * Pure logic, no DOM: spike.ts feeds it canvas indices and renders the
+ * Pure logic, no DOM: viewer.ts feeds it canvas indices and renders the
  * results. The baked layout stays canonical; this layer only decides which
  * nodes are in the scene, highlighted, pinned, or hidden.
  */

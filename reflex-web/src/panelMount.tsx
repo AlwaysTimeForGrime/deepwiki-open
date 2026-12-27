@@ -3,11 +3,11 @@
 
 import { createRoot } from 'react-dom/client'
 
-import { SpikePanel, type SpikePanelProps } from './SpikePanel.tsrx'
+import { ViewerPanel, type ViewerPanelProps } from './ViewerPanel.tsrx'
 
-export function mountSpikePanel(
+export function mountPanel(
   container: HTMLElement,
-  deps: SpikePanelProps,
+  deps: ViewerPanelProps,
 ) {
-  createRoot(container).render(<SpikePanel {...deps} />)
+  createRoot(container).render(<ViewerPanel {...deps} />)
 }

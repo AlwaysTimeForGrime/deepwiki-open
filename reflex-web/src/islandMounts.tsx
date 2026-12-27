@@ -1,5 +1,5 @@
 /* Mount helpers for the small React islands — plain TSX so createRoot +
- * JSX live outside the .tsrx template syntax. Called once by spike.ts. */
+ * JSX live outside the .tsrx template syntax. Called once by viewer.ts. */
 
 import { createRoot } from 'react-dom/client'
 

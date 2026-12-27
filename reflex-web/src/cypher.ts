@@ -53,6 +53,11 @@ export interface CypherDrawerApi {
 }
 
 export const LS = {
+  history: 'reflex.viewer.cypherHistory.v1',
+  saved: 'reflex.viewer.savedQueries.v1',
+} as const
+
+export const LS_LEGACY = {
   history: 'reflex.spike.cypherHistory.v1',
   saved: 'reflex.spike.savedQueries.v1',
 } as const

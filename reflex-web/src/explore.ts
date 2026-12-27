@@ -382,7 +382,7 @@ export function selectNode(id: number) {
   pushOverlay()
 }
 
-/* ---- GpuGraph callbacks (wired by spike into initRenderer) ---- */
+/* ---- GpuGraph callbacks (wired by viewer.ts into initRenderer) ---- */
 
 export function handleNodeHover(node: GpuGraphNodeEvent | null) {
   showTip(node)

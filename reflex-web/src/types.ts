@@ -1,6 +1,6 @@
-/* Shared graph-metadata shapes — kept dependency-free so both spike.ts
- * (canvas/panel) and cypherDrawer.ts (query workbench) can import them
- * without a runtime cycle. */
+/* Shared graph-metadata shapes — kept dependency-free so viewer.ts
+ * (canvas/panel) and the cypher workbench can import them without a
+ * runtime cycle. */
 
 export interface MetaNode {
   key: string

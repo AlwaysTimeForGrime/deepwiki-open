@@ -1,5 +1,5 @@
 /* Mount helper for the cypher drawer — plain TSX so createRoot + JSX
- * live outside the .tsrx template syntax. Called once by spike.ts;
+ * live outside the .tsrx template syntax. Called once by viewer.ts;
  * returns the imperative api via apiRef for phrase/perspective callers. */
 
 import { createRoot } from 'react-dom/client'

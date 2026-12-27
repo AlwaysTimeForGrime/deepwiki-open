@@ -17,3 +17,21 @@ export function lsSet(key: string, value: unknown) {
     /* storage full or unavailable */
   }
 }
+
+/* Read `key`, falling back to a legacy key's value (copied forward on
+ * first hit) — used once to migrate reflex.spike.* storage to
+ * reflex.viewer.*. */
+export function lsGetMigrated<T>(
+  key: string,
+  legacy: string,
+  fallback: T,
+): T {
+  const v = lsGet<T | null>(key, null)
+  if (v !== null) return v
+  const old = lsGet<T | null>(legacy, null)
+  if (old !== null) {
+    lsSet(key, old)
+    return old
+  }
+  return fallback
+}

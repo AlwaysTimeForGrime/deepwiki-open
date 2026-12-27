@@ -1,4 +1,4 @@
-"""Forward the retired web spike entry point to the packaged Reflex service."""
+"""Forward to the packaged Reflex query service."""
 
 from cerberus_bench.reflex.service import main
 

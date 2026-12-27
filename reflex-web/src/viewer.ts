@@ -47,7 +47,7 @@ import {
   mountSceneBadge,
   mountSearchBar,
 } from './islandMounts'
-import { mountSpikePanel } from './panelMount'
+import { mountPanel } from './panelMount'
 import type { CypherDrawerApi } from './cypher'
 import { scene, viewer } from './state'
 
@@ -123,7 +123,7 @@ mountSearchBar(document.getElementById('search-mount') as HTMLElement, {
 })
 
 const panelEl = document.getElementById('panel') as HTMLDivElement
-mountSpikePanel(panelEl, {
+mountPanel(panelEl, {
   rebuild,
   expandNeighbors,
   sceneAction,

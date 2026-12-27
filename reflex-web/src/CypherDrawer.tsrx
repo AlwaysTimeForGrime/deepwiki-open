@@ -9,13 +9,14 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'reac
 
 import type { GpuGraph } from '@lodge-labs/gpu-graph'
 
-import { lsGet, lsSet } from './ls'
+import { lsGetMigrated, lsSet } from './ls'
 import type { SceneStore, SceneMode } from './scene'
 import { getSnapshot, sceneStatus, setDrawerNote, subscribe } from './state'
 import {
   cellInfo,
   cellNodeKeys,
   LS,
+  LS_LEGACY,
   nodeIdsForKeys,
   SCENE_MODES,
   type CypherDrawerApi,
@@ -62,10 +63,10 @@ export function CypherDrawer(props: CypherDrawerProps) {
   const [running, setRunning] = useState(false)
   const [results, setResults] = useState<CypherResponse | null>(null)
   const [history, setHistory] = useState<HistoryEntry[]>(() =>
-    lsGet<HistoryEntry[]>(LS.history, []),
+    lsGetMigrated<HistoryEntry[]>(LS.history, LS_LEGACY.history, []),
   )
   const [saved, setSaved] = useState<SavedQuery[]>(() =>
-    lsGet<SavedQuery[]>(LS.saved, []),
+    lsGetMigrated<SavedQuery[]>(LS.saved, LS_LEGACY.saved, []),
   )
   const [saveName, setSaveName] = useState('')
   const [histSel, setHistSel] = useState('')
