@@ -1031,6 +1031,7 @@ export function CypherDrawer(props: CypherDrawerProps) {
                                 cell.dim && 'dim',
                                 cell.clip && 'file',
                                 cell.num !== undefined && 'num',
+                                cell.nodeKey && 'wide',
                                 dups.has(cell.j) && 'dup',
                               ]
                                 .filter(Boolean)

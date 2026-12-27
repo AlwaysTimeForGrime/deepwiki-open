@@ -526,10 +526,11 @@
       }
       /* separate (not collapse) so sticky th backgrounds composite
          correctly — collapsed borders bleed scrolled rows through */
-      #ws-body table { border-collapse: separate; border-spacing: 0; width: 100%; font: 11px monospace; }
+      #ws-body table { border-collapse: separate; border-spacing: 0; width: max-content; min-width: 100%; font: 11px monospace; }
       #ws-body thead th {
         position: sticky; top: 0; z-index: 2;
         background: var(--bg-glass-opaque);
+        color: color-mix(in srgb, var(--text-primary) 70%, var(--text-secondary));
       }
       #ws-body th {
         color: var(--text-secondary);
@@ -560,6 +561,9 @@
       }
       #ws-body tr.sel td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
       #ws-body:focus { outline: none; }
+      /* node-name cells size to content — long names scroll
+         horizontally instead of truncating (title tooltip remains) */
+      #ws-body td.wide { max-width: none; }
       #ws-body td.dim { color: var(--text-secondary); }
       /* consecutive duplicate FILE cells dim to muted — repeated
          module paths are visual noise when scanning rows */
@@ -567,7 +571,7 @@
       /* left-clip file paths: rtl inline direction puts the ellipsis at
          the start so the filename tail stays visible */
       #ws-body td.file { direction: rtl; text-align: left; }
-      #ws-body th.derived { color: var(--text-muted); font-style: italic; }
+      #ws-body th.derived { color: var(--text-secondary); font-style: italic; }
       #ws-body th.num,
       #ws-body td.num {
         text-align: right;
