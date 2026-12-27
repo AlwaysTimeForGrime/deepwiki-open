@@ -360,7 +360,8 @@
          correctly — collapsed borders bleed scrolled rows through */
       #ws-body table { border-collapse: separate; border-spacing: 0; width: 100%; font: 11px monospace; }
       #ws-body thead th {
-        position: sticky; top: 0; z-index: 2; background: #14181f;
+        position: sticky; top: 0; z-index: 2;
+        background: rgba(10, 12, 16, 0.98); /* --bg-glass-opaque */
       }
       #ws-body th {
         color: #8a93a3;

@@ -1,5 +1,8 @@
 # reflex-web — agent rules
 
+> Before making any UI, CSS, or layout change in reflex-web, read and
+> follow `DESIGN.md`.
+
 Thin viewer for the reflex graph service. Rendering, inspection, and
 Cypher execution only — **no business logic, AST, or graph-building
 concerns belong here**; data shape, schema, and query semantics are
