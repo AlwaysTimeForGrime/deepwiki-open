@@ -49,9 +49,14 @@ import {
 } from './islandMounts'
 import { mountPanel } from './panelMount'
 import type { CypherDrawerApi } from './cypher'
+import {
+  applyLink,
+  decodeLink,
+  scheduleWrite,
+} from './deepLink'
 import type { ViewerPanelApi } from './ViewerPanel.tsrx'
 import { debugInfo } from './debugInfo'
-import { scene, viewer } from './state'
+import { scene, subscribe, viewer } from './state'
 
 const t0 = performance.now()
 await loadGraph()
@@ -108,6 +113,9 @@ const { apiRef: drawerApiRef } = mountCypherDrawer(
 const drawerApi: CypherDrawerApi = {
   applyEntry: (entry) => drawerApiRef.current?.applyEntry(entry),
   run: () => drawerApiRef.current?.run() ?? Promise.resolve(),
+  getLinkState: () =>
+    drawerApiRef.current?.getLinkState() ?? { query: '', view: 'graph' },
+  setResultView: (v) => drawerApiRef.current?.setResultView(v),
 }
 
 initMinimap()
@@ -136,6 +144,25 @@ mountCmdPalette(document.getElementById('palette-mount') as HTMLElement, {
   expandNeighbors,
 })
 
+// deep link: #v1={...} restores filters/display/scene + seeds the drawer
+const link = decodeLink(location.hash)
+if (link && (!link.a || link.a === artifactId)) {
+  const { query, view } = applyLink(link)
+  void (async () => {
+    // apiRef populates in a React effect — wait for it before delegating
+    for (let i = 0; i < 80 && !drawerApiRef.current; i++)
+      await new Promise((r) => setTimeout(r, 25))
+    if (view) drawerApi.setResultView(view)
+    if (!query) return
+    drawerApi.applyEntry({ query, params: {} })
+    // auto-run once the service is reachable (probe is async)
+    for (let i = 0; i < 40 && svcState !== 'ok'; i++)
+      await new Promise((r) => setTimeout(r, 250))
+    if (svcState === 'ok') await drawerApi.run()
+  })()
+}
+
 void svc.probe()
+subscribe(() => scheduleWrite())
 rebuild()
 applyView()

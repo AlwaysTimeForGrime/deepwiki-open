@@ -45,11 +45,17 @@ export const SCENE_MODES: { value: SceneMode; label: string }[] = [
   { value: 'off', label: 'Off (table only)' },
 ]
 
+export type ResultView = 'graph' | 'table' | 'json'
+
 export interface CypherDrawerApi {
   /** Load a query + params into the editor (history/saved/phrase entry). */
   applyEntry(entry: { query: string; params: Record<string, unknown> }): void
   /** Execute the editor's current query against POST /cypher. */
   run(): Promise<void>
+  /** Current editor query + result view, for deep-link writes. */
+  getLinkState(): { query: string; view: ResultView }
+  /** Switch the result pane without running a query. */
+  setResultView(view: ResultView): void
 }
 
 export const LS = {

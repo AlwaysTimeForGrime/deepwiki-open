@@ -25,8 +25,10 @@ import {
   type EdgeWire,
   type HistoryEntry,
   type QueryErrorLike,
+  type ResultView,
   type SavedQuery,
 } from './cypher'
+import { scheduleWrite, setLinkQueryView } from './deepLink'
 import type { MetaNode } from './types'
 
 export interface CypherDrawerDeps {
@@ -73,10 +75,19 @@ export function CypherDrawer(props: CypherDrawerProps) {
   const [histSel, setHistSel] = useState('')
   const [savedSel, setSavedSel] = useState('')
   const [open, setOpen] = useState(false)
-  const [view, setView] = useState<'graph' | 'table' | 'json'>('graph')
+  const [view, setView] = useState<ResultView>('graph')
   const [sort, setSort] = useState<{ col: number; dir: 1 | -1 } | null>(null)
   const [copied, setCopied] = useState(false)
   const [saveOpen, setSaveOpen] = useState(false)
+
+  // applyEntry+run can fire in the same tick (phrases, palette, deep
+  // links) — runCypher must read the just-applied values, not the
+  // pre-render state closure. Refs are synced on every render AND
+  // written synchronously by applyEntry/setParam/onChange.
+  const queryRef = useRef('')
+  const paramsRef = useRef<Record<string, string>>({})
+  queryRef.current = query
+  paramsRef.current = params
 
   const paramNames = useMemo(() => {
     const names = new Set<string>()
@@ -156,12 +167,16 @@ export function CypherDrawer(props: CypherDrawerProps) {
   }
 
   function setParam(name: string, value: string) {
-    setParams((p) => ({ ...p, [name]: value }))
+    setParams((p) => {
+      const next = { ...p, [name]: value }
+      paramsRef.current = next
+      return next
+    })
   }
 
   function collectParams(): Record<string, unknown> {
     const out: Record<string, unknown> = {}
-    for (const [name, raw0] of Object.entries(params)) {
+    for (const [name, raw0] of Object.entries(paramsRef.current)) {
       const raw = raw0.trim()
       if (!raw) continue
       try {
@@ -192,12 +207,13 @@ export function CypherDrawer(props: CypherDrawerProps) {
     params: Record<string, unknown>
   }) {
     setOpen(true)
-    setQuery(entry.query)
-    setParams(
-      Object.fromEntries(
-        Object.entries(entry.params).map(([k, v]) => [k, String(v)]),
-      ),
+    const paramStrs = Object.fromEntries(
+      Object.entries(entry.params).map(([k, v]) => [k, String(v)]),
     )
+    queryRef.current = entry.query
+    paramsRef.current = paramStrs
+    setQuery(entry.query)
+    setParams(paramStrs)
   }
 
   function pushHistory(queryText: string, p: Record<string, unknown>) {
@@ -211,7 +227,7 @@ export function CypherDrawer(props: CypherDrawerProps) {
   }
 
   async function runCypher() {
-    const queryText = query.trim()
+    const queryText = queryRef.current.trim()
     if (!queryText || deps.getSvcState() !== 'ok') return
     setOpen(true)
     setRunning(true)
@@ -264,10 +280,20 @@ export function CypherDrawer(props: CypherDrawerProps) {
   const applyRef = useRef(applyEntry)
   applyRef.current = applyEntry
 
+  // query/view feed the deep-link hash — report changes to deepLink.ts
+  const linkRef = useRef({ query: '', view: 'graph' as ResultView })
+  linkRef.current = { query, view }
+  useEffect(() => {
+    setLinkQueryView(query, view)
+    scheduleWrite()
+  }, [query, view])
+
   useEffect(() => {
     props.apiRef.current = {
       applyEntry: (entry) => applyRef.current(entry),
       run: () => runRef.current(),
+      getLinkState: () => linkRef.current,
+      setResultView: (v) => setView(v),
     }
     return () => {
       props.apiRef.current = null
@@ -360,6 +386,7 @@ export function CypherDrawer(props: CypherDrawerProps) {
         placeholder="MATCH (n) RETURN n LIMIT 25"
         value={query}
         onChange={(e) => {
+          queryRef.current = e.target.value
           setQuery(e.target.value)
           // auto-grow with content up to the CSS max-height
           const el = e.target
