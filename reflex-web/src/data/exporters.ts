@@ -30,9 +30,7 @@ function csvField(s: string): string {
 
 export function resultsToCsv(r: CypherResponse): string {
   const head = r.columns.map(csvField).join(',')
-  const lines = r.rows.map((row) =>
-    row.map((cell) => csvField(cellText(cell))).join(','),
-  )
+  const lines = r.rows.map((row) => row.map((cell) => csvField(cellText(cell))).join(','))
   return [head, ...lines].join('\r\n')
 }
 
@@ -48,10 +46,7 @@ export function exportResultsJson(r: CypherResponse) {
 }
 
 export function exportResultsCsv(r: CypherResponse) {
-  downloadBlob(
-    `reflex-query-${stamp()}.csv`,
-    new Blob([resultsToCsv(r)], { type: 'text/csv' }),
-  )
+  downloadBlob(`reflex-query-${stamp()}.csv`, new Blob([resultsToCsv(r)], { type: 'text/csv' }))
   setDrawerNote(`exported ${r.rows.length} rows as CSV`)
 }
 
@@ -64,13 +59,9 @@ export async function snapshotPng(): Promise<void> {
     return
   }
   viewer.redraw()
-  await new Promise((r) =>
-    requestAnimationFrame(() => requestAnimationFrame(r)),
-  )
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
   try {
-    const blob = await new Promise<Blob | null>((res) =>
-      canvas.toBlob(res, 'image/png'),
-    )
+    const blob = await new Promise<Blob | null>((res) => canvas.toBlob(res, 'image/png'))
     if (!blob) throw new Error('toBlob returned null')
     downloadBlob(`reflex-snapshot-${stamp()}.png`, blob)
     setDrawerNote('snapshot exported as PNG')

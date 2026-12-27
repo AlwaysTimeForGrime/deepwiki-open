@@ -4,11 +4,7 @@
 
 import { createRoot } from 'react-dom/client'
 
-import {
-  ViewerPanel,
-  type ViewerPanelApi,
-  type ViewerPanelProps,
-} from './ViewerPanel.tsrx'
+import { ViewerPanel, type ViewerPanelApi, type ViewerPanelProps } from './ViewerPanel.tsrx'
 
 export function mountPanel(
   container: HTMLElement,

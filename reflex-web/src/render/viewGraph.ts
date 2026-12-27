@@ -12,12 +12,7 @@ import type {
 } from '@lodge-labs/gpu-graph'
 
 import { base, byIndex, deg, degK, islandX, meta, N, PAIR_REL } from '../data/graph'
-import {
-  adj,
-  edgeVisible,
-  metricValue,
-  nodeVisible,
-} from '../data/filters'
+import { adj, edgeVisible, metricValue, nodeVisible } from '../data/filters'
 import { filters, showHulls } from '../core/state'
 
 /* ---------------- per-relType edge colors ---------------- */
@@ -62,7 +57,7 @@ export function edgeStyle(
   // a hover/select spotlight still lights them via dimWindowScene
   const sn = byIndex.get(s)
   const tn = byIndex.get(t)
-  if (sn && tn && (sn.x >= islandX) !== (tn.x >= islandX)) {
+  if (sn && tn && sn.x >= islandX !== tn.x >= islandX) {
     return { tier: 2, color: [115, 125, 145, 15] }
   }
   const rt = PAIR_REL.get(`${s},${t}`) ?? PAIR_REL.get(`${t},${s}`)
@@ -138,9 +133,7 @@ export function buildViewGraph(): {
     lodRank[j] = base.lodRank[old]
     // authored radii get a degree modulation (0.65x leaf .. ~1.4x hub) unless
     // the user picked an explicit 'size by' metric — Bloom-style hierarchy
-    radii[j] = sizeStats
-      ? 4
-      : (base.radii?.[old] ?? 4) * (0.6 + 0.6 * Math.sqrt(deg[old]) * degK)
+    radii[j] = sizeStats ? 4 : (base.radii?.[old] ?? 4) * (0.6 + 0.6 * Math.sqrt(deg[old]) * degK)
     colors[4 * j] = base.colors?.[4 * old] ?? 140
     colors[4 * j + 1] = base.colors?.[4 * old + 1] ?? 140
     colors[4 * j + 2] = base.colors?.[4 * old + 2] ?? 160
@@ -180,11 +173,8 @@ export function buildViewGraph(): {
       // instead of collapsing to a flat default
       radii[j] =
         v === null
-          ? (base.radii?.[old] ?? 4) *
-            (0.6 + 0.6 * Math.sqrt(deg[old]) * degK)
-          : 3 +
-            24 *
-              ((v - sizeStats.min) / (sizeStats.max - sizeStats.min))
+          ? (base.radii?.[old] ?? 4) * (0.6 + 0.6 * Math.sqrt(deg[old]) * degK)
+          : 3 + 24 * ((v - sizeStats.min) / (sizeStats.max - sizeStats.min))
     }
   }
 
@@ -228,8 +218,7 @@ export function buildViewGraph(): {
     edges: new Uint32Array(edgePairs),
     labelAt:
       baseLabelAt && labelSet
-        ? (i: number) =>
-            labelSet.has(keptOld[i]) ? baseLabelAt(keptOld[i]) : null
+        ? (i: number) => (labelSet.has(keptOld[i]) ? baseLabelAt(keptOld[i]) : null)
         : undefined,
   }
   return { graph, keptOld }
@@ -241,24 +230,18 @@ export function buildViewGraph(): {
 function convexHull(pts: { x: number; y: number }[]): { x: number; y: number }[] {
   const p = [...pts].sort((a, b) => a.x - b.x || a.y - b.y)
   if (p.length < 3) return p
-  const cross = (o: typeof p[0], a: typeof p[0], b: typeof p[0]) =>
+  const cross = (o: (typeof p)[0], a: (typeof p)[0], b: (typeof p)[0]) =>
     (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x)
   const lower: typeof p = []
   for (const q of p) {
-    while (
-      lower.length >= 2 &&
-      cross(lower[lower.length - 2], lower[lower.length - 1], q) <= 0
-    )
+    while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], q) <= 0)
       lower.pop()
     lower.push(q)
   }
   const upper: typeof p = []
   for (let i = p.length - 1; i >= 0; i--) {
     const q = p[i]
-    while (
-      upper.length >= 2 &&
-      cross(upper[upper.length - 2], upper[upper.length - 1], q) <= 0
-    )
+    while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], q) <= 0)
       upper.pop()
     upper.push(q)
   }

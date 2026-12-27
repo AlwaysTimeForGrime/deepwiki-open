@@ -4,11 +4,7 @@
 
 import { createRoot } from 'react-dom/client'
 
-import {
-  CypherDrawer,
-  type CypherDrawerDeps,
-  type CypherDrawerProps,
-} from './CypherDrawer.tsrx'
+import { CypherDrawer, type CypherDrawerDeps, type CypherDrawerProps } from './CypherDrawer.tsrx'
 import type { CypherDrawerApi } from '../data/cypher'
 
 export function mountCypherDrawer(

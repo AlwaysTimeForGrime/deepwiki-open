@@ -3,13 +3,7 @@
  * graph; rebuildAdj maintains the filtered adjacency used by BFS/path
  * searches. Reads shared state + graph data; owns `adj` as a live binding. */
 
-import {
-  filters,
-  hubEdgesOnly,
-  isolateScene,
-  scene,
-  showShelf,
-} from '../core/state'
+import { filters, hubEdgesOnly, isolateScene, scene, showShelf } from '../core/state'
 import { byIndex, deg, HUB_DEG, islandX, meta } from './graph'
 import type { MetaEdge } from '../core/types'
 
@@ -20,20 +14,14 @@ export function metricValue(i: number, key: string): number | null {
 
 export function nodeVisible(i: number): boolean {
   if (scene.hidden.has(i)) return false
-  if (
-    isolateScene &&
-    scene.scene.size > 0 &&
-    !scene.scene.has(i) &&
-    !scene.pinned.has(i)
-  )
+  if (isolateScene && scene.scene.size > 0 && !scene.scene.has(i) && !scene.pinned.has(i))
     return false
   const n = byIndex.get(i)
   if (!n || !filters.groups.has(n.group)) return false
   if (!showShelf && n.x >= islandX) return false
   if (filters.metric && filters.range) {
     const v = metricValue(i, filters.metric)
-    if (v === null || v < filters.range[0] || v > filters.range[1])
-      return false
+    if (v === null || v < filters.range[0] || v > filters.range[1]) return false
   }
   return true
 }

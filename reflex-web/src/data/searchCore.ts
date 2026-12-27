@@ -30,8 +30,7 @@ export function searchNodes(q: string): MetaNode[] {
     if (!nodeVisible(Number(n.key))) return false
     if (p.group && n.group.toLowerCase() !== p.group) return false
     if (p.label && !n.label.toLowerCase().includes(p.label)) return false
-    if (p.path && !(n.path ?? '').toLowerCase().includes(p.path))
-      return false
+    if (p.path && !(n.path ?? '').toLowerCase().includes(p.path)) return false
     if (p.raw && !n.rawLabel.toLowerCase().includes(p.raw)) return false
     return p.text.every(
       (t) =>
@@ -56,11 +55,9 @@ export function searchSuggestions(q: string): string[] {
     const val = m[2].toLowerCase()
     const head = cur.slice(0, cur.length - m[2].length)
     if (key === 'group') {
-      for (const g of GROUPS)
-        if (g.toLowerCase().startsWith(val)) out.push(head + g)
+      for (const g of GROUPS) if (g.toLowerCase().startsWith(val)) out.push(head + g)
     } else {
-      const field =
-        key === 'path' ? 'path' : key === 'raw' ? 'rawLabel' : 'label'
+      const field = key === 'path' ? 'path' : key === 'raw' ? 'rawLabel' : 'label'
       const seen = new Set<string>()
       for (const n of meta.nodes) {
         const v = shorten(String(n[field] ?? ''))
@@ -77,8 +74,7 @@ export function searchSuggestions(q: string): string[] {
     for (const n of meta.nodes) {
       const label = shorten(n.label)
       if (
-        (n.label.toLowerCase().includes(cur) ||
-          n.rawLabel.toLowerCase().includes(cur)) &&
+        (n.label.toLowerCase().includes(cur) || n.rawLabel.toLowerCase().includes(cur)) &&
         !seen.has(label)
       ) {
         seen.add(label)

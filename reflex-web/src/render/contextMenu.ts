@@ -6,13 +6,7 @@
 import { viewer } from '../core/state'
 import { byIndex } from '../data/graph'
 import { nodeVisible } from '../data/filters'
-import {
-  expandNeighbors,
-  findLocalPathTo,
-  focusNode,
-  sceneAction,
-  selectPlain,
-} from './explore'
+import { expandNeighbors, findLocalPathTo, focusNode, sceneAction, selectPlain } from './explore'
 import { setDrawerNote, selected } from '../core/state'
 
 const container = document.getElementById('graph') as HTMLDivElement
@@ -142,8 +136,21 @@ function itemsFor(id: number): MenuItem[] {
         void expandNeighbors(2)
       },
     },
-    { label: 'Isolate', hint: 'highlight node + 1-hop', run: () => { selectPlain(id); sceneAction('isolate') } },
-    { label: 'Hide', run: () => { selectPlain(id); sceneAction('hide') } },
+    {
+      label: 'Isolate',
+      hint: 'highlight node + 1-hop',
+      run: () => {
+        selectPlain(id)
+        sceneAction('isolate')
+      },
+    },
+    {
+      label: 'Hide',
+      run: () => {
+        selectPlain(id)
+        sceneAction('hide')
+      },
+    },
     { label: 'Set as path start', run: () => selectPlain(id) },
     {
       label: 'Find path from start',

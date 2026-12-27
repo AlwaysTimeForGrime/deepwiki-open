@@ -22,10 +22,7 @@ export function nodeInfo(id: number, compact = false): string {
   const METRIC_SET = new Set(METRICS)
   const metrics = Object.entries(n)
     .filter(
-      ([k, v]) =>
-        typeof v === 'number' &&
-        !['x', 'y', 'size'].includes(k) &&
-        METRIC_SET.has(k),
+      ([k, v]) => typeof v === 'number' && !['x', 'y', 'size'].includes(k) && METRIC_SET.has(k),
     )
     .map(([k, v]) => {
       const num = v as number

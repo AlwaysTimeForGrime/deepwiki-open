@@ -63,9 +63,7 @@ export const DEFAULT_PHRASES: Phrase[] = [
   {
     id: 'census',
     label: 'Label census',
-    query:
-      'MATCH (n) UNWIND labels(n) AS l RETURN l, count(*) AS nodes ' +
-      'ORDER BY nodes DESC',
+    query: 'MATCH (n) UNWIND labels(n) AS l RETURN l, count(*) AS nodes ' + 'ORDER BY nodes DESC',
   },
   {
     id: 'importers',
@@ -91,14 +89,12 @@ export const PRESET_QUERIES: PresetQuery[] = [
   {
     id: 'top-functions',
     label: 'Top functions by pagerank',
-    query:
-      'MATCH (f:Function) RETURN f ORDER BY f.pagerank DESC LIMIT 50',
+    query: 'MATCH (f:Function) RETURN f ORDER BY f.pagerank DESC LIMIT 50',
   },
   {
     id: 'top-classes',
     label: 'Top classes by pagerank',
-    query:
-      'MATCH (c:Class) RETURN c ORDER BY c.pagerank DESC LIMIT 50',
+    query: 'MATCH (c:Class) RETURN c ORDER BY c.pagerank DESC LIMIT 50',
   },
   {
     id: 'call-graph',
@@ -123,8 +119,7 @@ export const PRESET_QUERIES: PresetQuery[] = [
   {
     id: 'external-calls',
     label: 'External calls',
-    query:
-      'MATCH (f)-[:CALLS_EXTERNAL]->(e:ExternalFunction) RETURN f, e LIMIT 100',
+    query: 'MATCH (f)-[:CALLS_EXTERNAL]->(e:ExternalFunction) RETURN f, e LIMIT 100',
   },
   {
     id: 'exceptions',
@@ -134,8 +129,7 @@ export const PRESET_QUERIES: PresetQuery[] = [
   {
     id: 'repo-files',
     label: 'Repository file tree',
-    query:
-      'MATCH (r:Repository)-[:CONTAINS]->(f:File) RETURN r, f LIMIT 100',
+    query: 'MATCH (r:Repository)-[:CONTAINS]->(f:File) RETURN r, f LIMIT 100',
   },
   {
     id: 'files',
@@ -155,10 +149,7 @@ export const PRESET_QUERIES: PresetQuery[] = [
 ]
 
 export function loadPhrases(): Phrase[] {
-  return (
-    lsGetMigrated<Phrase[] | null>(LS.phrases, LS_LEGACY.phrases, null) ??
-    DEFAULT_PHRASES
-  )
+  return lsGetMigrated<Phrase[] | null>(LS.phrases, LS_LEGACY.phrases, null) ?? DEFAULT_PHRASES
 }
 
 export function savePhrases(phrases: Phrase[]) {
@@ -166,11 +157,7 @@ export function savePhrases(phrases: Phrase[]) {
 }
 
 export function loadPerspectives(): Perspective[] {
-  return lsGetMigrated<Perspective[]>(
-    LS.perspectives,
-    LS_LEGACY.perspectives,
-    [],
-  )
+  return lsGetMigrated<Perspective[]>(LS.perspectives, LS_LEGACY.perspectives, [])
 }
 
 export function savePerspectives(perspectives: Perspective[]) {

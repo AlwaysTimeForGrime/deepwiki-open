@@ -80,10 +80,7 @@ export function initMinimap() {
   })
   mm.addEventListener('pointermove', (e) => {
     if (!gesture || !viewer) return
-    if (
-      !gesture.moved &&
-      Math.abs(e.offsetX - gesture.sx) + Math.abs(e.offsetY - gesture.sy) > 3
-    )
+    if (!gesture.moved && Math.abs(e.offsetX - gesture.sx) + Math.abs(e.offsetY - gesture.sy) > 3)
       gesture.moved = true
     if (!gesture.moved) return
     const w = m2w(e.offsetX, e.offsetY)
@@ -119,12 +116,7 @@ export function initMinimap() {
     const c = w2m(v.x, v.y)
     mmCtx.strokeStyle = 'rgba(140,170,255,0.9)'
     mmCtx.lineWidth = 1
-    mmCtx.strokeRect(
-      c.x - hw * mmScale,
-      c.y - hh * mmScale,
-      hw * 2 * mmScale,
-      hh * 2 * mmScale,
-    )
+    mmCtx.strokeRect(c.x - hw * mmScale, c.y - hh * mmScale, hw * 2 * mmScale, hh * 2 * mmScale)
   }
   const mmLoop = () => {
     drawMinimap()

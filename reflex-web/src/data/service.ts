@@ -80,8 +80,7 @@ export function createQueryService(deps: ServiceDeps): QueryServiceClient {
       })
       if (!r.ok) throw new Error(`HTTP ${r.status}`)
       const health = (await r.json()) as { artifactId?: string }
-      if (health.artifactId !== deps.artifactId())
-        throw new Error('snapshot artifact mismatch')
+      if (health.artifactId !== deps.artifactId()) throw new Error('snapshot artifact mismatch')
       setState('ok')
     } catch (e) {
       setState('down', describeErr(e))
@@ -99,22 +98,15 @@ export function createQueryService(deps: ServiceDeps): QueryServiceClient {
     return (await r.json()) as T
   }
 
-  async function post<T>(
-    path: string,
-    body: object,
-    timeoutMs = 12000,
-  ): Promise<T> {
+  async function post<T>(path: string, body: object, timeoutMs = 12000): Promise<T> {
     const artifactId = deps.artifactId()
     if (!artifactId) throw new Error('missing snapshot artifact ID')
-    const r = await fetch(
-      `${SVC}${path}?artifact=${encodeURIComponent(artifactId)}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-        signal: AbortSignal.timeout(timeoutMs),
-      },
-    )
+    const r = await fetch(`${SVC}${path}?artifact=${encodeURIComponent(artifactId)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(timeoutMs),
+    })
     if (!r.ok) {
       const j = (await r.json().catch(() => ({}))) as {
         error?: string
@@ -126,12 +118,7 @@ export function createQueryService(deps: ServiceDeps): QueryServiceClient {
   }
 
   function fail(e: unknown) {
-    if (
-      e instanceof ServiceStatusError &&
-      e.status !== 409 &&
-      e.status < 500
-    )
-      return
+    if (e instanceof ServiceStatusError && e.status !== 409 && e.status < 500) return
     if (svcState !== 'ok') return
     svcState = 'down'
     svcErr =

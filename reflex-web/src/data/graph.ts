@@ -5,11 +5,7 @@
 import { decodeGraph, type StaticGraph } from '@lodge-labs/gpu-graph'
 
 import { loadSnapshot } from './snapshotCache'
-import {
-  DEFAULT_HIDDEN_GROUPS,
-  DEFAULT_HIDDEN_RELS,
-  setFilterState,
-} from '../core/state'
+import { DEFAULT_HIDDEN_GROUPS, DEFAULT_HIDDEN_RELS, setFilterState } from '../core/state'
 import type { GraphFile, MetaNode } from '../core/types'
 
 export let base: StaticGraph
@@ -57,8 +53,7 @@ export function matchesBinaryGraph(): boolean {
     ) &&
     meta.edges.every(
       (edge, i) =>
-        base.edges[2 * i] === Number(edge.source) &&
-        base.edges[2 * i + 1] === Number(edge.target),
+        base.edges[2 * i] === Number(edge.source) && base.edges[2 * i + 1] === Number(edge.target),
     )
   )
 }
@@ -115,9 +110,7 @@ export async function loadGraph(): Promise<void> {
   }
 
   {
-    const paths = meta.nodes
-      .map((n) => n.path)
-      .filter((p): p is string => !!p)
+    const paths = meta.nodes.map((n) => n.path).filter((p): p is string => !!p)
     if (paths.length) {
       let root = paths[0].slice(0, paths[0].lastIndexOf('/') + 1)
       for (const p of paths) {

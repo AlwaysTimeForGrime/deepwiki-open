@@ -23,24 +23,29 @@ const CONTEXT =
   'saturated node colors, depth-encoded rims/saturation, and hover focus-dimming. ' +
   'Answer in 2-3 sentences, concrete mechanism only, no caveats. ';
 
-(async () => {
+void (async () => {
   for (let i = 0; i < ANGLES.length; i++) {
     const res = await fetch('https://api.openai.com/v1/chat/completions', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'Authorization': `Bearer ${process.env.OPENAI_API_KEY}`,
+        Authorization: `Bearer ${process.env.OPENAI_API_KEY}`,
       },
       body: JSON.stringify({
         model,
         max_completion_tokens: 4000,
-        messages: [{
-          role: 'user',
-          content: [
-            { type: 'text', text: CONTEXT + ANGLES[i] },
-            { type: 'image_url', image_url: { url: `data:${mime};base64,${data.toString('base64')}` } },
-          ],
-        }],
+        messages: [
+          {
+            role: 'user',
+            content: [
+              { type: 'text', text: CONTEXT + ANGLES[i] },
+              {
+                type: 'image_url',
+                image_url: { url: `data:${mime};base64,${data.toString('base64')}` },
+              },
+            ],
+          },
+        ],
       }),
     });
     const j = await res.json();

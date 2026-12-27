@@ -31,7 +31,14 @@ import {
 import { byIndex, GRAPH_BOUNDS, meta, nodeKeyToIndex } from '../data/graph'
 import { debugInfo } from '../core/debugInfo'
 import { adj, bfs, metricValue, rebuildAdj } from '../data/filters'
-import { buildViewGraph, edgeStyle, hullBorders, hullFills, hullPoints, rebuildHulls } from './viewGraph'
+import {
+  buildViewGraph,
+  edgeStyle,
+  hullBorders,
+  hullFills,
+  hullPoints,
+  rebuildHulls,
+} from './viewGraph'
 
 const container = document.getElementById('graph') as HTMLDivElement
 
@@ -68,10 +75,7 @@ export function sceneEdgesFrom(edgeKeys: { s: string; t: string; type: string }[
     if (seen.has(k)) continue
     seen.add(k)
     sceneEdgePaths.push({
-      points: [
-        [na.x, na.y] as const,
-        [nb.x, nb.y] as const,
-      ],
+      points: [[na.x, na.y] as const, [nb.x, nb.y] as const],
       color: [120, 200, 255, 170],
       widthPx: 1,
     })
@@ -148,9 +152,7 @@ export function pushOverlay() {
     }
   }
   const underlay =
-    hullFills.length || hullBorders.length
-      ? { fills: hullFills, paths: hullBorders }
-      : undefined
+    hullFills.length || hullBorders.length ? { fills: hullFills, paths: hullBorders } : undefined
 
   if (cohort.size > 0) {
     // Reveal relationships: every edge with both ends in the cohort.
@@ -163,10 +165,7 @@ export function pushOverlay() {
       const a = byIndex.get(s)!
       const b = byIndex.get(t)!
       paths.push({
-        points: [
-          [a.x, a.y] as const,
-          [b.x, b.y] as const,
-        ],
+        points: [[a.x, a.y] as const, [b.x, b.y] as const],
         color: [110, 240, 190, 230],
         widthPx: 1.5,
       })
@@ -247,10 +246,7 @@ export function pushOverlay() {
         const b = byIndex.get(t)
         if (!a || !b) continue
         paths.push({
-          points: [
-            [a.x, a.y] as const,
-            [b.x, b.y] as const,
-          ],
+          points: [[a.x, a.y] as const, [b.x, b.y] as const],
           color: [120, 200, 255, 150],
           widthPx: 1,
         })

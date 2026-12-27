@@ -1,6 +1,9 @@
 /** Convert a complete service path without inventing edges across missing hops. */
 export function resolveServicePath(
-  path: readonly string[], index: ReadonlyMap<string, number>, start: number, end: number,
+  path: readonly string[],
+  index: ReadonlyMap<string, number>,
+  start: number,
+  end: number,
 ): number[] | null {
   const dense: number[] = []
   for (const key of path) {

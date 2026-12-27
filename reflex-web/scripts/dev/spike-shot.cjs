@@ -9,11 +9,12 @@ const doReload = process.argv[3] !== 'noreload';
 const ws = new WebSocket(WS);
 let id = 0;
 const pending = new Map();
-const send = (method, params = {}) => new Promise((res, rej) => {
-  const mid = ++id;
-  pending.set(mid, { res, rej });
-  ws.send(JSON.stringify({ id: mid, method, params }));
-});
+const send = (method, params = {}) =>
+  new Promise((res, rej) => {
+    const mid = ++id;
+    pending.set(mid, { res, rej });
+    ws.send(JSON.stringify({ id: mid, method, params }));
+  });
 ws.onmessage = (ev) => {
   const msg = JSON.parse(ev.data);
   if (msg.id && pending.has(msg.id)) {
@@ -22,7 +23,7 @@ ws.onmessage = (ev) => {
     msg.error ? rej(new Error(JSON.stringify(msg.error))) : res(msg.result);
   }
 };
-const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 ws.onopen = async () => {
   try {
     await send('Page.enable');
@@ -48,9 +49,17 @@ ws.onopen = async () => {
     fs.mkdirSync(path.dirname(out), { recursive: true });
     fs.writeFileSync(out, Buffer.from(shot.data, 'base64'));
     console.log('saved', out, fs.statSync(out).size, 'bytes');
-  } catch (e) { console.error('ERR', e.message); }
+  } catch (e) {
+    console.error('ERR', e.message);
+  }
   ws.close();
   process.exit(0);
 };
-ws.onerror = (e) => { console.error('WS error', e.message || e); process.exit(1); };
-setTimeout(() => { console.error('timeout'); process.exit(1); }, 120000);
+ws.onerror = (e) => {
+  console.error('WS error', e.message || e);
+  process.exit(1);
+};
+setTimeout(() => {
+  console.error('timeout');
+  process.exit(1);
+}, 120000);

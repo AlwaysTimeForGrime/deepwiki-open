@@ -45,8 +45,7 @@ export function schemaSnapshot(): SchemaSnapshot {
   if (cached) return cached
 
   const relCounts = new Map<string, number>()
-  for (const e of meta.edges)
-    relCounts.set(e.relType, (relCounts.get(e.relType) ?? 0) + 1)
+  for (const e of meta.edges) relCounts.set(e.relType, (relCounts.get(e.relType) ?? 0) + 1)
   const rels = RELTYPES.map((name) => ({
     name,
     count: relCounts.get(name) ?? 0,
@@ -61,12 +60,7 @@ export function schemaSnapshot(): SchemaSnapshot {
     for (const k of Object.keys(n)) {
       if (FIXED_KEYS.has(k)) continue
       const v = n[k]
-      if (
-        typeof v !== 'number' &&
-        typeof v !== 'string' &&
-        typeof v !== 'boolean'
-      )
-        continue
+      if (typeof v !== 'number' && typeof v !== 'string' && typeof v !== 'boolean') continue
       m.set(k, (m.get(k) ?? 0) + 1)
       allFreq.set(k, (allFreq.get(k) ?? 0) + 1)
     }

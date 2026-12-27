@@ -45,9 +45,7 @@ for (let i = 0; i < edges.length; i++) {
 }
 
 // lodRank: 0 = most important. Rank by descending degree (ties by index).
-const order = Array.from({ length: n }, (_, i) => i).sort(
-  (a, b) => degree[b] - degree[a] || a - b,
-)
+const order = Array.from({ length: n }, (_, i) => i).sort((a, b) => degree[b] - degree[a] || a - b)
 const lodRank = new Uint32Array(n)
 for (let rank = 0; rank < n; rank++) lodRank[order[rank]] = rank
 

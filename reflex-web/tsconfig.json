@@ -11,9 +11,7 @@
   "contentMappers": [
     {
       "package": "@tsrx/content-mapper",
-      "extensions": [
-        ".tsrx"
-      ]
+      "extensions": [".tsrx"]
     }
   ]
 }

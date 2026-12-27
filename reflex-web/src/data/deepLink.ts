@@ -9,12 +9,7 @@
 
 import type { ResultView } from './cypher'
 import { GROUPS, RELTYPES, artifactId } from './graph'
-import {
-  getSnapshot,
-  scene,
-  setDisplay,
-  setFilterState,
-} from '../core/state'
+import { getSnapshot, scene, setDisplay, setFilterState } from '../core/state'
 
 export interface LinkState {
   v?: 1
@@ -52,9 +47,7 @@ export function encodeLink(s: LinkState): string {
 export function decodeLink(hash: string): LinkState | null {
   if (!hash.startsWith(PREFIX)) return null
   try {
-    const s = JSON.parse(
-      decodeURIComponent(hash.slice(PREFIX.length)),
-    ) as LinkState
+    const s = JSON.parse(decodeURIComponent(hash.slice(PREFIX.length))) as LinkState
     return s && typeof s === 'object' ? s : null
   } catch {
     return null
@@ -101,12 +94,9 @@ export function writeNow() {
   }
   if (lastQuery) s.q = lastQuery
   if (lastView) s.vw = lastView
-  if (scene.scene.size > 0 && scene.scene.size <= SCENE_CAP)
-    s.sc = [...scene.scene]
-  if (scene.hidden.size > 0 && scene.hidden.size <= SCENE_CAP)
-    s.hd = [...scene.hidden]
-  if (scene.pinned.size > 0 && scene.pinned.size <= SCENE_CAP)
-    s.pn = [...scene.pinned]
+  if (scene.scene.size > 0 && scene.scene.size <= SCENE_CAP) s.sc = [...scene.scene]
+  if (scene.hidden.size > 0 && scene.hidden.size <= SCENE_CAP) s.hd = [...scene.hidden]
+  if (scene.pinned.size > 0 && scene.pinned.size <= SCENE_CAP) s.pn = [...scene.pinned]
   const hash = encodeLink(s)
   if (location.hash !== hash) history.replaceState(null, '', hash)
 }
@@ -123,20 +113,14 @@ export function applyLink(link: LinkState): {
   if (f) {
     // 'in' checks matter: null is a real value (authored colors, no range)
     setFilterState({
-      groups: f.g
-        ? new Set(f.g.filter((g) => GROUPS.includes(g)))
-        : undefined,
-      relTypes: f.r
-        ? new Set(f.r.filter((r) => RELTYPES.includes(r)))
-        : undefined,
+      groups: f.g ? new Set(f.g.filter((g) => GROUPS.includes(g))) : undefined,
+      relTypes: f.r ? new Set(f.r.filter((r) => RELTYPES.includes(r))) : undefined,
       colorBy: 'cb' in f ? f.cb : undefined,
       sizeBy: 'sb' in f ? f.sb : undefined,
       metric: 'mt' in f ? f.mt : undefined,
       range:
         'rg' in f
-          ? f.rg &&
-            f.rg.length === 2 &&
-            f.rg.every((n) => Number.isFinite(n))
+          ? f.rg && f.rg.length === 2 && f.rg.every((n) => Number.isFinite(n))
             ? ([f.rg[0], f.rg[1]] as [number, number])
             : null
           : undefined,

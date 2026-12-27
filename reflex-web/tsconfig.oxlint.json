@@ -1,0 +1,39 @@
+{
+  "compilerOptions": {
+    "target": "es2026",
+    "lib": [
+      "ES2026",
+      "DOM"
+    ],
+    "module": "esnext",
+    "types": [
+      "vite/client",
+      "@webgpu/types",
+      "node"
+    ],
+    "allowArbitraryExtensions": true,
+    "skipLibCheck": true,
+    "moduleResolution": "bundler",
+    "paths": {
+      "@lodge-labs/gpu-graph": [
+        "./vendor/gpu-graph/dist/src/index.d.ts"
+      ],
+      "@lodge-labs/gpu-graph/layout": [
+        "./vendor/gpu-graph/dist/src/layout/index.d.ts"
+      ],
+      "@lodge-labs/gpu-graph/node": [
+        "./vendor/gpu-graph/dist/src/node.d.ts"
+      ]
+    },
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "moduleDetection": "force",
+    "noEmit": true,
+    "jsx": "react-jsx"
+  },
+  "include": [
+    "src",
+    "scripts",
+    "vite.config.ts"
+  ]
+}

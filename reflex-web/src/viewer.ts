@@ -13,12 +13,7 @@ import {
   nodeKeyToIndex,
 } from './data/graph'
 import { nodeVisible } from './data/filters'
-import {
-  createQueryService,
-  describeErr,
-  ServiceQueryError,
-  svcState,
-} from './data/service'
+import { createQueryService, describeErr, ServiceQueryError, svcState } from './data/service'
 import {
   clearAllTransient,
   expandNeighbors,
@@ -33,30 +28,15 @@ import {
   spotlightIds,
   toggleCohortMany,
 } from './render/explore'
-import {
-  applyView,
-  initRenderer,
-  pushOverlay,
-  rebuild,
-  sceneEdgesFrom,
-} from './render/renderer'
+import { applyView, initRenderer, pushOverlay, rebuild, sceneEdgesFrom } from './render/renderer'
 import { initMinimap } from './render/minimap'
 import { mountCypherDrawer } from './ui/cypherDrawerMount'
-import {
-  mountCmdPalette,
-  mountHelpModal,
-  mountNodeInfo,
-  mountSearchBar,
-} from './ui/islandMounts'
+import { mountCmdPalette, mountHelpModal, mountNodeInfo, mountSearchBar } from './ui/islandMounts'
 import { initContextMenu } from './render/contextMenu'
 import { loadPrefs, savePrefs } from './core/prefs'
 import { mountPanel } from './ui/panelMount'
 import type { CypherDrawerApi } from './data/cypher'
-import {
-  applyLink,
-  decodeLink,
-  scheduleWrite,
-} from './data/deepLink'
+import { applyLink, decodeLink, scheduleWrite } from './data/deepLink'
 import type { ViewerPanelApi } from './ui/ViewerPanel.tsrx'
 import { debugInfo } from './core/debugInfo'
 import { scene, subscribe, viewer } from './core/state'
@@ -70,10 +50,8 @@ debugInfo.totalEdges = base.edgeCount
 const svc = createQueryService({
   artifactId: () => artifactId,
   graphReady: () => {
-    if (!artifactId || nodeKeyToIndex.size !== N)
-      return 're-export this graph for the service'
-    if (!matchesBinaryGraph())
-      return 'regenerate graph.ggraph from graph.json'
+    if (!artifactId || nodeKeyToIndex.size !== N) return 're-export this graph for the service'
+    if (!matchesBinaryGraph()) return 'regenerate graph.ggraph from graph.json'
     return null
   },
   onFail: () => onServiceDown(),
@@ -116,8 +94,7 @@ const { apiRef: drawerApiRef } = mountCypherDrawer(
 const drawerApi: CypherDrawerApi = {
   applyEntry: (entry) => drawerApiRef.current?.applyEntry(entry),
   run: () => drawerApiRef.current?.run() ?? Promise.resolve(),
-  getLinkState: () =>
-    drawerApiRef.current?.getLinkState() ?? { query: '', view: 'graph' },
+  getLinkState: () => drawerApiRef.current?.getLinkState() ?? { query: '', view: 'graph' },
   setResultView: (v) => drawerApiRef.current?.setResultView(v),
   insertCypher: (t) => drawerApiRef.current?.insertCypher(t),
 }
@@ -201,8 +178,7 @@ if (link && (!link.a || link.a === artifactId)) {
     if (!query) return
     drawerApi.applyEntry({ query, params: {} })
     // auto-run once the service is reachable (probe is async)
-    for (let i = 0; i < 40 && svcState !== 'ok'; i++)
-      await new Promise((r) => setTimeout(r, 250))
+    for (let i = 0; i < 40 && svcState !== 'ok'; i++) await new Promise((r) => setTimeout(r, 250))
     if (svcState === 'ok') await drawerApi.run()
   })()
 }
@@ -241,8 +217,7 @@ window.setInterval(() => {
   if (fc === undefined) return
   const now = performance.now()
   fpsSamples.push({ t: now, fc })
-  while (fpsSamples.length > 2 && now - fpsSamples[0].t > 1500)
-    fpsSamples.shift()
+  while (fpsSamples.length > 2 && now - fpsSamples[0].t > 1500) fpsSamples.shift()
   const a = fpsSamples[0]
   const b = fpsSamples[fpsSamples.length - 1]
   debugInfo.fps = b.t > a.t ? ((b.fc - a.fc) / (b.t - a.t)) * 1000 : 0

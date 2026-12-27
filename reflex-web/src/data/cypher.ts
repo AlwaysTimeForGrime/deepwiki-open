@@ -77,8 +77,7 @@ export function cypherContext(
 ): AcContext | null {
   const before = query.slice(0, pos)
   const lower = (s: string) => s.toLowerCase()
-  const matchPrefix = (name: string, partial: string) =>
-    lower(name).startsWith(lower(partial))
+  const matchPrefix = (name: string, partial: string) => lower(name).startsWith(lower(partial))
 
   // relationship type: [ : partial  — checked first, it also ends in ':'
   const relBare = /\[\s*:\s*$/.test(before)
@@ -100,12 +99,9 @@ export function cypherContext(
   if (propM) {
     const vari = propM[1]
     const partial = propM[2] ?? ''
-    const lm = new RegExp(`\\b${escapeRe(vari)}\\s*:\\s*([A-Za-z_]\\w*)`).exec(
-      query,
-    )
+    const lm = new RegExp(`\\b${escapeRe(vari)}\\s*:\\s*([A-Za-z_]\\w*)`).exec(query)
     const label = lm?.[1]
-    const pool =
-      schema.labels.find((l) => l.name === label)?.props ?? schema.allProps
+    const pool = schema.labels.find((l) => l.name === label)?.props ?? schema.allProps
     return {
       start: pos - partial.length,
       end: pos,
@@ -164,13 +160,8 @@ export const LS_LEGACY = {
 } as const
 
 /** nodeKeys → canvas indices, dropping keys absent from this graph. */
-export function nodeIdsForKeys(
-  keys: string[],
-  nodeKeyToIndex: Map<string, number>,
-): number[] {
-  return keys
-    .map((k) => nodeKeyToIndex.get(k))
-    .filter((i): i is number => i !== undefined)
+export function nodeIdsForKeys(keys: string[], nodeKeyToIndex: Map<string, number>): number[] {
+  return keys.map((k) => nodeKeyToIndex.get(k)).filter((i): i is number => i !== undefined)
 }
 
 // every nodeKey a result cell references — mirrors SnapshotCypher._cell:
@@ -184,9 +175,7 @@ export function cellNodeKeys(v: unknown): string[] {
   if (typeof o.edge === 'string') return [String(o.s), String(o.t)]
   if (o.path && typeof o.path === 'object') {
     const p = o.path as { nodes?: unknown[]; relationships?: unknown[] }
-    return [...(p.nodes ?? []), ...(p.relationships ?? [])].flatMap(
-      cellNodeKeys,
-    )
+    return [...(p.nodes ?? []), ...(p.relationships ?? [])].flatMap(cellNodeKeys)
   }
   return Object.values(o).flatMap(cellNodeKeys)
 }

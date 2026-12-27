@@ -16,7 +16,9 @@
     "browsers:launch": "browsers launch chrome@canary --path %USERPROFILE%/.cache/puppeteer",
     "browsers:dev": "browsers launch chrome@canary --path %USERPROFILE%/.cache/puppeteer --detached -- --auto-open-devtools-for-tabs --remote-debugging-port=9222 --user-data-dir=%USERPROFILE%/.cache/chrome-devtools-mcp/chrome-profile http://localhost:5199",
     "browsers:dev:nosandbox": "browsers launch chrome@canary --path %USERPROFILE%/.cache/puppeteer --detached -- --disable-gpu-sandbox --remote-debugging-port=9223 --user-data-dir=%TEMP%/chrome-nosandbox-profile --disable-backgrounding-occluded-windows --disable-renderer-backgrounding --disable-background-timer-throttling http://localhost:5199",
-    "lint": "oxlint",
+    "lint": "oxlint --type-aware --tsconfig tsconfig.oxlint.json",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
     "preview": "vite preview"
   },
   "dependencies": {
@@ -37,8 +39,11 @@
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
+    "@webgpu/types": "^0.1.74",
     "concurrently": "^10.1.0",
-    "oxlint": "^1.98.0",
+    "oxlint": "^1.99.0",
+    "oxlint-tsgolint": "^7.1.2000",
+    "prettier": "^3.10.3",
     "selenium-webdriver": "^4.55.0",
     "typescript": "~7.1.2",
     "vite": "^8.4.5",

@@ -69,8 +69,7 @@ function request<T>(
   )
 }
 
-const idbGet = <T>(key: string) =>
-  request('readonly', (s) => s.get(key)) as Promise<T | undefined>
+const idbGet = <T>(key: string) => request('readonly', (s) => s.get(key)) as Promise<T | undefined>
 const idbPut = (key: string, value: unknown) =>
   request('readwrite', (s) => s.put(value, key)).then(() => undefined)
 const idbClear = () => request('readwrite', (s) => s.clear()).then(() => undefined)
@@ -91,16 +90,12 @@ async function headValidators(): Promise<{
   }
 }
 
-function matches(
-  cached: CachedSnapshot,
-  head: { etag?: string; lastModified?: string },
-): boolean {
+function matches(cached: CachedSnapshot, head: { etag?: string; lastModified?: string }): boolean {
   // require at least one validator on both sides — no way to prove
   // freshness means take the network path
   if (!head.etag && !head.lastModified) return false
   if (head.etag && cached.etag !== head.etag) return false
-  if (head.lastModified && cached.lastModified !== head.lastModified)
-    return false
+  if (head.lastModified && cached.lastModified !== head.lastModified) return false
   return true
 }
 

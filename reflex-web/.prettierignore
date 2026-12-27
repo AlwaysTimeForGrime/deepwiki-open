@@ -1,0 +1,12 @@
+node_modules
+dist
+vendor
+shots
+profile-data
+chrome
+public/graph*.json
+public/snapshots.json
+package-lock.json
+# .tsrx is a custom format — no prettier/eslint parser exists for it;
+# typecheck (tsrx-tsc) covers these files
+**/*.tsrx

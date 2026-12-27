@@ -5,11 +5,7 @@
  * Panel sync callbacks are injected lazily (panel.ts imports this
  * module for sceneAction/expandNeighbors — no import cycle). */
 
-import type {
-  GpuGraphNodeEvent,
-  OverlayPath,
-  OverlayPoint,
-} from '@lodge-labs/gpu-graph'
+import type { GpuGraphNodeEvent, OverlayPath, OverlayPoint } from '@lodge-labs/gpu-graph'
 
 import { resolveServicePath } from '../data/query-identity'
 import { nodeIdsForKeys } from '../data/cypher'
@@ -116,13 +112,10 @@ export function showTip(node: GpuGraphNodeEvent | null) {
   // keep the tip strictly above the cypher drawer's top edge so it can
   // never slide behind the bottom bar; closed drawer ≈ old 48px offset
   const cyTop = cyEl?.getBoundingClientRect().top ?? 0
-  tip.style.bottom =
-    cyTop > 0 ? `${Math.max(48, window.innerHeight - cyTop + 8)}px` : ''
+  tip.style.bottom = cyTop > 0 ? `${Math.max(48, window.innerHeight - cyTop + 8)}px` : ''
   // inspector open → it already shows full metrics; keep the hover card
   // to identity (head) + location only
-  tip.textContent = infoEl?.classList.contains('on')
-    ? nodeTip(node.id)
-    : nodeInfo(node.id)
+  tip.textContent = infoEl?.classList.contains('on') ? nodeTip(node.id) : nodeInfo(node.id)
   tip.style.display = 'block'
   // Bloom-style peek: after a short settle, dim everything outside the
   // hovered node's 1-hop neighborhood. Selection/cohort/path state wins —
@@ -185,9 +178,7 @@ export async function fetchPath(a: number, b: number) {
   } catch (e) {
     deps.svc.fail(e)
     if (gen === pathGen) {
-      setSvcPath(
-        e instanceof ServiceStatusError && e.status === 404 ? null : undefined,
-      )
+      setSvcPath(e instanceof ServiceStatusError && e.status === 404 ? null : undefined)
     }
   }
   if (gen === pathGen) {
@@ -299,17 +290,12 @@ export async function expandNeighbors(depth = 1) {
   // cohort expansion: one POST /expand over all member nodeKeys under a
   // single server-side budget; results merge into the scene (add mode)
   if (cohort.size > 0) {
-    const keys = [...cohort]
-      .map((id) => byIndex.get(id)?.nodeKey)
-      .filter((k): k is string => !!k)
+    const keys = [...cohort].map((id) => byIndex.get(id)?.nodeKey).filter((k): k is string => !!k)
     if (!keys.length) return
     const gen = ++expansionGen
     // /expand takes ≤50 sources and requires limit ≥ source count — chunk
     // large cohorts and merge the batches under one expansion generation
-    const types =
-      filters.relTypes.size < RELTYPES.length
-        ? [...filters.relTypes]
-        : undefined
+    const types = filters.relTypes.size < RELTYPES.length ? [...filters.relTypes] : undefined
     const allNodes = new Set<string>()
     const allEdges: { s: string; t: string; type: string }[] = []
     try {
@@ -340,23 +326,13 @@ export async function expandNeighbors(depth = 1) {
       scene.mode = mode
       pushOverlay()
       viewer?.setSpotlight(spotlightIds())
-      setDrawerNote(
-        `expanded ${allNodes.size} nodes · ${allEdges.length} edges`,
-      )
+      setDrawerNote(`expanded ${allNodes.size} nodes · ${allEdges.length} edges`)
     } catch (e) {
       if (gen === expansionGen) {
-        if (
-          !(
-            e instanceof ServiceQueryError &&
-            e.status < 500 &&
-            e.status !== 409
-          )
-        )
+        if (!(e instanceof ServiceQueryError && e.status < 500 && e.status !== 409))
           deps.svc.fail(e)
         setDrawerNote(
-          e instanceof ServiceQueryError
-            ? `${e.code ?? 'error'}: ${e.message}`
-            : describeErr(e),
+          e instanceof ServiceQueryError ? `${e.code ?? 'error'}: ${e.message}` : describeErr(e),
         )
       }
     }
@@ -376,8 +352,7 @@ export async function expandNeighbors(depth = 1) {
   }
   try {
     const payload = await deps.svc.get<ExpansionPayload>('/neighbors', params)
-    if (gen !== expansionGen || svcState !== 'ok' || payload.center !== center)
-      return
+    if (gen !== expansionGen || svcState !== 'ok' || payload.center !== center) return
     const nodes = new Map<string, ExpandedNode>()
     const points: OverlayPoint[] = []
     let filterHidden = 0
@@ -419,9 +394,7 @@ export async function expandNeighbors(depth = 1) {
     const shown = Math.max(0, nodes.size - 1) // minus the center node
     setDrawerNote(
       `expanded ${shown} neighbor${shown === 1 ? '' : 's'}` +
-        (filterHidden
-          ? ` · ${filterHidden} hidden by filters`
-          : ''),
+        (filterHidden ? ` · ${filterHidden} hidden by filters` : ''),
     )
   } catch (error) {
     if (gen === expansionGen) deps.svc.fail(error)
@@ -570,9 +543,7 @@ export function sceneAction(kind: string) {
     scene.apply(ids)
     pushOverlay()
     viewer?.setSpotlight(spotlightIds())
-    setDrawerNote(
-      `isolated ${ids.length} node${ids.length === 1 ? '' : 's'}`,
-    )
+    setDrawerNote(`isolated ${ids.length} node${ids.length === 1 ? '' : 's'}`)
     return
   } else {
     return

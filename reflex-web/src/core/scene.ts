@@ -5,13 +5,7 @@
  * nodes are in the scene, highlighted, pinned, or hidden.
  */
 
-export type SceneMode =
-  | 'replace'
-  | 'add'
-  | 'intersect'
-  | 'subtract'
-  | 'highlight'
-  | 'off'
+export type SceneMode = 'replace' | 'add' | 'intersect' | 'subtract' | 'highlight' | 'off'
 
 export const SCENE_MODES: readonly SceneMode[] = [
   'replace',
@@ -68,8 +62,7 @@ export class SceneStore {
         break
       }
       case 'subtract':
-        for (const id of usable)
-          if (!this.pinned.has(id)) this.scene.delete(id)
+        for (const id of usable) if (!this.pinned.has(id)) this.scene.delete(id)
         break
       case 'highlight':
         // scene untouched — only the spotlight moves

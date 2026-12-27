@@ -118,9 +118,7 @@ export let expansion: {
   points: OverlayPoint[]
   paths: OverlayPath[]
 } | null = null
-export function setExpansion(
-  value: { points: OverlayPoint[]; paths: OverlayPath[] } | null,
-) {
+export function setExpansion(value: { points: OverlayPoint[]; paths: OverlayPath[] } | null) {
   expansion = value
 }
 
@@ -291,8 +289,7 @@ export function setSvcInfo(state: SvcState, err = '') {
 /** Compact scene summary for badges/status rows. */
 export function sceneStatus(showSceneCount = true): string {
   const parts = showSceneCount ? [`scene ${scene.scene.size}`] : []
-  if (scene.highlighted.size !== scene.scene.size)
-    parts.push(`highlight ${scene.highlighted.size}`)
+  if (scene.highlighted.size !== scene.scene.size) parts.push(`highlight ${scene.highlighted.size}`)
   if (scene.pinned.size) parts.push(`pin ${scene.pinned.size}`)
   if (scene.hidden.size) parts.push(`hide ${scene.hidden.size}`)
   if (isolateScene) parts.push('iso')
