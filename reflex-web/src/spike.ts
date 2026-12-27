@@ -440,6 +440,9 @@ let hubEdgesOnly = true
 // the residual shelf (externals + stub leaves, right of islandX) is hidden
 // on first paint — 'All' and the checkbox bring it back
 let showShelf = false
+// Bloom-style isolate: when on, only scene+pinned nodes stay visible
+// (no-op while the scene is empty so the canvas can't blank out)
+let isolateScene = false
 
 const metricValue = (i: number, key: string): number | null => {
   const v = byIndex.get(i)?.[key]
@@ -448,6 +451,13 @@ const metricValue = (i: number, key: string): number | null => {
 
 function nodeVisible(i: number): boolean {
   if (scene.hidden.has(i)) return false
+  if (
+    isolateScene &&
+    scene.scene.size > 0 &&
+    !scene.scene.has(i) &&
+    !scene.pinned.has(i)
+  )
+    return false
   const n = byIndex.get(i)
   if (!n || !filters.groups.has(n.group)) return false
   if (!showShelf && n.x >= islandX) return false
@@ -971,14 +981,36 @@ async function expandNeighbors() {
       .filter((k): k is string => !!k)
     if (!keys.length) return
     const gen = ++expansionGen
+    // /expand takes ≤50 sources and requires limit ≥ source count — chunk
+    // large cohorts and merge the batches under one expansion generation
+    const types =
+      filters.relTypes.size < RELTYPES.length
+        ? [...filters.relTypes]
+        : undefined
+    const allNodes = new Set<string>()
+    const allEdges: { s: string; t: string; type: string }[] = []
     try {
-      const payload = await svcPost<{
-        nodeKeys: string[]
-        edges: { s: string; t: string; type: string }[]
-      }>('/expand', { nodes: keys, depth: 1, limit: 500 }, 8000)
-      if (gen !== expansionGen || svcState !== 'ok') return
-      sceneEdgesFrom(payload.edges)
-      const ids = idsFromNodeKeys(payload.nodeKeys)
+      for (let i = 0; i < keys.length; i += 50) {
+        const chunk = keys.slice(i, i + 50)
+        const payload = await svcPost<{
+          nodeKeys: string[]
+          edges: { s: string; t: string; type: string }[]
+        }>(
+          '/expand',
+          {
+            nodes: chunk,
+            depth: 1,
+            limit: Math.max(500, chunk.length),
+            ...(types ? { types } : {}),
+          },
+          8000,
+        )
+        if (gen !== expansionGen || svcState !== 'ok') return
+        for (const k of payload.nodeKeys) allNodes.add(k)
+        allEdges.push(...payload.edges)
+      }
+      sceneEdgesFrom(allEdges)
+      const ids = idsFromNodeKeys([...allNodes])
       const mode = scene.mode
       scene.mode = 'add' // expand always accumulates, never replaces
       scene.apply(ids)
@@ -988,7 +1020,7 @@ async function expandNeighbors() {
       syncSceneUI()
       cyStat.textContent = sceneStatus()
       cyNote.textContent =
-        `expanded ${payload.nodeKeys.length} nodes · ${payload.edges.length} edges`
+        `expanded ${allNodes.size} nodes · ${allEdges.length} edges`
     } catch (e) {
       if (gen === expansionGen) {
         if (
@@ -1201,9 +1233,11 @@ function spotlightIds(): number[] | null {
   return ids
 }
 
-function toggleCohort(id: number) {
-  if (cohort.has(id)) cohort.delete(id)
-  else cohort.add(id)
+function toggleCohortMany(ids: number[]) {
+  for (const id of ids) {
+    if (cohort.has(id)) cohort.delete(id)
+    else cohort.add(id)
+  }
   clearExpansion()
   pathGen++
   svcPath = undefined
@@ -1219,6 +1253,10 @@ function toggleCohort(id: number) {
   info.style.display = cohort.size > 0 ? 'block' : 'none'
   updateExpandButton()
   pushOverlay()
+}
+
+function toggleCohort(id: number) {
+  toggleCohortMany([id])
 }
 
 function clearSelection() {
@@ -1497,6 +1535,7 @@ function sceneStatus(): string {
     parts.push(`hi ${scene.highlighted.size}`)
   if (scene.pinned.size) parts.push(`pin ${scene.pinned.size}`)
   if (scene.hidden.size) parts.push(`hide ${scene.hidden.size}`)
+  if (isolateScene) parts.push('iso')
   return parts.join(' · ')
 }
 
@@ -1615,24 +1654,22 @@ function collectParams(): Record<string, unknown> {
   return out
 }
 
-// every nodeKey a result cell references — node cells contribute their key,
-// edge cells both endpoints, path cells every hop
+// every nodeKey a result cell references — mirrors SnapshotCypher._cell:
+// node → its key, edge → both endpoints, path → every hop, and lists/maps
+// recurse so RETURN [n1, n2] or RETURN {a: n} light up too
 function cellNodeKeys(v: unknown): string[] {
-  if (!v || typeof v !== 'object' || Array.isArray(v)) return []
+  if (v === null || typeof v !== 'object') return []
+  if (Array.isArray(v)) return v.flatMap(cellNodeKeys)
   const o = v as Record<string, unknown>
   if (typeof o.node === 'string') return [o.node]
   if (typeof o.edge === 'string') return [String(o.s), String(o.t)]
   if (o.path && typeof o.path === 'object') {
-    const nodes = (o.path as { nodes?: unknown[] }).nodes ?? []
-    return nodes
-      .map((n) =>
-        n && typeof n === 'object'
-          ? (n as Record<string, unknown>).node
-          : null,
-      )
-      .filter((x): x is string => typeof x === 'string')
+    const p = o.path as { nodes?: unknown[]; relationships?: unknown[] }
+    return [...(p.nodes ?? []), ...(p.relationships ?? [])].flatMap(
+      cellNodeKeys,
+    )
   }
-  return []
+  return Object.values(o).flatMap(cellNodeKeys)
 }
 
 function cellInfo(v: unknown): { text: string; nodeKey?: string } {
@@ -1704,14 +1741,20 @@ function renderResults(j: CypherResponse) {
       .filter((i): i is number => i !== undefined)
     if (ids.length) {
       tr.style.cursor = 'pointer'
-      tr.title = 'hover to spotlight · click to focus'
+      tr.title = 'hover to spotlight · click to focus · shift+click cohort'
       tr.addEventListener('mouseenter', () =>
         viewer?.setSpotlight(ids),
       )
       tr.addEventListener('mouseleave', () =>
         viewer?.setSpotlight(spotlightIds()),
       )
-      tr.addEventListener('click', () => focusNodeByKey(keys[0]))
+      tr.addEventListener('click', (e) => {
+        if (e.shiftKey) {
+          toggleCohortMany(ids)
+          return
+        }
+        focusNodeByKey(keys[0])
+      })
     }
     for (const cell of row) {
       const td = document.createElement('td')
@@ -1723,6 +1766,11 @@ function renderResults(j: CypherResponse) {
         s.title = info.nodeKey
         s.addEventListener('click', (e) => {
           e.stopPropagation()
+          const idx = nodeKeyToIndex.get(info.nodeKey!)
+          if (e.shiftKey && idx !== undefined) {
+            toggleCohortMany([idx])
+            return
+          }
           focusNodeByKey(info.nodeKey!)
         })
         td.append(s)
@@ -2379,6 +2427,13 @@ function renderPanel() {
   mkSceneBtn('sc-unhide', 'unhide', 'unhide all hidden nodes')
   mkSceneBtn('sc-frame', 'frame', 'frame camera on scene')
   sc.append(scRow)
+  const iso = checkbox(' isolate scene', isolateScene, (v) => {
+    isolateScene = v
+    rebuild()
+    syncSceneUI()
+  })
+  iso.style.cssText = 'margin-top:4px;color:#8a93a3;cursor:pointer'
+  sc.append(iso)
   panel.append(sc)
 
   const ph = section('Search phrases')
