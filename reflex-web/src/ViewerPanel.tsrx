@@ -762,7 +762,7 @@ export function ViewerPanel(props: ViewerPanelProps) {
             {sceneStatus(false)}
           </div>
         )}
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '4px' }}>
+        <div className="sc-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '4px' }}>
           @for (const [id, label, title, cls] of SCENE_BTNS; key id) {
             <button
               id={id}
@@ -770,7 +770,7 @@ export function ViewerPanel(props: ViewerPanelProps) {
               className={cls || undefined}
               title={title}
               disabled={sceneDisabled(id.slice(3))}
-              style={{ padding: '3px 9px', cursor: 'pointer' }}
+              style={{ cursor: 'pointer' }}
               onClick={() => props.sceneAction(id.slice(3))}
             >
               {id === 'sc-unhide' && scene.hidden.size > 0
@@ -781,8 +781,7 @@ export function ViewerPanel(props: ViewerPanelProps) {
           <button
             type="button"
             className="btn-ghost"
-            title="download the canvas as PNG"
-            style={{ padding: '3px 9px', cursor: 'pointer' }}
+            title="Download the canvas as PNG"
             onClick={() => void snapshotPng()}
           >
             Snapshot PNG
@@ -790,8 +789,7 @@ export function ViewerPanel(props: ViewerPanelProps) {
           <button
             type="button"
             className="btn-ghost"
-            title="reset camera to the full graph"
-            style={{ padding: '3px 9px', cursor: 'pointer' }}
+            title="Reset camera to the full graph"
             onClick={() => props.sceneAction('resetview')}
           >
             Reset view
