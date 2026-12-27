@@ -3,7 +3,7 @@
  * fuzzy-substring filtered, keyboard navigable, Esc/click-outside to
  * dismiss. Command data is read fresh from the library on each open. */
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 
 import type { CypherDrawerApi } from './cypher'
 import {
@@ -32,6 +32,25 @@ interface Command {
   label: string
   hint?: string
   run: () => void
+}
+
+/* section headers group the flat command list — commands are built in
+ * an order that keeps each section contiguous */
+const SECTION_OF: Record<string, string> = {
+  query: 'Queries',
+  phrase: 'Queries',
+  perspective: 'Navigation',
+  preset: 'Actions',
+  scene: 'Actions',
+  action: 'Actions',
+}
+const GROUP_LABEL: Record<string, string> = {
+  query: 'Preset',
+  phrase: 'Phrase',
+  perspective: 'View',
+  preset: 'Filter',
+  scene: 'Scene',
+  action: 'Action',
 }
 
 export function CmdPalette(props: CmdPaletteProps) {
@@ -182,27 +201,40 @@ export function CmdPalette(props: CmdPaletteProps) {
           }}
         />
         <div id="palette-list" ref={listRef}>
-          {filtered.map((c, i) => (
-            <div
-              key={c.id}
-              className={`pal-item${i === sel ? ' sel' : ''}`}
-              onMouseEnter={() => setSel(i)}
-              onMouseDown={(e) => {
-                e.preventDefault()
-                run(c)
-              }}
-            >
-              <span className="pal-group">
-                {c.group.charAt(0).toUpperCase() + c.group.slice(1)}
-              </span>
-              <span className="pal-label">{c.label}</span>
-              {c.hint && (
-                <span className="pal-hint">
-                  {c.hint.charAt(0).toUpperCase() + c.hint.slice(1)}
-                </span>
-              )}
-            </div>
-          ))}
+          {filtered.map((c, i) => {
+            const sect = SECTION_OF[c.group] ?? c.group
+            const prevSect =
+              i > 0
+                ? (SECTION_OF[filtered[i - 1].group] ??
+                  filtered[i - 1].group)
+                : null
+            return (
+              <Fragment key={c.id}>
+                {sect !== prevSect && (
+                  <div className="pal-sect">{sect}</div>
+                )}
+                <div
+                  className={`pal-item${i === sel ? ' sel' : ''}`}
+                  onMouseEnter={() => setSel(i)}
+                  onMouseDown={(e) => {
+                    e.preventDefault()
+                    run(c)
+                  }}
+                >
+                  <span className="pal-group">
+                    {GROUP_LABEL[c.group] ??
+                      c.group.charAt(0).toUpperCase() + c.group.slice(1)}
+                  </span>
+                  <span className="pal-label">{c.label}</span>
+                  {c.hint && (
+                    <span className="pal-hint">
+                      {c.hint.charAt(0).toUpperCase() + c.hint.slice(1)}
+                    </span>
+                  )}
+                </div>
+              </Fragment>
+            )
+          })}
           {filtered.length === 0 && (
             <div className="pal-empty">No matches</div>
           )}

@@ -199,15 +199,28 @@
         background: transparent; border: none; border-bottom: var(--border-subtle);
         color: var(--text-primary); font: 14px system-ui, sans-serif; outline: none;
       }
-      #palette-list { max-height: 46vh; overflow-y: auto; padding: 4px; scrollbar-width: thin; scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track); }
+      /* fixed 34px rows → max-height is always a whole number of rows,
+         so the last visible item is never half-clipped */
+      #palette-list { box-sizing: border-box; max-height: calc(9 * 34px + 4px); overflow-y: auto; padding: 4px 4px 0; scrollbar-width: thin; scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track); }
       #palette-list::-webkit-scrollbar { width: 8px; }
       #palette-list::-webkit-scrollbar-thumb { background: var(--scrollbar-thumb); border-radius: 4px; }
       #palette-list::-webkit-scrollbar-thumb:hover { background: var(--scrollbar-thumb-hover); }
       #palette-list::-webkit-scrollbar-track { background: transparent; }
+      /* section headers share the 34px row quantum — every child of
+         the list is exactly one row tall, so the height cap always
+         lands on a whole row and nothing is ever half-clipped */
+      .pal-sect {
+        display: flex; align-items: center; height: 34px;
+        padding: 0 10px; box-sizing: border-box;
+        font: 700 10px/1 system-ui, sans-serif;
+        letter-spacing: 0.06em; text-transform: uppercase;
+        color: var(--text-muted);
+      }
       .pal-item {
-        display: flex; align-items: baseline; gap: 8px;
-        padding: 7px 10px; border-radius: 6px; cursor: pointer;
+        display: flex; align-items: center; gap: 8px;
+        height: 34px; padding: 0 10px; border-radius: 6px; cursor: pointer;
         font: 12px system-ui, sans-serif; color: var(--text-primary);
+        box-sizing: border-box;
       }
       .pal-item.sel { background: var(--bg-control-hover); }
       .pal-group {
