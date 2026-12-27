@@ -1,0 +1,697 @@
+/* SpikePanel — the deck.gl viewer's control panel as a .tsrx component.
+ * Subscribes to the shared store (state.ts) via useSyncExternalStore;
+ * every control reads the snapshot and calls a store action, then
+ * props.rebuild() where the change affects graph membership. */
+
+import { useState, useSyncExternalStore } from 'react'
+
+import {
+  cohort,
+  DEFAULT_HIDDEN_GROUPS,
+  DEFAULT_HIDDEN_RELS,
+  filters,
+  getSnapshot,
+  scene,
+  sceneStatus,
+  selected,
+  setDisplay,
+  setFilterState,
+  setRange,
+  showHulls,
+  showShelf,
+  hubEdgesOnly,
+  subscribe,
+  toggleGroup,
+  toggleRelType,
+} from './state'
+import {
+  artifactId,
+  GROUP_COLOR,
+  GROUP_COUNT,
+  GROUPS,
+  METRICS,
+  N,
+  RELTYPES,
+} from './graph'
+import { metricValue, nodeVisible } from './filters'
+import { metricStats } from './viewGraph'
+import { lsGet, lsSet } from './ls'
+import { svcText } from './service'
+import type { CypherDrawerApi } from './cypherDrawer'
+
+export interface SpikePanelProps {
+  rebuild: () => void
+  expandNeighbors: () => Promise<void> | void
+  sceneAction: (kind: string) => void
+  drawerApi: CypherDrawerApi
+  probeService: () => void
+}
+
+const LS = {
+  perspectives: 'reflex.spike.perspectives.v1',
+  phrases: 'reflex.spike.phrases.v1',
+} as const
+
+interface Phrase {
+  id: string
+  label: string
+  query: string
+  params?: Record<string, string>
+}
+interface Perspective {
+  name: string
+  artifactId?: string
+  state: {
+    groups: string[]
+    relTypes: string[]
+    colorBy: string | null
+    sizeBy: string | null
+    metric: string | null
+    range: [number, number] | null
+    showHulls: boolean
+    hubEdgesOnly: boolean
+    showShelf: boolean
+  }
+  phrases?: Phrase[]
+}
+
+const DEFAULT_PHRASES: Phrase[] = [
+  {
+    id: 'callers',
+    label: 'Callers of $fn',
+    query:
+      'MATCH (c)-[:CALLS]->(f:Function) WHERE f.name CONTAINS $fn ' +
+      'OR f.qualified_name CONTAINS $fn RETURN c, f LIMIT 100',
+  },
+  {
+    id: 'callees',
+    label: 'Callees of $fn',
+    query:
+      'MATCH (f:Function)-[:CALLS]->(c) WHERE f.name CONTAINS $fn ' +
+      'OR f.qualified_name CONTAINS $fn RETURN f, c LIMIT 100',
+  },
+  {
+    id: 'path',
+    label: 'Path $a to $b',
+    query:
+      'MATCH p = shortestPath((a)-[*..6]-(b)) WHERE a.name = $a ' +
+      'AND b.name = $b RETURN p LIMIT 1',
+  },
+  {
+    id: 'census',
+    label: 'Label census',
+    query:
+      'MATCH (n) UNWIND labels(n) AS l RETURN l, count(*) AS nodes ' +
+      'ORDER BY nodes DESC',
+  },
+  {
+    id: 'importers',
+    label: 'Importers of $path',
+    query:
+      'MATCH (a)-[:IMPORTS]->(b) WHERE b.path CONTAINS $path ' +
+      'RETURN a.path AS importer, b.path AS module LIMIT 50',
+  },
+]
+
+const PRESETS: Record<string, () => void> = {
+  Structural: () => {
+    setFilterState({
+      groups: new Set(GROUPS.filter((g) => !DEFAULT_HIDDEN_GROUPS.has(g))),
+      relTypes: new Set(RELTYPES.filter((r) => !DEFAULT_HIDDEN_RELS.has(r))),
+    })
+    setDisplay({ showShelf: false, hubEdgesOnly: true })
+  },
+  All: () => {
+    setFilterState({ groups: new Set(GROUPS), relTypes: new Set(RELTYPES) })
+    setDisplay({ showShelf: true, hubEdgesOnly: false })
+  },
+  'Code only': () => {
+    setFilterState({
+      groups: new Set(['Function', 'Class', 'Module', 'Variable']),
+      relTypes: new Set(RELTYPES),
+    })
+  },
+  'Calls only': () => {
+    setFilterState({
+      groups: new Set(GROUPS),
+      relTypes: new Set([
+        'CALLS',
+        'CALLS_EXTERNAL',
+        'INHERITS',
+        'INSTANTIATES',
+        'OVERRIDES',
+      ]),
+    })
+  },
+  Symbols: () => {
+    setFilterState({
+      groups: new Set([
+        'Function',
+        'Class',
+        'ExternalFunction',
+        'ExternalClass',
+      ]),
+      relTypes: new Set(RELTYPES),
+    })
+  },
+}
+
+const SCENE_BTNS: [string, string, string][] = [
+  ['sc-pin', 'pin', 'pin selected (survives Replace)'],
+  ['sc-hide', 'hide', 'hide selected from view + scene'],
+  ['sc-clear', 'clear', 'clear scene + highlight'],
+  ['sc-undo', 'undo', 'undo last scene change'],
+  ['sc-unhide', 'unhide', 'unhide all hidden nodes'],
+  ['sc-frame', 'frame', 'frame camera on scene'],
+]
+
+const PRESET_NAMES = Object.keys(PRESETS)
+
+export function SpikePanel(props: SpikePanelProps) {
+  const snap = useSyncExternalStore(subscribe, getSnapshot)
+  const [phrases, setPhrases] = useState<Phrase[]>(
+    () => lsGet<Phrase[] | null>(LS.phrases, null) ?? DEFAULT_PHRASES,
+  )
+  const [perspectives, setPerspectives] = useState<Perspective[]>(
+    () => lsGet<Perspective[]>(LS.perspectives, []),
+  )
+  const [pvName, setPvName] = useState('')
+
+  const { rebuild } = props
+
+  function loadPhrase(p: Phrase) {
+    props.drawerApi.applyEntry({
+      query: p.query,
+      params: { ...(p.params ?? {}) },
+    })
+    void props.drawerApi.run()
+  }
+
+  function capturePerspective(name: string): Perspective {
+    return {
+      name,
+      artifactId,
+      state: {
+        groups: [...filters.groups],
+        relTypes: [...filters.relTypes],
+        colorBy: filters.colorBy,
+        sizeBy: filters.sizeBy,
+        metric: filters.metric,
+        range: filters.range
+          ? ([...filters.range] as [number, number])
+          : null,
+        showHulls,
+        hubEdgesOnly,
+        showShelf,
+      },
+      phrases: phrases.map((p) => ({ ...p })),
+    }
+  }
+
+  function applyPerspective(p: Perspective) {
+    setFilterState({
+      groups: new Set(p.state.groups.filter((g) => GROUPS.includes(g))),
+      relTypes: new Set(
+        p.state.relTypes.filter((r) => RELTYPES.includes(r)),
+      ),
+      colorBy: p.state.colorBy,
+      sizeBy: p.state.sizeBy,
+      metric: p.state.metric,
+      range: p.state.metric && p.state.range ? p.state.range : null,
+    })
+    setDisplay({
+      showHulls: p.state.showHulls,
+      hubEdgesOnly: p.state.hubEdgesOnly,
+      showShelf: p.state.showShelf,
+    })
+    if (p.phrases) {
+      const next = p.phrases.map((x) => ({ ...x }))
+      setPhrases(next)
+      lsSet(LS.phrases, next)
+    }
+    scene.clear() // transient scene state resets on perspective switch
+    rebuild()
+  }
+
+  function exportPerspectives() {
+    const blob = new Blob([JSON.stringify(perspectives, null, 2)], {
+      type: 'application/json',
+    })
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(blob)
+    a.download = 'reflex-perspectives.json'
+    a.click()
+    URL.revokeObjectURL(a.href)
+  }
+
+  function importPerspectives(file: File) {
+    void file.text().then((text) => {
+      try {
+        const incoming = JSON.parse(text) as Perspective[]
+        if (!Array.isArray(incoming))
+          throw new Error('not a perspective list')
+        const byName = new Map(perspectives.map((p) => [p.name, p]))
+        for (const p of incoming) if (p?.name) byName.set(p.name, p)
+        const next = [...byName.values()]
+        setPerspectives(next)
+        lsSet(LS.perspectives, next)
+      } catch {
+        // import failure surfaces via the cy-note line in the drawer
+      }
+    })
+  }
+
+  // slicer histogram — distribution of the metric over visible nodes,
+  // with in-range bins highlighted (Bloom-style)
+  const metric = snap.filters.metric
+  const range = snap.filters.range
+  let hist: { i: number; height: number; inRange: boolean }[] = []
+  let st: { min: number; max: number } | null = null
+  if (metric && range) {
+    st = metricStats(metric)
+    const BINS = 28
+    const counts = new Array<number>(BINS).fill(0)
+    for (let i = 0; i < N; i++) {
+      if (!nodeVisible(i)) continue
+      const v = metricValue(i, metric)
+      if (v === null) continue
+      const b = Math.min(
+        BINS - 1,
+        Math.floor(((v - st.min) / (st.max - st.min)) * BINS),
+      )
+      counts[b]++
+    }
+    const maxc = Math.max(...counts, 1)
+    const [r0, r1] = range
+    hist = counts.map((c, b) => {
+      const loV = st!.min + ((st!.max - st!.min) * b) / BINS
+      const hiV = st!.min + ((st!.max - st!.min) * (b + 1)) / BINS
+      return {
+        i: b,
+        height: Math.max(4, (c / maxc) * 100),
+        inRange: hiV >= r0 && loV <= r1,
+      }
+    })
+  }
+
+  const sceneDisabled = (kind: string) => {
+    if (kind === 'pin' || kind === 'hide') return selected === null
+    if (kind === 'clear')
+      return scene.scene.size === 0 && scene.highlighted.size === 0
+    if (kind === 'undo') return !scene.canUndo
+    if (kind === 'unhide') return scene.hidden.size === 0
+    if (kind === 'frame') return scene.scene.size === 0
+    return false
+  }
+
+  const svcDown = snap.svcState === 'down'
+  const expandDisabled =
+    snap.svcState !== 'ok' ||
+    (selected === null && cohort.size === 0) ||
+    snap.pathEnd !== null
+
+  return (
+    <>
+      <div className="pages">
+        <a className="page" href="/">sigma</a>
+        <a className="page active" href="/spike.html">deckgl</a>
+      </div>
+
+      <div
+        id="svcrow"
+        className={`svcrow ${snap.svcState}`}
+        onClick={() => {
+          if (svcDown) props.probeService()
+        }}
+      >
+        {svcText()}
+      </div>
+      <button
+        id="expand-neighbors"
+        type="button"
+        disabled={expandDisabled}
+        onClick={() => void props.expandNeighbors()}
+      >
+        Expand neighbors
+      </button>
+
+      <details open={true}>
+        <summary>Perspective</summary>
+        <div>
+          @for (const name of PRESET_NAMES; key name) {
+            <button
+              style={{
+                margin: '2px',
+                padding: '2px 8px',
+                font: '11px monospace',
+                cursor: 'pointer',
+              }}
+              onClick={() => {
+                PRESETS[name]()
+                rebuild()
+              }}
+            >
+              {name}
+            </button>
+          }
+        </div>
+        <div style={{ font: '11px monospace' }}>
+          @for (const g of GROUPS; key g) {
+            <label className="lg">
+              <input
+                type="checkbox"
+                checked={snap.filters.groups.has(g)}
+                onChange={(e) => {
+                  toggleGroup(g, e.target.checked)
+                  rebuild()
+                }}
+              />
+              <span
+                className="dot"
+                style={{ background: GROUP_COLOR.get(g) ?? '#888' }}
+              />
+              <span>{g}</span>
+              <span className="cnt"> {GROUP_COUNT.get(g) ?? 0}</span>
+            </label>
+          }
+        </div>
+        <div style={{ marginTop: '4px', color: '#8a93a3' }}>node groups</div>
+        <div
+          style={{
+            columns: '2',
+            font: '11px monospace',
+            maxHeight: '140px',
+            overflow: 'auto',
+          }}
+        >
+          @for (const r of RELTYPES; key r) {
+            <label className="chk">
+              <input
+                type="checkbox"
+                checked={snap.filters.relTypes.has(r)}
+                onChange={(e) => {
+                  toggleRelType(r, e.target.checked)
+                  rebuild()
+                }}
+              />
+              {r}
+            </label>
+          }
+        </div>
+        <div style={{ marginTop: '4px', color: '#8a93a3' }}>edge types</div>
+        <label className="chk">
+          <input
+            type="checkbox"
+            checked={snap.display.showHulls}
+            onChange={(e) => {
+              setDisplay({ showHulls: e.target.checked })
+              rebuild()
+            }}
+          />
+          community hulls
+        </label>
+        <label className="chk">
+          <input
+            type="checkbox"
+            checked={snap.display.hubEdgesOnly}
+            onChange={(e) => {
+              setDisplay({ hubEdgesOnly: e.target.checked })
+              rebuild()
+            }}
+          />
+          hub edges only
+        </label>
+        <label className="chk">
+          <input
+            type="checkbox"
+            checked={snap.display.showShelf}
+            onChange={(e) => {
+              setDisplay({ showShelf: e.target.checked })
+              rebuild()
+            }}
+          />
+          external shelf
+        </label>
+      </details>
+
+      <details open={true}>
+        <summary>Style</summary>
+        <label style={{ display: 'block', font: '11px monospace', margin: '3px 0' }}>
+          color by{' '}
+          <select
+            value={snap.filters.colorBy ?? ''}
+            onChange={(e) => {
+              setFilterState({ colorBy: e.target.value || null })
+              rebuild()
+            }}
+          >
+            <option value="">(authored)</option>
+            @for (const m of METRICS; key m) {
+              <option value={m}>{m}</option>
+            }
+          </select>
+        </label>
+        <label style={{ display: 'block', font: '11px monospace', margin: '3px 0' }}>
+          size by{' '}
+          <select
+            value={snap.filters.sizeBy ?? ''}
+            onChange={(e) => {
+              setFilterState({ sizeBy: e.target.value || null })
+              rebuild()
+            }}
+          >
+            <option value="">(authored)</option>
+            @for (const m of METRICS; key m) {
+              <option value={m}>{m}</option>
+            }
+          </select>
+        </label>
+      </details>
+
+      <details open={true}>
+        <summary>Slicer</summary>
+        <label style={{ display: 'block', font: '11px monospace', margin: '3px 0' }}>
+          metric{' '}
+          <select
+            value={snap.filters.metric ?? ''}
+            onChange={(e) => {
+              const m = e.target.value || null
+              const s = m ? metricStats(m) : null
+              setFilterState({ metric: m, range: s ? [s.min, s.max] : null })
+              rebuild()
+            }}
+          >
+            <option value="">(off)</option>
+            @for (const m of METRICS; key m) {
+              <option value={m}>{m}</option>
+            }
+          </select>
+        </label>
+        @if (metric && range && st) {
+          <>
+          <div style={{ font: '10px monospace', color: '#8a93a3' }}>
+            {range[0].toPrecision(3)} … {range[1].toPrecision(3)}
+          </div>
+          <input
+            type="range"
+            min={String(st.min)}
+            max={String(st.max)}
+            step="any"
+            value={range[0]}
+            style={{ width: '100%' }}
+            onChange={(e) => {
+              const v = Number(e.target.value)
+              setRange([Math.min(v, range[1]), Math.max(v, range[1])])
+              rebuild()
+            }}
+          />
+          <input
+            type="range"
+            min={String(st.min)}
+            max={String(st.max)}
+            step="any"
+            value={range[1]}
+            style={{ width: '100%' }}
+            onChange={(e) => {
+              const v = Number(e.target.value)
+              setRange([Math.min(range[0], v), Math.max(range[0], v)])
+              rebuild()
+            }}
+          />
+          <div className="hist">
+            @for (const b of hist; key b.i) {
+              <i
+                style={{ height: `${b.height}%` }}
+                className={b.inRange ? 'in' : ''}
+              />
+            }
+          </div>
+          </>
+        }
+      </details>
+
+      <details open={true}>
+        <summary>Scene</summary>
+        <div
+          id="sc-status"
+          style={{ color: '#8a93a3', font: '10px monospace', marginBottom: '3px' }}
+        >
+          {sceneStatus()}
+        </div>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '3px' }}>
+          @for (const [id, label, title] of SCENE_BTNS; key id) {
+            <button
+              id={id}
+              type="button"
+              title={title}
+              disabled={sceneDisabled(id.slice(3))}
+              style={{ padding: '2px 7px', font: '10px monospace', cursor: 'pointer' }}
+              onClick={() => props.sceneAction(id.slice(3))}
+            >
+              {label}
+            </button>
+          }
+        </div>
+        <label
+          className="chk"
+          style={{ marginTop: '4px', color: '#8a93a3', cursor: 'pointer' }}
+        >
+          <input
+            type="checkbox"
+            checked={snap.display.isolateScene}
+            onChange={(e) => {
+              setDisplay({ isolateScene: e.target.checked })
+              rebuild()
+            }}
+          />
+          isolate scene
+        </label>
+      </details>
+
+      <details open={true}>
+        <summary>Search phrases</summary>
+        <div style={{ color: '#6d7889', font: '10px monospace', marginBottom: '3px' }}>
+          parameterized cypher templates — click to run
+        </div>
+        @for (const p of phrases; key p.id) {
+          <button
+            type="button"
+            style={{
+              display: 'block',
+              width: '100%',
+              textAlign: 'left',
+              margin: '2px 0',
+              padding: '3px 7px',
+              font: '10px monospace',
+              cursor: 'pointer',
+              background: '#1a2230',
+              color: '#cfd8e3',
+              border: '1px solid #3a4356',
+              borderRadius: '4px',
+            }}
+            onClick={() => loadPhrase(p)}
+          >
+            {p.label}
+          </button>
+        }
+      </details>
+
+      <details open={true}>
+        <summary>Perspectives</summary>
+        <div style={{ display: 'flex', gap: '3px', marginBottom: '4px' }}>
+          <input
+            id="pv-name"
+            placeholder="name"
+            value={pvName}
+            onChange={(e) => setPvName(e.target.value)}
+            style={{
+              flex: '1',
+              minWidth: '0',
+              background: '#14181f',
+              color: '#e6ebf2',
+              border: '1px solid #3a4356',
+              borderRadius: '4px',
+              font: '10px monospace',
+              padding: '2px 5px',
+            }}
+          />
+          <button
+            type="button"
+            style={{ padding: '2px 8px', font: '10px monospace', cursor: 'pointer' }}
+            onClick={() => {
+              const name = pvName.trim()
+              if (!name) return
+              const next = [
+                ...perspectives.filter((p) => p.name !== name),
+                capturePerspective(name),
+              ]
+              setPerspectives(next)
+              lsSet(LS.perspectives, next)
+              setPvName('')
+            }}
+          >
+            save
+          </button>
+        </div>
+        @for (const p of perspectives; key p.name) {
+          <div style={{ display: 'flex', gap: '3px', alignItems: 'center', margin: '2px 0' }}>
+            <button
+              type="button"
+              title={`artifact ${p.artifactId?.slice(0, 12) ?? '?'} — applies style + phrases, resets scene`}
+              style={{
+                flex: '1',
+                textAlign: 'left',
+                padding: '2px 7px',
+                font: '10px monospace',
+                cursor: 'pointer',
+                background: '#1a2230',
+                color: '#cfd8e3',
+                border: '1px solid #3a4356',
+                borderRadius: '4px',
+              }}
+              onClick={() => applyPerspective(p)}
+            >
+              {p.name}
+            </button>
+            <button
+              type="button"
+              style={{ padding: '0 6px', font: '10px monospace', cursor: 'pointer' }}
+              onClick={() => {
+                const next = perspectives.filter((x) => x.name !== p.name)
+                setPerspectives(next)
+                lsSet(LS.perspectives, next)
+              }}
+            >
+              ×
+            </button>
+          </div>
+        }
+        <div style={{ display: 'flex', gap: '4px', marginTop: '4px' }}>
+          <button
+            type="button"
+            style={{ padding: '2px 8px', font: '10px monospace', cursor: 'pointer' }}
+            onClick={exportPerspectives}
+          >
+            export
+          </button>
+          <button
+            type="button"
+            style={{ padding: '2px 8px', font: '10px monospace', cursor: 'pointer' }}
+            onClick={() => {
+              const inp = document.createElement('input')
+              inp.type = 'file'
+              inp.accept = '.json,application/json'
+              inp.addEventListener('change', () => {
+                const f = inp.files?.[0]
+                if (f) importPerspectives(f)
+              })
+              inp.click()
+            }}
+          >
+            import
+          </button>
+        </div>
+      </details>
+    </>
+  )
+}

@@ -1,7 +1,7 @@
 /* spike.html entry — composition root only.
  * Loads the graph, wires the modules (service client, explore controller,
- * renderer, panel, search, minimap, cypher drawer), and runs the boot
- * sequence. All behavior lives in the sibling modules. */
+ * renderer, React panel, search, minimap, cypher drawer), and runs the
+ * boot sequence. All behavior lives in the sibling modules. */
 
 import {
   artifactId,
@@ -21,12 +21,14 @@ import {
 } from './service'
 import {
   clearAllTransient,
+  expandNeighbors,
   handleNodeClick,
   handleNodeHover,
   initExplore,
   onServiceDown,
   pathBetween,
   resetTransient,
+  sceneAction,
   selectNode,
   spotlightIds,
   toggleCohortMany,
@@ -38,11 +40,12 @@ import {
   rebuild,
   sceneEdgesFrom,
 } from './renderer'
-import { initPanel, type PanelApi } from './panel'
 import { initSearch } from './search'
 import { initMinimap } from './minimap'
 import { initCypherDrawer, type CypherDrawerApi } from './cypherDrawer'
-import { scene, sceneStatus, viewer } from './state'
+import { mountSpikePanel } from './spikePanelMount'
+import { scene, viewer } from './state'
+import './chrome' // side effect: #cy-stat + #scene-badge store sync
 
 const hud = document.getElementById('hud') as HTMLDivElement
 const statsToggle = document.querySelector<HTMLInputElement>('#statstoggle input')
@@ -56,11 +59,6 @@ if (statsToggle) {
 const t0 = performance.now()
 await loadGraph()
 
-// cross-module wiring: panel needs the drawer api (lazy), the drawer
-// needs panel.syncSceneUI — resolve both through deferred getters
-let panelApi: PanelApi
-let drawerApi: CypherDrawerApi
-
 const svc = createQueryService({
   artifactId: () => artifactId,
   graphReady: () => {
@@ -70,19 +68,10 @@ const svc = createQueryService({
       return 'regenerate graph.ggraph from graph.json'
     return null
   },
-  onChange: () => panelApi?.renderSvcPill(),
   onFail: () => onServiceDown(),
 })
 
-initExplore({
-  svc,
-  panel: () => panelApi,
-})
-
-panelApi = initPanel({
-  drawerApi: () => drawerApi,
-  svc,
-})
+initExplore({ svc })
 
 initRenderer({
   onNodeHover: handleNodeHover,
@@ -93,7 +82,7 @@ initRenderer({
   pathBetween,
 })
 
-drawerApi = initCypherDrawer({
+const drawerApi: CypherDrawerApi = initCypherDrawer({
   scene,
   nodeKeyToIndex,
   byIndex,
@@ -108,15 +97,21 @@ drawerApi = initCypherDrawer({
   onSceneEdges: sceneEdgesFrom,
   pushOverlay,
   spotlightIds,
-  sceneStatus,
-  syncSceneUI: () => panelApi.syncSceneUI(),
   toggleCohortMany,
 })
 
 initSearch({ svc })
 initMinimap()
 
-panelApi.renderPanel()
+const panelEl = document.getElementById('panel') as HTMLDivElement
+mountSpikePanel(panelEl, {
+  rebuild,
+  expandNeighbors,
+  sceneAction,
+  drawerApi,
+  probeService: () => void svc.probe(),
+})
+
 void svc.probe()
 rebuild()
 applyView()

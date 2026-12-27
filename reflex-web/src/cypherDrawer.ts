@@ -65,8 +65,6 @@ export interface CypherDrawerDeps {
   onSceneEdges: (keys: EdgeWire[]) => void
   pushOverlay: () => void
   spotlightIds: () => number[] | null
-  sceneStatus: () => string
-  syncSceneUI: () => void
   toggleCohortMany: (ids: number[]) => void
 }
 
@@ -121,8 +119,6 @@ export function initCypherDrawer(deps: CypherDrawerDeps): CypherDrawerApi {
     onSceneEdges,
     pushOverlay,
     spotlightIds,
-    sceneStatus,
-    syncSceneUI,
     toggleCohortMany,
   } = deps
 
@@ -141,7 +137,6 @@ export function initCypherDrawer(deps: CypherDrawerDeps): CypherDrawerApi {
   const cyDelete = document.getElementById('cy-delete') as HTMLButtonElement
   const cyNote = document.getElementById('cy-note') as HTMLSpanElement
   const cyResults = document.getElementById('cy-results') as HTMLDivElement
-  const cyStat = document.getElementById('cy-stat') as HTMLSpanElement
 
   const PARAM_RE = /\$([A-Za-z_]\w*)/g
   let pendingParams: Record<string, string> = {}
@@ -311,12 +306,10 @@ export function initCypherDrawer(deps: CypherDrawerDeps): CypherDrawerApi {
       pushHistory(query, params)
       pushOverlay()
       getViewer()?.setSpotlight(spotlightIds())
-      syncSceneUI()
       const trunc = j.truncatedBy ? ` · truncated (${j.truncatedBy})` : ''
       cyNote.textContent =
         `${j.nodeKeys.length} nodes · ${j.edgeKeys.length} edges · ` +
         `${j.elapsedMs.toFixed(0)}ms${trunc}`
-      cyStat.textContent = sceneStatus()
     } catch (e) {
       if (isQueryError(e) && e.status === 503) {
         cyNote.textContent = 'cypher unavailable on service'

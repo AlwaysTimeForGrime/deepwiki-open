@@ -52,8 +52,6 @@ export interface ServiceDeps {
   artifactId: () => string | undefined
   /** Returns an error reason when the loaded graph can't serve queries. */
   graphReady: () => string | null
-  /** Called after state transitions so views can repaint (svc pill etc.). */
-  onChange: () => void
   /** Called when the service latches 'down' — clears expansion caches. */
   onFail: () => void
 }
@@ -70,7 +68,6 @@ export function createQueryService(deps: ServiceDeps): QueryServiceClient {
     svcState = state
     svcErr = err
     setSvcInfo(state, err) // mirror into the subscribable store
-    deps.onChange()
   }
 
   async function probe() {
@@ -142,7 +139,6 @@ export function createQueryService(deps: ServiceDeps): QueryServiceClient {
         ? 'snapshot artifact mismatch'
         : describeErr(e)
     setSvcInfo('down', svcErr)
-    deps.onChange()
     deps.onFail()
   }
 

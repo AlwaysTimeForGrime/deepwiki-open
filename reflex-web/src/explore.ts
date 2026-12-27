@@ -20,7 +20,6 @@ import {
   filters,
   pathEnd,
   scene,
-  sceneStatus,
   selected,
   setExpansion,
   setPathEnd,
@@ -43,13 +42,10 @@ import {
 const tip = document.getElementById('tip') as HTMLDivElement
 const info = document.getElementById('info') as HTMLDivElement
 const cyNote = document.getElementById('cy-note') as HTMLSpanElement
-const cyStat = document.getElementById('cy-stat') as HTMLSpanElement
 const container = document.getElementById('graph') as HTMLDivElement
 
 export interface ExploreDeps {
   svc: QueryServiceClient
-  /** Lazy — panel.ts is initialized after this module. */
-  panel(): { syncSceneUI(): void; updateExpandButton(): void }
 }
 
 let deps: ExploreDeps
@@ -99,16 +95,6 @@ export function onServiceDown() {
 export function clearExpansion() {
   expansionGen++
   setExpansion(null)
-  deps?.panel().updateExpandButton()
-}
-
-export function updateExpandButton() {
-  const button = document.querySelector<HTMLButtonElement>('#expand-neighbors')
-  if (button)
-    button.disabled =
-      svcState !== 'ok' ||
-      (selected === null && cohort.size === 0) ||
-      pathEnd !== null
 }
 
 /* ---- node info / hover ---- */
@@ -284,8 +270,6 @@ export async function expandNeighbors() {
       scene.mode = mode
       pushOverlay()
       viewer?.setSpotlight(spotlightIds())
-      deps.panel().syncSceneUI()
-      cyStat.textContent = sceneStatus()
       cyNote.textContent = `expanded ${allNodes.size} nodes · ${allEdges.length} edges`
     } catch (e) {
       if (gen === expansionGen) {
@@ -389,7 +373,6 @@ export function toggleCohortMany(ids: number[]) {
       ? `${cohort.size} nodes in cohort\n${[...cohort].map((id) => `#${id}`).join(' ')}`
       : ''
   info.style.display = cohort.size > 0 ? 'block' : 'none'
-  updateExpandButton()
   pushOverlay()
 }
 
@@ -408,7 +391,6 @@ export function clearSelection() {
   viewer?.setOverlay(null)
   info.textContent = ''
   info.style.display = 'none'
-  updateExpandButton()
 }
 
 export function selectNode(id: number) {
@@ -447,7 +429,6 @@ export function selectNode(id: number) {
     `${nbText}\n` +
     nodeInfo(selected!)
   info.style.display = 'block'
-  updateExpandButton()
   pushOverlay()
 }
 
@@ -516,5 +497,4 @@ export function sceneAction(kind: string) {
   }
   pushOverlay()
   viewer?.setSpotlight(spotlightIds())
-  deps.panel().syncSceneUI()
 }
