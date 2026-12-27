@@ -5,6 +5,7 @@
  * mutated in place by their owners. */
 
 import type { GpuGraph, OverlayPath, OverlayPoint } from '@lodge-labs/gpu-graph'
+import { createStore } from 'zustand/vanilla'
 
 import { SceneStore } from './scene'
 
@@ -138,14 +139,15 @@ export function setViewer(value: GpuGraph | null) {
   viewer = value
 }
 
-/* ---- subscribable store ----
- * The reactive seam for .tsrx consumers: getSnapshot() returns a cached,
- * referentially-stable snapshot rebuilt only after a notifying mutation —
- * safe for useSyncExternalStore. The live bindings above remain the read
- * API for imperative callers; every mutation path funnels through an
- * action (or setter) that calls bump(). Transient fields (svcPath,
- * expansion, viewer) intentionally don't notify — they're render-side,
- * not UI state. */
+/* ---- subscribable store (zustand vanilla) ----
+ * uiStore is the reactive seam for .tsrx consumers: every bump() swaps in
+ * a fresh snapshot, so useStore() subscribers re-render per mutation and
+ * can select slices (useStore(uiStore, s => s.selected)) for finer
+ * granularity. The live bindings above remain the read API for
+ * imperative callers; every mutation path funnels through an action
+ * (or setter) that calls bump(). Transient fields (svcPath, expansion,
+ * viewer) intentionally don't notify — they're render-side, not UI
+ * state. */
 
 export interface StoreSnapshot {
   version: number
@@ -174,11 +176,8 @@ export interface StoreSnapshot {
   drawerNote: string
 }
 
-type Listener = () => void
-const listeners = new Set<Listener>()
 let version = 0
 let sceneVersion = 0
-let snapshot: StoreSnapshot | null = null
 
 // svcInfo mirrors service.ts's svcState/svcErr — the store can't import
 // the service module (service imports state), so the service pushes its
@@ -208,20 +207,19 @@ function buildSnapshot(): StoreSnapshot {
   }
 }
 
+export const uiStore = createStore<StoreSnapshot>(() => buildSnapshot())
+
 export function getSnapshot(): StoreSnapshot {
-  snapshot ??= buildSnapshot()
-  return snapshot
+  return uiStore.getState()
 }
 
-export function subscribe(listener: Listener): () => void {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
+export function subscribe(listener: () => void): () => void {
+  return uiStore.subscribe(listener)
 }
 
 function bump() {
   version++
-  snapshot = null
-  for (const l of listeners) l()
+  uiStore.setState(buildSnapshot())
 }
 
 // SceneStore mutations notify through the store — the scene object itself

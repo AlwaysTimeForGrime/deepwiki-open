@@ -1,9 +1,10 @@
 /* ViewerPanel — the gpu-graph viewer's control panel as a .tsrx component.
- * Subscribes to the shared store (state.ts) via useSyncExternalStore;
+ * Subscribes to the shared store (state.ts) via zustand's useStore;
  * every control reads the snapshot and calls a store action, then
  * props.rebuild() where the change affects graph membership. */
 
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { useStore } from 'zustand'
 
 import {
   cohort,
@@ -11,7 +12,6 @@ import {
   DEFAULT_HIDDEN_GROUPS,
   DEFAULT_HIDDEN_RELS,
   filters,
-  getSnapshot,
   scene,
   sceneStatus,
   selected,
@@ -22,9 +22,9 @@ import {
   showHulls,
   showShelf,
   hubEdgesOnly,
-  subscribe,
   toggleGroup,
   toggleRelType,
+  uiStore,
   viewer,
 } from '../core/state'
 import { debugInfo } from '../core/debugInfo'
@@ -110,9 +110,9 @@ export const PRESET_NAMES = Object.keys(PRESETS)
 
 /* DebugStats — polls the live GpuGraph stats at 4Hz for the Debug tab.
  * Kept out of the store snapshot: high-frequency render telemetry isn't
- * UI state and would thrash useSyncExternalStore subscribers. */
+ * UI state and would thrash store subscribers. */
 function DebugStats() {
-  const snap = useSyncExternalStore(subscribe, getSnapshot)
+  const snap = useStore(uiStore)
   const [s, setS] = useState<ReturnType<NonNullable<typeof viewer>['stats']> | null>(null)
   useEffect(() => {
     const tick = () => setS(viewer ? viewer.stats() : null)
@@ -221,7 +221,7 @@ function DebugStats() {
 }
 
 export function ViewerPanel(props: ViewerPanelProps) {
-  const snap = useSyncExternalStore(subscribe, getSnapshot)
+  const snap = useStore(uiStore)
   const [phrases, setPhrases] = useState<Phrase[]>(() => loadPhrases())
   const [perspectives, setPerspectives] = useState<Perspective[]>(() => loadPerspectives())
   const [pvName, setPvName] = useState('')

@@ -5,7 +5,8 @@
  * CypherDrawerDeps; the imperative api (applyEntry/run) is exposed via
  * apiRef for phrase/perspective callers. */
 
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useStore } from 'zustand'
 import { createPortal } from 'react-dom'
 
 import type { GpuGraph } from '@lodge-labs/gpu-graph'
@@ -13,7 +14,7 @@ import type { GpuGraph } from '@lodge-labs/gpu-graph'
 import { lsGetMigratedSchema, lsSet } from '../core/ls'
 import { cypherResponseSchema, historyListSchema, savedQueryListSchema } from '../data/schemas'
 import type { SceneStore, SceneMode } from '../core/scene'
-import { getSnapshot, sceneStatus, setActiveView, setDrawerNote, subscribe } from '../core/state'
+import { sceneStatus, setActiveView, setDrawerNote, uiStore } from '../core/state'
 import {
   cellInfo,
   cellNodeKeys,
@@ -93,7 +94,7 @@ export interface CypherDrawerProps {
 const PARAM_RE = /\$([A-Za-z_]\w*)/g
 
 export function CypherDrawer(props: CypherDrawerProps) {
-  const snap = useSyncExternalStore(subscribe, getSnapshot)
+  const snap = useStore(uiStore)
   const { deps } = props
 
   const [query, setQuery] = useState('')

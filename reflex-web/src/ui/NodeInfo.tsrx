@@ -4,10 +4,11 @@
  * a mini IDE inspector: quick actions, directional neighbor jump list,
  * and the active path breadcrumb. */
 
-import { useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
+import { useStore } from 'zustand'
 
 import { byIndex, deg } from '../data/graph'
-import { getSnapshot, subscribe } from '../core/state'
+import { uiStore } from '../core/state'
 import {
   inOutNeighbors,
   nodeInfo,
@@ -94,7 +95,7 @@ function NeighborGroup(props: { title: string; items: NeighborRef[] }) {
 }
 
 export function NodeInfo() {
-  const snap = useSyncExternalStore(subscribe, getSnapshot)
+  const snap = useStore(uiStore)
   const [copied, setCopied] = useState('')
   const flash = (what: string) => {
     setCopied(what)
