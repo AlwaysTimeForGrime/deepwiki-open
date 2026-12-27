@@ -649,7 +649,7 @@ export function ViewerPanel(props: ViewerPanelProps) {
         </label>
         @if (metric && range && st) {
           <>
-          <div style={{ color: '#8a93a3' }}>
+          <div style={{ color: 'var(--text-secondary)' }}>
             {range[0].toPrecision(3)} … {range[1].toPrecision(3)}
           </div>
           <input
@@ -749,7 +749,7 @@ export function ViewerPanel(props: ViewerPanelProps) {
           <div className="sect-title">Scene</div>
         <div
           id="sc-status"
-          style={{ color: '#8a93a3', marginBottom: '4px' }}
+          style={{ color: 'var(--text-secondary)', marginBottom: '4px' }}
         >
           {sceneStatus()}
         </div>
@@ -769,7 +769,7 @@ export function ViewerPanel(props: ViewerPanelProps) {
         </div>
         <label
           className="chk"
-          style={{ marginTop: '4px', color: '#8a93a3', cursor: 'pointer' }}
+          style={{ marginTop: '4px', color: 'var(--text-secondary)', cursor: 'pointer' }}
         >
           <input
             type="checkbox"
@@ -803,7 +803,7 @@ export function ViewerPanel(props: ViewerPanelProps) {
 
         <div className="sect">
           <div className="sect-title">Search phrases</div>
-        <div style={{ color: '#6d7889', marginBottom: '4px' }}>
+        <div style={{ color: 'var(--text-muted)', marginBottom: '4px' }}>
           parameterized cypher templates — click to run
         </div>
         @for (const p of phrases; key p.id) {
@@ -816,9 +816,9 @@ export function ViewerPanel(props: ViewerPanelProps) {
               margin: '2px 0',
               padding: '3px 7px',
               cursor: 'pointer',
-              background: '#1a2230',
-              color: '#cfd8e3',
-              border: '1px solid #3a4356',
+              background: 'var(--bg-control)',
+              color: 'var(--text-primary)',
+              border: '1px solid var(--line-strong)',
               borderRadius: '4px',
             }}
             onClick={() => loadPhrase(p)}
@@ -839,9 +839,9 @@ export function ViewerPanel(props: ViewerPanelProps) {
             style={{
               flex: '1',
               minWidth: '0',
-              background: '#14181f',
-              color: '#e6ebf2',
-              border: '1px solid #3a4356',
+              background: 'var(--bg-control)',
+              color: 'var(--text-primary)',
+              border: '1px solid var(--line-strong)',
               borderRadius: '4px',
               padding: '2px 5px',
             }}
@@ -874,9 +874,9 @@ export function ViewerPanel(props: ViewerPanelProps) {
                 textAlign: 'left',
                 padding: '2px 7px',
                 cursor: 'pointer',
-                background: '#1a2230',
-                color: '#cfd8e3',
-                border: '1px solid #3a4356',
+                background: 'var(--bg-control)',
+                color: 'var(--text-primary)',
+                border: '1px solid var(--line-strong)',
                 borderRadius: '4px',
               }}
               onClick={() => applyPerspective(p)}
