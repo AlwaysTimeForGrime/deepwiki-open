@@ -1336,6 +1336,14 @@
         text-overflow: ellipsis;
         white-space: nowrap;
       }
+      /* virtualized-table spacers: pure height, no chrome */
+      #ws-body tr.ws-vspace td {
+        padding: 0;
+        border-bottom: none;
+      }
+      #ws-body tr.ws-vspace:hover td {
+        background: transparent;
+      }
       #ws-body tr:hover td {
         background: var(--bg-control-hover);
       }

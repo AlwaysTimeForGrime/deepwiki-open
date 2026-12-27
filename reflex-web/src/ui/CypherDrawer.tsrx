@@ -7,6 +7,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useStore } from 'zustand'
+import { useVirtualizer } from '@tanstack/react-virtual'
 import { createPortal } from 'react-dom'
 
 import type { GpuGraph } from '@lodge-labs/gpu-graph'
@@ -368,10 +369,41 @@ export function CypherDrawer(props: CypherDrawerProps) {
   // new result set / sort / filter → anchor the keyboard cursor on
   // row 0 so j/k/Enter/o always have a visible target
   useEffect(() => setRowSel(sortedMeta.length ? 0 : -1), [sortedMeta])
+
+  // dim FILE cells identical to the row above — precomputed per row
+  // because the virtualized tbody only mounts visible rows
+  const rowFileDups = useMemo(() => {
+    const prev = new Map<number, string>()
+    return sortedMeta.map((r) => {
+      const dups = new Set<number>()
+      for (const cell of r.cells) {
+        if (tableMeta.cols[cell.j]?.kind !== 'file') continue
+        if (prev.get(cell.j) === cell.text) dups.add(cell.j)
+        else prev.set(cell.j, cell.text)
+      }
+      return dups
+    })
+  }, [sortedMeta, tableMeta])
+
+  const wsBodyRef = useRef<HTMLDivElement>(null)
+  const rowVirtualizer = useVirtualizer({
+    count: sortedMeta.length,
+    getScrollElement: () => wsBodyRef.current,
+    estimateSize: () => 30,
+    overscan: 8,
+    getItemKey: (i) => sortedMeta[i]?.i ?? i,
+  })
+  const virtRows = rowVirtualizer.getVirtualItems()
+  const virtPadTop = virtRows.length ? virtRows[0].start : 0
+  const virtPadBottom = virtRows.length
+    ? rowVirtualizer.getTotalSize() - virtRows[virtRows.length - 1].end
+    : 0
+
+  // keyboard/click selection → keep the .sel row mounted and visible
   useEffect(() => {
-    if (rowSel < 0) return
-    document.querySelector('#ws-body tr.sel')?.scrollIntoView({ block: 'nearest' })
-  }, [rowSel])
+    if (view !== 'table' || rowSel < 0) return
+    rowVirtualizer.scrollToIndex(rowSel, { align: 'auto' })
+  }, [rowSel, view, rowVirtualizer])
   // JSON view: scroll the selected node's highlighted record into view —
   // same selection context the table's .sel row provides
   useEffect(() => {
@@ -632,8 +664,6 @@ export function CypherDrawer(props: CypherDrawerProps) {
     ? `${results.nodeKeys.length} nodes · ${results.edgeKeys.length} edges · ` +
       `${results.elapsedMs.toFixed(0)}ms`
     : ''
-  // per-render tracker for dimming consecutive duplicate FILE cells
-  const filePrev = new Map<number, string>()
   // runCypher writes the same string to drawerNote — don't render it twice
   const noteText = snap.drawerNote === telText ? '' : snap.drawerNote
   const wsMount = document.getElementById('workspace')
@@ -949,6 +979,7 @@ export function CypherDrawer(props: CypherDrawerProps) {
             </div>
             <div
               id="ws-body"
+              ref={wsBodyRef}
               tabIndex={0}
               onKeyDown={(e) => {
                 const down = e.key === 'ArrowDown' || e.key === 'j'
@@ -1019,18 +1050,22 @@ export function CypherDrawer(props: CypherDrawerProps) {
                     </tr>
                   </thead>
                   <tbody>
-                    {sortedMeta.map((r, ri) => {
+                    {virtPadTop > 0 && (
+                      <tr className="ws-vspace" aria-hidden="true">
+                        <td colSpan={tableMeta.cols.length + 1} style={{ height: virtPadTop }} />
+                      </tr>
+                    )}
+                    {virtRows.map((vi) => {
+                      const ri = vi.index
+                      const r = sortedMeta[ri]
                       // dim FILE cells identical to the row above —
                       // repeated module paths are visual noise
-                      const dups = new Set<number>()
-                      for (const cell of r.cells) {
-                        if (tableMeta.cols[cell.j]?.kind !== 'file') continue
-                        if (filePrev.get(cell.j) === cell.text) dups.add(cell.j)
-                        else filePrev.set(cell.j, cell.text)
-                      }
+                      const dups = rowFileDups[ri]
                       return (
                         <tr
                           key={r.i}
+                          ref={rowVirtualizer.measureElement}
+                          data-index={ri}
                           className={ri === rowSel ? 'sel' : undefined}
                           style={r.ids.length ? { cursor: 'pointer' } : undefined}
                           title={
@@ -1109,6 +1144,11 @@ export function CypherDrawer(props: CypherDrawerProps) {
                         </tr>
                       )
                     })}
+                    {virtPadBottom > 0 && (
+                      <tr className="ws-vspace" aria-hidden="true">
+                        <td colSpan={tableMeta.cols.length + 1} style={{ height: virtPadBottom }} />
+                      </tr>
+                    )}
                     {sortedMeta.length === 0 && (
                       <tr>
                         <td colSpan={tableMeta.cols.length + 1}>
