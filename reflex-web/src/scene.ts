@@ -35,7 +35,16 @@ export class SceneStore {
   readonly hidden = new Set<number>()
   mode: SceneMode = 'replace'
 
+  /** Optional change hook — state.ts wires this to the store's notify so
+   *  reactive subscribers see scene mutations. Framework-free: a plain
+   *  callback, no imports. */
+  onChange?: () => void
+
   private undoStack: number[][] = []
+
+  private changed() {
+    this.onChange?.()
+  }
 
   /** Apply query hits under the current mode. Returns nodes actually used
    *  (hidden hits are dropped). */
@@ -66,10 +75,12 @@ export class SceneStore {
         // scene untouched — only the spotlight moves
         this.highlighted.clear()
         for (const id of usable) this.highlighted.add(id)
+        this.changed()
         return usable
     }
     this.highlighted.clear()
     for (const id of this.scene) this.highlighted.add(id)
+    this.changed()
     return usable
   }
 
@@ -77,10 +88,12 @@ export class SceneStore {
     this.pinned.add(id)
     this.scene.add(id)
     this.highlighted.add(id)
+    this.changed()
   }
 
   unpin(id: number) {
     this.pinned.delete(id)
+    this.changed()
   }
 
   hide(id: number) {
@@ -88,10 +101,12 @@ export class SceneStore {
     this.scene.delete(id)
     this.highlighted.delete(id)
     this.pinned.delete(id)
+    this.changed()
   }
 
   unhideAll() {
     this.hidden.clear()
+    this.changed()
   }
 
   clear() {
@@ -99,6 +114,7 @@ export class SceneStore {
     this.pushUndo()
     this.scene.clear()
     this.highlighted.clear()
+    this.changed()
   }
 
   undo() {
@@ -108,6 +124,7 @@ export class SceneStore {
     for (const id of prev) this.scene.add(id)
     this.highlighted.clear()
     for (const id of this.scene) this.highlighted.add(id)
+    this.changed()
     return true
   }
 

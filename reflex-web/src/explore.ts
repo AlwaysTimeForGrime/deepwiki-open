@@ -15,6 +15,8 @@ import { resolveServicePath } from './query-identity'
 import { nodeIdsForKeys } from './cypherDrawer'
 import {
   cohort,
+  cohortClear,
+  cohortToggleMany as cohortToggleManyState,
   filters,
   pathEnd,
   scene,
@@ -83,7 +85,7 @@ export function resetTransient() {
 export function clearAllTransient() {
   setSvcPath(undefined)
   pathGen++
-  cohort.clear()
+  cohortClear()
   clearExpansion()
 }
 
@@ -373,10 +375,7 @@ export function spotlightIds(): number[] | null {
 }
 
 export function toggleCohortMany(ids: number[]) {
-  for (const id of ids) {
-    if (cohort.has(id)) cohort.delete(id)
-    else cohort.add(id)
-  }
+  cohortToggleManyState(ids)
   clearExpansion()
   pathGen++
   setSvcPath(undefined)
@@ -403,7 +402,7 @@ export function clearSelection() {
   setPathEnd(null)
   setSvcPath(undefined)
   pathGen++
-  cohort.clear()
+  cohortClear()
   clearExpansion()
   viewer?.setSpotlight(null)
   viewer?.setOverlay(null)
@@ -413,7 +412,7 @@ export function clearSelection() {
 }
 
 export function selectNode(id: number) {
-  cohort.clear()
+  cohortClear()
   setSvcPath(undefined)
   pathGen++
   if (selected !== null && pathEnd === null) {

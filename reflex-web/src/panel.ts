@@ -16,8 +16,12 @@ import {
   sceneStatus,
   selected,
   setDisplay,
+  setFilterState,
+  setRange,
   showHulls,
   showShelf,
+  toggleGroup,
+  toggleRelType,
 } from './state'
 import {
   artifactId,
@@ -216,15 +220,16 @@ function capturePerspective(name: string): Perspective {
 }
 
 function applyPerspective(p: Perspective) {
-  filters.groups = new Set(p.state.groups.filter((g) => GROUPS.includes(g)))
-  filters.relTypes = new Set(
-    p.state.relTypes.filter((r) => RELTYPES.includes(r)),
-  )
-  filters.colorBy = p.state.colorBy
-  filters.sizeBy = p.state.sizeBy
-  filters.metric = p.state.metric
-  filters.range =
-    p.state.metric && p.state.range ? p.state.range : null
+  setFilterState({
+    groups: new Set(p.state.groups.filter((g) => GROUPS.includes(g))),
+    relTypes: new Set(
+      p.state.relTypes.filter((r) => RELTYPES.includes(r)),
+    ),
+    colorBy: p.state.colorBy,
+    sizeBy: p.state.sizeBy,
+    metric: p.state.metric,
+    range: p.state.metric && p.state.range ? p.state.range : null,
+  })
   setDisplay({
     showHulls: p.state.showHulls,
     hubEdgesOnly: p.state.hubEdgesOnly,
@@ -301,32 +306,39 @@ function section(title: string): HTMLElement {
 
 const PRESETS: Record<string, () => void> = {
   Structural: () => {
-    filters.groups = new Set(GROUPS.filter((g) => !DEFAULT_HIDDEN_GROUPS.has(g)))
-    filters.relTypes = new Set(RELTYPES.filter((r) => !DEFAULT_HIDDEN_RELS.has(r)))
+    setFilterState({
+      groups: new Set(GROUPS.filter((g) => !DEFAULT_HIDDEN_GROUPS.has(g))),
+      relTypes: new Set(RELTYPES.filter((r) => !DEFAULT_HIDDEN_RELS.has(r))),
+    })
     setDisplay({ showShelf: false, hubEdgesOnly: true })
   },
   All: () => {
-    filters.groups = new Set(GROUPS)
-    filters.relTypes = new Set(RELTYPES)
+    setFilterState({ groups: new Set(GROUPS), relTypes: new Set(RELTYPES) })
     setDisplay({ showShelf: true, hubEdgesOnly: false })
   },
   'Code only': () => {
-    filters.groups = new Set(['Function', 'Class', 'Module', 'Variable'])
-    filters.relTypes = new Set(RELTYPES)
+    setFilterState({
+      groups: new Set(['Function', 'Class', 'Module', 'Variable']),
+      relTypes: new Set(RELTYPES),
+    })
   },
   'Calls only': () => {
-    filters.groups = new Set(GROUPS)
-    filters.relTypes = new Set([
-      'CALLS',
-      'CALLS_EXTERNAL',
-      'INHERITS',
-      'INSTANTIATES',
-      'OVERRIDES',
-    ])
+    setFilterState({
+      groups: new Set(GROUPS),
+      relTypes: new Set([
+        'CALLS',
+        'CALLS_EXTERNAL',
+        'INHERITS',
+        'INSTANTIATES',
+        'OVERRIDES',
+      ]),
+    })
   },
   Symbols: () => {
-    filters.groups = new Set(['Function', 'Class', 'ExternalFunction', 'ExternalClass'])
-    filters.relTypes = new Set(RELTYPES)
+    setFilterState({
+      groups: new Set(['Function', 'Class', 'ExternalFunction', 'ExternalClass']),
+      relTypes: new Set(RELTYPES),
+    })
   },
 }
 
@@ -382,8 +394,7 @@ export function renderPanel() {
     const c = el('input', { type: 'checkbox' }) as HTMLInputElement
     c.checked = filters.groups.has(g)
     c.addEventListener('change', () => {
-      if (c.checked) filters.groups.add(g)
-      else filters.groups.delete(g)
+      toggleGroup(g, c.checked)
       rebuild()
     })
     const d = el('span', { class: 'dot' })
@@ -401,8 +412,7 @@ export function renderPanel() {
   for (const r of RELTYPES) {
     rWrap.append(
       checkbox(r, filters.relTypes.has(r), (v) => {
-        if (v) filters.relTypes.add(r)
-        else filters.relTypes.delete(r)
+        toggleRelType(r, v)
         rebuild()
       }),
     )
@@ -452,13 +462,13 @@ export function renderPanel() {
   }
   s.append(
     mkSelect('color by', filters.colorBy, [null, ...METRICS], (v) => {
-      filters.colorBy = v
+      setFilterState({ colorBy: v })
       rebuild()
     }),
   )
   s.append(
     mkSelect('size by', filters.sizeBy, [null, ...METRICS], (v) => {
-      filters.sizeBy = v
+      setFilterState({ sizeBy: v })
       rebuild()
     }),
   )
@@ -478,13 +488,9 @@ export function renderPanel() {
   }
   msel.value = filters.metric ?? ''
   msel.addEventListener('change', () => {
-    filters.metric = msel.value || null
-    if (filters.metric) {
-      const st = metricStats(filters.metric)
-      filters.range = [st.min, st.max]
-    } else {
-      filters.range = null
-    }
+    const metric = msel.value || null
+    const st = metric ? metricStats(metric) : null
+    setFilterState({ metric, range: st ? [st.min, st.max] : null })
     syncPanel()
     rebuild()
   })
@@ -511,11 +517,11 @@ export function renderPanel() {
     }) as HTMLInputElement
     const lbl = el('div', { style: 'font:10px monospace;color:#8a93a3' })
     const upd = () => {
-      filters.range = [
+      setRange([
         Math.min(Number(lo.value), Number(hi.value)),
         Math.max(Number(lo.value), Number(hi.value)),
-      ]
-      lbl.textContent = `${filters.range[0].toPrecision(3)} … ${filters.range[1].toPrecision(3)}`
+      ])
+      lbl.textContent = `${filters.range![0].toPrecision(3)} … ${filters.range![1].toPrecision(3)}`
       rebuild()
     }
     lo.addEventListener('input', upd)

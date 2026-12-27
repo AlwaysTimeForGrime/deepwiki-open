@@ -74,6 +74,7 @@ export function setDisplay(patch: {
   if (patch.hubEdgesOnly !== undefined) hubEdgesOnly = patch.hubEdgesOnly
   if (patch.showShelf !== undefined) showShelf = patch.showShelf
   if (patch.isolateScene !== undefined) isolateScene = patch.isolateScene
+  bump()
 }
 
 /* ---- selection / path focus ---- */
@@ -83,9 +84,11 @@ export let pathEnd: number | null = null
 
 export function setSelected(id: number | null) {
   selected = id
+  bump()
 }
 export function setPathEnd(id: number | null) {
   pathEnd = id
+  bump()
 }
 
 /* ---- service-backed path / expansion cache ---- */
@@ -110,6 +113,151 @@ export function setExpansion(
 export let viewer: GpuGraph | null = null
 export function setViewer(value: GpuGraph | null) {
   viewer = value
+}
+
+/* ---- subscribable store ----
+ * The reactive seam for .tsrx consumers: getSnapshot() returns a cached,
+ * referentially-stable snapshot rebuilt only after a notifying mutation —
+ * safe for useSyncExternalStore. The live bindings above remain the read
+ * API for imperative callers; every mutation path funnels through an
+ * action (or setter) that calls bump(). Transient fields (svcPath,
+ * expansion, viewer) intentionally don't notify — they're render-side,
+ * not UI state. */
+
+export interface StoreSnapshot {
+  version: number
+  filters: {
+    groups: ReadonlySet<string>
+    relTypes: ReadonlySet<string>
+    colorBy: string | null
+    sizeBy: string | null
+    metric: string | null
+    range: readonly [number, number] | null
+  }
+  display: {
+    showHulls: boolean
+    hubEdgesOnly: boolean
+    showShelf: boolean
+    isolateScene: boolean
+  }
+  selected: number | null
+  pathEnd: number | null
+  cohort: ReadonlySet<number>
+  scene: SceneStore
+  sceneVersion: number
+  svcState: SvcState
+  svcErr: string
+}
+
+type Listener = () => void
+const listeners = new Set<Listener>()
+let version = 0
+let sceneVersion = 0
+let snapshot: StoreSnapshot | null = null
+
+// svcInfo mirrors service.ts's svcState/svcErr — the store can't import
+// the service module (service imports state), so the service pushes its
+// transitions in via setSvcInfo.
+export const svcInfo = { state: 'checking' as SvcState, err: '' }
+
+function buildSnapshot(): StoreSnapshot {
+  return {
+    version,
+    filters: {
+      groups: new Set(filters.groups),
+      relTypes: new Set(filters.relTypes),
+      colorBy: filters.colorBy,
+      sizeBy: filters.sizeBy,
+      metric: filters.metric,
+      range: filters.range ? ([...filters.range] as [number, number]) : null,
+    },
+    display: { showHulls, hubEdgesOnly, showShelf, isolateScene },
+    selected,
+    pathEnd,
+    cohort: new Set(cohort),
+    scene,
+    sceneVersion,
+    svcState: svcInfo.state,
+    svcErr: svcInfo.err,
+  }
+}
+
+export function getSnapshot(): StoreSnapshot {
+  snapshot ??= buildSnapshot()
+  return snapshot
+}
+
+export function subscribe(listener: Listener): () => void {
+  listeners.add(listener)
+  return () => listeners.delete(listener)
+}
+
+function bump() {
+  version++
+  snapshot = null
+  for (const l of listeners) l()
+}
+
+// SceneStore mutations notify through the store — the scene object itself
+// stays the single source of truth for its sets.
+scene.onChange = () => {
+  sceneVersion++
+  bump()
+}
+
+/* ---- store actions (the only sanctioned mutation paths) ---- */
+
+export function toggleGroup(group: string, on: boolean) {
+  if (on) filters.groups.add(group)
+  else filters.groups.delete(group)
+  bump()
+}
+
+export function toggleRelType(relType: string, on: boolean) {
+  if (on) filters.relTypes.add(relType)
+  else filters.relTypes.delete(relType)
+  bump()
+}
+
+export function setFilterState(patch: {
+  groups?: Set<string>
+  relTypes?: Set<string>
+  colorBy?: string | null
+  sizeBy?: string | null
+  metric?: string | null
+  range?: [number, number] | null
+}) {
+  if (patch.groups !== undefined) filters.groups = patch.groups
+  if (patch.relTypes !== undefined) filters.relTypes = patch.relTypes
+  if (patch.colorBy !== undefined) filters.colorBy = patch.colorBy
+  if (patch.sizeBy !== undefined) filters.sizeBy = patch.sizeBy
+  if (patch.metric !== undefined) filters.metric = patch.metric
+  if (patch.range !== undefined) filters.range = patch.range
+  bump()
+}
+
+export function setRange(range: [number, number] | null) {
+  filters.range = range
+  bump()
+}
+
+export function cohortToggleMany(ids: number[]) {
+  for (const id of ids) {
+    if (cohort.has(id)) cohort.delete(id)
+    else cohort.add(id)
+  }
+  bump()
+}
+
+export function cohortClear() {
+  cohort.clear()
+  bump()
+}
+
+export function setSvcInfo(state: SvcState, err = '') {
+  svcInfo.state = state
+  svcInfo.err = err
+  bump()
 }
 
 /** Compact scene summary for badges/status rows. */

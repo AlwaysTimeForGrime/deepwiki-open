@@ -6,7 +6,7 @@
  * never touches the DOM or canvas. `svcState`/`svcErr` are live
  * bindings: importers always read the current values. */
 
-import type { SvcState } from './state'
+import { setSvcInfo, type SvcState } from './state'
 
 export const SVC = '/svc'
 const SVC_TIMEOUT_MS = 2500
@@ -69,6 +69,7 @@ export function createQueryService(deps: ServiceDeps): QueryServiceClient {
   function setState(state: SvcState, err = '') {
     svcState = state
     svcErr = err
+    setSvcInfo(state, err) // mirror into the subscribable store
     deps.onChange()
   }
 
@@ -140,6 +141,7 @@ export function createQueryService(deps: ServiceDeps): QueryServiceClient {
       e instanceof ServiceStatusError && e.status === 409
         ? 'snapshot artifact mismatch'
         : describeErr(e)
+    setSvcInfo('down', svcErr)
     deps.onChange()
     deps.onFail()
   }

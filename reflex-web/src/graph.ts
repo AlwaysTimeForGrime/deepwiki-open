@@ -7,7 +7,7 @@ import { decodeGraph, type StaticGraph } from '@lodge-labs/gpu-graph'
 import {
   DEFAULT_HIDDEN_GROUPS,
   DEFAULT_HIDDEN_RELS,
-  filters,
+  setFilterState,
 } from './state'
 import type { GraphFile, MetaNode } from './types'
 
@@ -211,10 +211,8 @@ export async function loadGraph(): Promise<void> {
   }
 
   // membership sets derive from the loaded label universe
-  filters.groups = new Set(
-    GROUPS.filter((g) => !DEFAULT_HIDDEN_GROUPS.has(g)),
-  )
-  filters.relTypes = new Set(
-    RELTYPES.filter((r) => !DEFAULT_HIDDEN_RELS.has(r)),
-  )
+  setFilterState({
+    groups: new Set(GROUPS.filter((g) => !DEFAULT_HIDDEN_GROUPS.has(g))),
+    relTypes: new Set(RELTYPES.filter((r) => !DEFAULT_HIDDEN_RELS.has(r))),
+  })
 }
