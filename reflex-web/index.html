@@ -25,7 +25,7 @@
         --status-danger: #ef4444;
         /* type scale: primary data / secondary UI / tertiary diagnostics */
         --fw-primary: 500;
-        --scrollbar-thumb: rgba(255, 255, 255, 0.18);
+        --scrollbar-thumb: rgba(255, 255, 255, 0.10);
         --scrollbar-track: rgba(10, 12, 16, 0.40);
         /* derived: border-subtle / border-active color components */
         --line: rgba(255, 255, 255, 0.10);
@@ -34,7 +34,7 @@
         /* derived: one-off accents */
         --gold: #e8c56a;
         --prop: #b8a7e0;
-        --scrollbar-thumb-hover: rgba(255, 255, 255, 0.28);
+        --scrollbar-thumb-hover: rgba(255, 255, 255, 0.20);
       }
       html, body { margin: 0; height: 100%; background: var(--bg-canvas); overflow: hidden; }
       #graph { position: fixed; inset: 0; }
@@ -388,8 +388,16 @@
       #panel .lg .cnt { flex: none; }
       #panel .lg .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
       #panel .lg .cnt { color: var(--text-muted); }
-      #panel .reltable { columns: 2; column-gap: 8px; }
+      /* single column — long edge-type labels (CALLS_EXTERNAL) clip
+         in a 2-col masonry layout */
+      #panel .reltable { columns: 1; }
       #panel .reltable .chk { break-inside: avoid; }
+      /* label-above-control field rows (Color by / Size by / Metric) */
+      #panel .fld { display: block; margin: 4px 0; }
+      #panel .fld > span {
+        display: block; color: var(--text-secondary);
+        font-size: 11px; margin-bottom: 2px;
+      }
       #cypher {
         position: fixed; left: 280px; right: 196px; bottom: 8px; z-index: 3;
         display: flex; flex-direction: column;

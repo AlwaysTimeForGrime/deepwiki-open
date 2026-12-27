@@ -579,36 +579,36 @@ export function ViewerPanel(props: ViewerPanelProps) {
         <div className="tabbody">
         <div className="sect">
           <div className="sect-title">Color &amp; size</div>
-          <label className="chk" style={{ justifyContent: 'space-between' }}>
-            Color by{' '}
-          <select
-            value={snap.filters.colorBy ?? ''}
-            onChange={(e) => {
-              setFilterState({ colorBy: e.target.value || null })
-              rebuild()
-            }}
-          >
-            <option value="">(Authored)</option>
-            @for (const m of METRICS; key m) {
-              <option value={m}>{m}</option>
-            }
-          </select>
-        </label>
-        <label style={{ display: 'block', margin: '3px 0' }}>
-          Size by{' '}
-          <select
-            value={snap.filters.sizeBy ?? ''}
-            onChange={(e) => {
-              setFilterState({ sizeBy: e.target.value || null })
-              rebuild()
-            }}
-          >
-            <option value="">(Authored)</option>
-            @for (const m of METRICS; key m) {
-              <option value={m}>{m}</option>
-            }
-          </select>
-        </label>
+          <label className="fld">
+            <span>Color by</span>
+            <select
+              value={snap.filters.colorBy ?? ''}
+              onChange={(e) => {
+                setFilterState({ colorBy: e.target.value || null })
+                rebuild()
+              }}
+            >
+              <option value="">(Authored)</option>
+              @for (const m of METRICS; key m) {
+                <option value={m}>{m}</option>
+              }
+            </select>
+          </label>
+          <label className="fld">
+            <span>Size by</span>
+            <select
+              value={snap.filters.sizeBy ?? ''}
+              onChange={(e) => {
+                setFilterState({ sizeBy: e.target.value || null })
+                rebuild()
+              }}
+            >
+              <option value="">(Authored)</option>
+              @for (const m of METRICS; key m) {
+                <option value={m}>{m}</option>
+              }
+            </select>
+          </label>
         </div>
         <div className="sect">
           <div className="sect-title">Display</div>
@@ -653,8 +653,8 @@ export function ViewerPanel(props: ViewerPanelProps) {
         <div className="tabbody">
         <div className="sect">
           <div className="sect-title">Slicer</div>
-        <label style={{ display: 'block', margin: '3px 0' }}>
-          Metric{' '}
+        <label className="fld">
+          <span>Metric</span>
           <select
             value={snap.filters.metric ?? ''}
             onChange={(e) => {
