@@ -76,6 +76,11 @@ describe("reflexUi helpers", () => {
         },
       },
       {
+        label: "$(tools) Build & Serve Workspace Graph...",
+        description: "Index workspace and start Reflex service",
+        choice: { kind: "build" },
+      },
+      {
         label: "$(folder-opened) Browse for .rl snapshot...",
         description: "Open file picker",
         choice: { kind: "browse" },

@@ -15,6 +15,7 @@ import {
   STOP_REFLEX_SERVICE_COMMAND_ID,
   resolveBenchPython,
 } from "../../reflexService.js";
+import { BUILD_AND_SERVE_GRAPH_COMMAND_ID } from "../../reflexBuild.js";
 import {
   GET_REFLEX_STATUS_COMMAND_ID,
   REFLEX_STATUS_MENU_COMMAND_ID,
@@ -164,5 +165,61 @@ suite("Cerberus IDE Reflex Service Lifecycle", () => {
       );
     assert.equal(stoppedStatus.running, false);
     assert.equal(stoppedStatus.statusBarText, "$(graph) Reflex: Off");
+  });
+
+  test("builds and serves a Python workspace graph end-to-end via cerberus.buildAndServeGraph", async function () {
+    this.timeout(30_000);
+
+    const extension = vscode.extensions.getExtension(EXTENSION_QUALIFIED_ID);
+    assert.ok(extension);
+    await extension.activate();
+
+    const workspaceFolder = vscode.workspace.workspaceFolders?.[0];
+    assert.ok(workspaceFolder, "expected isolated test workspace folder");
+
+    const repoDir = path.join(workspaceFolder.uri.fsPath, "sample_pkg");
+    fs.mkdirSync(repoDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(repoDir, "mod.py"),
+      "def helper(x: int) -> int:\n    return x + 1\n",
+      "utf-8",
+    );
+    fs.writeFileSync(
+      path.join(repoDir, "caller.py"),
+      "from mod import helper\n\ndef run() -> int:\n    return helper(2)\n",
+      "utf-8",
+    );
+    const lspScriptPath = path.join(workspaceFolder.uri.fsPath, "lsp.json");
+    fs.writeFileSync(lspScriptPath, '{"functions": {}}', "utf-8");
+
+    const started = await vscode.commands.executeCommand<
+      StartedReflexServiceResult | undefined
+    >(BUILD_AND_SERVE_GRAPH_COMMAND_ID, {
+      workspaceRoot: repoDir,
+      lspScriptPath,
+      budget: 20,
+    });
+    assert.ok(started, "expected started service result after graph build");
+
+    try {
+      assert.ok(
+        fs.existsSync(path.join(repoDir, ".cerberus", "reflex-base.rl")),
+      );
+      assert.ok(
+        fs.existsSync(path.join(repoDir, ".cerberus", "reflex-layout.rl")),
+      );
+      assert.equal(
+        started.snapshotPath,
+        path.join(repoDir, ".cerberus", "reflex-layout.rl"),
+      );
+
+      const health = await fetch(`${started.serviceUrl}/health`);
+      assert.equal(health.status, 200);
+      const body = (await health.json()) as { ok: boolean; nodes: number };
+      assert.equal(body.ok, true);
+      assert.ok(body.nodes >= 2);
+    } finally {
+      await vscode.commands.executeCommand(STOP_REFLEX_SERVICE_COMMAND_ID);
+    }
   });
 });

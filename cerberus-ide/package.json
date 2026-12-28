@@ -49,6 +49,10 @@
       {
         "command": "cerberus.getReflexStatus",
         "title": "Cerberus: Get Reflex Service Status"
+      },
+      {
+        "command": "cerberus.buildAndServeGraph",
+        "title": "Cerberus: Build & Serve Workspace Graph"
       }
     ],
     "configuration": {

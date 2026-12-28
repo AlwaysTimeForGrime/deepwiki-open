@@ -29,11 +29,16 @@ import {
   startReflexService,
 } from "./reflexService.js";
 import {
+  BUILD_AND_SERVE_GRAPH_COMMAND_ID,
+  buildReflexGraph,
+} from "./reflexBuild.js";
+import {
   GET_REFLEX_STATUS_COMMAND_ID,
   REFLEX_STATUS_MENU_COMMAND_ID,
   SNAPSHOT_EXCLUDE_GLOB,
   SNAPSHOT_INCLUDE_GLOB,
   type SnapshotCandidate,
+  type SnapshotPickChoice,
   buildRunningMenuItems,
   buildSnapshotQuickPickItems,
   formatReflexStatusBar,
@@ -42,6 +47,17 @@ import { STATUS_COMMAND_ID, formatExtensionStatus } from "./status.js";
 
 export interface StartReflexServiceInput {
   readonly snapshotPath?: string | undefined;
+  readonly port?: number | undefined;
+  readonly openBrowser?: boolean | undefined;
+  readonly viewerBaseUrl?: string | undefined;
+}
+
+export interface BuildAndServeGraphInput {
+  readonly workspaceRoot?: string | undefined;
+  readonly baseSnapshotPath?: string | undefined;
+  readonly targetSnapshotPath?: string | undefined;
+  readonly lspScriptPath?: string | undefined;
+  readonly budget?: number | undefined;
   readonly port?: number | undefined;
   readonly openBrowser?: boolean | undefined;
   readonly viewerBaseUrl?: string | undefined;
@@ -77,30 +93,29 @@ async function discoverWorkspaceSnapshots(): Promise<SnapshotCandidate[]> {
   }));
 }
 
-async function pickSnapshotPath(): Promise<string | undefined> {
+async function pickSnapshotChoice(): Promise<SnapshotPickChoice | undefined> {
   const candidates = await discoverWorkspaceSnapshots();
-  if (candidates.length > 0) {
-    const selected = await vscode.window.showQuickPick(
-      buildSnapshotQuickPickItems(candidates),
-      {
-        placeHolder: "Select a Reflex .rl snapshot to serve",
-        matchOnDescription: true,
-        matchOnDetail: true,
-      },
-    );
-    if (!selected) {
-      return undefined;
-    }
-    if (selected.choice.kind === "snapshot") {
-      return selected.choice.snapshotPath;
-    }
+  const selected = await vscode.window.showQuickPick(
+    buildSnapshotQuickPickItems(candidates),
+    {
+      placeHolder: "Select a Reflex .rl snapshot or build workspace graph",
+      matchOnDescription: true,
+      matchOnDetail: true,
+    },
+  );
+  if (!selected) {
+    return undefined;
+  }
+  if (selected.choice.kind !== "browse") {
+    return selected.choice;
   }
   const picked = await vscode.window.showOpenDialog({
     canSelectMany: false,
     filters: { "Relate Snapshot": ["rl"] },
     openLabel: "Serve Reflex Snapshot",
   });
-  return picked?.[0]?.fsPath;
+  const fsPath = picked?.[0]?.fsPath;
+  return fsPath ? { kind: "snapshot", snapshotPath: fsPath } : undefined;
 }
 
 function workspaceFolderRoots(): string[] {
@@ -224,6 +239,7 @@ export async function activate(
     (): string => bridge.url,
   );
   let activeReflexService: ReflexServiceHandle | null = null;
+  const outputChannel = vscode.window.createOutputChannel("Cerberus Reflex");
   const statusBarItem = vscode.window.createStatusBarItem(
     vscode.StatusBarAlignment.Right,
     100,
@@ -239,6 +255,63 @@ export async function activate(
     statusBarItem.text = presentation.text;
     statusBarItem.tooltip = presentation.tooltip;
     statusBarItem.command = presentation.command;
+  };
+
+  const resolveConfiguredBenchRuntime = () => {
+    const settings = readCerberusSettings();
+    const benchRuntime = resolveBenchPython({
+      workspaceRoots: workspaceFolderRoots(),
+      extensionPath: context.extensionPath,
+      configuredPythonPath: settings.benchPython,
+    });
+    if (!benchRuntime) {
+      throw new Error("could not locate bench/.venv Python executable");
+    }
+    return { settings, benchRuntime };
+  };
+
+  const startServiceForSnapshot = async (
+    snapshotPath: string,
+    rawInput?: {
+      readonly port?: number | undefined;
+      readonly openBrowser?: boolean | undefined;
+      readonly viewerBaseUrl?: string | undefined;
+    },
+  ): Promise<StartedReflexServiceResult> => {
+    const { settings, benchRuntime } = resolveConfiguredBenchRuntime();
+    syncStatusBar(true);
+    try {
+      if (activeReflexService) {
+        await activeReflexService.stop();
+        activeReflexService = null;
+      }
+
+      const handle = await startReflexService({
+        snapshotPath,
+        pythonPath: benchRuntime.pythonPath,
+        cwd: benchRuntime.benchRoot,
+        port: rawInput?.port,
+      });
+      activeReflexService = handle;
+
+      const viewerUrl = buildViewerUrl({
+        viewerBaseUrl: rawInput?.viewerBaseUrl ?? settings.viewerUrl,
+        ideBridgeUrl: bridge.url,
+        serviceUrl: handle.url,
+      });
+      if (rawInput?.openBrowser) {
+        void vscode.env.openExternal(vscode.Uri.parse(viewerUrl));
+      }
+
+      return {
+        serviceUrl: handle.url,
+        viewerUrl,
+        snapshotPath: handle.snapshotPath,
+        port: handle.port,
+      };
+    } finally {
+      syncStatusBar(false);
+    }
   };
 
   syncStatusBar(false);
@@ -259,6 +332,69 @@ export async function activate(
     },
   );
 
+  const buildAndServeGraphCmd = vscode.commands.registerCommand(
+    BUILD_AND_SERVE_GRAPH_COMMAND_ID,
+    async (
+      rawInput?: BuildAndServeGraphInput,
+    ): Promise<StartedReflexServiceResult | undefined> => {
+      const workspaceRoot =
+        rawInput?.workspaceRoot?.trim() || workspaceFolderRoots()[0];
+      if (!workspaceRoot) {
+        throw new Error("open a workspace folder before building Reflex graph");
+      }
+
+      const { benchRuntime } = resolveConfiguredBenchRuntime();
+      syncStatusBar(true);
+      try {
+        const built = await vscode.window.withProgress(
+          {
+            location: vscode.ProgressLocation.Notification,
+            title: "Cerberus: Building Reflex workspace graph",
+            cancellable: true,
+          },
+          async (progress, token) => {
+            const abortController = new AbortController();
+            const cancelListener = token.onCancellationRequested(() => {
+              abortController.abort();
+            });
+            try {
+              return await buildReflexGraph({
+                workspaceRoot,
+                pythonPath: benchRuntime.pythonPath,
+                cwd: benchRuntime.benchRoot,
+                baseSnapshotPath: rawInput?.baseSnapshotPath,
+                targetSnapshotPath: rawInput?.targetSnapshotPath,
+                lspScriptPath: rawInput?.lspScriptPath,
+                budget: rawInput?.budget,
+                signal: abortController.signal,
+                onStage: (stage) => {
+                  progress.report({
+                    message:
+                      stage === "build"
+                        ? "Indexing & building base snapshot..."
+                        : "Computing hierarchical graph layout...",
+                  });
+                },
+                onLog: (line) => {
+                  outputChannel.appendLine(line);
+                },
+              });
+            } finally {
+              cancelListener.dispose();
+            }
+          },
+        );
+
+        return await startServiceForSnapshot(
+          built.targetSnapshotPath,
+          rawInput,
+        );
+      } finally {
+        syncStatusBar(false);
+      }
+    },
+  );
+
   const startReflexServiceCmd = vscode.commands.registerCommand(
     START_REFLEX_SERVICE_COMMAND_ID,
     async (
@@ -266,10 +402,19 @@ export async function activate(
     ): Promise<StartedReflexServiceResult | undefined> => {
       let snapshotPath = rawInput?.snapshotPath?.trim();
       if (!snapshotPath) {
-        snapshotPath = await pickSnapshotPath();
-        if (!snapshotPath) {
+        const choice = await pickSnapshotChoice();
+        if (!choice) {
           return undefined;
         }
+        if (choice.kind === "build") {
+          return vscode.commands.executeCommand<
+            StartedReflexServiceResult | undefined
+          >(BUILD_AND_SERVE_GRAPH_COMMAND_ID, rawInput);
+        }
+        if (choice.kind !== "snapshot") {
+          return undefined;
+        }
+        snapshotPath = choice.snapshotPath;
       } else if (!path.isAbsolute(snapshotPath)) {
         const root = workspaceFolderRoots()[0];
         snapshotPath = root
@@ -277,49 +422,7 @@ export async function activate(
           : path.resolve(snapshotPath);
       }
 
-      const settings = readCerberusSettings();
-      const benchRuntime = resolveBenchPython({
-        workspaceRoots: workspaceFolderRoots(),
-        extensionPath: context.extensionPath,
-        configuredPythonPath: settings.benchPython,
-      });
-      if (!benchRuntime) {
-        throw new Error("could not locate bench/.venv Python executable");
-      }
-
-      syncStatusBar(true);
-      try {
-        if (activeReflexService) {
-          await activeReflexService.stop();
-          activeReflexService = null;
-        }
-
-        const handle = await startReflexService({
-          snapshotPath,
-          pythonPath: benchRuntime.pythonPath,
-          cwd: benchRuntime.benchRoot,
-          port: rawInput?.port,
-        });
-        activeReflexService = handle;
-
-        const viewerUrl = buildViewerUrl({
-          viewerBaseUrl: rawInput?.viewerBaseUrl ?? settings.viewerUrl,
-          ideBridgeUrl: bridge.url,
-          serviceUrl: handle.url,
-        });
-        if (rawInput?.openBrowser) {
-          void vscode.env.openExternal(vscode.Uri.parse(viewerUrl));
-        }
-
-        return {
-          serviceUrl: handle.url,
-          viewerUrl,
-          snapshotPath: handle.snapshotPath,
-          port: handle.port,
-        };
-      } finally {
-        syncStatusBar(false);
-      }
+      return startServiceForSnapshot(snapshotPath, rawInput);
     },
   );
 
@@ -401,8 +504,10 @@ export async function activate(
     openLocation,
     uriHandler,
     getBridgeUrl,
+    outputChannel,
     statusBarItem,
     startReflexServiceCmd,
+    buildAndServeGraphCmd,
     stopReflexService,
     reflexMenu,
     getReflexStatus,

@@ -28,6 +28,7 @@ export interface SnapshotCandidate {
 
 export type SnapshotPickChoice =
   | { readonly kind: "snapshot"; readonly snapshotPath: string }
+  | { readonly kind: "build" }
   | { readonly kind: "browse" };
 
 export interface SnapshotQuickPickItem {
@@ -91,6 +92,11 @@ export function buildSnapshotQuickPickItems(
     detail: candidate.fsPath,
     choice: { kind: "snapshot", snapshotPath: candidate.fsPath },
   }));
+  items.push({
+    label: "$(tools) Build & Serve Workspace Graph...",
+    description: "Index workspace and start Reflex service",
+    choice: { kind: "build" },
+  });
   items.push({
     label: "$(folder-opened) Browse for .rl snapshot...",
     description: "Open file picker",
