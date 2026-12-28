@@ -22,6 +22,10 @@
       {
         "command": "cerberus.captureActiveCell",
         "title": "Cerberus: Capture Active Notebook Cell Context"
+      },
+      {
+        "command": "cerberus.openLocation",
+        "title": "Cerberus: Open Source File at Line"
       }
     ]
   },
