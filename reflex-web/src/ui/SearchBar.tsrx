@@ -118,7 +118,11 @@ export function SearchBar(props: SearchBarProps) {
     <>
       <input
         id="search"
-        className={query.trim() ? 'active' : undefined}
+        className={`w-full rounded-lg border bg-glass py-2 pl-3.5 pr-[78px] text-[13px] text-ink outline-none backdrop-blur-[8px] focus:border-brand-line ${
+          query.trim()
+            ? 'border-brand focus:border-brand shadow-[0_0_0_1px_color-mix(in_srgb,var(--color-brand)_30%,transparent)]'
+            : 'border-line-strong'
+        }`}
         title={
           query.trim()
             ? 'live filter active — clear to return to idle'
@@ -138,15 +142,20 @@ export function SearchBar(props: SearchBarProps) {
         }}
         onBlur={() => setOpen(false)}
       />
-      {!query && <kbd id="search-kbd">Ctrl K</kbd>}
+      {!query && (
+        <kbd
+          id="search-kbd"
+          className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 rounded-[5px] border-line-strong border-x border-t border-b-2 bg-control px-[7px] py-0.5 text-[10px] tracking-[0.04em] text-body select-none"
+        >
+          Ctrl K
+        </kbd>
+      )}
       <div
         id="suggest"
-        style={{
-          display: suggestions.length || chips.length ? 'block' : 'none',
-        }}
+        className={`${suggestions.length || chips.length ? 'block' : 'hidden'} absolute top-[calc(100%+6px)] left-0 z-[4] max-h-[260px] w-full overflow-y-auto rounded-lg border border-line-strong bg-glass-opaque scrollbar-app`}
       >
         {chips.length > 0 && (
-          <div className="chip-row">
+          <div className="chip-row flex flex-wrap gap-[5px] border-b border-line px-2.5 py-2">
             {chips.map((p) => (
               <Button
                 key={p.id}
@@ -171,6 +180,7 @@ export function SearchBar(props: SearchBarProps) {
           return (
             <div
               key={s}
+              className="flex cursor-pointer px-3 py-[5px] text-xs whitespace-nowrap text-ellipsis overflow-hidden text-body hover:bg-control-hover hover:text-ink"
               onMouseDown={(e) => {
                 e.preventDefault()
                 pick(s)
@@ -178,8 +188,10 @@ export function SearchBar(props: SearchBarProps) {
             >
               {slash > 0 && s.length - slash > 1 ? (
                 <>
-                  <span className="sdir">{s.slice(0, slash + 1)}</span>
-                  <span className="sbase">{s.slice(slash + 1)}</span>
+                  <span className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-body">
+                    {s.slice(0, slash + 1)}
+                  </span>
+                  <span className="flex-none text-ink">{s.slice(slash + 1)}</span>
                 </>
               ) : (
                 s

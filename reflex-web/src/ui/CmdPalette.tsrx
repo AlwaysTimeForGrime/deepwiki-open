@@ -186,22 +186,27 @@ export function CmdPalette(props: CmdPaletteProps) {
   return (
     <div
       id="palette-overlay"
+      className="fixed inset-0 z-10 flex items-start justify-center bg-[#0008] pt-[14vh] backdrop-blur-[2px]"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) setOpen(false)
       }}
     >
-      <div id="palette">
+      <div
+        id="palette"
+        className="w-[520px] max-w-[92vw] overflow-hidden rounded-[10px] border border-line bg-glass-opaque shadow-[0_12px_40px_#000a]"
+      >
         <Command label="Command palette">
           <Command.Input
             ref={inputRef}
+            className="w-full border-b border-line bg-transparent px-3.5 py-3 text-sm text-ink outline-none"
             placeholder="Type a command…"
             onKeyDown={(e) => {
               if (e.key === 'Escape') setOpen(false)
             }}
           />
-          <Command.List className="pal-list">
+          <Command.List className="pal-list box-border max-h-[310px] overflow-y-auto px-1 pt-1 pb-0 scrollbar-app">
             <Command.Empty>
-              <div className="pal-empty">No matches</div>
+              <div className="pal-empty p-3.5 text-center text-xs text-muted">No matches</div>
             </Command.Empty>
             {sections.map((s) => (
               <Command.Group key={s.title} heading={s.title}>
@@ -210,15 +215,17 @@ export function CmdPalette(props: CmdPaletteProps) {
                     key={c.id}
                     value={c.id}
                     keywords={[c.label, c.hint ?? '', GROUP_LABEL[c.group] ?? c.group]}
-                    className="pal-item"
+                    className="flex h-[34px] cursor-pointer items-center gap-2 rounded-md px-2.5 text-xs text-ink box-border aria-selected:bg-control-hover"
                     onSelect={() => run(c)}
                   >
-                    <span className="pal-group">
+                    <span className="pal-group w-[76px] flex-none text-[10px] font-bold tracking-[0.06em] text-muted uppercase">
                       {GROUP_LABEL[c.group] ?? c.group.charAt(0).toUpperCase() + c.group.slice(1)}
                     </span>
-                    <span className="pal-label">{c.label}</span>
+                    <span className="pal-label flex-1 overflow-hidden text-ellipsis whitespace-nowrap">
+                      {c.label}
+                    </span>
                     {c.hint && (
-                      <span className="pal-hint">
+                      <span className="pal-hint max-w-[45%] flex-none overflow-hidden text-ellipsis text-[10px] whitespace-nowrap text-muted">
                         {c.hint.charAt(0).toUpperCase() + c.hint.slice(1)}
                       </span>
                     )}

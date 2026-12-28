@@ -53,16 +53,29 @@ export function HelpModal() {
   return (
     <Dialog.Root open={open} onOpenChange={setOpen}>
       <Dialog.Portal>
-        <Dialog.Overlay id="help-overlay" />
-        <Dialog.Content id="help-card">
-          <Dialog.Title className="help-title">Keyboard shortcuts</Dialog.Title>
+        <Dialog.Overlay
+          id="help-overlay"
+          className="fixed inset-0 z-[9] flex items-center justify-center bg-[rgba(5,7,10,0.55)]"
+        />
+        <Dialog.Content
+          id="help-card"
+          className="fixed top-1/2 left-1/2 z-10 min-w-[320px] -translate-x-1/2 -translate-y-1/2 rounded-[10px] border border-line-strong bg-glass-opaque px-[22px] py-[18px] shadow-[0_12px_40px_#000c] backdrop-blur-[8px]"
+        >
+          <Dialog.Title className="help-title mb-2.5 text-[13px] font-semibold tracking-[0.04em] text-ink">
+            Keyboard shortcuts
+          </Dialog.Title>
           {SHORTCUTS.map(([k, d]) => (
-            <div className="help-row" key={k}>
-              <kbd>{k}</kbd>
+            <div
+              className="help-row flex justify-between gap-[18px] py-[3px] text-xs text-body"
+              key={k}
+            >
+              <kbd className="flex-none rounded-[5px] border-line border-x border-t border-b-2 bg-control px-[7px] py-px font-mono text-[11px] text-ink">
+                {k}
+              </kbd>
               <span>{d}</span>
             </div>
           ))}
-          <Dialog.Description className="help-foot">
+          <Dialog.Description className="help-foot mt-2.5 text-[10px] text-muted">
             Esc or click outside to close
           </Dialog.Description>
         </Dialog.Content>

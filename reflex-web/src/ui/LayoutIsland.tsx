@@ -68,7 +68,7 @@ export function LayoutIsland() {
     <PanelGroup
       ref={groupRef}
       direction="horizontal"
-      className="layout-group"
+      className="layout-group h-full w-full pointer-events-none"
       onLayout={(sizes) => {
         if (dragging.current)
           railPx.current = clampRail((sizes[0] / 100) * groupWidth(window.innerWidth))
@@ -76,6 +76,7 @@ export function LayoutIsland() {
     >
       <Panel
         id="panel"
+        className="pointer-events-auto"
         defaultSize={railPct(RAIL_DEFAULT_PX, vw)}
         minSize={railPct(RAIL_MIN_PX, vw)}
         maxSize={railPct(RAIL_MAX_PX, vw)}
@@ -83,13 +84,13 @@ export function LayoutIsland() {
         {/* ViewerPanel island mounts into #panel */}
       </Panel>
       <PanelResizeHandle
-        className="rail-handle"
+        className="rail-handle pointer-events-auto w-2 flex-none cursor-col-resize rounded hover:bg-control-hover data-[resize-handle-active]:bg-control-hover"
         onDragging={(d) => {
           dragging.current = d
         }}
       />
-      <Panel minSize={20} className="main-panel">
-        <div className="main-ctx">
+      <Panel minSize={20} className="main-panel min-w-0 pointer-events-none">
+        <div className="main-ctx relative h-full w-full pointer-events-none [&>*]:pointer-events-auto">
           <div id="workspace" />
           <div id="cypher">
             <div className="cy-shell" />
