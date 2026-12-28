@@ -1,151 +1,142 @@
-# Tailwind v4 migration plan — reflex-web
+# Styling-system migration plan — reflex-web
 
-## Why
+## Destination architecture
 
-Replace the ~1,854-line hand-rolled `<style>` block in `index.html` with
-Tailwind v4 (CSS-first, Rust scanner via `@tailwindcss/vite` + Lightning CSS).
-Goal is maintainability and a real design-token system — **not** a visual
-redesign. Every phase must keep the existing e2e geometry/hit-target tests
-green; those are the visual-regression guard.
+Three layers, adopted in order of increasing commitment:
+
+1. **Astryx** (`@astryxdesign/core` + theme package) — component +
+   design-token foundation. Prebuilt CSS, typed React components,
+   CSS-variable tokens (`--color-*`, `--spacing-*`, `--radius-*`).
+   Styling stays `className`/plain CSS — **no StyleX build step needed
+   to consume it.**
+2. **Tailwind v4** (`@tailwindcss/vite`) — utility styling for our
+   bespoke layout surfaces Astryx doesn't cover (CypherDrawer,
+   ViewerPanel, workspace views).
+3. **StyleX** (`@stylexjs/unplugin`, **already installed & dormant**) —
+   only when a concrete `xstyle` override need appears. Flip is a
+   `*.styles.ts` file + import away; no config changes.
+
+Agentic tooling (deferred to adoption): `@astryxdesign/cli` devDep,
+`"astryx"` npm script alias, `init --features agents` against
+`reflex-web/AGENTS.md`. The hosted MCP serves latest docs, not our
+pinned version — local CLI is the channel.
 
 ## Current state (measured)
 
 - CSS: 1,854 lines inside `index.html` `<style>` — 48 id selectors,
   126 class selectors, 23 custom properties, 3 `!important`, 0 media
   queries, 0 keyframes.
-- JSX: ~163 `className` sites across 7 UI files —
-  `ViewerPanel.tsrx` 85, `CypherDrawer.tsrx` 33, `NodeInfo.tsrx` 26,
-  `LayoutIsland.tsx` 5, `CmdPalette.tsrx` 6, `SearchBar.tsrx` 5,
-  `HelpModal.tsrx` 3, `ContextMenuIsland.tsx` 4.
-- Third-party state hooks that must keep working:
-  radix `data-state`, cmdk `[data-highlighted]` / `[data-disabled]`,
-  `.rail-handle[data-resize-handle-active]` (react-resizable-panels).
-- E2E selectors that must remain stable: `#panel`, `#cypher`, `.cy-head`,
-  `.tabbar`, `.tab`, `.rail-handle`, `.ctx-item[data-*]`, `.sc-count`,
-  `button.expand-btn`. **Ids stay; classes used as test hooks stay or get
-  migrated selectors deliberately.**
-- Dynamic classes already use the
-  `[...].filter(Boolean).join(' ')` pattern — keep it, no `clsx` needed.
+- JSX: ~163 `className` sites — `ViewerPanel.tsrx` 85,
+  `CypherDrawer.tsrx` 33, `NodeInfo.tsrx` 26, `CmdPalette.tsrx` 6,
+  `SearchBar.tsrx` 5, `LayoutIsland.tsx` 5,
+  `ContextMenuIsland.tsx` 4, `HelpModal.tsrx` 3.
+- Third-party hooks to preserve inside legacy CSS: radix `data-state`,
+  cmdk `[data-highlighted]`/`[data-disabled]`,
+  `.rail-handle[data-resize-handle-active]`.
+- E2E contract selectors: `#panel`, `#cypher`, `.cy-head`, `.tabbar`,
+  `.tab`, `.rail-handle`, `.sc-count`, `button.expand-btn` — keep as
+  literal hooks until specs deliberately migrate to `data-testid`/ARIA.
+- Dynamic classes use `[...].filter(Boolean).join(' ')` — keep, no
+  `clsx` needed.
+- StyleX toolchain: `@stylexjs/unplugin` + `@stylexjs/stylex` installed;
+  `stylex.vite()` in `vite.config.ts` before `react()`,
+  `useCSSLayers {before:['legacy'], prefix:'stylex'}`,
+  `runtimeInjection:false`. Provably dormant (gates on stylex imports;
+  `.tsrx` outside transformInclude). Verified end-to-end via probe.
 
-## Strategy: hybrid incremental (recommended over big-bang)
+## Phase 0 — Evict `<style>` (½ day, zero visual change)
 
-| Option | Verdict |
-|---|---|
-| A. Big-bang rewrite of all 163 sites | Rejected — one giant visual-drift PR, unreviewable |
-| B. Pipeline + tokens now, migrate leaf→root per PR | **Chosen** — each PR independently verifiable |
-| C. Tailwind pipeline but keep all hand CSS | Rejected — pays the cost, gets none of the benefit |
+1. Extract the `<style>` block verbatim → `src/styles/legacy.css`,
+   wrapped in `@layer legacy { … }`. Import from `viewer.ts`.
+2. Add Playwright screenshot baseline spec (Graph/Table/JSON + rail +
+   palette at fixed viewport → `e2e/__screenshots__/`) — human-diffable
+   visual reference; existing geometry specs remain the hard gate.
+3. Verify `dev`/`build`/vitest/playwright all green. This step alone
+   fixes the real smell: CSS enters the module graph.
 
-## Phases
+## Phase 1 — Astryx spike (½–1 day, throwaway-able)
 
-### Phase 0 — Baseline (½ day)
+1. `npm i @astryxdesign/core @astryxdesign/theme-neutral`.
+2. Wrap app in `<Theme>`; bridge our 23 custom props → Astryx token
+   vars where names align; override theme tokens for glass surfaces,
+   `#58a6ff` accent, radii — goal: glass aesthetic survives or the gap
+   is measured honestly.
+3. Swap `HelpModal` controls to Astryx `Button`; `init --features
+   agents` + `astryx` script alias.
+4. **Decision gate:** if theme fights the glass look or v0.7 churn
+   blocks, bail — Astryx becomes optional, Tailwind plan continues
+   standalone. Nothing here is load-bearing yet.
 
-1. Add a Playwright visual-baseline spec: screenshot Graph / Table / JSON
-   workspace views + rail + palette at fixed viewport, saved to
-   `e2e/__screenshots__/`. Not pixel-diff gating — a human-diffable
-   reference so visual drift is *visible*, not silent. (Existing specs
-   already cover geometry; this covers aesthetics.)
-2. Extract `<style>` block → `src/styles/app.css`, imported from
-   `viewer.ts` (`import './styles/app.css'`). No rule changes — pure move.
-   Verify `npm run dev` + `npm run build` + e2e green.
+## Phase 2 — Tailwind v4 pipeline + tokens (½ day)
 
-### Phase 1 — Pipeline + tokens (½ day)
+1. `npm i -D tailwindcss @tailwindcss/vite`; plugin in `vite.config.ts`.
+2. `app.css`: `@import 'tailwindcss'` + `@source` glob covering
+   `*.tsrx` + `@theme` mapping design tokens (Astryx vars where
+   adopted, else existing custom props verbatim).
+3. `@utility` for what utilities can't express: scrollbars,
+   `::view-transition`, third-party overrides.
+4. Layer order: `legacy` (Phase-0 CSS) < `components` < `utilities` —
+   legacy sits in `@layer legacy` so utilities always win on migrated
+   elements.
 
-1. `npm i -D tailwindcss @tailwindcss/vite`; add plugin to `vite.config.ts`.
-2. `app.css` becomes:
+## Phase 3 — Component migration, leaf → root
 
-   ```css
-   @import 'tailwindcss';
-   @source '../**/*.{ts,tsx,tsrx}';   /* tsrx is not auto-detected reliably */
-   @theme { /* map the 23 custom props: --color-accent, --surface-glass, … */ }
-   @layer legacy { /* the extracted 1,854 lines, verbatim */ }
-   ```
+Order (by className count, smallest first):
 
-3. **Cascade order is the critical detail:** Tailwind v4 layers are
-   `theme, base, components, utilities`. Put legacy CSS in
-   `@layer components` (not unlayered — unlayered beats *all* layers and
-   would make utilities unable to override migrated components).
-4. Define `@theme` tokens mirroring existing custom properties so
-   utilities like `bg-surface`, `text-dim`, `border-line`,
-   `text-accent` produce identical values. Design tokens in AGENTS.md
-   must not drift — the `@theme` block becomes their canonical home;
-   update AGENTS.md to point at it.
-5. `@utility` entries for patterns utilities can't express cleanly:
-   scrollbar styling (all scrollables — Tailwind has no scrollbar
-   utility), `.glass` surface, `::view-transition` rules, third-party
-   overrides (radix/cmdk/sonner).
+1. `HelpModal.tsrx` (3) — proves the pattern end-to-end.
+2. `ContextMenuIsland.tsx` (4) — `data-[highlighted]:` variants.
+3. `SearchBar.tsrx` (5), `LayoutIsland.tsx` (5 — resize geometry is
+   JS-coupled; expect residual component CSS), `CmdPalette.tsrx` (6).
+4. `NodeInfo.tsrx` (26) — stress-tests `@utility` patterns.
+5. `CypherDrawer.tsrx` (33 + `#ws-*` portal; migrate around the
+   ViewTransition/Activity wrappers, don't churn them).
+6. `ViewerPanel.tsrx` (85 — over half the surface; save for last).
 
-### Phase 2 — Leaf components (1–2 days, one PR each or batched)
+Per component: utilities/Astryx props replace classNames; **ids and
+e2e-hook classes stay literal**; delete dead legacy rules same PR;
+vitest + playwright after each.
 
-Migration order, smallest blast radius first:
+## Phase 4 — StyleX decision + cleanup
 
-1. `HelpModal.tsrx` (3 sites) — smoke test for the pattern.
-2. `ContextMenuIsland.tsx` (4) — keep `[data-highlighted]` variants as
-   `data-[highlighted]:` utilities.
-3. `CmdPalette.tsrx` (6) — cmdk attribute selectors → arbitrary variants.
-4. `SearchBar.tsrx` (5).
-5. `NodeInfo.tsrx` (26) — mid-size, good stress test for `@utility`.
+- If `xstyle` need materialized: author `tokens.stylex.ts`
+  (`defineVars`/`defineConsts` over the 23 custom props) +
+  `<Component>.styles.ts` files; plugin already live.
+- Delete `@layer legacy`; `app.css` = tailwind + theme + residual
+  un-migratable CSS (scrollbars, view-transitions, structural selectors
+  that genuinely need to stay).
+- AGENTS.md design-tokens section → point at canonical token source.
+- Final gate: `moon run reflex-web:tests` + typecheck + lint + format.
 
-Per component: replace `className` values with utilities, **keep every
-`id` and every class that e2e or JS queries** (`.tabbar`, `.cy-head`,
-`.rail-handle`, `.ctx-item` — either keep the class as a hook or update
-the spec deliberately in the same PR). Delete the now-dead legacy rules.
-Run vitest + playwright after each.
+## What does NOT migrate
 
-### Phase 3 — Structural components (2–3 days)
-
-6. `LayoutIsland.tsx` (5 sites but resize-handle geometry is JS-coupled —
-   likely the component that keeps the most `@utility`/component CSS).
-7. `ViewerPanel.tsrx` (85 sites — the big one; tabs, filter controls,
-   slicers, debug rows).
-8. `CypherDrawer.tsrx` (33 sites + the `#ws-*` portal subtree; the
-   ViewTransition/Activity wrappers just landed — migrate around them,
-   don't churn them).
-
-### Phase 4 — Cleanup (½ day)
-
-- Delete `@layer legacy` entirely; `app.css` = tailwind import + `@theme`
-  + `@utility` + residual un-migratable rules (scrollbars, view
-  transitions, third-party overrides, complex descendant selectors that
-  genuinely need to stay as component classes).
-- Grep for orphaned classes; knip won't catch CSS — manual audit.
-- Update AGENTS.md design-tokens section to reference `@theme`.
-- Final gate: `moon run reflex-web:tests` + format + typecheck + lint.
-
-## What does NOT migrate (deliberate)
-
-- **Ids** (`#cypher`, `#panel`, `#ws-bar`, …) — layout hooks, JS
-  `getElementById`, e2e selectors. They keep their CSS where it's
-  structural (positioning context); utilities handle the rest.
-- **Structural/descendant selectors** with no utility equivalent
-  (`.a .b .c`, complex `:has()` chains) — stay as named component classes
-  inside `@layer components`. Tailwind doesn't forbid hand CSS; it just
-  stops being the *only* option.
-- **Scrollbar styling, `::view-transition`, radix `data-state` internals**
-  — `@utility` or plain CSS; Tailwind can't express them.
-- **No JS config file** — v4 is CSS-first; `tailwind.config.js` is not
-  created.
+- **Ids** — layout/JS/e2e hooks stay.
+- **Structural descendant/attribute selectors** with no utility or
+  StyleX equivalent — stay as named component classes (StyleX forbids
+  them outright; that's why it's deferred, not banned).
+- **Scrollbar styling, `::view-transition`, radix/cmdk internals** —
+  `@utility` or plain CSS.
+- **No `tailwind.config.js`** — v4 is CSS-first.
 
 ## Risks
 
 | Risk | Mitigation |
-|---|---|
-| Visual drift in glassmorphism (blur, borders, radii) | Phase-0 screenshot baseline + per-PR e2e; tokens map 1:1 from existing custom props |
-| `.tsrx` files not scanned → missing utilities | Explicit `@source` directive in Phase 1; verify generated CSS contains a known utility |
-| Legacy layer beating utilities (or vice versa) | Legacy in `@layer components`; utilities win by design — audit each migrated component for rules that *depended* on winning |
-| E2E selector breakage | Ids/test-hook classes preserved by rule; spec updates only in deliberate, same-PR changes |
-| tsrx + Tailwind class extraction edge cases (template literals, `.filter(Boolean).join`) | Scanner is regex-based — it handles these; spot-check generated CSS per component |
-| Scope creep into redesign | Anti-goal stated above; token values copied verbatim from current custom props |
+| --- | --- |
+| Visual drift in glassmorphism | Phase-0 screenshot baseline + per-PR e2e; tokens map 1:1 |
+| `.tsrx` not scanned by Tailwind | Explicit `@source` glob; verify generated CSS |
+| Layer-order fights | `legacy` declared first; utilities win by design; audit per component |
+| E2E selector breakage | Hook classes/ids preserved by rule |
+| Astryx 0.x churn / theme mismatch | Phase-1 spike is the decision gate; bail cost ≈ 0 |
+| Scope creep into redesign | Anti-goal: tokens copied verbatim; no visual changes |
 
 ## Effort
 
-Roughly 4–6 days of careful work across ~8 PRs. Phases 0–2 are low-risk
-and deliver the token system + pipeline; Phase 3 is where the bulk of
-className churn lives.
+Phase 0–2: ~1.5 days. Phase 3: ~3–4 days across ~6 PRs. Phase 4: ~½ day,
+plus whatever the StyleX decision costs. Total ≈ 5–6 days.
 
-## Open questions for review
+## Resolved questions
 
-1. Screenshot baseline spec — worth it, or are the geometry specs enough?
-2. `.tsrx` `@source` glob — confirm path depth (`src/ui/*.tsrx` vs
-   recursive) during Phase 1.
-3. Should `app.css` live in `src/styles/` or stay co-located with
-   `viewer.ts`? (Leaning `src/styles/` — matches `src/` layering.)
+- ~~Screenshot baseline spec~~ → yes, Phase 0 (cheap insurance for a
+  migration whose whole risk is visual drift).
+- ~~`app.css` location~~ → `src/styles/` alongside `legacy.css`.
+- ~~StyleX timing~~ → toolchain installed & dormant; adopt on first
+  concrete `xstyle` need, not before.

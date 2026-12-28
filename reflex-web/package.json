@@ -22,7 +22,8 @@
     "format:check": "prettier --check .",
     "preview": "vite preview",
     "test": "vitest run",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "astryx": "node node_modules/@astryxdesign/cli/clients/cli/bin/astryx.mjs"
   },
   "dependencies": {
     "@deck.gl/core": "^9.4.3",
@@ -55,6 +56,8 @@
     "zustand": "^5.1.0"
   },
   "devDependencies": {
+    "@astryxdesign/cli": "^0.7.36",
+    "@astryxdesign/core": "^0.7.36",
     "@playwright/test": "^1.66.1",
     "@puppeteer/browsers": "^3.3.3",
     "@stylexjs/unplugin": "^0.19.2",
