@@ -707,6 +707,7 @@ export function ViewerPanel(props: ViewerPanelProps) {
               <div className="sect-title">Scene</div>
               <span className="sc-count">
                 {scene.scene.size} {scene.scene.size === 1 ? 'node' : 'nodes'}
+                {snap.expansionCount > 0 && ` · +${snap.expansionCount} expanded`}
               </span>
             </div>
             {sceneStatus(false) && (

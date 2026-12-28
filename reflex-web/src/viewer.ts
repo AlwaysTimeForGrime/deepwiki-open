@@ -47,7 +47,7 @@ import type { CypherDrawerApi } from './data/cypher'
 import { applyLink, decodeLink, scheduleWrite } from './data/deepLink'
 import type { ViewerPanelApi } from './ui/ViewerPanel.tsrx'
 import { debugInfo } from './core/debugInfo'
-import { scene, subscribe, viewer } from './core/state'
+import { scene, setSelected, subscribe, viewer } from './core/state'
 import { installUndoKeys } from './core/undoKeys'
 import { lsReady } from './core/ls'
 
@@ -227,6 +227,10 @@ window.addEventListener('pagehide', () => {
 
 // store-level undo/redo (filters, display, selection, cohort)
 installUndoKeys()
+
+// debug/e2e hook — programmatic selection so expansion flows can be
+// driven without canvas hit-testing (mirrors __viewer/__expansion)
+;(window as unknown as { __setSelected?: typeof setSelected }).__setSelected = setSelected
 
 // fps over a trailing wall-clock window: deck.gl renders on demand, so
 // idle time must not dilute the rate — 0 frames in the window reads as

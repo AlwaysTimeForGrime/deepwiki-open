@@ -104,6 +104,14 @@ export let expansion: {
 } | null = null
 export function setExpansion(value: { points: OverlayPoint[]; paths: OverlayPath[] } | null) {
   expansion = value
+  // ephemeral — never enters undo history; just re-renders badges
+  uiStore.setState((d) => {
+    d.expansionCount = value?.points.length ?? 0
+  })
+  // debug/e2e hook — mirrors the __viewer precedent in renderer.ts
+  if (typeof window !== 'undefined') {
+    ;(window as unknown as { __expansion?: typeof expansion }).__expansion = expansion
+  }
 }
 
 /* ---- drawer status note (#cy-note) — last writer wins, shared by the
@@ -149,6 +157,8 @@ export interface UiState {
   svcState: SvcState
   svcErr: string
   drawerNote: string
+  /** Transient /neighbors overlay size — badges show "+N expanded". */
+  expansionCount: number
 }
 
 const initialState: UiState = {
@@ -175,6 +185,7 @@ const initialState: UiState = {
   svcState: 'checking',
   svcErr: '',
   drawerNote: '',
+  expansionCount: 0,
 }
 
 /* ---- undo/redo (zundo temporal + immer) ----

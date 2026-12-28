@@ -35,7 +35,7 @@ import {
   viewer,
 } from '../core/state'
 import { byIndex, GRAPH_BOUNDS, nodeKeyToIndex, RELTYPES } from '../data/graph'
-import { adj, bfs, nodeVisible } from '../data/filters'
+import { adj, bfs, metricValue, nodeVisible } from '../data/filters'
 import { pushOverlay, rebuild, sceneEdgesFrom } from './renderer'
 import {
   describeErr,
@@ -291,6 +291,9 @@ export function frameSelection() {
 
 /* ---- expansion ---- */
 
+// overlay labels are never decluttered — hard cap on labeled neighbors
+const EXPANSION_LABEL_CAP = 48
+
 export async function expandNeighbors(depth = 1) {
   if (svcState !== 'ok' || pathEnd !== null) return
   // cohort expansion: one POST /expand over all member nodeKeys under a
@@ -358,7 +361,11 @@ export async function expandNeighbors(depth = 1) {
     const payload = await deps.svc.get(expansionPayloadSchema, '/neighbors', params)
     if (gen !== expansionGen || svcState !== 'ok' || payload.center !== center) return
     const nodes = new Map<string, ExpandedNode>()
-    const points: OverlayPoint[] = []
+    // Overlay labels are never decluttered (vendor contract) — a 2-hop
+    // expansion would stamp a label plate on every neighbor. Cap them:
+    // top-N by the same pagerank×degree ranking the ambient label
+    // pipeline uses; the rest stay unlabeled dots.
+    const scored: { point: OverlayPoint; score: number }[] = []
     let filterHidden = 0
     for (const node of payload.nodes) {
       const id = nodeKeyToIndex.get(node.nodeKey)
@@ -369,15 +376,24 @@ export async function expandNeighbors(depth = 1) {
       if (!Number.isFinite(node.viz_x) || !Number.isFinite(node.viz_y)) continue
       nodes.set(node.nodeKey, node)
       if (node.nodeKey !== center) {
-        points.push({
-          x: node.viz_x,
-          y: node.viz_y,
-          radiusPx: 5,
-          color: [120, 200, 255, 220],
-          label: node.label,
+        const pr = metricValue(id, 'pagerank')
+        const deg = adj.get(id)?.length ?? 0
+        scored.push({
+          point: {
+            x: node.viz_x,
+            y: node.viz_y,
+            radiusPx: 5,
+            color: [120, 200, 255, 220],
+            label: node.label,
+          },
+          score: pr !== null ? pr * 1e12 + deg : deg,
         })
       }
     }
+    scored.sort((a, b) => b.score - a.score)
+    const points: OverlayPoint[] = scored.map((s, i) =>
+      i < EXPANSION_LABEL_CAP ? s.point : { ...s.point, label: undefined },
+    )
     const paths: OverlayPath[] = []
     for (const edge of payload.edges) {
       const a = nodes.get(edge.s)
