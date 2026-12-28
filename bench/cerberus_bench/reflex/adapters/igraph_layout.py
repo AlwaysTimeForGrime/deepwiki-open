@@ -283,7 +283,7 @@ def compute_hierarchical_layout(
 
         # Disk-repulsion pass on File centers so leaf clusters cannot overlap.
         file_ids = sorted(file_radii)
-        centers = {f: list(coords[f]) for f in file_ids if coords[f]}
+        centers = {f: [coord[0], coord[1]] for f in file_ids if (coord := coords[f]) is not None}
         placed = [f for f in file_ids if f in centers]
         for _ in range(_DISK_PASSES):
             moved = False
@@ -308,7 +308,9 @@ def compute_hierarchical_layout(
 
         # Translate each disk onto its (possibly repelled) File center.
         for f, disk in file_disks.items():
-            fx, fy = coords[f]
+            center = coords[f]
+            assert center is not None
+            fx, fy = center
             for v, (dx, dy) in zip(members[f], disk, strict=True):
                 coords[v] = (fx + dx, fy + dy)
 

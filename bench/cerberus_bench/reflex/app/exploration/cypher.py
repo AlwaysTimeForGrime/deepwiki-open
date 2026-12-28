@@ -104,23 +104,27 @@ class SnapshotCypher:
             finally:
                 cursor.close()
         except relate.Error as error:
-            if error.kind == "StatementTimeout":
+            kind = getattr(error, "kind", None)
+            stage = getattr(error, "stage", None)
+            if kind == "StatementTimeout":
                 raise CypherQueryError("timeout", "query timed out") from error
-            if error.kind == "AccessMode":
+            if kind == "AccessMode":
                 raise CypherQueryError("readonly", "only read queries are allowed") from error
-            if error.stage == "compile" or isinstance(error, relate.DataError):
+            if stage == "compile" or isinstance(error, relate.DataError):
                 raise CypherQueryError("syntax", str(error)) from error
             raise
         return self._project(columns, records[:limit], len(records) > limit, (perf_counter() - started) * 1000)
 
     def _project(
-        self, columns: list[str], records: list, row_cap: bool, elapsed_ms: float,
+        self, columns: list[str], records: list[relate.Record], row_cap: bool, elapsed_ms: float,
     ) -> dict[str, object]:
         rows: list[list[object]] = []
         nodes: set[str] = set()
         edges: set[EdgeTriple] = set()
-        response = {
-            "columns": columns, "rows": rows, "nodeKeys": [], "edgeKeys": [],
+        node_keys: list[str] = []
+        edge_keys: list[dict[str, str]] = []
+        response: dict[str, object] = {
+            "columns": columns, "rows": rows, "nodeKeys": node_keys, "edgeKeys": edge_keys,
             "elapsedMs": elapsed_ms, "truncated": True, "truncatedBy": "bytes",
         }
         # Reserve the longest truncation flags, then account for each added JSON list item.

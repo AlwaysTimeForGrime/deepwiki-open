@@ -63,7 +63,8 @@ class _Handler(BaseHTTPRequestHandler):
         self._write_json(status, response)
 
     def _read_body(self) -> dict[str, object]:
-        lengths = self.headers.get_all("Content-Length", [])
+        empty_lengths: list[str] = []
+        lengths = self.headers.get_all("Content-Length", empty_lengths)
         if self.headers.get("Transfer-Encoding") is not None or len(lengths) != 1:
             raise ValueError("one Content-Length header is required")
         raw = lengths[0].strip()
