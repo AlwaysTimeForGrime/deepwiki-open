@@ -69,11 +69,15 @@ function NeighborGroup(props: { title: string; items: NeighborRef[] }) {
   if (!items.length) return null
   const shown = open ? items : items.slice(0, NB_CAP)
   return (
-    <div className="ni-grp">
-      <div className="ni-grp-title">
+    <div className="ni-grp mt-1.5">
+      <div className="ni-grp-title mb-0.5 text-[10px] font-bold tracking-[0.06em] text-muted uppercase">
         {props.title} ({items.length})
         {items.length > NB_CAP && (
-          <button type="button" className="ni-more" onClick={() => setOpen((o) => !o)}>
+          <button
+            type="button"
+            className="ni-more ml-1.5 cursor-pointer border-0 bg-transparent p-0 text-[10px] text-brand"
+            onClick={() => setOpen((o) => !o)}
+          >
             {open ? 'less' : `+${items.length - NB_CAP} more`}
           </button>
         )}
@@ -82,12 +86,16 @@ function NeighborGroup(props: { title: string; items: NeighborRef[] }) {
         <button
           key={nb.id}
           type="button"
-          className="ni-nb"
+          className="ni-nb flex w-full cursor-pointer justify-between gap-2 rounded border-0 bg-transparent px-[5px] py-0.5 text-left text-[11px] text-ink hover:bg-control-hover"
           title={`${nb.rel} · #${nb.id} — click to focus`}
           onClick={() => focusNode(nb.id)}
         >
-          <span className="ni-nb-label">{nb.label}</span>
-          <span className="ni-nb-rel">{nb.rel}</span>
+          <span className="ni-nb-label min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap">
+            {nb.label}
+          </span>
+          <span className="ni-nb-rel max-w-[55%] min-w-0 flex-[0_1_auto] text-right font-mono text-[9px] text-body [overflow-wrap:anywhere]">
+            {nb.rel}
+          </span>
         </button>
       ))}
     </div>
@@ -116,7 +124,7 @@ export function NodeInfo() {
     <button
       key={label}
       type="button"
-      className="ni-btn"
+      className="ni-btn inline-block w-full cursor-pointer rounded-[5px] border border-line bg-control px-2 py-[3px] text-center text-[10px] text-body no-underline hover:bg-control-hover hover:text-ink disabled:cursor-default disabled:opacity-40 disabled:hover:bg-control disabled:hover:text-body"
       title={title}
       disabled={disabled}
       onClick={run}
@@ -129,8 +137,10 @@ export function NodeInfo() {
   if (snap.cohort.size > 0) {
     body = (
       <>
-        <div className="ni-head">{snap.cohort.size} nodes in cohort</div>
-        <div className="ni-meta">{[...snap.cohort].map((cid) => `#${cid}`).join(' ')}</div>
+        <div className="ni-head sticky top-[-8px] z-[1] -mx-2.5 flex items-baseline gap-2 bg-glass-opaque px-2.5 pb-1">
+          {snap.cohort.size} nodes in cohort
+        </div>
+        <div className="ni-meta mb-1">{[...snap.cohort].map((cid) => `#${cid}`).join(' ')}</div>
       </>
     )
   } else if (id !== null && n) {
@@ -144,36 +154,44 @@ export function NodeInfo() {
       .flatMap((l) => [...l.matchAll(/([A-Za-z_]\w*)=([^\s]+)/g)].map((m) => [m[1], m[2]] as const))
     body = (
       <>
-        <div className="ni-head">
-          <span className="ni-title" title={n.nodeKey ?? ''}>
+        <div className="ni-head sticky top-[-8px] z-[1] -mx-2.5 flex items-baseline gap-2 bg-glass-opaque px-2.5 pb-1">
+          <span className="ni-title break-all font-semibold text-ink" title={n.nodeKey ?? ''}>
             {n.label}
           </span>
-          <span className="ni-id">#{id}</span>
+          <span className="ni-id flex-none font-mono text-[10px] text-muted">#{id}</span>
         </div>
-        <div className="ni-meta">
-          <div className="ni-mhead">{infoHead}</div>
+        <div className="ni-meta mb-1">
+          <div className="ni-mhead mb-[3px] break-all font-mono text-[11px] leading-normal text-body">
+            {infoHead}
+          </div>
           {infoMetrics.length > 0 && (
-            <div className="ni-metrics">
+            <div className="ni-metrics grid grid-cols-2 gap-y-1 gap-x-3">
               {infoMetrics.map(([k, v]) => (
-                <span key={k} className="ni-m">
-                  <span className="k">{k}</span>
-                  <span className="v">{v}</span>
+                <span
+                  key={k}
+                  className="ni-m flex justify-between gap-2 font-mono text-[11px] text-ink"
+                >
+                  <span className="text-muted">{k}</span>
+                  <span className="tabular-nums">{v}</span>
                 </span>
               ))}
             </div>
           )}
         </div>
         {loc?.path && (
-          <div className="ni-loc" title={loc.path}>
+          <div
+            className="ni-loc mb-1.5 font-mono text-[10px] text-muted [overflow-wrap:break-word]"
+            title={loc.path}
+          >
             {loc.path}
             {loc.line !== undefined && (
-              <span className="ni-loc-suf">
+              <span className="ni-loc-suf whitespace-nowrap">
                 {'\u2060'}:{loc.line}
               </span>
             )}
           </div>
         )}
-        <div className="ni-actions">
+        <div className="ni-actions my-1.5 grid grid-cols-[repeat(auto-fill,minmax(80px,1fr))] gap-1">
           {btn(
             '1-hop',
             `expand neighbors (${degN})`,
@@ -202,7 +220,7 @@ export function NodeInfo() {
           )}
           {loc?.path && (
             <a
-              className="ni-btn ni-link"
+              className="ni-btn ni-link inline-block w-full cursor-pointer rounded-[5px] border border-line bg-control px-2 py-[3px] text-center text-[10px] text-brand no-underline hover:bg-control-hover hover:text-ink"
               title={`open ${loc.path}${loc.line ? `:${loc.line}` : ''}`}
               href={`vscode://file/${loc.path}${loc.line ? `:${loc.line}` : ''}`}
             >
@@ -213,14 +231,14 @@ export function NodeInfo() {
         <NeighborGroup title="In" items={neighbors.into} />
         <NeighborGroup title="Out" items={neighbors.out} />
         {pathIds && pathIds.length > 1 && (
-          <div className="ni-path">
+          <div className="ni-path mt-1.5 border-t border-line pt-1.5 text-[11px] text-gold">
             Path · {pathIds.length - 1} hops
-            <div className="ni-path-chain">
+            <div className="ni-path-chain mt-0.5 break-all font-mono text-[10px] leading-[1.4] text-body">
               {pathIds.map((pid) => byIndex.get(pid)?.label ?? `#${pid}`).join(' → ')}
             </div>
           </div>
         )}
-        <div className="ni-hint">{neighborText(id)}</div>
+        <div className="ni-hint mt-1.5 text-[10px] text-muted">{neighborText(id)}</div>
       </>
     )
   }

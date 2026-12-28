@@ -93,7 +93,7 @@ export function LayoutIsland() {
         <div className="main-ctx relative h-full w-full pointer-events-none [&>*]:pointer-events-auto">
           <div id="workspace" />
           <div id="cypher">
-            <div className="cy-shell" />
+            <div className="cy-shell flex min-h-0 flex-1 flex-col" />
           </div>
           <div id="info-mount" />
         </div>

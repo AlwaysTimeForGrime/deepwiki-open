@@ -113,188 +113,9 @@
   #info::-webkit-scrollbar-track {
     background: transparent;
   }
-  #info .ni-head {
-    display: flex;
-    align-items: baseline;
-    gap: 8px;
-    /* stick the heading while properties scroll beneath it —
-           negative side margins + matching padding bleed the bg to the
-           panel edges so scrolled rows can't ghost through the gutters,
-           and the 4px gap lives inside the bg so nothing peeks under.
-           top:-8px compensates #info's 8px top padding — sticky offsets
-           resolve against the content box, so 0 would leave a strip of
-           scrolling text visible above the pinned head */
-    position: sticky;
-    top: -8px;
-    z-index: 1;
-    margin: 0 -10px;
-    padding: 0 10px 4px;
-    background: var(--bg-glass-opaque);
-  }
-  #info .ni-title {
-    font-weight: 600;
-    color: var(--text-primary);
-    word-break: break-all;
-  }
-  #info .ni-id {
-    color: var(--text-muted);
-    font: 10px monospace;
-    flex: none;
-  }
-  #info .ni-meta {
-    margin-bottom: 4px;
-  }
-  #info .ni-mhead {
-    color: var(--text-secondary);
-    font: 11px/1.5 monospace;
-    margin-bottom: 3px;
-    word-break: break-all;
-  }
-  #info .ni-metrics {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 4px 12px;
-  }
-  #info .ni-m {
-    display: flex;
-    justify-content: space-between;
-    gap: 8px;
-    color: var(--text-primary);
-    font: 11px monospace;
-  }
-  #info .ni-m .k {
-    color: var(--text-muted);
-  }
-  #info .ni-m .v {
-    font-variant-numeric: tabular-nums;
-  }
-  #info .ni-loc {
-    color: var(--text-muted);
-    font: 10px monospace;
-    margin-bottom: 6px;
-    /* wrap at word boundaries — break-word splits a path segment
-           only when it alone exceeds the line, never mid-filename */
-    overflow-wrap: break-word;
-  }
-  /* the :line suffix stays glued to the path — word-joiner blocks a
-         break at the boundary, nowrap keeps the digits atomic */
-  #info .ni-loc-suf {
-    white-space: nowrap;
-  }
-  /* uniform grid cells — no ragged two-row wrap */
-  #info .ni-actions {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(80px, 1fr));
-    gap: 4px;
-    margin: 6px 0;
-  }
-  #info .ni-btn {
-    background: var(--bg-control);
-    color: var(--text-secondary);
-    border: var(--border-subtle);
-    border-radius: 5px;
-    font:
-      10px system-ui,
-      sans-serif;
-    padding: 3px 8px;
-    cursor: pointer;
-    text-decoration: none;
-    display: inline-block;
-    width: 100%;
-    text-align: center;
-  }
-  #info .ni-btn:hover {
-    background: var(--bg-control-hover);
-    color: var(--text-primary);
-  }
-  #info .ni-btn:disabled {
-    opacity: 0.4;
-    cursor: default;
-  }
-  #info .ni-btn:disabled:hover {
-    background: var(--bg-control);
-    color: var(--text-secondary);
-  }
-  #info .ni-link {
-    color: var(--accent);
-  }
-  #info .ni-grp {
-    margin-top: 6px;
-  }
-  #info .ni-grp-title {
-    color: var(--text-muted);
-    font-size: 10px;
-    font-weight: 700;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    margin-bottom: 2px;
-  }
-  #info .ni-more {
-    background: none;
-    border: none;
-    color: var(--accent);
-    cursor: pointer;
-    font:
-      10px system-ui,
-      sans-serif;
-    margin-left: 6px;
-    padding: 0;
-  }
-  #info .ni-nb {
-    display: flex;
-    justify-content: space-between;
-    gap: 8px;
-    width: 100%;
-    background: none;
-    border: none;
-    border-radius: 4px;
-    padding: 2px 5px;
-    cursor: pointer;
-    text-align: left;
-    font:
-      11px system-ui,
-      sans-serif;
-    color: var(--text-primary);
-  }
-  #info .ni-nb:hover {
-    background: var(--bg-control-hover);
-  }
-  #info .ni-nb-label {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    min-width: 0;
-    flex: 1;
-  }
-  /* long rel types wrap onto a second right-aligned line instead of
-         overflowing; the button title still carries the full name */
-  #info .ni-nb-rel {
-    color: var(--text-secondary);
-    font: 9px monospace;
-    flex: 0 1 auto;
-    min-width: 0;
-    max-width: 55%;
-    text-align: right;
-    overflow-wrap: anywhere;
-  }
-  #info .ni-path {
-    margin-top: 6px;
-    padding-top: 6px;
-    border-top: var(--border-subtle);
-    color: var(--gold);
-    font-size: 11px;
-  }
-  #info .ni-path-chain {
-    color: var(--text-secondary);
-    font: 10px/1.4 monospace;
-    margin-top: 2px;
-    word-break: break-all;
-  }
-  #info .ni-hint {
-    color: var(--text-muted);
-    font-size: 10px;
-    margin-top: 6px;
-  }
+  /* #info .ni-* migrated to Tailwind utilities in NodeInfo.tsrx
+     (Phase 3b); #info itself stays — it's the positioned panel shell
+     with :has() cross-component hooks and custom scrollbar. */
   #search-mount {
     position: fixed;
     top: 10px;
@@ -792,47 +613,9 @@
   #cypher:has(.cy-wrap.view-json) {
     right: 4px;
   }
-  #cypher .cy-head {
-    padding: 7px 12px;
-    color: var(--text-secondary);
-    font-weight: 600;
-    font-size: 12px;
-    display: flex;
-    gap: 10px;
-    align-items: center;
-    cursor: pointer;
-    user-select: none;
-    flex: none;
-  }
-  #cypher .cy-head .cy-stat {
-    color: var(--text-muted);
-    font-weight: 400;
-  }
-  #cypher .cy-head .cy-tel {
-    color: var(--text-secondary);
-    font-weight: 400;
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-  }
-  #cypher .cy-note-line {
-    color: var(--text-muted);
-    font-weight: 400;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    flex: 1;
-    min-width: 0;
-  }
-  #cypher .cy-chevron {
-    margin-left: auto;
-    color: var(--text-muted);
-    flex: none;
-    display: inline-block;
-    transition: transform 0.15s ease;
-  }
-  #cypher .cy-wrap.open .cy-chevron {
-    transform: rotate(90deg);
-  }
+  /* .cy-head/.cy-stat/.cy-tel/.cy-note-line/.cy-chevron migrated to
+     utilities in CypherDrawer.tsrx (Phase 3b). .cy-wrap/.open/.view-*
+     classes remain as hooks for the :has() rules above. */
   #cy-views {
     display: flex;
     gap: 2px;
@@ -881,41 +664,8 @@
   #cy-unhide:hover {
     background: var(--bg-control-hover);
   }
-  #cy-results .cy-empty {
-    color: var(--text-muted);
-    font-size: 12px;
-    padding: 14px 4px;
-    text-align: center;
-  }
-  #cy-json {
-    font: 11px/1.5 monospace;
-    color: var(--text-primary);
-    margin: 0;
-    white-space: pre-wrap;
-    word-break: break-word;
-  }
-  #cypher .cy-shell {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    min-height: 0;
-  }
-  #cypher .cy-wrap {
-    display: flex;
-    flex-direction: column;
-    flex: 1;
-    min-height: 0;
-  }
-  #cypher .cy-body {
-    display: none;
-    flex-direction: column;
-    overflow: hidden;
-    flex: 1;
-    min-height: 0;
-  }
-  #cypher .cy-wrap.open .cy-body {
-    display: flex;
-  }
+  /* .cy-shell/.cy-wrap/.cy-body/.cy-empty/#cy-json migrated to
+     utilities in CypherDrawer.tsrx + LayoutIsland.tsx (Phase 3b). */
   /* ---- workspace: full-viewport Table/JSON views ---- */
   #workspace {
     position: absolute;
@@ -960,45 +710,10 @@
   body.ws-data #expand-neighbors {
     display: none;
   }
-  #ws-bar {
-    flex: none;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 6px 12px;
-    border-bottom: var(--border-subtle);
-  }
-  #ws-bar .ws-title {
-    color: var(--text-secondary);
-    font-size: 10px;
-    font-weight: 700;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    flex: none;
-  }
-  #ws-bar .ws-count {
-    color: var(--text-muted);
-    font-size: 11px;
-    font-variant-numeric: tabular-nums;
-    margin-left: auto;
-    white-space: nowrap;
-  }
-  #ws-filter {
-    flex: 0 1 260px;
-    min-width: 120px;
-    background: var(--bg-control);
-    color: var(--text-primary);
-    border: var(--border-subtle);
-    border-radius: 5px;
-    font:
-      12px system-ui,
-      sans-serif;
-    padding: 4px 8px;
-    outline: none;
-  }
-  #ws-filter:focus {
-    border-color: var(--accent-line);
-  }
+  /* #ws-bar layout/.ws-title/.ws-count/.ws-filter/.ws-sel/.ws-keys/
+     .ws-empty migrated to utilities in CypherDrawer.tsrx (Phase 3b);
+     #ws-bar button + #ws-body table rules remain — element-scoped
+     theme and selector-bound state styling. */
   #ws-bar button {
     background: var(--bg-control);
     color: var(--text-primary);
@@ -1053,12 +768,6 @@
   #ws-body::-webkit-scrollbar-corner {
     background: transparent;
   }
-  .ws-empty {
-    color: var(--text-muted);
-    font-size: 12px;
-    padding: 14px 4px;
-    text-align: center;
-  }
   /* separate (not collapse) so sticky th backgrounds composite
          correctly — collapsed borders bleed scrolled rows through */
   #ws-body table {
@@ -1104,38 +813,6 @@
   }
   #ws-body th:hover .th-hint {
     opacity: 0.7;
-  }
-  /* shared graph↔table selection chip in the workspace bar */
-  #ws-bar .ws-sel {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    flex: none;
-    font:
-      11px system-ui,
-      sans-serif;
-    color: var(--text-primary);
-    background: rgba(59, 130, 246, 0.14);
-    border: 1px solid var(--accent-line);
-    border-radius: 999px;
-    padding: 1px 8px;
-    cursor: pointer;
-    max-width: 220px;
-  }
-  #ws-bar .ws-sel:hover {
-    background: rgba(59, 130, 246, 0.22);
-  }
-  #ws-bar .ws-sel .ws-sel-label {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  #ws-bar .ws-keys {
-    color: var(--text-muted);
-    font-size: 10px;
-    flex: none;
-    white-space: nowrap;
-    font-variant-numeric: tabular-nums;
   }
   #ws-body td {
     padding: 5px 8px;
@@ -1243,142 +920,13 @@
     text-decoration: underline;
     color: var(--accent);
   }
-  #ws-json {
-    font: 11px/1.5 monospace;
-    color: var(--text-primary);
-    margin: 0;
-    white-space: pre-wrap;
-    word-break: break-word;
-  }
+  /* #ws-json/.jline/.jkh migrated to utilities in CypherDrawer.tsrx
+     (Phase 3b); .jkh/.jline class hooks remain for the scrollIntoView
+     querySelector. */
   /* one block per line so the selected node's key can highlight
          full-width; .jkh marks every line containing it */
-  #ws-json .jline,
-  #ws-json .jkh {
-    display: block;
-  }
-  #ws-json .jkh {
-    background: rgba(59, 130, 246, 0.16);
-  }
-  #cy-params {
-    padding: 4px 12px 0;
-    display: flex;
-    flex-direction: column;
-    gap: 3px;
-  }
-  #cy-params label {
-    display: flex;
-    gap: 6px;
-    align-items: center;
-    color: var(--text-secondary);
-  }
-  #cy-params input {
-    flex: 1;
-    background: var(--bg-control);
-    color: var(--text-primary);
-    border: var(--border-subtle);
-    border-radius: 5px;
-    font: 12px monospace;
-    padding: 3px 7px;
-    min-width: 0;
-  }
-  .cy-qwrap {
-    position: relative;
-    flex: none;
-    margin: 6px 12px 8px;
-  }
-  #cy-query {
-    width: 100%;
-    display: block;
-    box-sizing: border-box;
-    min-width: 0;
-    height: 44px;
-    min-height: 44px;
-    max-height: 180px;
-    resize: vertical;
-    scrollbar-width: thin;
-    scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
-    background: var(--bg-control);
-    color: var(--text-primary);
-    border: var(--border-subtle);
-    border-radius: 6px;
-    font: 12px/1.5 monospace;
-    padding: 10px 12px;
-    tab-size: 2;
-  }
-  #cy-query::-webkit-scrollbar {
-    width: 8px;
-  }
-  #cy-query::-webkit-scrollbar-thumb {
-    background: var(--scrollbar-thumb);
-    border-radius: 4px;
-  }
-  #cy-query::-webkit-scrollbar-thumb:hover {
-    background: var(--scrollbar-thumb-hover);
-  }
-  #cy-query::-webkit-scrollbar-track {
-    background: transparent;
-  }
-  #cy-query:focus {
-    border-color: var(--accent-line);
-    outline: none;
-  }
-  #cy-ac {
-    position: absolute;
-    top: calc(100% + 4px);
-    left: 0;
-    right: 0;
-    z-index: 6;
-    background: var(--bg-glass-opaque);
-    border: 1px solid var(--line-strong);
-    border-radius: 8px;
-    max-height: 220px;
-    overflow-y: auto;
-    padding: 3px;
-    box-shadow: 0 8px 24px #000a;
-    scrollbar-width: thin;
-    scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
-  }
-  #cy-ac::-webkit-scrollbar {
-    width: 8px;
-  }
-  #cy-ac::-webkit-scrollbar-thumb {
-    background: var(--scrollbar-thumb);
-    border-radius: 4px;
-  }
-  #cy-ac .ac-item {
-    display: flex;
-    align-items: baseline;
-    gap: 8px;
-    padding: 5px 9px;
-    border-radius: 5px;
-    cursor: pointer;
-    font: 12px monospace;
-    color: var(--text-primary);
-  }
-  #cy-ac .ac-item.sel {
-    background: var(--bg-control-hover);
-  }
-  #cy-ac .ac-kind {
-    flex: none;
-    width: 44px;
-    font-size: 9px;
-    font-weight: 700;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    color: var(--text-muted);
-    font-family: system-ui, sans-serif;
-  }
-  #cy-ac .ac-kind.rel {
-    color: var(--accent);
-  }
-  #cy-ac .ac-kind.prop {
-    color: var(--prop);
-  }
-  #cy-ac .ac-detail {
-    margin-left: auto;
-    color: var(--text-muted);
-    font-size: 10px;
-  }
+  /* #cy-params/.cy-qwrap/#cy-query/#cy-ac/.ac-* migrated to
+     utilities in CypherDrawer.tsrx (Phase 3b). */
   #panel .sch-sub {
     color: var(--text-muted);
     font-size: 10px;
@@ -1422,42 +970,8 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .cy-row {
-    display: flex;
-    gap: 6px;
-    padding: 2px 12px 10px;
-    align-items: center;
-    flex-wrap: wrap;
-  }
-  .cy-row select,
-  .cy-row input {
-    background: var(--bg-control);
-    color: var(--text-primary);
-    border: var(--border-subtle);
-    border-radius: 5px;
-    font:
-      12px system-ui,
-      sans-serif;
-    padding: 4px 6px;
-  }
-  #cy-row2 {
-    display: flex;
-    gap: 6px;
-    padding: 0 12px 8px;
-    align-items: center;
-    flex-wrap: wrap;
-  }
-  #cy-row2 select,
-  #cy-row2 input {
-    background: var(--bg-control);
-    color: var(--text-primary);
-    border: var(--border-subtle);
-    border-radius: 5px;
-    font:
-      12px system-ui,
-      sans-serif;
-    padding: 4px 6px;
-  }
+  /* .cy-row/#cy-row2 + control styles migrated to utilities
+     in CypherDrawer.tsrx (Phase 3b). */
   #cypher button {
     background: var(--bg-control);
     color: var(--text-primary);
@@ -1486,33 +1000,10 @@
     border-color: var(--accent-line) !important;
     color: #fff;
   }
-  #cy-results {
-    flex: 1;
-    min-height: 0;
-    overflow-y: auto;
-    overflow-x: auto;
-    border-top: var(--border-subtle);
-    padding: 4px 12px 10px;
-    scrollbar-width: thin;
-    scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
-  }
-  #cy-results::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
-  }
-  #cy-results::-webkit-scrollbar-thumb {
-    background: var(--scrollbar-thumb);
-    border-radius: 4px;
-  }
-  #cy-results::-webkit-scrollbar-thumb:hover {
-    background: var(--scrollbar-thumb-hover);
-  }
-  #cy-results::-webkit-scrollbar-track {
-    background: transparent;
-  }
-  #cy-results::-webkit-scrollbar-corner {
-    background: transparent;
-  }
-  /* radix ContextMenu + HelpModal migrated to Tailwind utilities in
-     ContextMenuIsland.tsx / HelpModal.tsrx (Phase 3). */
+  /* Remaining rules are the permanent selector-bound set: panel/card
+     shells (#cypher/#workspace/#info/#ws-body table), element-scoped
+     button themes (#cypher button, #ws-bar button, #cy-views),
+     :has() cross-component hooks, schema-panel (.sch-*) and history
+     (.hist) styles awaiting Phase 3c, and third-party hooks
+     ([cmdk-group-heading]). */
 }
