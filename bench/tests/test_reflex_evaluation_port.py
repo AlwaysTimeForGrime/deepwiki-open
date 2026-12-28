@@ -231,3 +231,100 @@ def test_adapters_evaluation_firewall_and_lazy_ocg() -> None:
                 assert all(alias.name != "ocg" for alias in stmt.names)
             elif isinstance(stmt, ast.ImportFrom) and stmt.module == "ocg":
                 raise AssertionError(f"{path.name} imports ocg at module scope")
+
+
+def test_app_evaluation_firewall() -> None:
+    app_dir = (
+        Path(__file__).resolve().parents[1]
+        / "cerberus_bench"
+        / "reflex"
+        / "app"
+        / "evaluation"
+    )
+    assert app_dir.is_dir()
+    forbidden = (
+        "cerberus_bench.reflex.adapters",
+        "cerberus_bench.reflex.cli",
+        "cerberus_bench.reflex.publish",
+        "ocg",
+        "relate",
+    )
+    for path in sorted(app_dir.glob("*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8-sig"))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                mods = [alias.name for alias in node.names]
+            elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+                mods = [node.module]
+            elif isinstance(node, ast.ImportFrom) and node.level >= 2 and node.module:
+                mods = [node.module]
+            else:
+                continue
+            for mod in mods:
+                assert not any(mod == p or mod.startswith(p + ".") for p in forbidden), (
+                    f"{path.name} imports forbidden module {mod!r}"
+                )
+                assert not mod.startswith("adapters"), f"{path.name} crosses into adapters via {mod!r}"
+
+
+def test_run_probe_child_validates_operation_before_opening_workspace(tmp_path: Path) -> None:
+    import pickle
+
+    from cerberus_bench.reflex.app.evaluation import run_probe_child
+    from cerberus_bench.reflex.model.graph.snapshot import GraphSnapshot
+
+    class ExplodingFactory:
+        def open(self, engine: str, config: object = None) -> Workspace:
+            raise AssertionError(f"factory.open should not run before operation check (got {engine!r})")
+
+    in_path = tmp_path / "in.pkl"
+    out_path = tmp_path / "out.pkl"
+    in_path.write_bytes(
+        pickle.dumps(
+            {
+                "operation": "delete",
+                "engine": "relate",
+                "view": GraphSnapshot(nodes={}, edges={}, base_revision=None),
+            }
+        )
+    )
+    run_probe_child(ExplodingFactory(), in_path, out_path)
+    report = pickle.loads(out_path.read_bytes())
+    assert "unknown memory probe operation" in str(report["memory_probe_error"])
+
+
+def test_app_evaluation_rejects_missing_publication_ports(tmp_path: Path) -> None:
+    from cerberus_bench.reflex.adapters.evaluation import DefaultWorkspaceFactory
+    from cerberus_bench.reflex.app.evaluation import (
+        ComparisonInputs,
+        compare_rebuilds,
+        evaluate_write_segment,
+    )
+    from cerberus_bench.reflex.model.graph.snapshot import GraphSnapshot
+    from cerberus_bench.reflex.model.scip.index import ScipIndex
+
+    with pytest.raises(ValueError, match="archiver"):
+        evaluate_write_segment(
+            GraphSnapshot(nodes={}, edges={}, base_revision=None),
+            "seg",
+            "RETURN 0 AS n",
+            {},
+            engines=("relate",),
+            directory=tmp_path,
+            factory=DefaultWorkspaceFactory(),
+        )
+
+    scip = tmp_path / "index.scip"
+    scip.write_bytes(b"")
+    lsp = tmp_path / "lsp.json"
+    lsp.write_text('{"functions": {}}', encoding="utf-8")
+    inputs = ComparisonInputs(
+        root=tmp_path,
+        manifest=(),
+        scip=scip,
+        lsp_script=lsp,
+        base=tmp_path / "base.rl",
+        index=ScipIndex(),
+    )
+    with pytest.raises(ValueError, match="graph_store"):
+        compare_rebuilds(inputs, publish_first=True)
