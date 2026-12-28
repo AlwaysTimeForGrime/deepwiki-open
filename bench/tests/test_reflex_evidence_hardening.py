@@ -842,3 +842,53 @@ def test_trace_rejects_out_of_range_definition_lines_and_hit_counts(tmp_path: Pa
     assert not any(
         e.type == "CALLS_RUNTIME" for e in zero_hits.edges().values()
     )
+
+
+def test_runtime_subprocess_scripts_use_stdlib_only_under_isolated_interpreter() -> None:
+    import ast
+    import os
+    import sys
+
+    runtime_dir = Path(worker_module.__file__).resolve().parent
+    for name in ("_probe_impl.py", "_worker.py", "_tracer.py"):
+        tree = ast.parse((runtime_dir / name).read_text(encoding="utf-8-sig"))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                mods = [alias.name.split(".")[0] for alias in node.names]
+            elif isinstance(node, ast.ImportFrom):
+                mods = [node.module.split(".")[0]] if node.module else []
+            else:
+                continue
+            allowed = sys.stdlib_module_names
+            for mod in mods:
+                assert mod in allowed, f"{name} imports non-stdlib module {mod!r}"
+
+    # Verify _worker.py runs cleanly in isolated mode without bench on sys.path.
+    proc = subprocess.run(
+        [sys.executable, "-I", str(worker_module.WORKER)],
+        input='{"qn": "json.dumps"}\n',
+        capture_output=True,
+        text=True,
+        env={"SYSTEMROOT": os.environ.get("SYSTEMROOT", "")},
+        check=False,
+    )
+    assert proc.returncode == 0, proc.stderr
+    row = json.loads(proc.stdout.strip())
+    assert row["qn"] == "json.dumps"
+    assert row["runtime_status"] == "ok"
+
+
+def test_capture_trace_runs_isolated_tracer_under_adapters_runtime(tmp_path: Path) -> None:
+    from cerberus_bench.reflex.adapters.runtime.tracer import capture_trace
+
+    script = tmp_path / "sample_trace.py"
+    script.write_text(
+        "def callee(x):\n    return x + 1\n\ndef caller():\n    return callee(2)\n\ncaller()\n",
+        encoding="utf-8",
+    )
+    rows, status = capture_trace(tmp_path, [str(script)])
+    assert status == 0
+    assert any(
+        r["caller_name"] == "caller" and r["callee_name"] == "callee" and r["hits"] == 1
+        for r in rows
+    )

@@ -14,7 +14,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-WORKER = Path(__file__).resolve().parents[2] / "_runtime_worker.py"
+WORKER = Path(__file__).resolve().parent / "_worker.py"
 
 
 def resolve_signatures(

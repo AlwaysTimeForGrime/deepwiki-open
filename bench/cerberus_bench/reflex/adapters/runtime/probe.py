@@ -1,10 +1,9 @@
 """Runtime introspection adapter.
 
-The signature-probing implementation lives once in
-``cerberus_bench.reflex.runtime_probe`` — the stdlib-only module the
-``_runtime_worker`` subprocess imports under an arbitrary interpreter.
-This module re-exports it and adds the live ``RuntimeProbe`` adapter used
-by CLI composition roots.
+The stdlib-only signature-probing implementation lives in ``_probe_impl.py``
+so ``_worker.py`` can import it under an arbitrary target interpreter without
+requiring the bench environment. This module re-exports it and adds the live
+``RuntimeProbe`` adapter used by CLI composition roots.
 """
 
 from __future__ import annotations
@@ -14,7 +13,7 @@ from pathlib import Path
 from typing import Any, override
 
 from ...ports.runtime.probe import RuntimeProbe
-from ...runtime_probe import hint_props, probe, resolve, sig_props
+from ._probe_impl import hint_props, probe, resolve, sig_props
 from . import tracer as _tracer
 from . import worker as _worker
 

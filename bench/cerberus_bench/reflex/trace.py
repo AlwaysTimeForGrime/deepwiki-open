@@ -34,6 +34,7 @@ from typing import Any
 from neo4j import GraphDatabase, ManagedTransaction
 
 from ._neo4j import single_int
+from .adapters.runtime.tracer import TRACER
 
 from .paths import REPO
 
@@ -140,8 +141,7 @@ def capture(root: Path, cmd: list[str]) -> tuple[list[dict[str, Any]], int]:
 def _capture_to(root: Path, cmd: list[str], out: Path) -> tuple[list[dict[str, Any]], int]:
     tracer = [
         sys.executable,
-        "-m",
-        "cerberus_bench.reflex._tracer",
+        str(TRACER),
         "--root",
         str(root),
         "--out",

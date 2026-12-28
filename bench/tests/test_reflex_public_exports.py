@@ -287,12 +287,6 @@ COMPATIBILITY_EXPORTS = {
         "build_lsp_factory",
     },
     "cerberus_bench.reflex.paths": {"BENCH", "PACKAGE", "REPO", "module_of"},
-    "cerberus_bench.reflex.runtime_probe": {
-        "hint_props",
-        "probe",
-        "resolve",
-        "sig_props",
-    },
 }
 
 SUPPORTED_IMPORTS = {
@@ -502,6 +496,9 @@ def test_treeloom_imports_stay_in_analyzer_adapter_and_flat_modules_retired() ->
     assert not (REFLEX / "analyzers.py").exists()
     assert not (REFLEX / "treeloom_adapter.py").exists()
     assert not (REFLEX / "pilot.py").exists()
+    assert not (REFLEX / "runtime_probe.py").exists()
+    assert not (REFLEX / "_runtime_worker.py").exists()
+    assert not (REFLEX / "_tracer.py").exists()
 
 
 def test_every_package_initializer_declares_exports() -> None:

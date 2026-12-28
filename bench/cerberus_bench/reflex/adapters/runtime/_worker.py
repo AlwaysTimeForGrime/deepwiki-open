@@ -1,26 +1,34 @@
-"""JSON-lines worker for runtime signature/type inference.
+"""Stdlib-only JSON-lines worker for runtime signature/type inference.
 
 Protocol: one ``{"qn": "..."}`` object per stdin line; one JSON result per
 stdout line. Runs under whatever interpreter ``runtime_sig --python`` was
-given, so it must not import anything from the bench environment beyond
-``runtime_probe`` — which it locates by path, not by installation.
-
-Importing a module executes its top-level code; that is inherent to runtime
-inference and is why this runs in a disposable subprocess rather than the
-graph writer's process.
+given, importing sibling ``_probe_impl`` by directory path so the bench
+environment does not need to be installed in the target interpreter.
 """
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import sys
+from collections.abc import Callable
 from contextlib import redirect_stdout
 from pathlib import Path
+from typing import cast
 
-# This file lives in <repo>/bench/cerberus_bench/reflex/ — put bench/ on the
-# path so ``cerberus_bench.reflex.runtime_probe`` imports under any Python.
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from cerberus_bench.reflex.runtime_probe import probe  # noqa: E402
+
+def _load_probe() -> Callable[[str], dict[str, object]]:
+    spec = importlib.util.spec_from_file_location(
+        "_probe_impl", Path(__file__).resolve().parent / "_probe_impl.py"
+    )
+    if spec is None or spec.loader is None:
+        raise ImportError("cannot locate sibling _probe_impl.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return cast(Callable[[str], dict[str, object]], module.probe)
+
+
+probe = _load_probe()
 
 
 def main() -> int:

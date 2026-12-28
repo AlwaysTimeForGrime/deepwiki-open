@@ -29,13 +29,11 @@ import argparse
 import os
 from collections import defaultdict
 from typing import Any
-from pathlib import Path
 
 from neo4j import GraphDatabase
 
-from .adapters.runtime.worker import resolve_signatures as _worker_resolve
-from .paths import PACKAGE
-from .runtime_probe import probe
+from .adapters.runtime.probe import probe
+from .adapters.runtime.worker import WORKER, resolve_signatures as _worker_resolve
 
 QUERY = """
 MATCH (e) WHERE e.qualified_name IS NOT NULL
@@ -43,8 +41,6 @@ MATCH (e) WHERE e.qualified_name IS NOT NULL
 RETURN e.qualified_name AS qn, labels(e) AS labels, e.params AS params,
        e.arity AS arity
 """
-
-WORKER = PACKAGE / "_runtime_worker.py"
 
 
 def worker_resolve(python: str, qns: list[str]) -> dict[str, dict[str, object]]:

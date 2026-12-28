@@ -11,6 +11,7 @@ from typing import Any
 
 #: How far a decorator block may push ``co_firstlineno`` above the ``def`` line.
 LINE_TOLERANCE = 15
+TRACER = Path(__file__).resolve().parent / "_tracer.py"
 
 
 def capture_trace(root: Path, workload: list[str]) -> tuple[list[dict[str, Any]], int]:
@@ -19,8 +20,7 @@ def capture_trace(root: Path, workload: list[str]) -> tuple[list[dict[str, Any]]
         out = Path(temporary) / "trace.json"
         tracer = [
             sys.executable,
-            "-m",
-            "cerberus_bench.reflex._tracer",
+            str(TRACER),
             "--root",
             str(root),
             "--out",
@@ -35,4 +35,4 @@ def capture_trace(root: Path, workload: list[str]) -> tuple[list[dict[str, Any]]
         return json.loads(out.read_text(encoding="utf-8")), result.returncode
 
 
-__all__ = ["LINE_TOLERANCE", "capture_trace"]
+__all__ = ["LINE_TOLERANCE", "TRACER", "capture_trace"]
