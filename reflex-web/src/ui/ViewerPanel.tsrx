@@ -167,15 +167,13 @@ function DebugStats() {
     /* storage disabled */
   }
   const stateLabel =
-    ci.state === 'hit'
-      ? 'hit'
-      : ci.state === 'miss'
-        ? 'miss'
-        : ci.state === 'cleared'
-          ? 'cleared'
-          : ci.state === 'error'
-            ? 'error'
-            : '…'
+    ci.state === 'ready'
+      ? 'ready'
+      : ci.state === 'cleared'
+        ? 'cleared'
+        : ci.state === 'error'
+          ? 'error'
+          : '…'
   return (
     <>
       {/* Scene state first — it's the live diagnostic users actually

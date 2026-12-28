@@ -55,7 +55,17 @@ import { installUndoKeys } from './core/undoKeys'
 import { lsReady } from './core/ls'
 
 const t0 = performance.now()
-await Promise.all([loadGraph(), lsReady()])
+await Promise.all([loadGraph(), lsReady()]).catch((err: unknown) => {
+  // fatal boot failure (missing/mismatched snapshot) — show it; nothing
+  // else mounts, so an unhandled rejection would just be a blank page
+  const d = document.createElement('div')
+  d.style.cssText =
+    'position:fixed;inset:0;display:flex;align-items:center;justify-content:center;' +
+    'background:#0a0c10;color:#e5e7eb;font:13px/1.6 system-ui,sans-serif;white-space:pre-wrap;padding:2rem;z-index:9999'
+  d.textContent = `Failed to load graph snapshot:\n\n${err instanceof Error ? err.message : String(err)}`
+  document.body.appendChild(d)
+  throw err
+})
 debugInfo.loadMs = performance.now() - t0
 debugInfo.loadedNodes = base.nodeCount
 debugInfo.loadedEdges = base.edgeCount

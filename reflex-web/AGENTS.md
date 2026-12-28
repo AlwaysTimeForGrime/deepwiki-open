@@ -67,8 +67,14 @@ here**; data shape, schema, and query semantics are owned by `reflex-analyzers`
 
 - `localStorage` (`src/core/ls.ts`, keys under `reflex.*`): cypher history (50,
   deduped), saved queries, UI prefs (`src/core/prefs.ts`).
-- IndexedDB (`src/data/snapshotCache.ts`, db `reflex_web_cache`): graph
-  snapshots keyed by artifact id, HEAD-validated freshness, write-behind.
+- Service Worker + Cache Storage (`vite-plugin-pwa`/Workbox, route in
+  `vite.config.ts`): `/graph.json` + `/graph.ggraph` runtime-cached
+  NetworkFirst with expiration — freshness revalidates every boot,
+  offline falls back to cache. `src/data/snapshotCache.ts` is only the
+  page-side fetch/telemetry/eviction shim; pair integrity is enforced by
+  `matchesBinaryGraph()` in `graph.ts` at boot.
+- IndexedDB (`src/core/db.ts`, db `reflex_web`, `kv` table only): UI prefs
+  behind the synchronous `ls.ts` facade.
 - Shareable state lives in `location.hash` (`#v1=`, `src/data/deepLink.ts`) via
   `setLinkQueryView` — every view/scene/query change must keep it updated; boot
   restores through `applyLink` + `drawerApi`.
@@ -104,6 +110,7 @@ SETUP (once, in app entry e.g. main.tsx) — without these, components render un
   reset.css makes the page follow the OS light/dark setting. Existing app whose own colors don't follow it (no light-dark() or prefers-color-scheme): add :where(html:not([data-theme])) { color-scheme: light } after the imports, plus .dark { color-scheme: dark } if it puts .dark on <html>. A <Theme> doesn't change the app's own colors.
 
 WORKFLOW — start every page from a template, never from scratch:
+
 1. `astryx build "<idea>"` — names the template to scaffold from and the parts it lacks.
 2. `astryx template <name> <path>` — scaffold it; keep its frame, gap and padding; replace the content.
 3. `astryx component <Name>` to read props before using one; `astryx template <Block>` prints a block example to read for a part it lacks. Astryx names differ from other libraries: buttons, badges, tokens and tabs take their text in `label` (Text, Heading and Link take children), booleans start with `is` or `has` (`isOpen`, `isDisabled`), and every input takes `value` and `onChange`.
@@ -112,6 +119,7 @@ Before you deliver a build, run `astryx doctor --built <dir>`; don't deliver it 
 When asked to share a page as one file, run `astryx experimental export <page.tsx>`: the file opens anywhere and its controls work; `--reverse` gets the source back.
 
 RULES:
+
 - No <div> — components handle all layout and spacing.
 - Read `astryx docs layout` before changing a template's frame.
 - Dense data = rows (Table, List/Item), not Card-wrapped lists. Badge = counts only.

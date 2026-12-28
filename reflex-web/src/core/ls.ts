@@ -19,7 +19,11 @@ export function lsReady(): Promise<void> {
   ready ??= db.kv
     .toArray()
     .then((rows) => {
-      for (const r of rows) mem.set(r.key, r.value)
+      for (const r of rows) {
+        // legacy `snapshot:*` pointer rows (pre-Service-Worker cache)
+        // are not prefs and must not enter the synchronous mirror
+        if (!r.key.startsWith('snapshot:')) mem.set(r.key, r.value)
+      }
     })
     .catch(() => {
       /* IDB unavailable — memory mirror stays empty, fallbacks rule */

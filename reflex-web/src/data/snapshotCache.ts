@@ -1,23 +1,16 @@
-/* Graph snapshot cache — Dexie-backed (core/db.ts `snapshots` store).
- *
- * Entries are keyed by artifact id (`graph:<artifactId>`) with a `latest`
- * pointer record in `kv`. Freshness is validated with a cheap HEAD
- * request on /graph.json (etag / last-modified) before trusting the
- * cached payload, so a regenerated graph falls back to the network
- * automatically. Writes are fire-and-forget after load so they never
- * block first paint. Every path is try/catch-guarded: no IDB (private
- * mode, old browser) or a failed HEAD simply means a normal network
- * load. */
+/* Graph snapshot loading — the Workbox service worker installed by
+ * vite-plugin-pwa runtime-caches /graph.json + /graph.ggraph with a
+ * NetworkFirst strategy: every boot revalidates over the network, an
+ * unreachable service falls back to Cache Storage, and Workbox
+ * expiration evicts stale entries. This module is the page-side shim:
+ * it fetches the pair manifest-first, reports telemetry for DebugStats,
+ * and can evict the SW cache entries when pair integrity fails. */
 
-import { db, type SnapshotRow } from '../core/db'
 import type { GraphFile } from '../core/types'
 
-const LATEST_KEY = 'snapshot:latest'
-
 export interface SnapshotInfo {
-  state: 'idle' | 'hit' | 'miss' | 'error' | 'cleared'
-  source: 'idb' | 'network' | ''
-  artifactId?: string
+  state: 'idle' | 'ready' | 'error' | 'cleared'
+  source: 'sw' | ''
   bytes: number
   savedAt: number
 }
@@ -30,106 +23,67 @@ export const snapshotInfo: SnapshotInfo = {
   savedAt: 0,
 }
 
-type CachedSnapshot = Omit<SnapshotRow, 'key'>
-
-async function headValidators(): Promise<{
-  etag?: string
-  lastModified?: string
-} | null> {
-  try {
-    const r = await fetch('/graph.json', { method: 'HEAD' })
-    if (!r.ok) return null
-    return {
-      etag: r.headers.get('etag') ?? undefined,
-      lastModified: r.headers.get('last-modified') ?? undefined,
-    }
-  } catch {
-    return null
-  }
-}
-
-function matches(cached: CachedSnapshot, head: { etag?: string; lastModified?: string }): boolean {
-  // require at least one validator on both sides — no way to prove
-  // freshness means take the network path
-  if (!head.etag && !head.lastModified) return false
-  if (head.etag && cached.etag !== head.etag) return false
-  if (head.lastModified && cached.lastModified !== head.lastModified) return false
-  return true
-}
-
 export interface LoadedSnapshot {
   ggraphBytes: ArrayBuffer
   graphJson: GraphFile
-  source: 'idb' | 'network'
 }
 
-export async function loadSnapshot(): Promise<LoadedSnapshot> {
+const GRAPH_URLS = ['/graph.json', '/graph.ggraph'] as const
+
+async function get(url: string, fresh = false): Promise<Response> {
+  const r = await fetch(url, fresh ? { cache: 'reload' } : undefined)
+  if (!r.ok) throw new Error(`${url} → ${r.status}`)
+  return r
+}
+
+/* Manifest-then-payload: graph.json carries the artifact identity, the
+ * .ggraph binary is the geometry. Sequential fetch keeps the window
+ * where a mid-regeneration pair can be assembled minimal — the same
+ * ordering CDNs use. `fresh` bypasses HTTP cache on retry after a
+ * poisoned cache entry was evicted. */
+export async function loadSnapshot(fresh = false): Promise<LoadedSnapshot> {
   snapshotInfo.state = 'idle'
-  const head = await headValidators()
-  if (head) {
-    try {
-      const pointer = (await db.kv.get(LATEST_KEY))?.value as string | undefined
-      if (pointer) {
-        const cached = await db.snapshots.get(pointer)
-        if (cached && matches(cached, head)) {
-          snapshotInfo.state = 'hit'
-          snapshotInfo.source = 'idb'
-          snapshotInfo.bytes = cached.bytes
-          snapshotInfo.savedAt = cached.savedAt
-          snapshotInfo.artifactId = pointer.slice('graph:'.length)
-          return {
-            ggraphBytes: cached.ggraph,
-            graphJson: cached.graph,
-            source: 'idb',
-          }
-        }
-      }
-    } catch {
-      snapshotInfo.state = 'error'
-    }
+  try {
+    const graphJsonRes = await get('/graph.json', fresh)
+    const graphJson = (await graphJsonRes.json()) as GraphFile
+    const ggraphRes = await get('/graph.ggraph', fresh)
+    const ggraphBytes = await ggraphRes.arrayBuffer()
+    const bytes =
+      ggraphBytes.byteLength +
+      Number(graphJsonRes.headers.get('content-length') ?? 0) +
+      Number(ggraphRes.headers.get('content-length') ?? 0)
+    snapshotInfo.state = 'ready'
+    snapshotInfo.source = 'sw'
+    snapshotInfo.bytes = bytes || ggraphBytes.byteLength
+    snapshotInfo.savedAt = Date.now()
+    return { ggraphBytes, graphJson }
+  } catch {
+    snapshotInfo.state = 'error'
+    throw new Error('failed to load graph.json / graph.ggraph')
   }
-
-  const [ggraphBytes, graphJson] = await Promise.all([
-    fetch('/graph.ggraph').then((r) => r.arrayBuffer()),
-    fetch('/graph.json').then((r) => r.json() as Promise<GraphFile>),
-  ])
-  snapshotInfo.state = 'miss'
-  snapshotInfo.source = 'network'
-
-  // write-behind: cache for next boot, never block first paint
-  const artifactId = graphJson.meta?.artifactId
-  if (artifactId && head) {
-    const key = `graph:${artifactId}`
-    const entry: CachedSnapshot = {
-      ggraph: ggraphBytes,
-      graph: graphJson,
-      etag: head.etag,
-      lastModified: head.lastModified,
-      savedAt: Date.now(),
-      bytes: ggraphBytes.byteLength + JSON.stringify(graphJson).length,
-    }
-    void db.snapshots
-      .put({ key, ...entry })
-      .then(() => db.kv.put({ key: LATEST_KEY, value: key }))
-      .then(() => {
-        snapshotInfo.bytes = entry.bytes
-        snapshotInfo.savedAt = entry.savedAt
-      })
-      .catch(() => {})
-  }
-  return { ggraphBytes, graphJson, source: 'network' }
 }
 
-export async function clearSnapshotCache(): Promise<void> {
+/* Evict the runtime-cached graph pair from every Cache Storage bucket —
+ * used when matchesBinaryGraph() proves the served pair inconsistent,
+ * so a poisoned entry can't be served again. The SW's own cache and
+ * the page share the same Cache Storage, so this works page-side. */
+export async function bustSnapshotCache(): Promise<void> {
   try {
-    await db.snapshots.clear()
-    await db.kv.delete(LATEST_KEY)
+    const keys = await caches.keys()
+    await Promise.all(
+      keys.map((name) =>
+        caches.open(name).then((cache) => Promise.all(GRAPH_URLS.map((url) => cache.delete(url)))),
+      ),
+    )
     snapshotInfo.state = 'cleared'
     snapshotInfo.source = ''
     snapshotInfo.bytes = 0
     snapshotInfo.savedAt = 0
-    snapshotInfo.artifactId = undefined
   } catch {
-    snapshotInfo.state = 'error'
+    /* Cache Storage unavailable — refetch still goes network-first */
   }
+}
+
+export async function clearSnapshotCache(): Promise<void> {
+  await bustSnapshotCache()
 }

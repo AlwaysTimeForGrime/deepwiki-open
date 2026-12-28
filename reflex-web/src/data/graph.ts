@@ -5,7 +5,7 @@
 import { decodeGraph, type StaticGraph } from '@lodge-labs/gpu-graph'
 import Flatbush from 'flatbush'
 
-import { loadSnapshot } from './snapshotCache'
+import { bustSnapshotCache, loadSnapshot } from './snapshotCache'
 import { DEFAULT_HIDDEN_GROUPS, DEFAULT_HIDDEN_RELS, setFilterState } from '../core/state'
 import type { GraphFile, MetaNode } from '../core/types'
 
@@ -94,8 +94,7 @@ export function nodesInBounds(minX: number, minY: number, maxX: number, maxY: nu
   return nodeIndex.search(minX, minY, maxX, maxY).map((i) => nodeOrder[i])
 }
 
-export async function loadGraph(): Promise<void> {
-  const { ggraphBytes, graphJson } = await loadSnapshot()
+function applySnapshot(ggraphBytes: ArrayBuffer, graphJson: GraphFile): void {
   base = decodeGraph(ggraphBytes)
   meta = graphJson
   N = base.nodeCount
@@ -226,4 +225,23 @@ export async function loadGraph(): Promise<void> {
   nodeIndex = new Flatbush(meta.nodes.length)
   for (const n of meta.nodes) nodeIndex.add(n.x, n.y, n.x, n.y)
   nodeIndex.finish()
+}
+
+const PAIR_ERROR =
+  'graph.ggraph does not match graph.json — regenerate graph.ggraph from graph.json'
+
+/* Integrity gate: every loaded pair — SW-cached or fresh — must prove
+ * itself via matchesBinaryGraph before it is trusted. A poisoned cache
+ * entry is evicted and the pair refetched once (network-first through
+ * the SW); a bad pair fails the boot loudly instead of rendering wrong
+ * geometry until the first Cypher query trips graphReady(). */
+export async function loadGraph(): Promise<void> {
+  let snap = await loadSnapshot()
+  applySnapshot(snap.ggraphBytes, snap.graphJson)
+  if (!matchesBinaryGraph()) {
+    await bustSnapshotCache()
+    snap = await loadSnapshot(true)
+    applySnapshot(snap.ggraphBytes, snap.graphJson)
+    if (!matchesBinaryGraph()) throw new Error(PAIR_ERROR)
+  }
 }

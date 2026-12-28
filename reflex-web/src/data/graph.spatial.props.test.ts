@@ -1,7 +1,9 @@
 /* nodesInBounds — property test against brute force. Flatbush returns
  * slot indices mapped through nodeOrder; a random-rect sweep verifies
  * the index returns exactly the nodes whose points fall inside, with
- * boundary-inclusive semantics, for arbitrary node keys/order. */
+ * boundary-inclusive semantics, over arbitrary positions. Keys stay
+ * sequential per the matchesBinaryGraph contract enforced at loadGraph
+ * boot — arbitrary key order is no longer loadable state. */
 
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import fc from 'fast-check'
@@ -14,8 +16,8 @@ function lcg(seed: number) {
 const rand = lcg(42)
 const COUNT = 80
 const nodes = Array.from({ length: COUNT }, (_, i) => ({
-  // non-sequential keys prove the slot->index map isn't positional
-  key: String((i * 37) % COUNT),
+  // sequential keys — required by matchesBinaryGraph (key === index)
+  key: String(i),
   x: Math.floor(rand() * 400),
   y: Math.floor(rand() * 400),
   size: 1,
@@ -29,8 +31,8 @@ const graphJson = { meta: { artifactId: 'art-props' }, nodes, edges: [] }
 const base = {
   nodeCount: COUNT,
   edgeCount: 0,
-  ids: new Uint32Array(COUNT),
-  positions: new Float32Array(COUNT * 2),
+  ids: Uint32Array.from({ length: COUNT }, (_, i) => i),
+  positions: new Float32Array(nodes.flatMap((n) => [n.x, n.y])),
   edges: new Uint32Array(0),
 }
 
@@ -39,8 +41,8 @@ vi.mock('./snapshotCache', () => ({
   loadSnapshot: async () => ({
     ggraphBytes: new ArrayBuffer(8),
     graphJson,
-    source: 'network' as const,
   }),
+  bustSnapshotCache: async () => {},
 }))
 
 import { loadGraph, nodesInBounds } from './graph'

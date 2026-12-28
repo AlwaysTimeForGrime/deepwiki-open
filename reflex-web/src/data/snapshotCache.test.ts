@@ -1,59 +1,37 @@
-/* snapshotCache.ts — Dexie snapshot store + HEAD-validator freshness.
- * db and fetch are mocked: these tests pin the cache decision logic
- * (hit/miss/stale/clear), not IndexedDB or HTTP. */
+/* snapshotCache.ts — page-side shim over the Workbox runtime cache.
+ * fetch and the Cache Storage API are mocked: these tests pin the
+ * fetch ordering, telemetry, and cache-eviction behavior, not HTTP
+ * or Service Worker internals (those belong to Workbox). */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { GraphFile } from '../core/types'
-import type { SnapshotRow } from '../core/db'
-
-const h = vi.hoisted(() => ({
-  kv: new Map<string, unknown>(),
-  snaps: new Map<string, SnapshotRow>(),
-}))
-
-vi.mock('../core/db', () => ({
-  db: {
-    kv: {
-      get: async (key: string) => (h.kv.has(key) ? { key, value: h.kv.get(key) } : undefined),
-      put: async (row: { key: string; value: unknown }) => {
-        h.kv.set(row.key, row.value)
-      },
-      delete: async (key: string) => {
-        h.kv.delete(key)
-      },
-    },
-    snapshots: {
-      get: async (key: string) => h.snaps.get(key),
-      put: async (row: SnapshotRow) => {
-        h.snaps.set(row.key, row)
-      },
-      clear: async () => h.snaps.clear(),
-    },
-  },
-}))
 
 const graphJson: GraphFile = { meta: { artifactId: 'art1' }, nodes: [], edges: [] }
 const ggraphBytes = new Uint8Array([1, 2, 3]).buffer
 
-function stubFetch(head: { etag?: string; lastModified?: string } | null) {
-  const calls: string[] = []
+const h = vi.hoisted(() => ({
+  cacheNames: [] as string[],
+  deleted: [] as string[],
+}))
+
+function stubFetch(fail = false) {
+  const calls: { method: string; url: string; cache?: string }[] = []
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
-      calls.push(`${init?.method ?? 'GET'} ${url}`)
-      if (init?.method === 'HEAD') {
-        if (!head) return new Response(null, { status: 404 })
-        const headers = new Headers()
-        if (head.etag) headers.set('etag', head.etag)
-        if (head.lastModified) headers.set('last-modified', head.lastModified)
-        return new Response(null, { status: 200, headers })
+      calls.push({ method: init?.method ?? 'GET', url, cache: init?.cache })
+      if (fail) return new Response(null, { status: 500 })
+      if (url.endsWith('.ggraph')) {
+        return new Response(ggraphBytes.slice(0), {
+          status: 200,
+          headers: { 'content-length': '3' },
+        })
       }
-      if (url.endsWith('.ggraph')) return new Response(ggraphBytes.slice(0))
       return new Response(JSON.stringify(graphJson), {
         status: 200,
-        headers: { 'content-type': 'application/json' },
+        headers: { 'content-length': '42', 'content-type': 'application/json' },
       })
     }),
   )
@@ -65,85 +43,85 @@ async function fresh() {
   return import('./snapshotCache')
 }
 
-function seedCache(etag: string) {
-  const key = 'graph:art1'
-  h.snaps.set(key, {
-    key,
-    ggraph: new Uint8Array([9, 9, 9]).buffer,
-    graph: graphJson,
-    etag,
-    lastModified: 'lm1',
-    savedAt: 111,
-    bytes: 1234,
-  })
-  h.kv.set('snapshot:latest', key)
-}
-
 beforeEach(() => {
-  h.kv.clear()
-  h.snaps.clear()
+  h.cacheNames = []
+  h.deleted = []
   vi.unstubAllGlobals()
 })
 
+function stubCaches() {
+  vi.stubGlobal('caches', {
+    keys: async () => h.cacheNames,
+    open: async (name: string) => ({
+      delete: async (url: string) => {
+        h.deleted.push(`${name}:${url}`)
+        return true
+      },
+    }),
+  })
+}
+
 describe('loadSnapshot', () => {
-  it('miss → network fetch, write-behind populates snapshot + pointer', async () => {
-    const calls = stubFetch({ etag: 'e1' })
+  it('fetches manifest then payload and reports ready/sw telemetry', async () => {
+    const calls = stubFetch()
     const { loadSnapshot, snapshotInfo } = await fresh()
     const r = await loadSnapshot()
-    expect(r.source).toBe('network')
     expect(r.graphJson.meta?.artifactId).toBe('art1')
-    expect(snapshotInfo.state).toBe('miss')
-    await new Promise((res) => setTimeout(res, 0))
-    expect(h.snaps.has('graph:art1')).toBe(true)
-    expect(h.kv.get('snapshot:latest')).toBe('graph:art1')
-    expect(calls.some((c) => c.includes('.ggraph'))).toBe(true)
+    expect(new Uint8Array(r.ggraphBytes)).toEqual(new Uint8Array([1, 2, 3]))
+    expect(calls.map((c) => c.url)).toEqual(['/graph.json', '/graph.ggraph'])
+    expect(snapshotInfo.state).toBe('ready')
+    expect(snapshotInfo.source).toBe('sw')
+    expect(snapshotInfo.bytes).toBe(3 + 42 + 3)
+    expect(snapshotInfo.savedAt).toBeGreaterThan(0)
   })
 
-  it('hit → returns cached payload without fetching graph bodies', async () => {
-    seedCache('e1')
-    const calls = stubFetch({ etag: 'e1', lastModified: 'lm1' })
-    const { loadSnapshot, snapshotInfo } = await fresh()
-    const r = await loadSnapshot()
-    expect(r.source).toBe('idb')
-    expect(new Uint8Array(r.ggraphBytes)[0]).toBe(9) // cached bytes, not network
-    expect(snapshotInfo.state).toBe('hit')
-    expect(snapshotInfo.artifactId).toBe('art1')
-    expect(calls.filter((c) => !c.startsWith('HEAD'))).toHaveLength(0)
-  })
-
-  it('stale etag → falls back to network', async () => {
-    seedCache('old-etag')
-    stubFetch({ etag: 'new-etag' })
-    const { loadSnapshot, snapshotInfo } = await fresh()
-    const r = await loadSnapshot()
-    expect(r.source).toBe('network')
-    expect(snapshotInfo.state).toBe('miss')
-  })
-
-  it('no validators on HEAD → cannot prove freshness → network', async () => {
-    seedCache('e1')
-    stubFetch({}) // 200 but no etag/last-modified
+  it('fresh=true bypasses HTTP cache on both fetches', async () => {
+    const calls = stubFetch()
     const { loadSnapshot } = await fresh()
-    const r = await loadSnapshot()
-    expect(r.source).toBe('network')
+    await loadSnapshot(true)
+    expect(calls.every((c) => c.cache === 'reload')).toBe(true)
   })
 
-  it('HEAD failure → network', async () => {
-    stubFetch(null)
-    const { loadSnapshot } = await fresh()
-    const r = await loadSnapshot()
-    expect(r.source).toBe('network')
+  it('HTTP failure → error state and a thrown boot error', async () => {
+    stubFetch(true)
+    const { loadSnapshot, snapshotInfo } = await fresh()
+    await expect(loadSnapshot()).rejects.toThrow('graph.json')
+    expect(snapshotInfo.state).toBe('error')
+  })
+})
+
+describe('bustSnapshotCache', () => {
+  it('deletes both graph URLs from every cache bucket', async () => {
+    stubFetch()
+    h.cacheNames = ['graph-snapshot', 'workbox-precache-v2']
+    stubCaches()
+    const { bustSnapshotCache, snapshotInfo } = await fresh()
+    await bustSnapshotCache()
+    expect(h.deleted).toEqual([
+      'graph-snapshot:/graph.json',
+      'graph-snapshot:/graph.ggraph',
+      'workbox-precache-v2:/graph.json',
+      'workbox-precache-v2:/graph.ggraph',
+    ])
+    expect(snapshotInfo.state).toBe('cleared')
+  })
+
+  it('no caches API → silent no-op', async () => {
+    stubFetch()
+    vi.stubGlobal('caches', undefined)
+    const { bustSnapshotCache } = await fresh()
+    await expect(bustSnapshotCache()).resolves.toBeUndefined()
   })
 })
 
 describe('clearSnapshotCache', () => {
-  it('clears snapshots store and latest pointer', async () => {
-    seedCache('e1')
-    stubFetch({ etag: 'e1' })
+  it('evicts the pair and reports cleared', async () => {
+    stubFetch()
+    h.cacheNames = ['graph-snapshot']
+    stubCaches()
     const { clearSnapshotCache, snapshotInfo } = await fresh()
     await clearSnapshotCache()
-    expect(h.snaps.size).toBe(0)
-    expect(h.kv.has('snapshot:latest')).toBe(false)
+    expect(h.deleted).toContain('graph-snapshot:/graph.json')
     expect(snapshotInfo.state).toBe('cleared')
   })
 })

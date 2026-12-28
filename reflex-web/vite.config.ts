@@ -4,6 +4,7 @@ import { configDefaults } from 'vitest/config'
 import tsrxReact from '@tsrx/vite-plugin-react'
 import { unplugin as stylex } from '@stylexjs/unplugin'
 import tailwindcss from '@tailwindcss/vite'
+import { VitePWA } from 'vite-plugin-pwa'
 import { fileURLToPath } from 'node:url'
 
 const gpuGraphDist = (p: string) =>
@@ -49,6 +50,29 @@ export default defineConfig({
       runtimeInjection: false,
     }),
     tailwindcss(),
+    // Workbox runtime cache for the graph pair: NetworkFirst revalidates
+    // every boot (fresh artifact wins), falls back to Cache Storage when
+    // the service is unreachable, and expires entries itself. Pair
+    // integrity is still enforced page-side by matchesBinaryGraph.
+    VitePWA({
+      registerType: 'autoUpdate',
+      injectRegister: 'auto',
+      manifest: false,
+      devOptions: { enabled: true },
+      workbox: {
+        runtimeCaching: [
+          {
+            urlPattern: /\/graph\.(json|ggraph)$/,
+            handler: 'NetworkFirst',
+            options: {
+              cacheName: 'graph-snapshot',
+              networkTimeoutSeconds: 10,
+              expiration: { maxEntries: 4, maxAgeSeconds: 24 * 60 * 60 },
+            },
+          },
+        ],
+      },
+    }),
     react(),
     tsrxReact(),
     {
