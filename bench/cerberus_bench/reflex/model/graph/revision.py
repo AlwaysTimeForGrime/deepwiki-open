@@ -49,13 +49,14 @@ class _AttributeRecords(Protocol):
     def edges(self) -> Mapping[EdgeKey, Edge]: ...
 
 
-type _GraphRecordsSource = (
+type GraphRecordsSource = (
     _MaterializableGraph | _CallableRecords | _AttributeRecords
 )
+type _GraphRecordsSource = GraphRecordsSource
 
 
 def _graph_records(
-    graph: _GraphRecordsSource,
+    graph: GraphRecordsSource,
 ) -> tuple[Mapping[NodeKey, Node], Mapping[EdgeKey, Edge]]:
     if isinstance(graph, _MaterializableGraph):
         return graph.materialize()

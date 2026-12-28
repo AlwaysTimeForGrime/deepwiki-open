@@ -28,7 +28,12 @@ from .records import (
     repo_key,
     symbol_key,
 )
-from .revision import GraphRevision, GraphSlice, revision_from_nodes
+from .revision import (
+    GraphRecordsSource,
+    GraphRevision,
+    GraphSlice,
+    revision_from_nodes,
+)
 from .snapshot import GraphSnapshot, SnapshotRef, SnapshotTarget
 from .traversal import incoming, neighbors, outgoing, subgraph
 
@@ -37,6 +42,7 @@ __all__ = [
     "DeleteNode",
     "Edge",
     "EdgeKey",
+    "GraphRecordsSource",
     "GraphRevision",
     "GraphSlice",
     "GraphSnapshot",
