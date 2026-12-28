@@ -53,7 +53,7 @@ export default defineConfig({
   server: { port: 5199, strictPort: true, cors: false, proxy: serviceProxy },
   preview: { port: 5198, strictPort: true, cors: false, proxy: serviceProxy },
   test: {
-    // scripts/*.test.mjs are node:test files, not vitest suites
-    exclude: [...configDefaults.exclude, 'scripts/**'],
+    // scripts/*.test.mjs are node:test files; e2e/*.spec.ts is Playwright
+    exclude: [...configDefaults.exclude, 'scripts/**', 'e2e/**'],
   },
 })

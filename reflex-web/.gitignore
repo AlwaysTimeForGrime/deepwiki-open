@@ -33,3 +33,8 @@ public/snapshots.json
 
 # Screenshots
 Screenshot*.png
+
+# Playwright
+test-results/
+playwright-report/
+blob-report/
