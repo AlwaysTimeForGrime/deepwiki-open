@@ -5,7 +5,7 @@
  * CypherDrawerDeps; the imperative api (applyEntry/run) is exposed via
  * apiRef for phrase/perspective callers. */
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Activity, useEffect, useMemo, useRef, useState, ViewTransition } from 'react'
 import { useStore } from 'zustand'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import {
@@ -975,7 +975,7 @@ export function CypherDrawer(props: CypherDrawerProps) {
       {view !== 'graph' &&
         wsMount &&
         createPortal(
-          <>
+          <ViewTransition>
             <div id="ws-bar">
               <span className="ws-title">{view === 'table' ? 'Table' : 'JSON'}</span>
               {snap.selected !== null && (
@@ -1065,164 +1065,171 @@ export function CypherDrawer(props: CypherDrawerProps) {
               }}
             >
               {!results && <div className="ws-empty">Run a query to see results</div>}
-              {displayResults && view === 'json' && (
-                <pre id="ws-json">
-                  {jsonLines.map((l, i) => (
-                    <span key={i} className={jsonHits.has(i) ? 'jkh' : 'jline'}>
-                      {l}
-                    </span>
-                  ))}
-                </pre>
-              )}
-              {results && view === 'table' && tableMeta.cols.length > 0 && (
-                <table>
-                  <thead>
-                    <tr>
-                      {tableMeta.cols.map((c, ci) => (
-                        <th
-                          key={c.label}
-                          className={
-                            [
-                              c.kind !== 'raw' && 'derived',
-                              (c.kind === 'line' || c.kind === 'degree') && 'num',
-                            ]
-                              .filter(Boolean)
-                              .join(' ') || undefined
-                          }
-                          onClick={() => toggleSort(ci)}
-                          title={
-                            c.kind === 'raw'
-                              ? 'Click to sort'
-                              : `Derived from ${results.columns[c.src]} — click to sort`
-                          }
-                        >
-                          {c.label}
-                          {sorting[0]?.id === String(ci) ? (
-                            sorting[0].desc ? (
-                              <ArrowDown size={11} aria-label="sorted descending" />
-                            ) : (
-                              <ArrowUp size={11} aria-label="sorted ascending" />
-                            )
-                          ) : (
-                            <ArrowUpDown size={11} className="th-hint" aria-hidden="true" />
-                          )}
-                        </th>
-                      ))}
-                      <th className="ws-act-col" />
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {virtPadTop > 0 && (
-                      <tr className="ws-vspace" aria-hidden="true">
-                        <td colSpan={tableMeta.cols.length + 1} style={{ height: virtPadTop }} />
-                      </tr>
-                    )}
-                    {virtRows.map((vi) => {
-                      const ri = vi.index
-                      const r = sortedMeta[ri]
-                      // dim FILE cells identical to the row above —
-                      // repeated module paths are visual noise
-                      const dups = rowFileDups[ri]
-                      return (
-                        <tr
-                          key={r.i}
-                          ref={rowVirtualizer.measureElement}
-                          data-index={ri}
-                          className={ri === rowSel ? 'sel' : undefined}
-                          style={r.ids.length ? { cursor: 'pointer' } : undefined}
-                          title={
-                            r.ids.length
-                              ? 'click to focus in graph · shift+click cohort'
-                              : undefined
-                          }
-                          onMouseEnter={() => {
-                            if (r.ids.length) spotlightViewer(r.ids)
-                          }}
-                          onMouseLeave={() => {
-                            if (r.ids.length) spotlightViewer(deps.spotlightIds())
-                          }}
-                          onClick={(e) => {
-                            setRowSel(ri)
-                            if (!r.ids.length) return
-                            if (e.shiftKey) {
-                              deps.toggleCohortMany(r.ids)
-                              return
+              <Activity mode={view === 'json' ? 'visible' : 'hidden'}>
+                {displayResults && (
+                  <pre id="ws-json">
+                    {jsonLines.map((l, i) => (
+                      <span key={i} className={jsonHits.has(i) ? 'jkh' : 'jline'}>
+                        {l}
+                      </span>
+                    ))}
+                  </pre>
+                )}
+              </Activity>
+              <Activity mode={view === 'table' ? 'visible' : 'hidden'}>
+                {results && tableMeta.cols.length > 0 && (
+                  <table>
+                    <thead>
+                      <tr>
+                        {tableMeta.cols.map((c, ci) => (
+                          <th
+                            key={c.label}
+                            className={
+                              [
+                                c.kind !== 'raw' && 'derived',
+                                (c.kind === 'line' || c.kind === 'degree') && 'num',
+                              ]
+                                .filter(Boolean)
+                                .join(' ') || undefined
                             }
-                            focusNodeByKey(r.keys[0])
-                          }}
-                        >
-                          {r.cells.map((cell) => (
-                            <td
-                              key={cell.j}
-                              className={
-                                [
-                                  cell.dim && 'dim',
-                                  cell.clip && 'file',
-                                  cell.num !== undefined && 'num',
-                                  cell.nodeKey && 'wide',
-                                  dups.has(cell.j) && 'dup',
-                                ]
-                                  .filter(Boolean)
-                                  .join(' ') || undefined
+                            onClick={() => toggleSort(ci)}
+                            title={
+                              c.kind === 'raw'
+                                ? 'Click to sort'
+                                : `Derived from ${results.columns[c.src]} — click to sort`
+                            }
+                          >
+                            {c.label}
+                            {sorting[0]?.id === String(ci) ? (
+                              sorting[0].desc ? (
+                                <ArrowDown size={11} aria-label="sorted descending" />
+                              ) : (
+                                <ArrowUp size={11} aria-label="sorted ascending" />
+                              )
+                            ) : (
+                              <ArrowUpDown size={11} className="th-hint" aria-hidden="true" />
+                            )}
+                          </th>
+                        ))}
+                        <th className="ws-act-col" />
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {virtPadTop > 0 && (
+                        <tr className="ws-vspace" aria-hidden="true">
+                          <td colSpan={tableMeta.cols.length + 1} style={{ height: virtPadTop }} />
+                        </tr>
+                      )}
+                      {virtRows.map((vi) => {
+                        const ri = vi.index
+                        const r = sortedMeta[ri]
+                        // dim FILE cells identical to the row above —
+                        // repeated module paths are visual noise
+                        const dups = rowFileDups[ri]
+                        return (
+                          <tr
+                            key={r.i}
+                            ref={rowVirtualizer.measureElement}
+                            data-index={ri}
+                            className={ri === rowSel ? 'sel' : undefined}
+                            style={r.ids.length ? { cursor: 'pointer' } : undefined}
+                            title={
+                              r.ids.length
+                                ? 'click to focus in graph · shift+click cohort'
+                                : undefined
+                            }
+                            onMouseEnter={() => {
+                              if (r.ids.length) spotlightViewer(r.ids)
+                            }}
+                            onMouseLeave={() => {
+                              if (r.ids.length) spotlightViewer(deps.spotlightIds())
+                            }}
+                            onClick={(e) => {
+                              setRowSel(ri)
+                              if (!r.ids.length) return
+                              if (e.shiftKey) {
+                                deps.toggleCohortMany(r.ids)
+                                return
                               }
-                              title={cell.text}
-                            >
-                              {cell.nodeKey ? (
-                                <span
-                                  className="nk"
-                                  title={cell.nodeKey}
+                              focusNodeByKey(r.keys[0])
+                            }}
+                          >
+                            {r.cells.map((cell) => (
+                              <td
+                                key={cell.j}
+                                className={
+                                  [
+                                    cell.dim && 'dim',
+                                    cell.clip && 'file',
+                                    cell.num !== undefined && 'num',
+                                    cell.nodeKey && 'wide',
+                                    dups.has(cell.j) && 'dup',
+                                  ]
+                                    .filter(Boolean)
+                                    .join(' ') || undefined
+                                }
+                                title={cell.text}
+                              >
+                                {cell.nodeKey ? (
+                                  <span
+                                    className="nk"
+                                    title={cell.nodeKey}
+                                    onClick={(e) => {
+                                      e.stopPropagation()
+                                      const idx = deps.nodeKeyToIndex.get(cell.nodeKey!)
+                                      if (e.shiftKey && idx !== undefined) {
+                                        deps.toggleCohortMany([idx])
+                                        return
+                                      }
+                                      focusNodeByKey(cell.nodeKey!)
+                                    }}
+                                  >
+                                    {cell.text}
+                                  </span>
+                                ) : (
+                                  cell.text
+                                )}
+                              </td>
+                            ))}
+                            <td className="ws-act-col">
+                              {r.ids.length > 0 && (
+                                <button
+                                  type="button"
+                                  className="ws-focus"
+                                  title="Switch to Graph and focus this node"
                                   onClick={(e) => {
                                     e.stopPropagation()
-                                    const idx = deps.nodeKeyToIndex.get(cell.nodeKey!)
-                                    if (e.shiftKey && idx !== undefined) {
-                                      deps.toggleCohortMany([idx])
-                                      return
-                                    }
-                                    focusNodeByKey(cell.nodeKey!)
+                                    focusNodeByKey(r.keys[0])
                                   }}
                                 >
-                                  {cell.text}
-                                </span>
-                              ) : (
-                                cell.text
+                                  Focus
+                                </button>
                               )}
                             </td>
-                          ))}
-                          <td className="ws-act-col">
-                            {r.ids.length > 0 && (
-                              <button
-                                type="button"
-                                className="ws-focus"
-                                title="Switch to Graph and focus this node"
-                                onClick={(e) => {
-                                  e.stopPropagation()
-                                  focusNodeByKey(r.keys[0])
-                                }}
-                              >
-                                Focus
-                              </button>
-                            )}
+                          </tr>
+                        )
+                      })}
+                      {virtPadBottom > 0 && (
+                        <tr className="ws-vspace" aria-hidden="true">
+                          <td
+                            colSpan={tableMeta.cols.length + 1}
+                            style={{ height: virtPadBottom }}
+                          />
+                        </tr>
+                      )}
+                      {sortedMeta.length === 0 && (
+                        <tr>
+                          <td colSpan={tableMeta.cols.length + 1}>
+                            <div className="ws-empty">No rows match filter</div>
                           </td>
                         </tr>
-                      )
-                    })}
-                    {virtPadBottom > 0 && (
-                      <tr className="ws-vspace" aria-hidden="true">
-                        <td colSpan={tableMeta.cols.length + 1} style={{ height: virtPadBottom }} />
-                      </tr>
-                    )}
-                    {sortedMeta.length === 0 && (
-                      <tr>
-                        <td colSpan={tableMeta.cols.length + 1}>
-                          <div className="ws-empty">No rows match filter</div>
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-              )}
+                      )}
+                    </tbody>
+                  </table>
+                )}
+              </Activity>
             </div>
-          </>,
+          </ViewTransition>,
           wsMount,
         )}
     </div>
