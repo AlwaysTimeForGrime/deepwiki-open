@@ -2,6 +2,7 @@ import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 import { configDefaults } from 'vitest/config'
 import tsrxReact from '@tsrx/vite-plugin-react'
+import { unplugin as stylex } from '@stylexjs/unplugin'
 import { fileURLToPath } from 'node:url'
 
 const gpuGraphDist = (p: string) =>
@@ -34,6 +35,13 @@ export default defineConfig({
     ],
   },
   plugins: [
+    // Dormant until a *.styles.ts imports @stylexjs/stylex — the plugin
+    // gates on that import, so nothing else pays the Babel cost. Layer
+    // order keeps StyleX below the future @layer legacy stylesheet.
+    stylex.vite({
+      useCSSLayers: { before: ['legacy'], prefix: 'stylex' },
+      runtimeInjection: false,
+    }),
     react(),
     tsrxReact(),
     {
