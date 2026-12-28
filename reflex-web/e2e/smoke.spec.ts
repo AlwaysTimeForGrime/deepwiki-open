@@ -92,6 +92,32 @@ test.describe('chrome interactions', () => {
     await expect(dialog).toBeHidden({ timeout: 5_000 })
   })
 
+  test('rail holds a fixed px width across window resizes and reload', async ({ page }) => {
+    await boot(page)
+    const width = () => page.locator('#panel').evaluate((el) => el.getBoundingClientRect().width)
+    const w0 = await width()
+    expect(w0).toBeGreaterThan(200)
+    expect(w0).toBeLessThan(320) // ~280px default, not %-of-viewport
+
+    // PanelGroup stores percentages — without px re-anchoring the rail
+    // scales with the window (the twice-shipped width regression)
+    await page.setViewportSize({ width: 1200, height: 900 })
+    await page.waitForTimeout(300)
+    expect(await width()).toBeGreaterThan(w0 - 30)
+    expect(await width()).toBeLessThan(w0 + 30)
+
+    await page.setViewportSize({ width: 2560, height: 1440 })
+    await page.waitForTimeout(300)
+    expect(await width()).toBeGreaterThan(w0 - 30)
+    expect(await width()).toBeLessThan(w0 + 30)
+
+    await page.reload()
+    await page.locator('#panel').waitFor({ timeout: 30_000 })
+    await page.waitForTimeout(400)
+    expect(await width()).toBeGreaterThan(w0 - 30)
+    expect(await width()).toBeLessThan(w0 + 30)
+  })
+
   test('rail resize handle drags the panel wider', async ({ page }) => {
     await boot(page)
     const handle = page.locator('.rail-handle')
