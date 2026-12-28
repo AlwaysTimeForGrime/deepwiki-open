@@ -10,6 +10,7 @@ from .contracts import (
     EvidenceClaim,
     SourceFile,
     SourceSpan,
+    manifest_fingerprint,
     stable_digest,
     stable_json,
 )
@@ -24,6 +25,7 @@ __all__ = [
     "EvidenceClaim",
     "SourceFile",
     "SourceSpan",
+    "manifest_fingerprint",
     "stable_digest",
     "stable_json",
 ]

@@ -1,0 +1,2725 @@
+{
+  "artifact": {
+    "adapter_mapping_version": "treeloom-python-v1",
+    "analyzer": "treeloom",
+    "analyzer_version": "0.9.0",
+    "artifact_id": "treeloom:181f72d9f3348cda1ba97ece61edf3ab",
+    "base_revision": null,
+    "capabilities": [
+      "call-candidates",
+      "control-flow",
+      "def-use"
+    ],
+    "config_fingerprint": "0705089367733533c4f5b04d6e3f8c3d7720725707b2ea5c120f87960427fb13",
+    "coverage": {
+      "analyzed": [
+        "flow.py"
+      ],
+      "attempted": [
+        "bad.py",
+        "flow.py"
+      ],
+      "failed": [
+        "bad.py"
+      ],
+      "skipped": []
+    },
+    "diagnostics": {},
+    "elapsed_seconds": 0.03956349997315556,
+    "environment_fingerprint": "7378a5a3518dadc137a5933581b5937bea8506917c5dcf1b7d3aedc878978896",
+    "outcome": "partial",
+    "raw_payload": {
+      "annotations": {},
+      "edge_annotations": [],
+      "edges": [
+        {
+          "attrs": {},
+          "kind": "contains",
+          "source": "module:flow.py:1:0:1",
+          "target": "function:flow.py:1:0:2"
+        },
+        {
+          "attrs": {},
+          "kind": "contains",
+          "source": "module:flow.py:1:0:1",
+          "target": "function:flow.py:5:0:6"
+        },
+        {
+          "attrs": {},
+          "kind": "contains",
+          "source": "module:flow.py:1:0:1",
+          "target": "function:flow.py:18:0:18"
+        },
+        {
+          "attrs": {},
+          "kind": "contains",
+          "source": "module:flow.py:1:0:1",
+          "target": "function:flow.py:25:0:25"
+        },
+        {
+          "attrs": {},
+          "kind": "has_parameter",
+          "source": "function:flow.py:1:0:2",
+          "target": "parameter:flow.py:1:11:3"
+        },
+        {
+          "attrs": {},
+          "kind": "contains",
+          "source": "function:flow.py:1:0:2",
+          "target": "return:flow.py:2:4:4"
+        },
+        {
+          "attrs": {},
+          "kind": "contains",
+          "source": "function:flow.py:1:0:2",
+          "target": "literal:flow.py:2:19:5"
+        },
+        {
+          "attrs": {},
+          "kind": "data_flows_to",
+          "source": "parameter:flow.py:1:11:3",
+          "target": "return:flow.py:2:4:4"
+        },
+        {
+          "attrs": {},
+          "kind": "flows_to",
+          "source": "parameter:flow.py:1:11:3",
+          "target": "return:flow.py:2:4:4"
+        },
+        {
+          "attrs": {
+            "interprocedural": true
+          },
+          "kind": "data_flows_to",
+          "source": "parameter:flow.py:1:11:3",
+          "target": "call:flow.py:7:15:11"
+        },
+        {
+          "attrs": {
+            "interprocedural": true
+          },
+          "kind": "data_flows_to",
+          "source": "parameter:flow.py:1:11:3",
+          "target": "call:flow.py:10:14:14"
+        },
+        {
+          "attrs": {
+            "interprocedural": true
+          },
+          "kind": "data_flows_to",
+          "source": "parameter:flow.py:1:11:3",
+          "target": "call:flow.py:20:15:22"
+        },
+        {
+          "attrs": {
+            "interprocedural": true
+          },
+          "kind": "data_flows_to",
+          "source": "parameter:flow.py:1:11:3",
+          "target": "call:flow.py:27:15:29"
+        },
+        {
+          "attrs": {},
+          "kind": "has_parameter",
+          "source": "function:flow.py:5:0:6",
+          "target": "parameter:flow.py:5:10:7"
+        },
+        {
+          "attrs": {},
+          "kind": "contains",
+          "source": "function:flow.py:5:0:6",
+          "target": "function:flow.py:6:4:8"
+        },
+        {
+          "attrs": {},
+          "kind": "contains",
+          "source": "function:flow.py:5:0:6",
+          "target": "branch:flow.py:9:4:12"
+        },
+        {
+          "attrs": {},
+          "kind": "contains",
+          "source": "function:flow.py:5:0:6",
+          "target": "return:flow.py:15:4:17"
+        },
+        {
+          "attrs": {},
+          "kind": "data_flows_to",
+          "source": "parameter:flow.py:5:10:7",
+          "target": "call:flow.py:10:14:14"
+        },
+        {
+          "attrs": {},
+          "kind": "used_by",
+          "source": "parameter:flow.py:5:10:7",
+          "target": "call:flow.py:10:14:14"
+        },
+        {
+          "attrs": {},
+          "kind": "flows_to",
+          "source": "parameter:flow.py:5:10:7",
+          "target": "function:flow.py:6:4:8"
+        },
+        {
+          "attrs": {
+            "interprocedural": true
+          },
+          "kind": "data_flows_to",
+          "source": "parameter:flow.py:5:10:7",
+          "target": "parameter:flow.py:1:11:3"
+        },
+        {
+          "attrs": {},
+          "kind": "contains",
+          "source": "function:flow.py:6:4:8",
+          "target": "return:flow.py:7:8:9"
+        },
+        {
+          "attrs": {},
+          "kind": "contains",
+          "source": "function:flow.py:6:4:8",
+          "target": "literal:flow.py:7:22:10"
+        },
+        {
+          "attrs": {},
+          "kind": "contains",
+          "source": "function:flow.py:6:4:8",
+          "target": "call:flow.py:7:15:11"
+        },
+        {
+          "attrs": {},
+          "kind": "flows_to",
+          "source": "function:flow.py:6:4:8",
+          "target": "branch:flow.py:9:4:12"
+        },
+        {
+          "attrs": {},
+          "kind": "data_flows_to",
+          "source": "literal:flow.py:7:22:10",
+          "target": "call:flow.py:7:15:11"
+        },
+        {
+          "attrs": {
+            "interprocedural": true
+          },
+          "kind": "data_flows_to",
+          "source": "literal:flow.py:7:22:10",
+          "target": "parameter:flow.py:1:11:3"
+        },
+        {
+          "attrs": {},
+          "kind": "data_flows_to",
+          "source": "call:flow.py:7:15:11",
+          "target": "return:flow.py:7:8:9"
+        },
+        {
+          "attrs": {},
+          "kind": "flows_to",
+          "source": "call:flow.py:7:15:11",
+          "target": "literal:flow.py:7:22:10"
+        },
+        {
+          "attrs": {},
+          "kind": "calls",
+          "source": "call:flow.py:7:15:11",
+          "target": "function:flow.py:1:0:2"
+        },
+        {
+          "attrs": {},
+          "kind": "contains",
+          "source": "branch:flow.py:9:4:12",
+          "target": "variable:flow.py:10:8:13"
+        },
+        {
+          "attrs": {},
+          "kind": "branches_to",
+          "source": "branch:flow.py:9:4:12",
+          "target": "variable:flow.py:10:8:13"
+        },
+        {
+          "attrs": {},
+          "kind": "contains",
+          "source": "branch:flow.py:9:4:12",
+          "target": "call:flow.py:10:14:14"
+        },
+        {
+          "attrs": {},
+          "kind": "contains",
+          "source": "branch:flow.py:9:4:12",
+          "target": "variable:flow.py:14:8:15"
+        },
+        {
+          "attrs": {},
+          "kind": "contains",
+          "source": "branch:flow.py:9:4:12",
+          "target": "literal:flow.py:14:14:16"
+        },
+        {
+          "attrs": {},
+          "kind": "flows_to",
+          "source": "branch:flow.py:9:4:12",
+          "target": "return:flow.py:15:4:17"
+        },
+        {
+          "attrs": {},
+          "kind": "defined_by",
+          "source": "variable:flow.py:10:8:13",
+          "target": "call:flow.py:10:14:14"
+        },
+        {
+          "attrs": {},
+          "kind": "data_flows_to",
+          "source": "call:flow.py:10:14:14",
+          "target": "variable:flow.py:10:8:13"
+        },
+        {
+          "attrs": {},
+          "kind": "calls",
+          "source": "call:flow.py:10:14:14",
+          "target": "function:flow.py:1:0:2"
+        },
+        {
+          "attrs": {},
+          "kind": "defined_by",
+          "source": "variable:flow.py:14:8:15",
+          "target": "literal:flow.py:14:14:16"
+        },
+        {
+          "attrs": {},
+          "kind": "data_flows_to",
+          "source": "variable:flow.py:14:8:15",
+          "target": "return:flow.py:15:4:17"
+        },
+        {
+          "attrs": {},
+          "kind": "used_by",
+          "source": "variable:flow.py:14:8:15",
+          "target": "return:flow.py:15:4:17"
+        },
+        {
+          "attrs": {},
+          "kind": "data_flows_to",
+          "source": "literal:flow.py:14:14:16",
+          "target": "variable:flow.py:14:8:15"
+        },
+        {
+          "attrs": {},
+          "kind": "contains",
+          "source": "function:flow.py:18:0:18",
+          "target": "function:flow.py:19:4:19"
+        },
+        {
+          "attrs": {},
+          "kind": "contains",
+          "source": "function:flow.py:18:0:18",
+          "target": "return:flow.py:22:4:23"
+        },
+        {
+          "attrs": {},
+          "kind": "contains",
+          "source": "function:flow.py:18:0:18",
+          "target": "call:flow.py:22:11:24"
+        },
+        {
+          "attrs": {},
+          "kind": "contains",
+          "source": "function:flow.py:19:4:19",
+          "target": "return:flow.py:20:8:20"
+        },
+        {
+          "attrs": {},
+          "kind": "contains",
+          "source": "function:flow.py:19:4:19",
+          "target": "literal:flow.py:20:22:21"
+        },
+        {
+          "attrs": {},
+          "kind": "contains",
+          "source": "function:flow.py:19:4:19",
+          "target": "call:flow.py:20:15:22"
+        },
+        {
+          "attrs": {},
+          "kind": "flows_to",
+          "source": "function:flow.py:19:4:19",
+          "target": "return:flow.py:22:4:23"
+        },
+        {
+          "attrs": {},
+          "kind": "data_flows_to",
+          "source": "literal:flow.py:20:22:21",
+          "target": "call:flow.py:20:15:22"
+        },
+        {
+          "attrs": {
+            "interprocedural": true
+          },
+          "kind": "data_flows_to",
+          "source": "literal:flow.py:20:22:21",
+          "target": "parameter:flow.py:1:11:3"
+        },
+        {
+          "attrs": {},
+          "kind": "data_flows_to",
+          "source": "call:flow.py:20:15:22",
+          "target": "return:flow.py:20:8:20"
+        },
+        {
+          "attrs": {},
+          "kind": "flows_to",
+          "source": "call:flow.py:20:15:22",
+          "target": "literal:flow.py:20:22:21"
+        },
+        {
+          "attrs": {},
+          "kind": "calls",
+          "source": "call:flow.py:20:15:22",
+          "target": "function:flow.py:1:0:2"
+        },
+        {
+          "attrs": {},
+          "kind": "data_flows_to",
+          "source": "call:flow.py:22:11:24",
+          "target": "return:flow.py:22:4:23"
+        },
+        {
+          "attrs": {},
+          "kind": "calls",
+          "source": "call:flow.py:22:11:24",
+          "target": "function:flow.py:19:4:19"
+        },
+        {
+          "attrs": {},
+          "kind": "contains",
+          "source": "function:flow.py:25:0:25",
+          "target": "function:flow.py:26:4:26"
+        },
+        {
+          "attrs": {},
+          "kind": "contains",
+          "source": "function:flow.py:25:0:25",
+          "target": "return:flow.py:29:4:30"
+        },
+        {
+          "attrs": {},
+          "kind": "contains",
+          "source": "function:flow.py:25:0:25",
+          "target": "call:flow.py:29:11:31"
+        },
+        {
+          "attrs": {},
+          "kind": "contains",
+          "source": "function:flow.py:26:4:26",
+          "target": "return:flow.py:27:8:27"
+        },
+        {
+          "attrs": {},
+          "kind": "contains",
+          "source": "function:flow.py:26:4:26",
+          "target": "literal:flow.py:27:22:28"
+        },
+        {
+          "attrs": {},
+          "kind": "contains",
+          "source": "function:flow.py:26:4:26",
+          "target": "call:flow.py:27:15:29"
+        },
+        {
+          "attrs": {},
+          "kind": "flows_to",
+          "source": "function:flow.py:26:4:26",
+          "target": "return:flow.py:29:4:30"
+        },
+        {
+          "attrs": {},
+          "kind": "data_flows_to",
+          "source": "literal:flow.py:27:22:28",
+          "target": "call:flow.py:27:15:29"
+        },
+        {
+          "attrs": {
+            "interprocedural": true
+          },
+          "kind": "data_flows_to",
+          "source": "literal:flow.py:27:22:28",
+          "target": "parameter:flow.py:1:11:3"
+        },
+        {
+          "attrs": {},
+          "kind": "data_flows_to",
+          "source": "call:flow.py:27:15:29",
+          "target": "return:flow.py:27:8:27"
+        },
+        {
+          "attrs": {},
+          "kind": "flows_to",
+          "source": "call:flow.py:27:15:29",
+          "target": "literal:flow.py:27:22:28"
+        },
+        {
+          "attrs": {},
+          "kind": "calls",
+          "source": "call:flow.py:27:15:29",
+          "target": "function:flow.py:1:0:2"
+        },
+        {
+          "attrs": {},
+          "kind": "data_flows_to",
+          "source": "call:flow.py:29:11:31",
+          "target": "return:flow.py:29:4:30"
+        },
+        {
+          "attrs": {},
+          "kind": "calls",
+          "source": "call:flow.py:29:11:31",
+          "target": "function:flow.py:19:4:19"
+        }
+      ],
+      "nodes": [
+        {
+          "attrs": {},
+          "end_location": {
+            "column": 0,
+            "file": "flow.py",
+            "line": 30
+          },
+          "id": "module:flow.py:1:0:1",
+          "kind": "module",
+          "location": {
+            "column": 0,
+            "file": "flow.py",
+            "line": 1
+          },
+          "name": "flow",
+          "scope": null
+        },
+        {
+          "attrs": {
+            "is_async": false
+          },
+          "end_location": {
+            "column": 20,
+            "file": "flow.py",
+            "line": 2
+          },
+          "id": "function:flow.py:1:0:2",
+          "kind": "function",
+          "location": {
+            "column": 0,
+            "file": "flow.py",
+            "line": 1
+          },
+          "name": "helper",
+          "scope": "module:flow.py:1:0:1"
+        },
+        {
+          "attrs": {
+            "position": 0,
+            "type_annotation": null
+          },
+          "end_location": {
+            "column": 16,
+            "file": "flow.py",
+            "line": 1
+          },
+          "id": "parameter:flow.py:1:11:3",
+          "kind": "parameter",
+          "location": {
+            "column": 11,
+            "file": "flow.py",
+            "line": 1
+          },
+          "name": "value",
+          "scope": "function:flow.py:1:0:2"
+        },
+        {
+          "attrs": {},
+          "end_location": {
+            "column": 20,
+            "file": "flow.py",
+            "line": 2
+          },
+          "id": "return:flow.py:2:4:4",
+          "kind": "return",
+          "location": {
+            "column": 4,
+            "file": "flow.py",
+            "line": 2
+          },
+          "name": "return",
+          "scope": "function:flow.py:1:0:2"
+        },
+        {
+          "attrs": {
+            "literal_type": "int",
+            "raw_value": "1"
+          },
+          "end_location": {
+            "column": 20,
+            "file": "flow.py",
+            "line": 2
+          },
+          "id": "literal:flow.py:2:19:5",
+          "kind": "literal",
+          "location": {
+            "column": 19,
+            "file": "flow.py",
+            "line": 2
+          },
+          "name": "1",
+          "scope": "function:flow.py:1:0:2"
+        },
+        {
+          "attrs": {
+            "is_async": false
+          },
+          "end_location": {
+            "column": 14,
+            "file": "flow.py",
+            "line": 15
+          },
+          "id": "function:flow.py:5:0:6",
+          "kind": "function",
+          "location": {
+            "column": 0,
+            "file": "flow.py",
+            "line": 5
+          },
+          "name": "outer",
+          "scope": "module:flow.py:1:0:1"
+        },
+        {
+          "attrs": {
+            "position": 0,
+            "type_annotation": null
+          },
+          "end_location": {
+            "column": 14,
+            "file": "flow.py",
+            "line": 5
+          },
+          "id": "parameter:flow.py:5:10:7",
+          "kind": "parameter",
+          "location": {
+            "column": 10,
+            "file": "flow.py",
+            "line": 5
+          },
+          "name": "flag",
+          "scope": "function:flow.py:5:0:6"
+        },
+        {
+          "attrs": {
+            "is_async": false
+          },
+          "end_location": {
+            "column": 24,
+            "file": "flow.py",
+            "line": 7
+          },
+          "id": "function:flow.py:6:4:8",
+          "kind": "function",
+          "location": {
+            "column": 4,
+            "file": "flow.py",
+            "line": 6
+          },
+          "name": "nested_name",
+          "scope": "function:flow.py:5:0:6"
+        },
+        {
+          "attrs": {},
+          "end_location": {
+            "column": 24,
+            "file": "flow.py",
+            "line": 7
+          },
+          "id": "return:flow.py:7:8:9",
+          "kind": "return",
+          "location": {
+            "column": 8,
+            "file": "flow.py",
+            "line": 7
+          },
+          "name": "return",
+          "scope": "function:flow.py:6:4:8"
+        },
+        {
+          "attrs": {
+            "literal_type": "int",
+            "raw_value": "1"
+          },
+          "end_location": {
+            "column": 23,
+            "file": "flow.py",
+            "line": 7
+          },
+          "id": "literal:flow.py:7:22:10",
+          "kind": "literal",
+          "location": {
+            "column": 22,
+            "file": "flow.py",
+            "line": 7
+          },
+          "name": "1",
+          "scope": "function:flow.py:6:4:8"
+        },
+        {
+          "attrs": {
+            "args_count": 1
+          },
+          "end_location": {
+            "column": 24,
+            "file": "flow.py",
+            "line": 7
+          },
+          "id": "call:flow.py:7:15:11",
+          "kind": "call",
+          "location": {
+            "column": 15,
+            "file": "flow.py",
+            "line": 7
+          },
+          "name": "helper",
+          "scope": "function:flow.py:6:4:8"
+        },
+        {
+          "attrs": {
+            "branch_type": "if",
+            "has_else": true
+          },
+          "end_location": {
+            "column": 15,
+            "file": "flow.py",
+            "line": 14
+          },
+          "id": "branch:flow.py:9:4:12",
+          "kind": "branch",
+          "location": {
+            "column": 4,
+            "file": "flow.py",
+            "line": 9
+          },
+          "name": "if",
+          "scope": "function:flow.py:5:0:6"
+        },
+        {
+          "attrs": {
+            "inferred_type": "helper"
+          },
+          "end_location": {
+            "column": 11,
+            "file": "flow.py",
+            "line": 10
+          },
+          "id": "variable:flow.py:10:8:13",
+          "kind": "variable",
+          "location": {
+            "column": 8,
+            "file": "flow.py",
+            "line": 10
+          },
+          "name": "xé",
+          "scope": "branch:flow.py:9:4:12"
+        },
+        {
+          "attrs": {
+            "args_count": 1
+          },
+          "end_location": {
+            "column": 9,
+            "file": "flow.py",
+            "line": 12
+          },
+          "id": "call:flow.py:10:14:14",
+          "kind": "call",
+          "location": {
+            "column": 14,
+            "file": "flow.py",
+            "line": 10
+          },
+          "name": "helper",
+          "scope": "branch:flow.py:9:4:12"
+        },
+        {
+          "attrs": {},
+          "end_location": {
+            "column": 11,
+            "file": "flow.py",
+            "line": 14
+          },
+          "id": "variable:flow.py:14:8:15",
+          "kind": "variable",
+          "location": {
+            "column": 8,
+            "file": "flow.py",
+            "line": 14
+          },
+          "name": "xé",
+          "scope": "branch:flow.py:9:4:12"
+        },
+        {
+          "attrs": {
+            "literal_type": "int",
+            "raw_value": "0"
+          },
+          "end_location": {
+            "column": 15,
+            "file": "flow.py",
+            "line": 14
+          },
+          "id": "literal:flow.py:14:14:16",
+          "kind": "literal",
+          "location": {
+            "column": 14,
+            "file": "flow.py",
+            "line": 14
+          },
+          "name": "0",
+          "scope": "branch:flow.py:9:4:12"
+        },
+        {
+          "attrs": {},
+          "end_location": {
+            "column": 14,
+            "file": "flow.py",
+            "line": 15
+          },
+          "id": "return:flow.py:15:4:17",
+          "kind": "return",
+          "location": {
+            "column": 4,
+            "file": "flow.py",
+            "line": 15
+          },
+          "name": "return",
+          "scope": "function:flow.py:5:0:6"
+        },
+        {
+          "attrs": {
+            "is_async": false
+          },
+          "end_location": {
+            "column": 17,
+            "file": "flow.py",
+            "line": 22
+          },
+          "id": "function:flow.py:18:0:18",
+          "kind": "function",
+          "location": {
+            "column": 0,
+            "file": "flow.py",
+            "line": 18
+          },
+          "name": "duplicate_one",
+          "scope": "module:flow.py:1:0:1"
+        },
+        {
+          "attrs": {
+            "is_async": false
+          },
+          "end_location": {
+            "column": 24,
+            "file": "flow.py",
+            "line": 20
+          },
+          "id": "function:flow.py:19:4:19",
+          "kind": "function",
+          "location": {
+            "column": 4,
+            "file": "flow.py",
+            "line": 19
+          },
+          "name": "same",
+          "scope": "function:flow.py:18:0:18"
+        },
+        {
+          "attrs": {},
+          "end_location": {
+            "column": 24,
+            "file": "flow.py",
+            "line": 20
+          },
+          "id": "return:flow.py:20:8:20",
+          "kind": "return",
+          "location": {
+            "column": 8,
+            "file": "flow.py",
+            "line": 20
+          },
+          "name": "return",
+          "scope": "function:flow.py:19:4:19"
+        },
+        {
+          "attrs": {
+            "literal_type": "int",
+            "raw_value": "2"
+          },
+          "end_location": {
+            "column": 23,
+            "file": "flow.py",
+            "line": 20
+          },
+          "id": "literal:flow.py:20:22:21",
+          "kind": "literal",
+          "location": {
+            "column": 22,
+            "file": "flow.py",
+            "line": 20
+          },
+          "name": "2",
+          "scope": "function:flow.py:19:4:19"
+        },
+        {
+          "attrs": {
+            "args_count": 1
+          },
+          "end_location": {
+            "column": 24,
+            "file": "flow.py",
+            "line": 20
+          },
+          "id": "call:flow.py:20:15:22",
+          "kind": "call",
+          "location": {
+            "column": 15,
+            "file": "flow.py",
+            "line": 20
+          },
+          "name": "helper",
+          "scope": "function:flow.py:19:4:19"
+        },
+        {
+          "attrs": {},
+          "end_location": {
+            "column": 17,
+            "file": "flow.py",
+            "line": 22
+          },
+          "id": "return:flow.py:22:4:23",
+          "kind": "return",
+          "location": {
+            "column": 4,
+            "file": "flow.py",
+            "line": 22
+          },
+          "name": "return",
+          "scope": "function:flow.py:18:0:18"
+        },
+        {
+          "attrs": {
+            "args_count": 0
+          },
+          "end_location": {
+            "column": 17,
+            "file": "flow.py",
+            "line": 22
+          },
+          "id": "call:flow.py:22:11:24",
+          "kind": "call",
+          "location": {
+            "column": 11,
+            "file": "flow.py",
+            "line": 22
+          },
+          "name": "same",
+          "scope": "function:flow.py:18:0:18"
+        },
+        {
+          "attrs": {
+            "is_async": false
+          },
+          "end_location": {
+            "column": 17,
+            "file": "flow.py",
+            "line": 29
+          },
+          "id": "function:flow.py:25:0:25",
+          "kind": "function",
+          "location": {
+            "column": 0,
+            "file": "flow.py",
+            "line": 25
+          },
+          "name": "duplicate_two",
+          "scope": "module:flow.py:1:0:1"
+        },
+        {
+          "attrs": {
+            "is_async": false
+          },
+          "end_location": {
+            "column": 24,
+            "file": "flow.py",
+            "line": 27
+          },
+          "id": "function:flow.py:26:4:26",
+          "kind": "function",
+          "location": {
+            "column": 4,
+            "file": "flow.py",
+            "line": 26
+          },
+          "name": "same",
+          "scope": "function:flow.py:25:0:25"
+        },
+        {
+          "attrs": {},
+          "end_location": {
+            "column": 24,
+            "file": "flow.py",
+            "line": 27
+          },
+          "id": "return:flow.py:27:8:27",
+          "kind": "return",
+          "location": {
+            "column": 8,
+            "file": "flow.py",
+            "line": 27
+          },
+          "name": "return",
+          "scope": "function:flow.py:26:4:26"
+        },
+        {
+          "attrs": {
+            "literal_type": "int",
+            "raw_value": "3"
+          },
+          "end_location": {
+            "column": 23,
+            "file": "flow.py",
+            "line": 27
+          },
+          "id": "literal:flow.py:27:22:28",
+          "kind": "literal",
+          "location": {
+            "column": 22,
+            "file": "flow.py",
+            "line": 27
+          },
+          "name": "3",
+          "scope": "function:flow.py:26:4:26"
+        },
+        {
+          "attrs": {
+            "args_count": 1
+          },
+          "end_location": {
+            "column": 24,
+            "file": "flow.py",
+            "line": 27
+          },
+          "id": "call:flow.py:27:15:29",
+          "kind": "call",
+          "location": {
+            "column": 15,
+            "file": "flow.py",
+            "line": 27
+          },
+          "name": "helper",
+          "scope": "function:flow.py:26:4:26"
+        },
+        {
+          "attrs": {},
+          "end_location": {
+            "column": 17,
+            "file": "flow.py",
+            "line": 29
+          },
+          "id": "return:flow.py:29:4:30",
+          "kind": "return",
+          "location": {
+            "column": 4,
+            "file": "flow.py",
+            "line": 29
+          },
+          "name": "return",
+          "scope": "function:flow.py:25:0:25"
+        },
+        {
+          "attrs": {
+            "args_count": 0
+          },
+          "end_location": {
+            "column": 17,
+            "file": "flow.py",
+            "line": 29
+          },
+          "id": "call:flow.py:29:11:31",
+          "kind": "call",
+          "location": {
+            "column": 11,
+            "file": "flow.py",
+            "line": 29
+          },
+          "name": "same",
+          "scope": "function:flow.py:25:0:25"
+        }
+      ],
+      "treeloom_version": "0.9.0"
+    },
+    "raw_payload_digest": "4d274e4746e7ed37cbb16eb0f71888e64d151821b34a25419091b61c9af715d5",
+    "schema_version": 1,
+    "source_fingerprint": "273c1655d7a7daed0814dee5c2445d8bc53eb5dee131465fb347846bb1fd471e"
+  },
+  "claim_ids": [
+    "treeloom:call_candidate:497807cad3638a532b3e8377",
+    "treeloom:call_candidate:546fa79afee4b3a687f4382b",
+    "treeloom:call_candidate:5db1f77834dfbe6361b1e4b4",
+    "treeloom:call_candidate:748853874078b4d471ec182d",
+    "treeloom:call_candidate:c1447b1e3160978966c5d06a",
+    "treeloom:call_candidate:f32eb9fa0b5c25f3c5f17a94",
+    "treeloom:control_flow:09eaf253e0cad7196dfd215e",
+    "treeloom:control_flow:0b2a784cd31d7174ad8b4848",
+    "treeloom:control_flow:6247ea0b19a88d5370eb0f61",
+    "treeloom:control_flow:8b7e5f65ff404a3e86bc39e7",
+    "treeloom:control_flow:9378f8503b359de4ccc7d1fb",
+    "treeloom:control_flow:acf3ee3dde98fc3cdb9aece2",
+    "treeloom:control_flow:d0d4cd8d25c1ff2478439b79",
+    "treeloom:control_flow:d60521264f8b940ce4a810bb",
+    "treeloom:control_flow:dffb206e50b8b1763c02c303",
+    "treeloom:control_flow:e3779286776c90a042aad245",
+    "treeloom:def_use:008652260025caac30eda078",
+    "treeloom:def_use:0a4c8d179e2f5c3d2a8d108c",
+    "treeloom:def_use:139fd2a86f99d17e47517c52",
+    "treeloom:def_use:22bc8ad9fd2b35f46116ed30",
+    "treeloom:def_use:3691006a8fdca1fc6a209e64",
+    "treeloom:def_use:4b9a12ed367a07df8906602c",
+    "treeloom:def_use:616b80c9af5859a3aeed0aaa",
+    "treeloom:def_use:7cff294ec419765ba6367af3",
+    "treeloom:def_use:80ddb8f7e284134b495dacaa",
+    "treeloom:def_use:860cc5f6fe2bc8bf78641006",
+    "treeloom:def_use:866062d18409c80b12db2ad9",
+    "treeloom:def_use:a06bf5db146f2220a135862b",
+    "treeloom:def_use:a840a45f7422489e96c84488",
+    "treeloom:def_use:c5ec26542f103b30a383abf1",
+    "treeloom:def_use:cc66fcde2a0bdbb8278e3510",
+    "treeloom:def_use:dacc7f54c291a26fdf6f3888",
+    "treeloom:def_use:ec07347bf09e60f4b5934959"
+  ],
+  "evidence_edges": [
+    [
+      [
+        "ReflexEvidence",
+        "treeloom:call_candidate:164f7447533b7505b15f089843e88c55"
+      ],
+      [
+        "Function",
+        "helper",
+        "<FIXTURE_ROOT>/flow.py",
+        1,
+        1
+      ],
+      "EVIDENCE_ENDPOINT",
+      {
+        "claim_id": "treeloom:call_candidate:546fa79afee4b3a687f4382b",
+        "evidence_id": "treeloom:call_candidate:164f7447533b7505b15f089843e88c55",
+        "producer": "treeloom",
+        "relation": "CALL_CANDIDATE",
+        "role": "object"
+      }
+    ],
+    [
+      [
+        "ReflexEvidence",
+        "treeloom:call_candidate:164f7447533b7505b15f089843e88c55"
+      ],
+      [
+        "Function",
+        "nested_name",
+        "<FIXTURE_ROOT>/flow.py",
+        6,
+        3
+      ],
+      "EVIDENCE_ENDPOINT",
+      {
+        "claim_id": "treeloom:call_candidate:546fa79afee4b3a687f4382b",
+        "evidence_id": "treeloom:call_candidate:164f7447533b7505b15f089843e88c55",
+        "owner_endpoint": "treeloom:function:flow.py:6:4:8",
+        "producer": "treeloom",
+        "relation": "CALL_CANDIDATE",
+        "role": "owner"
+      }
+    ],
+    [
+      [
+        "ReflexEvidence",
+        "treeloom:call_candidate:284aa1542461da86f9bf1f4ac55e08e0"
+      ],
+      [
+        "Function",
+        "helper",
+        "<FIXTURE_ROOT>/flow.py",
+        1,
+        1
+      ],
+      "EVIDENCE_ENDPOINT",
+      {
+        "claim_id": "treeloom:call_candidate:5db1f77834dfbe6361b1e4b4",
+        "evidence_id": "treeloom:call_candidate:284aa1542461da86f9bf1f4ac55e08e0",
+        "producer": "treeloom",
+        "relation": "CALL_CANDIDATE",
+        "role": "object"
+      }
+    ],
+    [
+      [
+        "ReflexEvidence",
+        "treeloom:call_candidate:284aa1542461da86f9bf1f4ac55e08e0"
+      ],
+      [
+        "Function",
+        "outer",
+        "<FIXTURE_ROOT>/flow.py",
+        5,
+        2
+      ],
+      "EVIDENCE_ENDPOINT",
+      {
+        "claim_id": "treeloom:call_candidate:5db1f77834dfbe6361b1e4b4",
+        "evidence_id": "treeloom:call_candidate:284aa1542461da86f9bf1f4ac55e08e0",
+        "owner_endpoint": "treeloom:function:flow.py:5:0:6",
+        "producer": "treeloom",
+        "relation": "CALL_CANDIDATE",
+        "role": "owner"
+      }
+    ],
+    [
+      [
+        "ReflexEvidence",
+        "treeloom:call_candidate:30f842f949947700130038e3b2d9db7a"
+      ],
+      [
+        "Function",
+        "helper",
+        "<FIXTURE_ROOT>/flow.py",
+        1,
+        1
+      ],
+      "EVIDENCE_ENDPOINT",
+      {
+        "claim_id": "treeloom:call_candidate:497807cad3638a532b3e8377",
+        "evidence_id": "treeloom:call_candidate:30f842f949947700130038e3b2d9db7a",
+        "producer": "treeloom",
+        "relation": "CALL_CANDIDATE",
+        "role": "object"
+      }
+    ],
+    [
+      [
+        "ReflexEvidence",
+        "treeloom:call_candidate:30f842f949947700130038e3b2d9db7a"
+      ],
+      [
+        "Function",
+        "same",
+        "<FIXTURE_ROOT>/flow.py",
+        26,
+        7
+      ],
+      "EVIDENCE_ENDPOINT",
+      {
+        "claim_id": "treeloom:call_candidate:497807cad3638a532b3e8377",
+        "evidence_id": "treeloom:call_candidate:30f842f949947700130038e3b2d9db7a",
+        "owner_endpoint": "treeloom:function:flow.py:26:4:26",
+        "producer": "treeloom",
+        "relation": "CALL_CANDIDATE",
+        "role": "owner"
+      }
+    ],
+    [
+      [
+        "ReflexEvidence",
+        "treeloom:call_candidate:a4488972542e40686ef08c87fd81d376"
+      ],
+      [
+        "Function",
+        "duplicate_one",
+        "<FIXTURE_ROOT>/flow.py",
+        18,
+        4
+      ],
+      "EVIDENCE_ENDPOINT",
+      {
+        "claim_id": "treeloom:call_candidate:748853874078b4d471ec182d",
+        "evidence_id": "treeloom:call_candidate:a4488972542e40686ef08c87fd81d376",
+        "owner_endpoint": "treeloom:function:flow.py:18:0:18",
+        "producer": "treeloom",
+        "relation": "CALL_CANDIDATE",
+        "role": "owner"
+      }
+    ],
+    [
+      [
+        "ReflexEvidence",
+        "treeloom:call_candidate:a4488972542e40686ef08c87fd81d376"
+      ],
+      [
+        "Function",
+        "same",
+        "<FIXTURE_ROOT>/flow.py",
+        19,
+        5
+      ],
+      "EVIDENCE_ENDPOINT",
+      {
+        "claim_id": "treeloom:call_candidate:748853874078b4d471ec182d",
+        "evidence_id": "treeloom:call_candidate:a4488972542e40686ef08c87fd81d376",
+        "producer": "treeloom",
+        "relation": "CALL_CANDIDATE",
+        "role": "object"
+      }
+    ],
+    [
+      [
+        "ReflexEvidence",
+        "treeloom:call_candidate:ee1e775003db93e045737b5d813182a1"
+      ],
+      [
+        "Function",
+        "duplicate_one",
+        "<FIXTURE_ROOT>/flow.py",
+        18,
+        4
+      ],
+      "EVIDENCE_ENDPOINT",
+      {
+        "claim_id": "treeloom:call_candidate:f32eb9fa0b5c25f3c5f17a94",
+        "evidence_id": "treeloom:call_candidate:ee1e775003db93e045737b5d813182a1",
+        "owner_endpoint": "treeloom:function:flow.py:18:0:18",
+        "producer": "treeloom",
+        "relation": "CALL_CANDIDATE",
+        "role": "owner"
+      }
+    ],
+    [
+      [
+        "ReflexEvidence",
+        "treeloom:call_candidate:ee1e775003db93e045737b5d813182a1"
+      ],
+      [
+        "Function",
+        "duplicate_two",
+        "<FIXTURE_ROOT>/flow.py",
+        25,
+        6
+      ],
+      "EVIDENCE_ENDPOINT",
+      {
+        "claim_id": "treeloom:call_candidate:f32eb9fa0b5c25f3c5f17a94",
+        "evidence_id": "treeloom:call_candidate:ee1e775003db93e045737b5d813182a1",
+        "owner_endpoint": "treeloom:function:flow.py:25:0:25",
+        "producer": "treeloom",
+        "relation": "CALL_CANDIDATE",
+        "role": "owner"
+      }
+    ],
+    [
+      [
+        "ReflexEvidence",
+        "treeloom:call_candidate:ee1e775003db93e045737b5d813182a1"
+      ],
+      [
+        "Function",
+        "same",
+        "<FIXTURE_ROOT>/flow.py",
+        19,
+        5
+      ],
+      "EVIDENCE_ENDPOINT",
+      {
+        "claim_id": "treeloom:call_candidate:f32eb9fa0b5c25f3c5f17a94",
+        "evidence_id": "treeloom:call_candidate:ee1e775003db93e045737b5d813182a1",
+        "producer": "treeloom",
+        "relation": "CALL_CANDIDATE",
+        "role": "object"
+      }
+    ],
+    [
+      [
+        "ReflexEvidence",
+        "treeloom:call_candidate:ee90ec8fde723ee257912c2d162ccd66"
+      ],
+      [
+        "Function",
+        "helper",
+        "<FIXTURE_ROOT>/flow.py",
+        1,
+        1
+      ],
+      "EVIDENCE_ENDPOINT",
+      {
+        "claim_id": "treeloom:call_candidate:c1447b1e3160978966c5d06a",
+        "evidence_id": "treeloom:call_candidate:ee90ec8fde723ee257912c2d162ccd66",
+        "producer": "treeloom",
+        "relation": "CALL_CANDIDATE",
+        "role": "object"
+      }
+    ],
+    [
+      [
+        "ReflexEvidence",
+        "treeloom:call_candidate:ee90ec8fde723ee257912c2d162ccd66"
+      ],
+      [
+        "Function",
+        "same",
+        "<FIXTURE_ROOT>/flow.py",
+        19,
+        5
+      ],
+      "EVIDENCE_ENDPOINT",
+      {
+        "claim_id": "treeloom:call_candidate:c1447b1e3160978966c5d06a",
+        "evidence_id": "treeloom:call_candidate:ee90ec8fde723ee257912c2d162ccd66",
+        "owner_endpoint": "treeloom:function:flow.py:19:4:19",
+        "producer": "treeloom",
+        "relation": "CALL_CANDIDATE",
+        "role": "owner"
+      }
+    ],
+    [
+      [
+        "ReflexEvidence",
+        "treeloom:control_flow:1abde77236e8d1a9935380938f409756"
+      ],
+      [
+        "Function",
+        "duplicate_one",
+        "<FIXTURE_ROOT>/flow.py",
+        18,
+        4
+      ],
+      "EVIDENCE_ENDPOINT",
+      {
+        "claim_id": "treeloom:control_flow:0b2a784cd31d7174ad8b4848",
+        "evidence_id": "treeloom:control_flow:1abde77236e8d1a9935380938f409756",
+        "owner_endpoint": "treeloom:function:flow.py:18:0:18",
+        "producer": "treeloom",
+        "relation": "CONTROL_FLOW",
+        "role": "owner"
+      }
+    ],
+    [
+      [
+        "ReflexEvidence",
+        "treeloom:control_flow:1abde77236e8d1a9935380938f409756"
+      ],
+      [
+        "Function",
+        "same",
+        "<FIXTURE_ROOT>/flow.py",
+        19,
+        5
+      ],
+      "EVIDENCE_ENDPOINT",
+      {
+        "claim_id": "treeloom:control_flow:0b2a784cd31d7174ad8b4848",
+        "evidence_id": "treeloom:control_flow:1abde77236e8d1a9935380938f409756",
+        "producer": "treeloom",
+        "relation": "CONTROL_FLOW",
+        "role": "subject"
+      }
+    ],
+    [
+      [
+        "ReflexEvidence",
+        "treeloom:control_flow:321b78963d7e7a9d951e16b737c3bcf3"
+      ],
+      [
+        "Function",
+        "duplicate_two",
+        "<FIXTURE_ROOT>/flow.py",
+        25,
+        6
+      ],
+      "EVIDENCE_ENDPOINT",
+      {
+        "claim_id": "treeloom:control_flow:6247ea0b19a88d5370eb0f61",
+        "evidence_id": "treeloom:control_flow:321b78963d7e7a9d951e16b737c3bcf3",
+        "owner_endpoint": "treeloom:function:flow.py:25:0:25",
+        "producer": "treeloom",
+        "relation": "CONTROL_FLOW",
+        "role": "owner"
+      }
+    ],
+    [
+      [
+        "ReflexEvidence",
+        "treeloom:control_flow:321b78963d7e7a9d951e16b737c3bcf3"
+      ],
+      [
+        "Function",
+        "same",
+        "<FIXTURE_ROOT>/flow.py",
+        26,
+        7
+      ],
+      "EVIDENCE_ENDPOINT",
+      {
+        "claim_id": "treeloom:control_flow:6247ea0b19a88d5370eb0f61",
+        "evidence_id": "treeloom:control_flow:321b78963d7e7a9d951e16b737c3bcf3",
+        "producer": "treeloom",
+        "relation": "CONTROL_FLOW",
+        "role": "subject"
+      }
+    ],
+    [
+      [
+        "ReflexEvidence",
+        "treeloom:control_flow:5739d27188741a3d9d8951d643d9e96b"
+      ],
+      [
+        "Function",
+        "same",
+        "<FIXTURE_ROOT>/flow.py",
+        26,
+        7
+      ],
+      "EVIDENCE_ENDPOINT",
+      {
+        "claim_id": "treeloom:control_flow:acf3ee3dde98fc3cdb9aece2",
+        "evidence_id": "treeloom:control_flow:5739d27188741a3d9d8951d643d9e96b",
+        "owner_endpoint": "treeloom:function:flow.py:26:4:26",
+        "producer": "treeloom",
+        "relation": "CONTROL_FLOW",
+        "role": "owner"
+      }
+    ],
+    [
+      [
+        "ReflexEvidence",
+        "treeloom:control_flow:5f8bc56d6abe731845e04721f7b3f232"
+      ],
+      [
+        "Function",
+        "nested_name",
+        "<FIXTURE_ROOT>/flow.py",
+        6,
+        3
+      ],
+      "EVIDENCE_ENDPOINT",
+      {
+        "claim_id": "treeloom:control_flow:e3779286776c90a042aad245",
+        "evidence_id": "treeloom:control_flow:5f8bc56d6abe731845e04721f7b3f232",
+        "owner_endpoint": "treeloom:function:flow.py:6:4:8",
+        "producer": "treeloom",
+        "relation": "CONTROL_FLOW",
+        "role": "owner"
+      }
+    ],
+    [
+      [
+        "ReflexEvidence",
+        "treeloom:control_flow:9bdffae871d38399a1d27809db80c272"
+      ],
+      [
+        "Function",
+        "same",
+        "<FIXTURE_ROOT>/flow.py",
+        19,
+        5
+      ],
+      "EVIDENCE_ENDPOINT",
+      {
+        "claim_id": "treeloom:control_flow:d0d4cd8d25c1ff2478439b79",
+        "evidence_id": "treeloom:control_flow:9bdffae871d38399a1d27809db80c272",
+        "owner_endpoint": "treeloom:function:flow.py:19:4:19",
+        "producer": "treeloom",
+        "relation": "CONTROL_FLOW",
+        "role": "owner"
+      }
+    ],
+    [
+      [
+        "ReflexEvidence",
+        "treeloom:control_flow:9d580b5a97999cedfc5faa92f40777cb"
+      ],
+      [
+        "Function",
+        "outer",
+        "<FIXTURE_ROOT>/flow.py",
+        5,
+        2
+      ],
+      "EVIDENCE_ENDPOINT",
+      {
+        "claim_id": "treeloom:control_flow:09eaf253e0cad7196dfd215e",
+        "evidence_id": "treeloom:control_flow:9d580b5a97999cedfc5faa92f40777cb",
+        "owner_endpoint": "treeloom:function:flow.py:5:0:6",
+        "producer": "treeloom",
+        "relation": "CONTROL_FLOW",
+        "role": "owner"
+      }
+    ],
+    [
+      [
+        "ReflexEvidence",
+        "treeloom:control_flow:9e7eda2a0f5da16a1593990f9fe3271c"
+      ],
+      [
+        "Function",
+        "nested_name",
+        "<FIXTURE_ROOT>/flow.py",
+        6,
+        3
+      ],
+      "EVIDENCE_ENDPOINT",
+      {
+        "claim_id": "treeloom:control_flow:8b7e5f65ff404a3e86bc39e7",
+        "evidence_id": "treeloom:control_flow:9e7eda2a0f5da16a1593990f9fe3271c",
+        "producer": "treeloom",
+        "relation": "CONTROL_FLOW",
+        "role": "subject"
+      }
+    ],
+    [
+      [
+        "ReflexEvidence",
+        "treeloom:control_flow:9e7eda2a0f5da16a1593990f9fe3271c"
+      ],
+      [
+        "Function",
+        "outer",
+        "<FIXTURE_ROOT>/flow.py",
+        5,
+        2
+      ],
+      "EVIDENCE_ENDPOINT",
+      {
+        "claim_id": "treeloom:control_flow:8b7e5f65ff404a3e86bc39e7",
+        "evidence_id": "treeloom:control_flow:9e7eda2a0f5da16a1593990f9fe3271c",
+        "owner_endpoint": "treeloom:function:flow.py:5:0:6",
+        "producer": "treeloom",
+        "relation": "CONTROL_FLOW",
+        "role": "owner"
+      }
+    ],
+    [
+      [
+        "ReflexEvidence",
+        "treeloom:control_flow:bd19159eeeec29920945eee50103a093"
+      ],
+      [
+        "Function",
+        "nested_name",
+        "<FIXTURE_ROOT>/flow.py",
+        6,
+        3
+      ],
+      "EVIDENCE_ENDPOINT",
+      {
+        "claim_id": "treeloom:control_flow:9378f8503b359de4ccc7d1fb",
+        "evidence_id": "treeloom:control_flow:bd19159eeeec29920945eee50103a093",
+        "producer": "treeloom",
+        "relation": "CONTROL_FLOW",
+        "role": "object"
+      }
+    ],
+    [
+      [
+        "ReflexEvidence",
+        "treeloom:control_flow:bd19159eeeec29920945eee50103a093"
+      ],
+      [
+        "Function",
+        "outer",
+        "<FIXTURE_ROOT>/flow.py",
+        5,
+        2
+      ],
+      "EVIDENCE_ENDPOINT",
+      {
+        "claim_id": "treeloom:control_flow:9378f8503b359de4ccc7d1fb",
+        "evidence_id": "treeloom:control_flow:bd19159eeeec29920945eee50103a093",
+        "owner_endpoint": "treeloom:function:flow.py:5:0:6",
+        "producer": "treeloom",
+        "relation": "CONTROL_FLOW",
+        "role": "owner"
+      }
+    ],
+    [
+      [
+        "ReflexEvidence",
+        "treeloom:control_flow:c66e2d8e935808709ef5e2f60acdb9c0"
+      ],
+      [
+        "Function",
+        "helper",
+        "<FIXTURE_ROOT>/flow.py",
+        1,
+        1
+      ],
+      "EVIDENCE_ENDPOINT",
+      {
+        "claim_id": "treeloom:control_flow:d60521264f8b940ce4a810bb",
+        "evidence_id": "treeloom:control_flow:c66e2d8e935808709ef5e2f60acdb9c0",
+        "owner_endpoint": "treeloom:function:flow.py:1:0:2",
+        "producer": "treeloom",
+        "relation": "CONTROL_FLOW",
+        "role": "owner"
+      }
+    ],
+    [
+      [
+        "ReflexEvidence",
+        "treeloom:control_flow:f2e9fe5b18db3792004775275c60ab90"
+      ],
+      [
+        "Function",
+        "outer",
+        "<FIXTURE_ROOT>/flow.py",
+        5,
+        2
+      ],
+      "EVIDENCE_ENDPOINT",
+      {
+        "claim_id": "treeloom:control_flow:dffb206e50b8b1763c02c303",
+        "evidence_id": "treeloom:control_flow:f2e9fe5b18db3792004775275c60ab90",
+        "owner_endpoint": "treeloom:function:flow.py:5:0:6",
+        "producer": "treeloom",
+        "relation": "CONTROL_FLOW",
+        "role": "owner"
+      }
+    ],
+    [
+      [
+        "ReflexEvidence",
+        "treeloom:def_use:00f65f7a2cae8b87b4ab2922487cac36"
+      ],
+      [
+        "Function",
+        "same",
+        "<FIXTURE_ROOT>/flow.py",
+        19,
+        5
+      ],
+      "EVIDENCE_ENDPOINT",
+      {
+        "claim_id": "treeloom:def_use:c5ec26542f103b30a383abf1",
+        "evidence_id": "treeloom:def_use:00f65f7a2cae8b87b4ab2922487cac36",
+        "owner_endpoint": "treeloom:function:flow.py:19:4:19",
+        "producer": "treeloom",
+        "relation": "DEF_USE",
+        "role": "owner"
+      }
+    ],
+    [
+      [
+        "ReflexEvidence",
+        "treeloom:def_use:03d2c85098dda77b585f01aa4fd8f22f"
+      ],
+      [
+        "Function",
+        "outer",
+        "<FIXTURE_ROOT>/flow.py",
+        5,
+        2
+      ],
+      "EVIDENCE_ENDPOINT",
+      {
+        "claim_id": "treeloom:def_use:ec07347bf09e60f4b5934959",
+        "evidence_id": "treeloom:def_use:03d2c85098dda77b585f01aa4fd8f22f",
+        "owner_endpoint": "treeloom:function:flow.py:5:0:6",
+        "producer": "treeloom",
+        "relation": "DEF_USE",
+        "role": "owner"
+      }
+    ],
+    [
+      [
+        "ReflexEvidence",
+        "treeloom:def_use:0403c51321b4ffbb5defe2c4347945c6"
+      ],
+      [
+        "Function",
+        "outer",
+        "<FIXTURE_ROOT>/flow.py",
+        5,
+        2
+      ],
+      "EVIDENCE_ENDPOINT",
+      {
+        "claim_id": "treeloom:def_use:a06bf5db146f2220a135862b",
+        "evidence_id": "treeloom:def_use:0403c51321b4ffbb5defe2c4347945c6",
+        "owner_endpoint": "treeloom:function:flow.py:5:0:6",
+        "producer": "treeloom",
+        "relation": "DEF_USE",
+        "role": "owner"
+      }
+    ],
+    [
+      [
+        "ReflexEvidence",
+        "treeloom:def_use:0faf6311ab6597e11b52bec4b7442991"
+      ],
+      [
+        "Function",
+        "same",
+        "<FIXTURE_ROOT>/flow.py",
+        19,
+        5
+      ],
+      "EVIDENCE_ENDPOINT",
+      {
+        "claim_id": "treeloom:def_use:866062d18409c80b12db2ad9",
+        "evidence_id": "treeloom:def_use:0faf6311ab6597e11b52bec4b7442991",
+        "owner_endpoint": "treeloom:function:flow.py:19:4:19",
+        "producer": "treeloom",
+        "relation": "DEF_USE",
+        "role": "owner"
+      }
+    ],
+    [
+      [
+        "ReflexEvidence",
+        "treeloom:def_use:18fed7c40596614f8c0bd98624818978"
+      ],
+      [
+        "Function",
+        "nested_name",
+        "<FIXTURE_ROOT>/flow.py",
+        6,
+        3
+      ],
+      "EVIDENCE_ENDPOINT",
+      {
+        "claim_id": "treeloom:def_use:7cff294ec419765ba6367af3",
+        "evidence_id": "treeloom:def_use:18fed7c40596614f8c0bd98624818978",
+        "owner_endpoint": "treeloom:function:flow.py:6:4:8",
+        "producer": "treeloom",
+        "relation": "DEF_USE",
+        "role": "owner"
+      }
+    ],
+    [
+      [
+        "ReflexEvidence",
+        "treeloom:def_use:1bff3c5a95e5e315471fce002cd908d3"
+      ],
+      [
+        "Function",
+        "outer",
+        "<FIXTURE_ROOT>/flow.py",
+        5,
+        2
+      ],
+      "EVIDENCE_ENDPOINT",
+      {
+        "claim_id": "treeloom:def_use:a840a45f7422489e96c84488",
+        "evidence_id": "treeloom:def_use:1bff3c5a95e5e315471fce002cd908d3",
+        "owner_endpoint": "treeloom:function:flow.py:5:0:6",
+        "producer": "treeloom",
+        "relation": "DEF_USE",
+        "role": "owner"
+      }
+    ],
+    [
+      [
+        "ReflexEvidence",
+        "treeloom:def_use:28abce29614f5f66d02f6bdbe2ee7cbd"
+      ],
+      [
+        "Function",
+        "outer",
+        "<FIXTURE_ROOT>/flow.py",
+        5,
+        2
+      ],
+      "EVIDENCE_ENDPOINT",
+      {
+        "claim_id": "treeloom:def_use:139fd2a86f99d17e47517c52",
+        "evidence_id": "treeloom:def_use:28abce29614f5f66d02f6bdbe2ee7cbd",
+        "owner_endpoint": "treeloom:function:flow.py:5:0:6",
+        "producer": "treeloom",
+        "relation": "DEF_USE",
+        "role": "owner"
+      }
+    ],
+    [
+      [
+        "ReflexEvidence",
+        "treeloom:def_use:48d6b9fe5e81f6e697fd408ed0ae55e7"
+      ],
+      [
+        "Function",
+        "outer",
+        "<FIXTURE_ROOT>/flow.py",
+        5,
+        2
+      ],
+      "EVIDENCE_ENDPOINT",
+      {
+        "claim_id": "treeloom:def_use:cc66fcde2a0bdbb8278e3510",
+        "evidence_id": "treeloom:def_use:48d6b9fe5e81f6e697fd408ed0ae55e7",
+        "owner_endpoint": "treeloom:function:flow.py:5:0:6",
+        "producer": "treeloom",
+        "relation": "DEF_USE",
+        "role": "owner"
+      }
+    ],
+    [
+      [
+        "ReflexEvidence",
+        "treeloom:def_use:a3f3dd541637731de609dcba967f0a1b"
+      ],
+      [
+        "Function",
+        "duplicate_two",
+        "<FIXTURE_ROOT>/flow.py",
+        25,
+        6
+      ],
+      "EVIDENCE_ENDPOINT",
+      {
+        "claim_id": "treeloom:def_use:4b9a12ed367a07df8906602c",
+        "evidence_id": "treeloom:def_use:a3f3dd541637731de609dcba967f0a1b",
+        "owner_endpoint": "treeloom:function:flow.py:25:0:25",
+        "producer": "treeloom",
+        "relation": "DEF_USE",
+        "role": "owner"
+      }
+    ],
+    [
+      [
+        "ReflexEvidence",
+        "treeloom:def_use:c0e4af88f82179dc495bf0f2d06724a6"
+      ],
+      [
+        "Function",
+        "duplicate_one",
+        "<FIXTURE_ROOT>/flow.py",
+        18,
+        4
+      ],
+      "EVIDENCE_ENDPOINT",
+      {
+        "claim_id": "treeloom:def_use:616b80c9af5859a3aeed0aaa",
+        "evidence_id": "treeloom:def_use:c0e4af88f82179dc495bf0f2d06724a6",
+        "owner_endpoint": "treeloom:function:flow.py:18:0:18",
+        "producer": "treeloom",
+        "relation": "DEF_USE",
+        "role": "owner"
+      }
+    ],
+    [
+      [
+        "ReflexEvidence",
+        "treeloom:def_use:cae14c052a565c053a5b29309ca13d95"
+      ],
+      [
+        "Function",
+        "outer",
+        "<FIXTURE_ROOT>/flow.py",
+        5,
+        2
+      ],
+      "EVIDENCE_ENDPOINT",
+      {
+        "claim_id": "treeloom:def_use:80ddb8f7e284134b495dacaa",
+        "evidence_id": "treeloom:def_use:cae14c052a565c053a5b29309ca13d95",
+        "owner_endpoint": "treeloom:function:flow.py:5:0:6",
+        "producer": "treeloom",
+        "relation": "DEF_USE",
+        "role": "owner"
+      }
+    ],
+    [
+      [
+        "ReflexEvidence",
+        "treeloom:def_use:d347e0c737c0aadd7eac60aa2626c2b7"
+      ],
+      [
+        "Function",
+        "same",
+        "<FIXTURE_ROOT>/flow.py",
+        26,
+        7
+      ],
+      "EVIDENCE_ENDPOINT",
+      {
+        "claim_id": "treeloom:def_use:008652260025caac30eda078",
+        "evidence_id": "treeloom:def_use:d347e0c737c0aadd7eac60aa2626c2b7",
+        "owner_endpoint": "treeloom:function:flow.py:26:4:26",
+        "producer": "treeloom",
+        "relation": "DEF_USE",
+        "role": "owner"
+      }
+    ],
+    [
+      [
+        "ReflexEvidence",
+        "treeloom:def_use:e71879167d0a0736e4719e7a210b2ddb"
+      ],
+      [
+        "Function",
+        "helper",
+        "<FIXTURE_ROOT>/flow.py",
+        1,
+        1
+      ],
+      "EVIDENCE_ENDPOINT",
+      {
+        "claim_id": "treeloom:def_use:0a4c8d179e2f5c3d2a8d108c",
+        "evidence_id": "treeloom:def_use:e71879167d0a0736e4719e7a210b2ddb",
+        "owner_endpoint": "treeloom:function:flow.py:1:0:2",
+        "producer": "treeloom",
+        "relation": "DEF_USE",
+        "role": "owner"
+      }
+    ],
+    [
+      [
+        "ReflexEvidence",
+        "treeloom:def_use:f0e1c13aff6b4700da3426506f246d39"
+      ],
+      [
+        "Function",
+        "nested_name",
+        "<FIXTURE_ROOT>/flow.py",
+        6,
+        3
+      ],
+      "EVIDENCE_ENDPOINT",
+      {
+        "claim_id": "treeloom:def_use:dacc7f54c291a26fdf6f3888",
+        "evidence_id": "treeloom:def_use:f0e1c13aff6b4700da3426506f246d39",
+        "owner_endpoint": "treeloom:function:flow.py:6:4:8",
+        "producer": "treeloom",
+        "relation": "DEF_USE",
+        "role": "owner"
+      }
+    ],
+    [
+      [
+        "ReflexEvidence",
+        "treeloom:def_use:f59936dd97b5eaefdf732899a22e2e52"
+      ],
+      [
+        "Function",
+        "outer",
+        "<FIXTURE_ROOT>/flow.py",
+        5,
+        2
+      ],
+      "EVIDENCE_ENDPOINT",
+      {
+        "claim_id": "treeloom:def_use:3691006a8fdca1fc6a209e64",
+        "evidence_id": "treeloom:def_use:f59936dd97b5eaefdf732899a22e2e52",
+        "owner_endpoint": "treeloom:function:flow.py:5:0:6",
+        "producer": "treeloom",
+        "relation": "DEF_USE",
+        "role": "owner"
+      }
+    ],
+    [
+      [
+        "ReflexEvidence",
+        "treeloom:def_use:fb7e2169fd476fd60076fd427329dbf2"
+      ],
+      [
+        "Function",
+        "outer",
+        "<FIXTURE_ROOT>/flow.py",
+        5,
+        2
+      ],
+      "EVIDENCE_ENDPOINT",
+      {
+        "claim_id": "treeloom:def_use:22bc8ad9fd2b35f46116ed30",
+        "evidence_id": "treeloom:def_use:fb7e2169fd476fd60076fd427329dbf2",
+        "owner_endpoint": "treeloom:function:flow.py:5:0:6",
+        "producer": "treeloom",
+        "relation": "DEF_USE",
+        "role": "owner"
+      }
+    ],
+    [
+      [
+        "ReflexEvidence",
+        "treeloom:def_use:fe95637382230d6c21b452428f983a9d"
+      ],
+      [
+        "Function",
+        "same",
+        "<FIXTURE_ROOT>/flow.py",
+        26,
+        7
+      ],
+      "EVIDENCE_ENDPOINT",
+      {
+        "claim_id": "treeloom:def_use:860cc5f6fe2bc8bf78641006",
+        "evidence_id": "treeloom:def_use:fe95637382230d6c21b452428f983a9d",
+        "owner_endpoint": "treeloom:function:flow.py:26:4:26",
+        "producer": "treeloom",
+        "relation": "DEF_USE",
+        "role": "owner"
+      }
+    ]
+  ],
+  "evidence_nodes": [
+    [
+      [
+        "ReflexEvidence",
+        "treeloom:call_candidate:164f7447533b7505b15f089843e88c55"
+      ],
+      [
+        "ReflexEvidence"
+      ],
+      {
+        "granularity": "call-site",
+        "id": "treeloom:call_candidate:164f7447533b7505b15f089843e88c55",
+        "kind": "analyzer-claim",
+        "payload": "{\"artifact\":\"treeloom:181f72d9f3348cda1ba97ece61edf3ab\",\"attributes\":{},\"call_site_span\":{\"coordinate\":\"one-based-line/zero-based-utf8-byte-column\",\"end_byte\":106,\"end_column\":24,\"end_line\":7,\"path\":\"flow.py\",\"precise\":true,\"start_byte\":97,\"start_column\":15,\"start_line\":7},\"claim_id\":\"treeloom:call_candidate:546fa79afee4b3a687f4382b\",\"detail\":\"calls\",\"diagnostics\":{\"incomplete_edges\":0,\"interprocedural_edges_skipped\":8,\"missing_positions\":0,\"raw_edge_count\":71,\"raw_node_count\":31,\"unprojected_edge_kinds\":{}},\"endpoints\":{\"object\":{\"binding\":{\"candidates\":[],\"node_key\":[\"Function\",\"helper\",\"<FIXTURE_ROOT>/flow.py\",1,1],\"reason\":null,\"status\":\"matched\"},\"id\":\"treeloom:function:flow.py:1:0:2\",\"kind\":\"function\",\"name\":\"helper\",\"owner\":null,\"qualified_path\":\"flow.py:helper\",\"span\":{\"coordinate\":\"one-based-line/zero-based-utf8-byte-column\",\"end_byte\":39,\"end_column\":20,\"end_line\":2,\"path\":\"flow.py\",\"precise\":true,\"start_byte\":0,\"start_column\":0,\"start_line\":1}},\"subject\":{\"binding\":{\"candidates\":[],\"node_key\":null,\"reason\":\"no canonical declaration kind\",\"status\":\"unresolved\"},\"id\":\"treeloom:call:flow.py:7:15:11\",\"kind\":\"call\",\"name\":\"helper\",\"owner\":\"treeloom:function:flow.py:6:4:8\",\"qualified_path\":\"flow.py:helper\",\"span\":{\"coordinate\":\"one-based-line/zero-based-utf8-byte-column\",\"end_byte\":106,\"end_column\":24,\"end_line\":7,\"path\":\"flow.py\",\"precise\":true,\"start_byte\":97,\"start_column\":15,\"start_line\":7}}},\"granularity\":\"call-site\",\"producer\":\"treeloom\",\"producer_version\":\"0.9.0\",\"raw_ref\":\"edge:a0a665e4f12570acaf5abdbb\",\"relation\":\"CALL_CANDIDATE\"}",
+        "producer": "treeloom",
+        "producer_version": "0.9.0",
+        "relation": "CALL_CANDIDATE",
+        "revision": "test-revision-273c1655d7a7daed"
+      }
+    ],
+    [
+      [
+        "ReflexEvidence",
+        "treeloom:call_candidate:284aa1542461da86f9bf1f4ac55e08e0"
+      ],
+      [
+        "ReflexEvidence"
+      ],
+      {
+        "granularity": "call-site",
+        "id": "treeloom:call_candidate:284aa1542461da86f9bf1f4ac55e08e0",
+        "kind": "analyzer-claim",
+        "payload": "{\"artifact\":\"treeloom:181f72d9f3348cda1ba97ece61edf3ab\",\"attributes\":{},\"call_site_span\":{\"coordinate\":\"one-based-line/zero-based-utf8-byte-column\",\"end_byte\":170,\"end_column\":9,\"end_line\":12,\"path\":\"flow.py\",\"precise\":true,\"start_byte\":135,\"start_column\":14,\"start_line\":10},\"claim_id\":\"treeloom:call_candidate:5db1f77834dfbe6361b1e4b4\",\"detail\":\"calls\",\"diagnostics\":{\"incomplete_edges\":0,\"interprocedural_edges_skipped\":8,\"missing_positions\":0,\"raw_edge_count\":71,\"raw_node_count\":31,\"unprojected_edge_kinds\":{}},\"endpoints\":{\"object\":{\"binding\":{\"candidates\":[],\"node_key\":[\"Function\",\"helper\",\"<FIXTURE_ROOT>/flow.py\",1,1],\"reason\":null,\"status\":\"matched\"},\"id\":\"treeloom:function:flow.py:1:0:2\",\"kind\":\"function\",\"name\":\"helper\",\"owner\":null,\"qualified_path\":\"flow.py:helper\",\"span\":{\"coordinate\":\"one-based-line/zero-based-utf8-byte-column\",\"end_byte\":39,\"end_column\":20,\"end_line\":2,\"path\":\"flow.py\",\"precise\":true,\"start_byte\":0,\"start_column\":0,\"start_line\":1}},\"subject\":{\"binding\":{\"candidates\":[],\"node_key\":null,\"reason\":\"no canonical declaration kind\",\"status\":\"unresolved\"},\"id\":\"treeloom:call:flow.py:10:14:14\",\"kind\":\"call\",\"name\":\"helper\",\"owner\":\"treeloom:function:flow.py:5:0:6\",\"qualified_path\":\"flow.py:helper\",\"span\":{\"coordinate\":\"one-based-line/zero-based-utf8-byte-column\",\"end_byte\":170,\"end_column\":9,\"end_line\":12,\"path\":\"flow.py\",\"precise\":true,\"start_byte\":135,\"start_column\":14,\"start_line\":10}}},\"granularity\":\"call-site\",\"producer\":\"treeloom\",\"producer_version\":\"0.9.0\",\"raw_ref\":\"edge:a7de0f08b689812501a76b2e\",\"relation\":\"CALL_CANDIDATE\"}",
+        "producer": "treeloom",
+        "producer_version": "0.9.0",
+        "relation": "CALL_CANDIDATE",
+        "revision": "test-revision-273c1655d7a7daed"
+      }
+    ],
+    [
+      [
+        "ReflexEvidence",
+        "treeloom:call_candidate:30f842f949947700130038e3b2d9db7a"
+      ],
+      [
+        "ReflexEvidence"
+      ],
+      {
+        "granularity": "call-site",
+        "id": "treeloom:call_candidate:30f842f949947700130038e3b2d9db7a",
+        "kind": "analyzer-claim",
+        "payload": "{\"artifact\":\"treeloom:181f72d9f3348cda1ba97ece61edf3ab\",\"attributes\":{},\"call_site_span\":{\"coordinate\":\"one-based-line/zero-based-utf8-byte-column\",\"end_byte\":358,\"end_column\":24,\"end_line\":27,\"path\":\"flow.py\",\"precise\":true,\"start_byte\":349,\"start_column\":15,\"start_line\":27},\"claim_id\":\"treeloom:call_candidate:497807cad3638a532b3e8377\",\"detail\":\"calls\",\"diagnostics\":{\"incomplete_edges\":0,\"interprocedural_edges_skipped\":8,\"missing_positions\":0,\"raw_edge_count\":71,\"raw_node_count\":31,\"unprojected_edge_kinds\":{}},\"endpoints\":{\"object\":{\"binding\":{\"candidates\":[],\"node_key\":[\"Function\",\"helper\",\"<FIXTURE_ROOT>/flow.py\",1,1],\"reason\":null,\"status\":\"matched\"},\"id\":\"treeloom:function:flow.py:1:0:2\",\"kind\":\"function\",\"name\":\"helper\",\"owner\":null,\"qualified_path\":\"flow.py:helper\",\"span\":{\"coordinate\":\"one-based-line/zero-based-utf8-byte-column\",\"end_byte\":39,\"end_column\":20,\"end_line\":2,\"path\":\"flow.py\",\"precise\":true,\"start_byte\":0,\"start_column\":0,\"start_line\":1}},\"subject\":{\"binding\":{\"candidates\":[],\"node_key\":null,\"reason\":\"no canonical declaration kind\",\"status\":\"unresolved\"},\"id\":\"treeloom:call:flow.py:27:15:29\",\"kind\":\"call\",\"name\":\"helper\",\"owner\":\"treeloom:function:flow.py:26:4:26\",\"qualified_path\":\"flow.py:helper\",\"span\":{\"coordinate\":\"one-based-line/zero-based-utf8-byte-column\",\"end_byte\":358,\"end_column\":24,\"end_line\":27,\"path\":\"flow.py\",\"precise\":true,\"start_byte\":349,\"start_column\":15,\"start_line\":27}}},\"granularity\":\"call-site\",\"producer\":\"treeloom\",\"producer_version\":\"0.9.0\",\"raw_ref\":\"edge:e55624c8c8bc0ccb80f7d378\",\"relation\":\"CALL_CANDIDATE\"}",
+        "producer": "treeloom",
+        "producer_version": "0.9.0",
+        "relation": "CALL_CANDIDATE",
+        "revision": "test-revision-273c1655d7a7daed"
+      }
+    ],
+    [
+      [
+        "ReflexEvidence",
+        "treeloom:call_candidate:a4488972542e40686ef08c87fd81d376"
+      ],
+      [
+        "ReflexEvidence"
+      ],
+      {
+        "granularity": "call-site",
+        "id": "treeloom:call_candidate:a4488972542e40686ef08c87fd81d376",
+        "kind": "analyzer-claim",
+        "payload": "{\"artifact\":\"treeloom:181f72d9f3348cda1ba97ece61edf3ab\",\"attributes\":{},\"call_site_span\":{\"coordinate\":\"one-based-line/zero-based-utf8-byte-column\",\"end_byte\":294,\"end_column\":17,\"end_line\":22,\"path\":\"flow.py\",\"precise\":true,\"start_byte\":288,\"start_column\":11,\"start_line\":22},\"claim_id\":\"treeloom:call_candidate:748853874078b4d471ec182d\",\"detail\":\"calls\",\"diagnostics\":{\"incomplete_edges\":0,\"interprocedural_edges_skipped\":8,\"missing_positions\":0,\"raw_edge_count\":71,\"raw_node_count\":31,\"unprojected_edge_kinds\":{}},\"endpoints\":{\"object\":{\"binding\":{\"candidates\":[],\"node_key\":[\"Function\",\"same\",\"<FIXTURE_ROOT>/flow.py\",19,5],\"reason\":null,\"status\":\"matched\"},\"id\":\"treeloom:function:flow.py:19:4:19\",\"kind\":\"function\",\"name\":\"same\",\"owner\":\"treeloom:function:flow.py:18:0:18\",\"qualified_path\":\"flow.py:same\",\"span\":{\"coordinate\":\"one-based-line/zero-based-utf8-byte-column\",\"end_byte\":275,\"end_column\":24,\"end_line\":20,\"path\":\"flow.py\",\"precise\":true,\"start_byte\":239,\"start_column\":4,\"start_line\":19}},\"subject\":{\"binding\":{\"candidates\":[],\"node_key\":null,\"reason\":\"no canonical declaration kind\",\"status\":\"unresolved\"},\"id\":\"treeloom:call:flow.py:22:11:24\",\"kind\":\"call\",\"name\":\"same\",\"owner\":\"treeloom:function:flow.py:18:0:18\",\"qualified_path\":\"flow.py:same\",\"span\":{\"coordinate\":\"one-based-line/zero-based-utf8-byte-column\",\"end_byte\":294,\"end_column\":17,\"end_line\":22,\"path\":\"flow.py\",\"precise\":true,\"start_byte\":288,\"start_column\":11,\"start_line\":22}}},\"granularity\":\"call-site\",\"producer\":\"treeloom\",\"producer_version\":\"0.9.0\",\"raw_ref\":\"edge:0b765159532b8ad4dc445ddf\",\"relation\":\"CALL_CANDIDATE\"}",
+        "producer": "treeloom",
+        "producer_version": "0.9.0",
+        "relation": "CALL_CANDIDATE",
+        "revision": "test-revision-273c1655d7a7daed"
+      }
+    ],
+    [
+      [
+        "ReflexEvidence",
+        "treeloom:call_candidate:ee1e775003db93e045737b5d813182a1"
+      ],
+      [
+        "ReflexEvidence"
+      ],
+      {
+        "granularity": "call-site",
+        "id": "treeloom:call_candidate:ee1e775003db93e045737b5d813182a1",
+        "kind": "analyzer-claim",
+        "payload": "{\"artifact\":\"treeloom:181f72d9f3348cda1ba97ece61edf3ab\",\"attributes\":{},\"call_site_span\":{\"coordinate\":\"one-based-line/zero-based-utf8-byte-column\",\"end_byte\":377,\"end_column\":17,\"end_line\":29,\"path\":\"flow.py\",\"precise\":true,\"start_byte\":371,\"start_column\":11,\"start_line\":29},\"claim_id\":\"treeloom:call_candidate:f32eb9fa0b5c25f3c5f17a94\",\"detail\":\"calls\",\"diagnostics\":{\"incomplete_edges\":0,\"interprocedural_edges_skipped\":8,\"missing_positions\":0,\"raw_edge_count\":71,\"raw_node_count\":31,\"unprojected_edge_kinds\":{}},\"endpoints\":{\"object\":{\"binding\":{\"candidates\":[],\"node_key\":[\"Function\",\"same\",\"<FIXTURE_ROOT>/flow.py\",19,5],\"reason\":null,\"status\":\"matched\"},\"id\":\"treeloom:function:flow.py:19:4:19\",\"kind\":\"function\",\"name\":\"same\",\"owner\":\"treeloom:function:flow.py:18:0:18\",\"qualified_path\":\"flow.py:same\",\"span\":{\"coordinate\":\"one-based-line/zero-based-utf8-byte-column\",\"end_byte\":275,\"end_column\":24,\"end_line\":20,\"path\":\"flow.py\",\"precise\":true,\"start_byte\":239,\"start_column\":4,\"start_line\":19}},\"subject\":{\"binding\":{\"candidates\":[],\"node_key\":null,\"reason\":\"no canonical declaration kind\",\"status\":\"unresolved\"},\"id\":\"treeloom:call:flow.py:29:11:31\",\"kind\":\"call\",\"name\":\"same\",\"owner\":\"treeloom:function:flow.py:25:0:25\",\"qualified_path\":\"flow.py:same\",\"span\":{\"coordinate\":\"one-based-line/zero-based-utf8-byte-column\",\"end_byte\":377,\"end_column\":17,\"end_line\":29,\"path\":\"flow.py\",\"precise\":true,\"start_byte\":371,\"start_column\":11,\"start_line\":29}}},\"granularity\":\"call-site\",\"producer\":\"treeloom\",\"producer_version\":\"0.9.0\",\"raw_ref\":\"edge:7079802b8c443e017bba35e8\",\"relation\":\"CALL_CANDIDATE\"}",
+        "producer": "treeloom",
+        "producer_version": "0.9.0",
+        "relation": "CALL_CANDIDATE",
+        "revision": "test-revision-273c1655d7a7daed"
+      }
+    ],
+    [
+      [
+        "ReflexEvidence",
+        "treeloom:call_candidate:ee90ec8fde723ee257912c2d162ccd66"
+      ],
+      [
+        "ReflexEvidence"
+      ],
+      {
+        "granularity": "call-site",
+        "id": "treeloom:call_candidate:ee90ec8fde723ee257912c2d162ccd66",
+        "kind": "analyzer-claim",
+        "payload": "{\"artifact\":\"treeloom:181f72d9f3348cda1ba97ece61edf3ab\",\"attributes\":{},\"call_site_span\":{\"coordinate\":\"one-based-line/zero-based-utf8-byte-column\",\"end_byte\":275,\"end_column\":24,\"end_line\":20,\"path\":\"flow.py\",\"precise\":true,\"start_byte\":266,\"start_column\":15,\"start_line\":20},\"claim_id\":\"treeloom:call_candidate:c1447b1e3160978966c5d06a\",\"detail\":\"calls\",\"diagnostics\":{\"incomplete_edges\":0,\"interprocedural_edges_skipped\":8,\"missing_positions\":0,\"raw_edge_count\":71,\"raw_node_count\":31,\"unprojected_edge_kinds\":{}},\"endpoints\":{\"object\":{\"binding\":{\"candidates\":[],\"node_key\":[\"Function\",\"helper\",\"<FIXTURE_ROOT>/flow.py\",1,1],\"reason\":null,\"status\":\"matched\"},\"id\":\"treeloom:function:flow.py:1:0:2\",\"kind\":\"function\",\"name\":\"helper\",\"owner\":null,\"qualified_path\":\"flow.py:helper\",\"span\":{\"coordinate\":\"one-based-line/zero-based-utf8-byte-column\",\"end_byte\":39,\"end_column\":20,\"end_line\":2,\"path\":\"flow.py\",\"precise\":true,\"start_byte\":0,\"start_column\":0,\"start_line\":1}},\"subject\":{\"binding\":{\"candidates\":[],\"node_key\":null,\"reason\":\"no canonical declaration kind\",\"status\":\"unresolved\"},\"id\":\"treeloom:call:flow.py:20:15:22\",\"kind\":\"call\",\"name\":\"helper\",\"owner\":\"treeloom:function:flow.py:19:4:19\",\"qualified_path\":\"flow.py:helper\",\"span\":{\"coordinate\":\"one-based-line/zero-based-utf8-byte-column\",\"end_byte\":275,\"end_column\":24,\"end_line\":20,\"path\":\"flow.py\",\"precise\":true,\"start_byte\":266,\"start_column\":15,\"start_line\":20}}},\"granularity\":\"call-site\",\"producer\":\"treeloom\",\"producer_version\":\"0.9.0\",\"raw_ref\":\"edge:f382cb67c8d616bfaac22b49\",\"relation\":\"CALL_CANDIDATE\"}",
+        "producer": "treeloom",
+        "producer_version": "0.9.0",
+        "relation": "CALL_CANDIDATE",
+        "revision": "test-revision-273c1655d7a7daed"
+      }
+    ],
+    [
+      [
+        "ReflexEvidence",
+        "treeloom:control_flow:1abde77236e8d1a9935380938f409756"
+      ],
+      [
+        "ReflexEvidence"
+      ],
+      {
+        "granularity": "statement",
+        "id": "treeloom:control_flow:1abde77236e8d1a9935380938f409756",
+        "kind": "analyzer-claim",
+        "payload": "{\"artifact\":\"treeloom:181f72d9f3348cda1ba97ece61edf3ab\",\"attributes\":{},\"call_site_span\":null,\"claim_id\":\"treeloom:control_flow:0b2a784cd31d7174ad8b4848\",\"detail\":\"flows_to\",\"diagnostics\":{\"incomplete_edges\":0,\"interprocedural_edges_skipped\":8,\"missing_positions\":0,\"raw_edge_count\":71,\"raw_node_count\":31,\"unprojected_edge_kinds\":{}},\"endpoints\":{\"object\":{\"binding\":{\"candidates\":[],\"node_key\":null,\"reason\":\"no canonical declaration kind\",\"status\":\"unresolved\"},\"id\":\"treeloom:return:flow.py:22:4:23\",\"kind\":\"return\",\"name\":\"return\",\"owner\":\"treeloom:function:flow.py:18:0:18\",\"qualified_path\":\"flow.py:return\",\"span\":{\"coordinate\":\"one-based-line/zero-based-utf8-byte-column\",\"end_byte\":294,\"end_column\":17,\"end_line\":22,\"path\":\"flow.py\",\"precise\":true,\"start_byte\":281,\"start_column\":4,\"start_line\":22}},\"subject\":{\"binding\":{\"candidates\":[],\"node_key\":[\"Function\",\"same\",\"<FIXTURE_ROOT>/flow.py\",19,5],\"reason\":null,\"status\":\"matched\"},\"id\":\"treeloom:function:flow.py:19:4:19\",\"kind\":\"function\",\"name\":\"same\",\"owner\":\"treeloom:function:flow.py:18:0:18\",\"qualified_path\":\"flow.py:same\",\"span\":{\"coordinate\":\"one-based-line/zero-based-utf8-byte-column\",\"end_byte\":275,\"end_column\":24,\"end_line\":20,\"path\":\"flow.py\",\"precise\":true,\"start_byte\":239,\"start_column\":4,\"start_line\":19}}},\"granularity\":\"statement\",\"producer\":\"treeloom\",\"producer_version\":\"0.9.0\",\"raw_ref\":\"edge:28e81408220acd27e7663c19\",\"relation\":\"CONTROL_FLOW\"}",
+        "producer": "treeloom",
+        "producer_version": "0.9.0",
+        "relation": "CONTROL_FLOW",
+        "revision": "test-revision-273c1655d7a7daed"
+      }
+    ],
+    [
+      [
+        "ReflexEvidence",
+        "treeloom:control_flow:321b78963d7e7a9d951e16b737c3bcf3"
+      ],
+      [
+        "ReflexEvidence"
+      ],
+      {
+        "granularity": "statement",
+        "id": "treeloom:control_flow:321b78963d7e7a9d951e16b737c3bcf3",
+        "kind": "analyzer-claim",
+        "payload": "{\"artifact\":\"treeloom:181f72d9f3348cda1ba97ece61edf3ab\",\"attributes\":{},\"call_site_span\":null,\"claim_id\":\"treeloom:control_flow:6247ea0b19a88d5370eb0f61\",\"detail\":\"flows_to\",\"diagnostics\":{\"incomplete_edges\":0,\"interprocedural_edges_skipped\":8,\"missing_positions\":0,\"raw_edge_count\":71,\"raw_node_count\":31,\"unprojected_edge_kinds\":{}},\"endpoints\":{\"object\":{\"binding\":{\"candidates\":[],\"node_key\":null,\"reason\":\"no canonical declaration kind\",\"status\":\"unresolved\"},\"id\":\"treeloom:return:flow.py:29:4:30\",\"kind\":\"return\",\"name\":\"return\",\"owner\":\"treeloom:function:flow.py:25:0:25\",\"qualified_path\":\"flow.py:return\",\"span\":{\"coordinate\":\"one-based-line/zero-based-utf8-byte-column\",\"end_byte\":377,\"end_column\":17,\"end_line\":29,\"path\":\"flow.py\",\"precise\":true,\"start_byte\":364,\"start_column\":4,\"start_line\":29}},\"subject\":{\"binding\":{\"candidates\":[],\"node_key\":[\"Function\",\"same\",\"<FIXTURE_ROOT>/flow.py\",26,7],\"reason\":null,\"status\":\"matched\"},\"id\":\"treeloom:function:flow.py:26:4:26\",\"kind\":\"function\",\"name\":\"same\",\"owner\":\"treeloom:function:flow.py:25:0:25\",\"qualified_path\":\"flow.py:same\",\"span\":{\"coordinate\":\"one-based-line/zero-based-utf8-byte-column\",\"end_byte\":358,\"end_column\":24,\"end_line\":27,\"path\":\"flow.py\",\"precise\":true,\"start_byte\":322,\"start_column\":4,\"start_line\":26}}},\"granularity\":\"statement\",\"producer\":\"treeloom\",\"producer_version\":\"0.9.0\",\"raw_ref\":\"edge:3afe19006edf99fcd224edb7\",\"relation\":\"CONTROL_FLOW\"}",
+        "producer": "treeloom",
+        "producer_version": "0.9.0",
+        "relation": "CONTROL_FLOW",
+        "revision": "test-revision-273c1655d7a7daed"
+      }
+    ],
+    [
+      [
+        "ReflexEvidence",
+        "treeloom:control_flow:5739d27188741a3d9d8951d643d9e96b"
+      ],
+      [
+        "ReflexEvidence"
+      ],
+      {
+        "granularity": "statement",
+        "id": "treeloom:control_flow:5739d27188741a3d9d8951d643d9e96b",
+        "kind": "analyzer-claim",
+        "payload": "{\"artifact\":\"treeloom:181f72d9f3348cda1ba97ece61edf3ab\",\"attributes\":{},\"call_site_span\":null,\"claim_id\":\"treeloom:control_flow:acf3ee3dde98fc3cdb9aece2\",\"detail\":\"flows_to\",\"diagnostics\":{\"incomplete_edges\":0,\"interprocedural_edges_skipped\":8,\"missing_positions\":0,\"raw_edge_count\":71,\"raw_node_count\":31,\"unprojected_edge_kinds\":{}},\"endpoints\":{\"object\":{\"binding\":{\"candidates\":[],\"node_key\":null,\"reason\":\"no canonical declaration kind\",\"status\":\"unresolved\"},\"id\":\"treeloom:literal:flow.py:27:22:28\",\"kind\":\"literal\",\"name\":\"3\",\"owner\":\"treeloom:function:flow.py:26:4:26\",\"qualified_path\":\"flow.py:3\",\"span\":{\"coordinate\":\"one-based-line/zero-based-utf8-byte-column\",\"end_byte\":357,\"end_column\":23,\"end_line\":27,\"path\":\"flow.py\",\"precise\":true,\"start_byte\":356,\"start_column\":22,\"start_line\":27}},\"subject\":{\"binding\":{\"candidates\":[],\"node_key\":null,\"reason\":\"no canonical declaration kind\",\"status\":\"unresolved\"},\"id\":\"treeloom:call:flow.py:27:15:29\",\"kind\":\"call\",\"name\":\"helper\",\"owner\":\"treeloom:function:flow.py:26:4:26\",\"qualified_path\":\"flow.py:helper\",\"span\":{\"coordinate\":\"one-based-line/zero-based-utf8-byte-column\",\"end_byte\":358,\"end_column\":24,\"end_line\":27,\"path\":\"flow.py\",\"precise\":true,\"start_byte\":349,\"start_column\":15,\"start_line\":27}}},\"granularity\":\"statement\",\"producer\":\"treeloom\",\"producer_version\":\"0.9.0\",\"raw_ref\":\"edge:aad3886670294ea7f093e127\",\"relation\":\"CONTROL_FLOW\"}",
+        "producer": "treeloom",
+        "producer_version": "0.9.0",
+        "relation": "CONTROL_FLOW",
+        "revision": "test-revision-273c1655d7a7daed"
+      }
+    ],
+    [
+      [
+        "ReflexEvidence",
+        "treeloom:control_flow:5f8bc56d6abe731845e04721f7b3f232"
+      ],
+      [
+        "ReflexEvidence"
+      ],
+      {
+        "granularity": "statement",
+        "id": "treeloom:control_flow:5f8bc56d6abe731845e04721f7b3f232",
+        "kind": "analyzer-claim",
+        "payload": "{\"artifact\":\"treeloom:181f72d9f3348cda1ba97ece61edf3ab\",\"attributes\":{},\"call_site_span\":null,\"claim_id\":\"treeloom:control_flow:e3779286776c90a042aad245\",\"detail\":\"flows_to\",\"diagnostics\":{\"incomplete_edges\":0,\"interprocedural_edges_skipped\":8,\"missing_positions\":0,\"raw_edge_count\":71,\"raw_node_count\":31,\"unprojected_edge_kinds\":{}},\"endpoints\":{\"object\":{\"binding\":{\"candidates\":[],\"node_key\":null,\"reason\":\"no canonical declaration kind\",\"status\":\"unresolved\"},\"id\":\"treeloom:literal:flow.py:7:22:10\",\"kind\":\"literal\",\"name\":\"1\",\"owner\":\"treeloom:function:flow.py:6:4:8\",\"qualified_path\":\"flow.py:1\",\"span\":{\"coordinate\":\"one-based-line/zero-based-utf8-byte-column\",\"end_byte\":105,\"end_column\":23,\"end_line\":7,\"path\":\"flow.py\",\"precise\":true,\"start_byte\":104,\"start_column\":22,\"start_line\":7}},\"subject\":{\"binding\":{\"candidates\":[],\"node_key\":null,\"reason\":\"no canonical declaration kind\",\"status\":\"unresolved\"},\"id\":\"treeloom:call:flow.py:7:15:11\",\"kind\":\"call\",\"name\":\"helper\",\"owner\":\"treeloom:function:flow.py:6:4:8\",\"qualified_path\":\"flow.py:helper\",\"span\":{\"coordinate\":\"one-based-line/zero-based-utf8-byte-column\",\"end_byte\":106,\"end_column\":24,\"end_line\":7,\"path\":\"flow.py\",\"precise\":true,\"start_byte\":97,\"start_column\":15,\"start_line\":7}}},\"granularity\":\"statement\",\"producer\":\"treeloom\",\"producer_version\":\"0.9.0\",\"raw_ref\":\"edge:fb88f0980c22e7585ef62dbe\",\"relation\":\"CONTROL_FLOW\"}",
+        "producer": "treeloom",
+        "producer_version": "0.9.0",
+        "relation": "CONTROL_FLOW",
+        "revision": "test-revision-273c1655d7a7daed"
+      }
+    ],
+    [
+      [
+        "ReflexEvidence",
+        "treeloom:control_flow:9bdffae871d38399a1d27809db80c272"
+      ],
+      [
+        "ReflexEvidence"
+      ],
+      {
+        "granularity": "statement",
+        "id": "treeloom:control_flow:9bdffae871d38399a1d27809db80c272",
+        "kind": "analyzer-claim",
+        "payload": "{\"artifact\":\"treeloom:181f72d9f3348cda1ba97ece61edf3ab\",\"attributes\":{},\"call_site_span\":null,\"claim_id\":\"treeloom:control_flow:d0d4cd8d25c1ff2478439b79\",\"detail\":\"flows_to\",\"diagnostics\":{\"incomplete_edges\":0,\"interprocedural_edges_skipped\":8,\"missing_positions\":0,\"raw_edge_count\":71,\"raw_node_count\":31,\"unprojected_edge_kinds\":{}},\"endpoints\":{\"object\":{\"binding\":{\"candidates\":[],\"node_key\":null,\"reason\":\"no canonical declaration kind\",\"status\":\"unresolved\"},\"id\":\"treeloom:literal:flow.py:20:22:21\",\"kind\":\"literal\",\"name\":\"2\",\"owner\":\"treeloom:function:flow.py:19:4:19\",\"qualified_path\":\"flow.py:2\",\"span\":{\"coordinate\":\"one-based-line/zero-based-utf8-byte-column\",\"end_byte\":274,\"end_column\":23,\"end_line\":20,\"path\":\"flow.py\",\"precise\":true,\"start_byte\":273,\"start_column\":22,\"start_line\":20}},\"subject\":{\"binding\":{\"candidates\":[],\"node_key\":null,\"reason\":\"no canonical declaration kind\",\"status\":\"unresolved\"},\"id\":\"treeloom:call:flow.py:20:15:22\",\"kind\":\"call\",\"name\":\"helper\",\"owner\":\"treeloom:function:flow.py:19:4:19\",\"qualified_path\":\"flow.py:helper\",\"span\":{\"coordinate\":\"one-based-line/zero-based-utf8-byte-column\",\"end_byte\":275,\"end_column\":24,\"end_line\":20,\"path\":\"flow.py\",\"precise\":true,\"start_byte\":266,\"start_column\":15,\"start_line\":20}}},\"granularity\":\"statement\",\"producer\":\"treeloom\",\"producer_version\":\"0.9.0\",\"raw_ref\":\"edge:dd7db9aca6b57a476767daf4\",\"relation\":\"CONTROL_FLOW\"}",
+        "producer": "treeloom",
+        "producer_version": "0.9.0",
+        "relation": "CONTROL_FLOW",
+        "revision": "test-revision-273c1655d7a7daed"
+      }
+    ],
+    [
+      [
+        "ReflexEvidence",
+        "treeloom:control_flow:9d580b5a97999cedfc5faa92f40777cb"
+      ],
+      [
+        "ReflexEvidence"
+      ],
+      {
+        "granularity": "statement",
+        "id": "treeloom:control_flow:9d580b5a97999cedfc5faa92f40777cb",
+        "kind": "analyzer-claim",
+        "payload": "{\"artifact\":\"treeloom:181f72d9f3348cda1ba97ece61edf3ab\",\"attributes\":{},\"call_site_span\":null,\"claim_id\":\"treeloom:control_flow:09eaf253e0cad7196dfd215e\",\"detail\":\"flows_to\",\"diagnostics\":{\"incomplete_edges\":0,\"interprocedural_edges_skipped\":8,\"missing_positions\":0,\"raw_edge_count\":71,\"raw_node_count\":31,\"unprojected_edge_kinds\":{}},\"endpoints\":{\"object\":{\"binding\":{\"candidates\":[],\"node_key\":null,\"reason\":\"no canonical declaration kind\",\"status\":\"unresolved\"},\"id\":\"treeloom:return:flow.py:15:4:17\",\"kind\":\"return\",\"name\":\"return\",\"owner\":\"treeloom:function:flow.py:5:0:6\",\"qualified_path\":\"flow.py:return\",\"span\":{\"coordinate\":\"one-based-line/zero-based-utf8-byte-column\",\"end_byte\":211,\"end_column\":14,\"end_line\":15,\"path\":\"flow.py\",\"precise\":true,\"start_byte\":201,\"start_column\":4,\"start_line\":15}},\"subject\":{\"binding\":{\"candidates\":[],\"node_key\":null,\"reason\":\"no canonical declaration kind\",\"status\":\"unresolved\"},\"id\":\"treeloom:branch:flow.py:9:4:12\",\"kind\":\"branch\",\"name\":\"if\",\"owner\":\"treeloom:function:flow.py:5:0:6\",\"qualified_path\":\"flow.py:if\",\"span\":{\"coordinate\":\"one-based-line/zero-based-utf8-byte-column\",\"end_byte\":196,\"end_column\":15,\"end_line\":14,\"path\":\"flow.py\",\"precise\":true,\"start_byte\":112,\"start_column\":4,\"start_line\":9}}},\"granularity\":\"statement\",\"producer\":\"treeloom\",\"producer_version\":\"0.9.0\",\"raw_ref\":\"edge:4f085b4f5cc722ca4cba0035\",\"relation\":\"CONTROL_FLOW\"}",
+        "producer": "treeloom",
+        "producer_version": "0.9.0",
+        "relation": "CONTROL_FLOW",
+        "revision": "test-revision-273c1655d7a7daed"
+      }
+    ],
+    [
+      [
+        "ReflexEvidence",
+        "treeloom:control_flow:9e7eda2a0f5da16a1593990f9fe3271c"
+      ],
+      [
+        "ReflexEvidence"
+      ],
+      {
+        "granularity": "statement",
+        "id": "treeloom:control_flow:9e7eda2a0f5da16a1593990f9fe3271c",
+        "kind": "analyzer-claim",
+        "payload": "{\"artifact\":\"treeloom:181f72d9f3348cda1ba97ece61edf3ab\",\"attributes\":{},\"call_site_span\":null,\"claim_id\":\"treeloom:control_flow:8b7e5f65ff404a3e86bc39e7\",\"detail\":\"flows_to\",\"diagnostics\":{\"incomplete_edges\":0,\"interprocedural_edges_skipped\":8,\"missing_positions\":0,\"raw_edge_count\":71,\"raw_node_count\":31,\"unprojected_edge_kinds\":{}},\"endpoints\":{\"object\":{\"binding\":{\"candidates\":[],\"node_key\":null,\"reason\":\"no canonical declaration kind\",\"status\":\"unresolved\"},\"id\":\"treeloom:branch:flow.py:9:4:12\",\"kind\":\"branch\",\"name\":\"if\",\"owner\":\"treeloom:function:flow.py:5:0:6\",\"qualified_path\":\"flow.py:if\",\"span\":{\"coordinate\":\"one-based-line/zero-based-utf8-byte-column\",\"end_byte\":196,\"end_column\":15,\"end_line\":14,\"path\":\"flow.py\",\"precise\":true,\"start_byte\":112,\"start_column\":4,\"start_line\":9}},\"subject\":{\"binding\":{\"candidates\":[],\"node_key\":[\"Function\",\"nested_name\",\"<FIXTURE_ROOT>/flow.py\",6,3],\"reason\":null,\"status\":\"matched\"},\"id\":\"treeloom:function:flow.py:6:4:8\",\"kind\":\"function\",\"name\":\"nested_name\",\"owner\":\"treeloom:function:flow.py:5:0:6\",\"qualified_path\":\"flow.py:nested_name\",\"span\":{\"coordinate\":\"one-based-line/zero-based-utf8-byte-column\",\"end_byte\":106,\"end_column\":24,\"end_line\":7,\"path\":\"flow.py\",\"precise\":true,\"start_byte\":63,\"start_column\":4,\"start_line\":6}}},\"granularity\":\"statement\",\"producer\":\"treeloom\",\"producer_version\":\"0.9.0\",\"raw_ref\":\"edge:470cd92d83ddc8a8448d69d1\",\"relation\":\"CONTROL_FLOW\"}",
+        "producer": "treeloom",
+        "producer_version": "0.9.0",
+        "relation": "CONTROL_FLOW",
+        "revision": "test-revision-273c1655d7a7daed"
+      }
+    ],
+    [
+      [
+        "ReflexEvidence",
+        "treeloom:control_flow:bd19159eeeec29920945eee50103a093"
+      ],
+      [
+        "ReflexEvidence"
+      ],
+      {
+        "granularity": "statement",
+        "id": "treeloom:control_flow:bd19159eeeec29920945eee50103a093",
+        "kind": "analyzer-claim",
+        "payload": "{\"artifact\":\"treeloom:181f72d9f3348cda1ba97ece61edf3ab\",\"attributes\":{},\"call_site_span\":null,\"claim_id\":\"treeloom:control_flow:9378f8503b359de4ccc7d1fb\",\"detail\":\"flows_to\",\"diagnostics\":{\"incomplete_edges\":0,\"interprocedural_edges_skipped\":8,\"missing_positions\":0,\"raw_edge_count\":71,\"raw_node_count\":31,\"unprojected_edge_kinds\":{}},\"endpoints\":{\"object\":{\"binding\":{\"candidates\":[],\"node_key\":[\"Function\",\"nested_name\",\"<FIXTURE_ROOT>/flow.py\",6,3],\"reason\":null,\"status\":\"matched\"},\"id\":\"treeloom:function:flow.py:6:4:8\",\"kind\":\"function\",\"name\":\"nested_name\",\"owner\":\"treeloom:function:flow.py:5:0:6\",\"qualified_path\":\"flow.py:nested_name\",\"span\":{\"coordinate\":\"one-based-line/zero-based-utf8-byte-column\",\"end_byte\":106,\"end_column\":24,\"end_line\":7,\"path\":\"flow.py\",\"precise\":true,\"start_byte\":63,\"start_column\":4,\"start_line\":6}},\"subject\":{\"binding\":{\"candidates\":[],\"node_key\":null,\"reason\":\"no canonical declaration kind\",\"status\":\"unresolved\"},\"id\":\"treeloom:parameter:flow.py:5:10:7\",\"kind\":\"parameter\",\"name\":\"flag\",\"owner\":\"treeloom:function:flow.py:5:0:6\",\"qualified_path\":\"flow.py:flag\",\"span\":{\"coordinate\":\"one-based-line/zero-based-utf8-byte-column\",\"end_byte\":56,\"end_column\":14,\"end_line\":5,\"path\":\"flow.py\",\"precise\":true,\"start_byte\":52,\"start_column\":10,\"start_line\":5}}},\"granularity\":\"statement\",\"producer\":\"treeloom\",\"producer_version\":\"0.9.0\",\"raw_ref\":\"edge:ff996ada9c8342f4988a1026\",\"relation\":\"CONTROL_FLOW\"}",
+        "producer": "treeloom",
+        "producer_version": "0.9.0",
+        "relation": "CONTROL_FLOW",
+        "revision": "test-revision-273c1655d7a7daed"
+      }
+    ],
+    [
+      [
+        "ReflexEvidence",
+        "treeloom:control_flow:c66e2d8e935808709ef5e2f60acdb9c0"
+      ],
+      [
+        "ReflexEvidence"
+      ],
+      {
+        "granularity": "statement",
+        "id": "treeloom:control_flow:c66e2d8e935808709ef5e2f60acdb9c0",
+        "kind": "analyzer-claim",
+        "payload": "{\"artifact\":\"treeloom:181f72d9f3348cda1ba97ece61edf3ab\",\"attributes\":{},\"call_site_span\":null,\"claim_id\":\"treeloom:control_flow:d60521264f8b940ce4a810bb\",\"detail\":\"flows_to\",\"diagnostics\":{\"incomplete_edges\":0,\"interprocedural_edges_skipped\":8,\"missing_positions\":0,\"raw_edge_count\":71,\"raw_node_count\":31,\"unprojected_edge_kinds\":{}},\"endpoints\":{\"object\":{\"binding\":{\"candidates\":[],\"node_key\":null,\"reason\":\"no canonical declaration kind\",\"status\":\"unresolved\"},\"id\":\"treeloom:return:flow.py:2:4:4\",\"kind\":\"return\",\"name\":\"return\",\"owner\":\"treeloom:function:flow.py:1:0:2\",\"qualified_path\":\"flow.py:return\",\"span\":{\"coordinate\":\"one-based-line/zero-based-utf8-byte-column\",\"end_byte\":39,\"end_column\":20,\"end_line\":2,\"path\":\"flow.py\",\"precise\":true,\"start_byte\":23,\"start_column\":4,\"start_line\":2}},\"subject\":{\"binding\":{\"candidates\":[],\"node_key\":null,\"reason\":\"no canonical declaration kind\",\"status\":\"unresolved\"},\"id\":\"treeloom:parameter:flow.py:1:11:3\",\"kind\":\"parameter\",\"name\":\"value\",\"owner\":\"treeloom:function:flow.py:1:0:2\",\"qualified_path\":\"flow.py:value\",\"span\":{\"coordinate\":\"one-based-line/zero-based-utf8-byte-column\",\"end_byte\":16,\"end_column\":16,\"end_line\":1,\"path\":\"flow.py\",\"precise\":true,\"start_byte\":11,\"start_column\":11,\"start_line\":1}}},\"granularity\":\"statement\",\"producer\":\"treeloom\",\"producer_version\":\"0.9.0\",\"raw_ref\":\"edge:bd4bf422b0d2d75ee50a6b7e\",\"relation\":\"CONTROL_FLOW\"}",
+        "producer": "treeloom",
+        "producer_version": "0.9.0",
+        "relation": "CONTROL_FLOW",
+        "revision": "test-revision-273c1655d7a7daed"
+      }
+    ],
+    [
+      [
+        "ReflexEvidence",
+        "treeloom:control_flow:f2e9fe5b18db3792004775275c60ab90"
+      ],
+      [
+        "ReflexEvidence"
+      ],
+      {
+        "granularity": "statement",
+        "id": "treeloom:control_flow:f2e9fe5b18db3792004775275c60ab90",
+        "kind": "analyzer-claim",
+        "payload": "{\"artifact\":\"treeloom:181f72d9f3348cda1ba97ece61edf3ab\",\"attributes\":{},\"call_site_span\":null,\"claim_id\":\"treeloom:control_flow:dffb206e50b8b1763c02c303\",\"detail\":\"branches_to\",\"diagnostics\":{\"incomplete_edges\":0,\"interprocedural_edges_skipped\":8,\"missing_positions\":0,\"raw_edge_count\":71,\"raw_node_count\":31,\"unprojected_edge_kinds\":{}},\"endpoints\":{\"object\":{\"binding\":{\"candidates\":[],\"node_key\":null,\"reason\":\"no canonical declaration kind\",\"status\":\"unresolved\"},\"id\":\"treeloom:variable:flow.py:10:8:13\",\"kind\":\"variable\",\"name\":\"xé\",\"owner\":\"treeloom:function:flow.py:5:0:6\",\"qualified_path\":\"flow.py:xé\",\"span\":{\"coordinate\":\"one-based-line/zero-based-utf8-byte-column\",\"end_byte\":132,\"end_column\":11,\"end_line\":10,\"path\":\"flow.py\",\"precise\":true,\"start_byte\":129,\"start_column\":8,\"start_line\":10}},\"subject\":{\"binding\":{\"candidates\":[],\"node_key\":null,\"reason\":\"no canonical declaration kind\",\"status\":\"unresolved\"},\"id\":\"treeloom:branch:flow.py:9:4:12\",\"kind\":\"branch\",\"name\":\"if\",\"owner\":\"treeloom:function:flow.py:5:0:6\",\"qualified_path\":\"flow.py:if\",\"span\":{\"coordinate\":\"one-based-line/zero-based-utf8-byte-column\",\"end_byte\":196,\"end_column\":15,\"end_line\":14,\"path\":\"flow.py\",\"precise\":true,\"start_byte\":112,\"start_column\":4,\"start_line\":9}}},\"granularity\":\"statement\",\"producer\":\"treeloom\",\"producer_version\":\"0.9.0\",\"raw_ref\":\"edge:e086e64e3dd455164f210cec\",\"relation\":\"CONTROL_FLOW\"}",
+        "producer": "treeloom",
+        "producer_version": "0.9.0",
+        "relation": "CONTROL_FLOW",
+        "revision": "test-revision-273c1655d7a7daed"
+      }
+    ],
+    [
+      [
+        "ReflexEvidence",
+        "treeloom:def_use:00f65f7a2cae8b87b4ab2922487cac36"
+      ],
+      [
+        "ReflexEvidence"
+      ],
+      {
+        "granularity": "statement",
+        "id": "treeloom:def_use:00f65f7a2cae8b87b4ab2922487cac36",
+        "kind": "analyzer-claim",
+        "payload": "{\"artifact\":\"treeloom:181f72d9f3348cda1ba97ece61edf3ab\",\"attributes\":{},\"call_site_span\":null,\"claim_id\":\"treeloom:def_use:c5ec26542f103b30a383abf1\",\"detail\":\"data_flows_to\",\"diagnostics\":{\"incomplete_edges\":0,\"interprocedural_edges_skipped\":8,\"missing_positions\":0,\"raw_edge_count\":71,\"raw_node_count\":31,\"unprojected_edge_kinds\":{}},\"endpoints\":{\"object\":{\"binding\":{\"candidates\":[],\"node_key\":null,\"reason\":\"no canonical declaration kind\",\"status\":\"unresolved\"},\"id\":\"treeloom:return:flow.py:20:8:20\",\"kind\":\"return\",\"name\":\"return\",\"owner\":\"treeloom:function:flow.py:19:4:19\",\"qualified_path\":\"flow.py:return\",\"span\":{\"coordinate\":\"one-based-line/zero-based-utf8-byte-column\",\"end_byte\":275,\"end_column\":24,\"end_line\":20,\"path\":\"flow.py\",\"precise\":true,\"start_byte\":259,\"start_column\":8,\"start_line\":20}},\"subject\":{\"binding\":{\"candidates\":[],\"node_key\":null,\"reason\":\"no canonical declaration kind\",\"status\":\"unresolved\"},\"id\":\"treeloom:call:flow.py:20:15:22\",\"kind\":\"call\",\"name\":\"helper\",\"owner\":\"treeloom:function:flow.py:19:4:19\",\"qualified_path\":\"flow.py:helper\",\"span\":{\"coordinate\":\"one-based-line/zero-based-utf8-byte-column\",\"end_byte\":275,\"end_column\":24,\"end_line\":20,\"path\":\"flow.py\",\"precise\":true,\"start_byte\":266,\"start_column\":15,\"start_line\":20}}},\"granularity\":\"statement\",\"producer\":\"treeloom\",\"producer_version\":\"0.9.0\",\"raw_ref\":\"edge:47647ec292832c3f711309aa\",\"relation\":\"DEF_USE\"}",
+        "producer": "treeloom",
+        "producer_version": "0.9.0",
+        "relation": "DEF_USE",
+        "revision": "test-revision-273c1655d7a7daed"
+      }
+    ],
+    [
+      [
+        "ReflexEvidence",
+        "treeloom:def_use:03d2c85098dda77b585f01aa4fd8f22f"
+      ],
+      [
+        "ReflexEvidence"
+      ],
+      {
+        "granularity": "statement",
+        "id": "treeloom:def_use:03d2c85098dda77b585f01aa4fd8f22f",
+        "kind": "analyzer-claim",
+        "payload": "{\"artifact\":\"treeloom:181f72d9f3348cda1ba97ece61edf3ab\",\"attributes\":{},\"call_site_span\":null,\"claim_id\":\"treeloom:def_use:ec07347bf09e60f4b5934959\",\"detail\":\"defined_by\",\"diagnostics\":{\"incomplete_edges\":0,\"interprocedural_edges_skipped\":8,\"missing_positions\":0,\"raw_edge_count\":71,\"raw_node_count\":31,\"unprojected_edge_kinds\":{}},\"endpoints\":{\"object\":{\"binding\":{\"candidates\":[],\"node_key\":null,\"reason\":\"no canonical declaration kind\",\"status\":\"unresolved\"},\"id\":\"treeloom:literal:flow.py:14:14:16\",\"kind\":\"literal\",\"name\":\"0\",\"owner\":\"treeloom:function:flow.py:5:0:6\",\"qualified_path\":\"flow.py:0\",\"span\":{\"coordinate\":\"one-based-line/zero-based-utf8-byte-column\",\"end_byte\":196,\"end_column\":15,\"end_line\":14,\"path\":\"flow.py\",\"precise\":true,\"start_byte\":195,\"start_column\":14,\"start_line\":14}},\"subject\":{\"binding\":{\"candidates\":[],\"node_key\":null,\"reason\":\"no canonical declaration kind\",\"status\":\"unresolved\"},\"id\":\"treeloom:variable:flow.py:14:8:15\",\"kind\":\"variable\",\"name\":\"xé\",\"owner\":\"treeloom:function:flow.py:5:0:6\",\"qualified_path\":\"flow.py:xé\",\"span\":{\"coordinate\":\"one-based-line/zero-based-utf8-byte-column\",\"end_byte\":192,\"end_column\":11,\"end_line\":14,\"path\":\"flow.py\",\"precise\":true,\"start_byte\":189,\"start_column\":8,\"start_line\":14}}},\"granularity\":\"statement\",\"producer\":\"treeloom\",\"producer_version\":\"0.9.0\",\"raw_ref\":\"edge:44300e23e61f948ee680d7ae\",\"relation\":\"DEF_USE\"}",
+        "producer": "treeloom",
+        "producer_version": "0.9.0",
+        "relation": "DEF_USE",
+        "revision": "test-revision-273c1655d7a7daed"
+      }
+    ],
+    [
+      [
+        "ReflexEvidence",
+        "treeloom:def_use:0403c51321b4ffbb5defe2c4347945c6"
+      ],
+      [
+        "ReflexEvidence"
+      ],
+      {
+        "granularity": "statement",
+        "id": "treeloom:def_use:0403c51321b4ffbb5defe2c4347945c6",
+        "kind": "analyzer-claim",
+        "payload": "{\"artifact\":\"treeloom:181f72d9f3348cda1ba97ece61edf3ab\",\"attributes\":{},\"call_site_span\":null,\"claim_id\":\"treeloom:def_use:a06bf5db146f2220a135862b\",\"detail\":\"data_flows_to\",\"diagnostics\":{\"incomplete_edges\":0,\"interprocedural_edges_skipped\":8,\"missing_positions\":0,\"raw_edge_count\":71,\"raw_node_count\":31,\"unprojected_edge_kinds\":{}},\"endpoints\":{\"object\":{\"binding\":{\"candidates\":[],\"node_key\":null,\"reason\":\"no canonical declaration kind\",\"status\":\"unresolved\"},\"id\":\"treeloom:variable:flow.py:10:8:13\",\"kind\":\"variable\",\"name\":\"xé\",\"owner\":\"treeloom:function:flow.py:5:0:6\",\"qualified_path\":\"flow.py:xé\",\"span\":{\"coordinate\":\"one-based-line/zero-based-utf8-byte-column\",\"end_byte\":132,\"end_column\":11,\"end_line\":10,\"path\":\"flow.py\",\"precise\":true,\"start_byte\":129,\"start_column\":8,\"start_line\":10}},\"subject\":{\"binding\":{\"candidates\":[],\"node_key\":null,\"reason\":\"no canonical declaration kind\",\"status\":\"unresolved\"},\"id\":\"treeloom:call:flow.py:10:14:14\",\"kind\":\"call\",\"name\":\"helper\",\"owner\":\"treeloom:function:flow.py:5:0:6\",\"qualified_path\":\"flow.py:helper\",\"span\":{\"coordinate\":\"one-based-line/zero-based-utf8-byte-column\",\"end_byte\":170,\"end_column\":9,\"end_line\":12,\"path\":\"flow.py\",\"precise\":true,\"start_byte\":135,\"start_column\":14,\"start_line\":10}}},\"granularity\":\"statement\",\"producer\":\"treeloom\",\"producer_version\":\"0.9.0\",\"raw_ref\":\"edge:4332702deb38a17e71efd024\",\"relation\":\"DEF_USE\"}",
+        "producer": "treeloom",
+        "producer_version": "0.9.0",
+        "relation": "DEF_USE",
+        "revision": "test-revision-273c1655d7a7daed"
+      }
+    ],
+    [
+      [
+        "ReflexEvidence",
+        "treeloom:def_use:0faf6311ab6597e11b52bec4b7442991"
+      ],
+      [
+        "ReflexEvidence"
+      ],
+      {
+        "granularity": "statement",
+        "id": "treeloom:def_use:0faf6311ab6597e11b52bec4b7442991",
+        "kind": "analyzer-claim",
+        "payload": "{\"artifact\":\"treeloom:181f72d9f3348cda1ba97ece61edf3ab\",\"attributes\":{},\"call_site_span\":null,\"claim_id\":\"treeloom:def_use:866062d18409c80b12db2ad9\",\"detail\":\"data_flows_to\",\"diagnostics\":{\"incomplete_edges\":0,\"interprocedural_edges_skipped\":8,\"missing_positions\":0,\"raw_edge_count\":71,\"raw_node_count\":31,\"unprojected_edge_kinds\":{}},\"endpoints\":{\"object\":{\"binding\":{\"candidates\":[],\"node_key\":null,\"reason\":\"no canonical declaration kind\",\"status\":\"unresolved\"},\"id\":\"treeloom:call:flow.py:20:15:22\",\"kind\":\"call\",\"name\":\"helper\",\"owner\":\"treeloom:function:flow.py:19:4:19\",\"qualified_path\":\"flow.py:helper\",\"span\":{\"coordinate\":\"one-based-line/zero-based-utf8-byte-column\",\"end_byte\":275,\"end_column\":24,\"end_line\":20,\"path\":\"flow.py\",\"precise\":true,\"start_byte\":266,\"start_column\":15,\"start_line\":20}},\"subject\":{\"binding\":{\"candidates\":[],\"node_key\":null,\"reason\":\"no canonical declaration kind\",\"status\":\"unresolved\"},\"id\":\"treeloom:literal:flow.py:20:22:21\",\"kind\":\"literal\",\"name\":\"2\",\"owner\":\"treeloom:function:flow.py:19:4:19\",\"qualified_path\":\"flow.py:2\",\"span\":{\"coordinate\":\"one-based-line/zero-based-utf8-byte-column\",\"end_byte\":274,\"end_column\":23,\"end_line\":20,\"path\":\"flow.py\",\"precise\":true,\"start_byte\":273,\"start_column\":22,\"start_line\":20}}},\"granularity\":\"statement\",\"producer\":\"treeloom\",\"producer_version\":\"0.9.0\",\"raw_ref\":\"edge:95b3322883f4251b93db6e16\",\"relation\":\"DEF_USE\"}",
+        "producer": "treeloom",
+        "producer_version": "0.9.0",
+        "relation": "DEF_USE",
+        "revision": "test-revision-273c1655d7a7daed"
+      }
+    ],
+    [
+      [
+        "ReflexEvidence",
+        "treeloom:def_use:18fed7c40596614f8c0bd98624818978"
+      ],
+      [
+        "ReflexEvidence"
+      ],
+      {
+        "granularity": "statement",
+        "id": "treeloom:def_use:18fed7c40596614f8c0bd98624818978",
+        "kind": "analyzer-claim",
+        "payload": "{\"artifact\":\"treeloom:181f72d9f3348cda1ba97ece61edf3ab\",\"attributes\":{},\"call_site_span\":null,\"claim_id\":\"treeloom:def_use:7cff294ec419765ba6367af3\",\"detail\":\"data_flows_to\",\"diagnostics\":{\"incomplete_edges\":0,\"interprocedural_edges_skipped\":8,\"missing_positions\":0,\"raw_edge_count\":71,\"raw_node_count\":31,\"unprojected_edge_kinds\":{}},\"endpoints\":{\"object\":{\"binding\":{\"candidates\":[],\"node_key\":null,\"reason\":\"no canonical declaration kind\",\"status\":\"unresolved\"},\"id\":\"treeloom:call:flow.py:7:15:11\",\"kind\":\"call\",\"name\":\"helper\",\"owner\":\"treeloom:function:flow.py:6:4:8\",\"qualified_path\":\"flow.py:helper\",\"span\":{\"coordinate\":\"one-based-line/zero-based-utf8-byte-column\",\"end_byte\":106,\"end_column\":24,\"end_line\":7,\"path\":\"flow.py\",\"precise\":true,\"start_byte\":97,\"start_column\":15,\"start_line\":7}},\"subject\":{\"binding\":{\"candidates\":[],\"node_key\":null,\"reason\":\"no canonical declaration kind\",\"status\":\"unresolved\"},\"id\":\"treeloom:literal:flow.py:7:22:10\",\"kind\":\"literal\",\"name\":\"1\",\"owner\":\"treeloom:function:flow.py:6:4:8\",\"qualified_path\":\"flow.py:1\",\"span\":{\"coordinate\":\"one-based-line/zero-based-utf8-byte-column\",\"end_byte\":105,\"end_column\":23,\"end_line\":7,\"path\":\"flow.py\",\"precise\":true,\"start_byte\":104,\"start_column\":22,\"start_line\":7}}},\"granularity\":\"statement\",\"producer\":\"treeloom\",\"producer_version\":\"0.9.0\",\"raw_ref\":\"edge:8b34f95fa829300d126f2f31\",\"relation\":\"DEF_USE\"}",
+        "producer": "treeloom",
+        "producer_version": "0.9.0",
+        "relation": "DEF_USE",
+        "revision": "test-revision-273c1655d7a7daed"
+      }
+    ],
+    [
+      [
+        "ReflexEvidence",
+        "treeloom:def_use:1bff3c5a95e5e315471fce002cd908d3"
+      ],
+      [
+        "ReflexEvidence"
+      ],
+      {
+        "granularity": "statement",
+        "id": "treeloom:def_use:1bff3c5a95e5e315471fce002cd908d3",
+        "kind": "analyzer-claim",
+        "payload": "{\"artifact\":\"treeloom:181f72d9f3348cda1ba97ece61edf3ab\",\"attributes\":{},\"call_site_span\":null,\"claim_id\":\"treeloom:def_use:a840a45f7422489e96c84488\",\"detail\":\"data_flows_to\",\"diagnostics\":{\"incomplete_edges\":0,\"interprocedural_edges_skipped\":8,\"missing_positions\":0,\"raw_edge_count\":71,\"raw_node_count\":31,\"unprojected_edge_kinds\":{}},\"endpoints\":{\"object\":{\"binding\":{\"candidates\":[],\"node_key\":null,\"reason\":\"no canonical declaration kind\",\"status\":\"unresolved\"},\"id\":\"treeloom:variable:flow.py:14:8:15\",\"kind\":\"variable\",\"name\":\"xé\",\"owner\":\"treeloom:function:flow.py:5:0:6\",\"qualified_path\":\"flow.py:xé\",\"span\":{\"coordinate\":\"one-based-line/zero-based-utf8-byte-column\",\"end_byte\":192,\"end_column\":11,\"end_line\":14,\"path\":\"flow.py\",\"precise\":true,\"start_byte\":189,\"start_column\":8,\"start_line\":14}},\"subject\":{\"binding\":{\"candidates\":[],\"node_key\":null,\"reason\":\"no canonical declaration kind\",\"status\":\"unresolved\"},\"id\":\"treeloom:literal:flow.py:14:14:16\",\"kind\":\"literal\",\"name\":\"0\",\"owner\":\"treeloom:function:flow.py:5:0:6\",\"qualified_path\":\"flow.py:0\",\"span\":{\"coordinate\":\"one-based-line/zero-based-utf8-byte-column\",\"end_byte\":196,\"end_column\":15,\"end_line\":14,\"path\":\"flow.py\",\"precise\":true,\"start_byte\":195,\"start_column\":14,\"start_line\":14}}},\"granularity\":\"statement\",\"producer\":\"treeloom\",\"producer_version\":\"0.9.0\",\"raw_ref\":\"edge:f1fba19aa6f4b93f199aa13e\",\"relation\":\"DEF_USE\"}",
+        "producer": "treeloom",
+        "producer_version": "0.9.0",
+        "relation": "DEF_USE",
+        "revision": "test-revision-273c1655d7a7daed"
+      }
+    ],
+    [
+      [
+        "ReflexEvidence",
+        "treeloom:def_use:28abce29614f5f66d02f6bdbe2ee7cbd"
+      ],
+      [
+        "ReflexEvidence"
+      ],
+      {
+        "granularity": "statement",
+        "id": "treeloom:def_use:28abce29614f5f66d02f6bdbe2ee7cbd",
+        "kind": "analyzer-claim",
+        "payload": "{\"artifact\":\"treeloom:181f72d9f3348cda1ba97ece61edf3ab\",\"attributes\":{},\"call_site_span\":null,\"claim_id\":\"treeloom:def_use:139fd2a86f99d17e47517c52\",\"detail\":\"data_flows_to\",\"diagnostics\":{\"incomplete_edges\":0,\"interprocedural_edges_skipped\":8,\"missing_positions\":0,\"raw_edge_count\":71,\"raw_node_count\":31,\"unprojected_edge_kinds\":{}},\"endpoints\":{\"object\":{\"binding\":{\"candidates\":[],\"node_key\":null,\"reason\":\"no canonical declaration kind\",\"status\":\"unresolved\"},\"id\":\"treeloom:call:flow.py:10:14:14\",\"kind\":\"call\",\"name\":\"helper\",\"owner\":\"treeloom:function:flow.py:5:0:6\",\"qualified_path\":\"flow.py:helper\",\"span\":{\"coordinate\":\"one-based-line/zero-based-utf8-byte-column\",\"end_byte\":170,\"end_column\":9,\"end_line\":12,\"path\":\"flow.py\",\"precise\":true,\"start_byte\":135,\"start_column\":14,\"start_line\":10}},\"subject\":{\"binding\":{\"candidates\":[],\"node_key\":null,\"reason\":\"no canonical declaration kind\",\"status\":\"unresolved\"},\"id\":\"treeloom:parameter:flow.py:5:10:7\",\"kind\":\"parameter\",\"name\":\"flag\",\"owner\":\"treeloom:function:flow.py:5:0:6\",\"qualified_path\":\"flow.py:flag\",\"span\":{\"coordinate\":\"one-based-line/zero-based-utf8-byte-column\",\"end_byte\":56,\"end_column\":14,\"end_line\":5,\"path\":\"flow.py\",\"precise\":true,\"start_byte\":52,\"start_column\":10,\"start_line\":5}}},\"granularity\":\"statement\",\"producer\":\"treeloom\",\"producer_version\":\"0.9.0\",\"raw_ref\":\"edge:027ff97799e5a35c3767da7a\",\"relation\":\"DEF_USE\"}",
+        "producer": "treeloom",
+        "producer_version": "0.9.0",
+        "relation": "DEF_USE",
+        "revision": "test-revision-273c1655d7a7daed"
+      }
+    ],
+    [
+      [
+        "ReflexEvidence",
+        "treeloom:def_use:48d6b9fe5e81f6e697fd408ed0ae55e7"
+      ],
+      [
+        "ReflexEvidence"
+      ],
+      {
+        "granularity": "statement",
+        "id": "treeloom:def_use:48d6b9fe5e81f6e697fd408ed0ae55e7",
+        "kind": "analyzer-claim",
+        "payload": "{\"artifact\":\"treeloom:181f72d9f3348cda1ba97ece61edf3ab\",\"attributes\":{},\"call_site_span\":null,\"claim_id\":\"treeloom:def_use:cc66fcde2a0bdbb8278e3510\",\"detail\":\"used_by\",\"diagnostics\":{\"incomplete_edges\":0,\"interprocedural_edges_skipped\":8,\"missing_positions\":0,\"raw_edge_count\":71,\"raw_node_count\":31,\"unprojected_edge_kinds\":{}},\"endpoints\":{\"object\":{\"binding\":{\"candidates\":[],\"node_key\":null,\"reason\":\"no canonical declaration kind\",\"status\":\"unresolved\"},\"id\":\"treeloom:call:flow.py:10:14:14\",\"kind\":\"call\",\"name\":\"helper\",\"owner\":\"treeloom:function:flow.py:5:0:6\",\"qualified_path\":\"flow.py:helper\",\"span\":{\"coordinate\":\"one-based-line/zero-based-utf8-byte-column\",\"end_byte\":170,\"end_column\":9,\"end_line\":12,\"path\":\"flow.py\",\"precise\":true,\"start_byte\":135,\"start_column\":14,\"start_line\":10}},\"subject\":{\"binding\":{\"candidates\":[],\"node_key\":null,\"reason\":\"no canonical declaration kind\",\"status\":\"unresolved\"},\"id\":\"treeloom:parameter:flow.py:5:10:7\",\"kind\":\"parameter\",\"name\":\"flag\",\"owner\":\"treeloom:function:flow.py:5:0:6\",\"qualified_path\":\"flow.py:flag\",\"span\":{\"coordinate\":\"one-based-line/zero-based-utf8-byte-column\",\"end_byte\":56,\"end_column\":14,\"end_line\":5,\"path\":\"flow.py\",\"precise\":true,\"start_byte\":52,\"start_column\":10,\"start_line\":5}}},\"granularity\":\"statement\",\"producer\":\"treeloom\",\"producer_version\":\"0.9.0\",\"raw_ref\":\"edge:616f6a5f04a5a66049f14367\",\"relation\":\"DEF_USE\"}",
+        "producer": "treeloom",
+        "producer_version": "0.9.0",
+        "relation": "DEF_USE",
+        "revision": "test-revision-273c1655d7a7daed"
+      }
+    ],
+    [
+      [
+        "ReflexEvidence",
+        "treeloom:def_use:a3f3dd541637731de609dcba967f0a1b"
+      ],
+      [
+        "ReflexEvidence"
+      ],
+      {
+        "granularity": "statement",
+        "id": "treeloom:def_use:a3f3dd541637731de609dcba967f0a1b",
+        "kind": "analyzer-claim",
+        "payload": "{\"artifact\":\"treeloom:181f72d9f3348cda1ba97ece61edf3ab\",\"attributes\":{},\"call_site_span\":null,\"claim_id\":\"treeloom:def_use:4b9a12ed367a07df8906602c\",\"detail\":\"data_flows_to\",\"diagnostics\":{\"incomplete_edges\":0,\"interprocedural_edges_skipped\":8,\"missing_positions\":0,\"raw_edge_count\":71,\"raw_node_count\":31,\"unprojected_edge_kinds\":{}},\"endpoints\":{\"object\":{\"binding\":{\"candidates\":[],\"node_key\":null,\"reason\":\"no canonical declaration kind\",\"status\":\"unresolved\"},\"id\":\"treeloom:return:flow.py:29:4:30\",\"kind\":\"return\",\"name\":\"return\",\"owner\":\"treeloom:function:flow.py:25:0:25\",\"qualified_path\":\"flow.py:return\",\"span\":{\"coordinate\":\"one-based-line/zero-based-utf8-byte-column\",\"end_byte\":377,\"end_column\":17,\"end_line\":29,\"path\":\"flow.py\",\"precise\":true,\"start_byte\":364,\"start_column\":4,\"start_line\":29}},\"subject\":{\"binding\":{\"candidates\":[],\"node_key\":null,\"reason\":\"no canonical declaration kind\",\"status\":\"unresolved\"},\"id\":\"treeloom:call:flow.py:29:11:31\",\"kind\":\"call\",\"name\":\"same\",\"owner\":\"treeloom:function:flow.py:25:0:25\",\"qualified_path\":\"flow.py:same\",\"span\":{\"coordinate\":\"one-based-line/zero-based-utf8-byte-column\",\"end_byte\":377,\"end_column\":17,\"end_line\":29,\"path\":\"flow.py\",\"precise\":true,\"start_byte\":371,\"start_column\":11,\"start_line\":29}}},\"granularity\":\"statement\",\"producer\":\"treeloom\",\"producer_version\":\"0.9.0\",\"raw_ref\":\"edge:088944836c17d2d5a23eaf2e\",\"relation\":\"DEF_USE\"}",
+        "producer": "treeloom",
+        "producer_version": "0.9.0",
+        "relation": "DEF_USE",
+        "revision": "test-revision-273c1655d7a7daed"
+      }
+    ],
+    [
+      [
+        "ReflexEvidence",
+        "treeloom:def_use:c0e4af88f82179dc495bf0f2d06724a6"
+      ],
+      [
+        "ReflexEvidence"
+      ],
+      {
+        "granularity": "statement",
+        "id": "treeloom:def_use:c0e4af88f82179dc495bf0f2d06724a6",
+        "kind": "analyzer-claim",
+        "payload": "{\"artifact\":\"treeloom:181f72d9f3348cda1ba97ece61edf3ab\",\"attributes\":{},\"call_site_span\":null,\"claim_id\":\"treeloom:def_use:616b80c9af5859a3aeed0aaa\",\"detail\":\"data_flows_to\",\"diagnostics\":{\"incomplete_edges\":0,\"interprocedural_edges_skipped\":8,\"missing_positions\":0,\"raw_edge_count\":71,\"raw_node_count\":31,\"unprojected_edge_kinds\":{}},\"endpoints\":{\"object\":{\"binding\":{\"candidates\":[],\"node_key\":null,\"reason\":\"no canonical declaration kind\",\"status\":\"unresolved\"},\"id\":\"treeloom:return:flow.py:22:4:23\",\"kind\":\"return\",\"name\":\"return\",\"owner\":\"treeloom:function:flow.py:18:0:18\",\"qualified_path\":\"flow.py:return\",\"span\":{\"coordinate\":\"one-based-line/zero-based-utf8-byte-column\",\"end_byte\":294,\"end_column\":17,\"end_line\":22,\"path\":\"flow.py\",\"precise\":true,\"start_byte\":281,\"start_column\":4,\"start_line\":22}},\"subject\":{\"binding\":{\"candidates\":[],\"node_key\":null,\"reason\":\"no canonical declaration kind\",\"status\":\"unresolved\"},\"id\":\"treeloom:call:flow.py:22:11:24\",\"kind\":\"call\",\"name\":\"same\",\"owner\":\"treeloom:function:flow.py:18:0:18\",\"qualified_path\":\"flow.py:same\",\"span\":{\"coordinate\":\"one-based-line/zero-based-utf8-byte-column\",\"end_byte\":294,\"end_column\":17,\"end_line\":22,\"path\":\"flow.py\",\"precise\":true,\"start_byte\":288,\"start_column\":11,\"start_line\":22}}},\"granularity\":\"statement\",\"producer\":\"treeloom\",\"producer_version\":\"0.9.0\",\"raw_ref\":\"edge:c4599313707da1314587db45\",\"relation\":\"DEF_USE\"}",
+        "producer": "treeloom",
+        "producer_version": "0.9.0",
+        "relation": "DEF_USE",
+        "revision": "test-revision-273c1655d7a7daed"
+      }
+    ],
+    [
+      [
+        "ReflexEvidence",
+        "treeloom:def_use:cae14c052a565c053a5b29309ca13d95"
+      ],
+      [
+        "ReflexEvidence"
+      ],
+      {
+        "granularity": "statement",
+        "id": "treeloom:def_use:cae14c052a565c053a5b29309ca13d95",
+        "kind": "analyzer-claim",
+        "payload": "{\"artifact\":\"treeloom:181f72d9f3348cda1ba97ece61edf3ab\",\"attributes\":{},\"call_site_span\":null,\"claim_id\":\"treeloom:def_use:80ddb8f7e284134b495dacaa\",\"detail\":\"data_flows_to\",\"diagnostics\":{\"incomplete_edges\":0,\"interprocedural_edges_skipped\":8,\"missing_positions\":0,\"raw_edge_count\":71,\"raw_node_count\":31,\"unprojected_edge_kinds\":{}},\"endpoints\":{\"object\":{\"binding\":{\"candidates\":[],\"node_key\":null,\"reason\":\"no canonical declaration kind\",\"status\":\"unresolved\"},\"id\":\"treeloom:return:flow.py:15:4:17\",\"kind\":\"return\",\"name\":\"return\",\"owner\":\"treeloom:function:flow.py:5:0:6\",\"qualified_path\":\"flow.py:return\",\"span\":{\"coordinate\":\"one-based-line/zero-based-utf8-byte-column\",\"end_byte\":211,\"end_column\":14,\"end_line\":15,\"path\":\"flow.py\",\"precise\":true,\"start_byte\":201,\"start_column\":4,\"start_line\":15}},\"subject\":{\"binding\":{\"candidates\":[],\"node_key\":null,\"reason\":\"no canonical declaration kind\",\"status\":\"unresolved\"},\"id\":\"treeloom:variable:flow.py:14:8:15\",\"kind\":\"variable\",\"name\":\"xé\",\"owner\":\"treeloom:function:flow.py:5:0:6\",\"qualified_path\":\"flow.py:xé\",\"span\":{\"coordinate\":\"one-based-line/zero-based-utf8-byte-column\",\"end_byte\":192,\"end_column\":11,\"end_line\":14,\"path\":\"flow.py\",\"precise\":true,\"start_byte\":189,\"start_column\":8,\"start_line\":14}}},\"granularity\":\"statement\",\"producer\":\"treeloom\",\"producer_version\":\"0.9.0\",\"raw_ref\":\"edge:4259af8ed8fb503f2f0ec987\",\"relation\":\"DEF_USE\"}",
+        "producer": "treeloom",
+        "producer_version": "0.9.0",
+        "relation": "DEF_USE",
+        "revision": "test-revision-273c1655d7a7daed"
+      }
+    ],
+    [
+      [
+        "ReflexEvidence",
+        "treeloom:def_use:d347e0c737c0aadd7eac60aa2626c2b7"
+      ],
+      [
+        "ReflexEvidence"
+      ],
+      {
+        "granularity": "statement",
+        "id": "treeloom:def_use:d347e0c737c0aadd7eac60aa2626c2b7",
+        "kind": "analyzer-claim",
+        "payload": "{\"artifact\":\"treeloom:181f72d9f3348cda1ba97ece61edf3ab\",\"attributes\":{},\"call_site_span\":null,\"claim_id\":\"treeloom:def_use:008652260025caac30eda078\",\"detail\":\"data_flows_to\",\"diagnostics\":{\"incomplete_edges\":0,\"interprocedural_edges_skipped\":8,\"missing_positions\":0,\"raw_edge_count\":71,\"raw_node_count\":31,\"unprojected_edge_kinds\":{}},\"endpoints\":{\"object\":{\"binding\":{\"candidates\":[],\"node_key\":null,\"reason\":\"no canonical declaration kind\",\"status\":\"unresolved\"},\"id\":\"treeloom:call:flow.py:27:15:29\",\"kind\":\"call\",\"name\":\"helper\",\"owner\":\"treeloom:function:flow.py:26:4:26\",\"qualified_path\":\"flow.py:helper\",\"span\":{\"coordinate\":\"one-based-line/zero-based-utf8-byte-column\",\"end_byte\":358,\"end_column\":24,\"end_line\":27,\"path\":\"flow.py\",\"precise\":true,\"start_byte\":349,\"start_column\":15,\"start_line\":27}},\"subject\":{\"binding\":{\"candidates\":[],\"node_key\":null,\"reason\":\"no canonical declaration kind\",\"status\":\"unresolved\"},\"id\":\"treeloom:literal:flow.py:27:22:28\",\"kind\":\"literal\",\"name\":\"3\",\"owner\":\"treeloom:function:flow.py:26:4:26\",\"qualified_path\":\"flow.py:3\",\"span\":{\"coordinate\":\"one-based-line/zero-based-utf8-byte-column\",\"end_byte\":357,\"end_column\":23,\"end_line\":27,\"path\":\"flow.py\",\"precise\":true,\"start_byte\":356,\"start_column\":22,\"start_line\":27}}},\"granularity\":\"statement\",\"producer\":\"treeloom\",\"producer_version\":\"0.9.0\",\"raw_ref\":\"edge:a5e60ae7b4e2f268096f15ae\",\"relation\":\"DEF_USE\"}",
+        "producer": "treeloom",
+        "producer_version": "0.9.0",
+        "relation": "DEF_USE",
+        "revision": "test-revision-273c1655d7a7daed"
+      }
+    ],
+    [
+      [
+        "ReflexEvidence",
+        "treeloom:def_use:e71879167d0a0736e4719e7a210b2ddb"
+      ],
+      [
+        "ReflexEvidence"
+      ],
+      {
+        "granularity": "statement",
+        "id": "treeloom:def_use:e71879167d0a0736e4719e7a210b2ddb",
+        "kind": "analyzer-claim",
+        "payload": "{\"artifact\":\"treeloom:181f72d9f3348cda1ba97ece61edf3ab\",\"attributes\":{},\"call_site_span\":null,\"claim_id\":\"treeloom:def_use:0a4c8d179e2f5c3d2a8d108c\",\"detail\":\"data_flows_to\",\"diagnostics\":{\"incomplete_edges\":0,\"interprocedural_edges_skipped\":8,\"missing_positions\":0,\"raw_edge_count\":71,\"raw_node_count\":31,\"unprojected_edge_kinds\":{}},\"endpoints\":{\"object\":{\"binding\":{\"candidates\":[],\"node_key\":null,\"reason\":\"no canonical declaration kind\",\"status\":\"unresolved\"},\"id\":\"treeloom:return:flow.py:2:4:4\",\"kind\":\"return\",\"name\":\"return\",\"owner\":\"treeloom:function:flow.py:1:0:2\",\"qualified_path\":\"flow.py:return\",\"span\":{\"coordinate\":\"one-based-line/zero-based-utf8-byte-column\",\"end_byte\":39,\"end_column\":20,\"end_line\":2,\"path\":\"flow.py\",\"precise\":true,\"start_byte\":23,\"start_column\":4,\"start_line\":2}},\"subject\":{\"binding\":{\"candidates\":[],\"node_key\":null,\"reason\":\"no canonical declaration kind\",\"status\":\"unresolved\"},\"id\":\"treeloom:parameter:flow.py:1:11:3\",\"kind\":\"parameter\",\"name\":\"value\",\"owner\":\"treeloom:function:flow.py:1:0:2\",\"qualified_path\":\"flow.py:value\",\"span\":{\"coordinate\":\"one-based-line/zero-based-utf8-byte-column\",\"end_byte\":16,\"end_column\":16,\"end_line\":1,\"path\":\"flow.py\",\"precise\":true,\"start_byte\":11,\"start_column\":11,\"start_line\":1}}},\"granularity\":\"statement\",\"producer\":\"treeloom\",\"producer_version\":\"0.9.0\",\"raw_ref\":\"edge:1ce474fb53962aceedcaf31b\",\"relation\":\"DEF_USE\"}",
+        "producer": "treeloom",
+        "producer_version": "0.9.0",
+        "relation": "DEF_USE",
+        "revision": "test-revision-273c1655d7a7daed"
+      }
+    ],
+    [
+      [
+        "ReflexEvidence",
+        "treeloom:def_use:f0e1c13aff6b4700da3426506f246d39"
+      ],
+      [
+        "ReflexEvidence"
+      ],
+      {
+        "granularity": "statement",
+        "id": "treeloom:def_use:f0e1c13aff6b4700da3426506f246d39",
+        "kind": "analyzer-claim",
+        "payload": "{\"artifact\":\"treeloom:181f72d9f3348cda1ba97ece61edf3ab\",\"attributes\":{},\"call_site_span\":null,\"claim_id\":\"treeloom:def_use:dacc7f54c291a26fdf6f3888\",\"detail\":\"data_flows_to\",\"diagnostics\":{\"incomplete_edges\":0,\"interprocedural_edges_skipped\":8,\"missing_positions\":0,\"raw_edge_count\":71,\"raw_node_count\":31,\"unprojected_edge_kinds\":{}},\"endpoints\":{\"object\":{\"binding\":{\"candidates\":[],\"node_key\":null,\"reason\":\"no canonical declaration kind\",\"status\":\"unresolved\"},\"id\":\"treeloom:return:flow.py:7:8:9\",\"kind\":\"return\",\"name\":\"return\",\"owner\":\"treeloom:function:flow.py:6:4:8\",\"qualified_path\":\"flow.py:return\",\"span\":{\"coordinate\":\"one-based-line/zero-based-utf8-byte-column\",\"end_byte\":106,\"end_column\":24,\"end_line\":7,\"path\":\"flow.py\",\"precise\":true,\"start_byte\":90,\"start_column\":8,\"start_line\":7}},\"subject\":{\"binding\":{\"candidates\":[],\"node_key\":null,\"reason\":\"no canonical declaration kind\",\"status\":\"unresolved\"},\"id\":\"treeloom:call:flow.py:7:15:11\",\"kind\":\"call\",\"name\":\"helper\",\"owner\":\"treeloom:function:flow.py:6:4:8\",\"qualified_path\":\"flow.py:helper\",\"span\":{\"coordinate\":\"one-based-line/zero-based-utf8-byte-column\",\"end_byte\":106,\"end_column\":24,\"end_line\":7,\"path\":\"flow.py\",\"precise\":true,\"start_byte\":97,\"start_column\":15,\"start_line\":7}}},\"granularity\":\"statement\",\"producer\":\"treeloom\",\"producer_version\":\"0.9.0\",\"raw_ref\":\"edge:a5013ccc55f0914f4e7b684f\",\"relation\":\"DEF_USE\"}",
+        "producer": "treeloom",
+        "producer_version": "0.9.0",
+        "relation": "DEF_USE",
+        "revision": "test-revision-273c1655d7a7daed"
+      }
+    ],
+    [
+      [
+        "ReflexEvidence",
+        "treeloom:def_use:f59936dd97b5eaefdf732899a22e2e52"
+      ],
+      [
+        "ReflexEvidence"
+      ],
+      {
+        "granularity": "statement",
+        "id": "treeloom:def_use:f59936dd97b5eaefdf732899a22e2e52",
+        "kind": "analyzer-claim",
+        "payload": "{\"artifact\":\"treeloom:181f72d9f3348cda1ba97ece61edf3ab\",\"attributes\":{},\"call_site_span\":null,\"claim_id\":\"treeloom:def_use:3691006a8fdca1fc6a209e64\",\"detail\":\"defined_by\",\"diagnostics\":{\"incomplete_edges\":0,\"interprocedural_edges_skipped\":8,\"missing_positions\":0,\"raw_edge_count\":71,\"raw_node_count\":31,\"unprojected_edge_kinds\":{}},\"endpoints\":{\"object\":{\"binding\":{\"candidates\":[],\"node_key\":null,\"reason\":\"no canonical declaration kind\",\"status\":\"unresolved\"},\"id\":\"treeloom:call:flow.py:10:14:14\",\"kind\":\"call\",\"name\":\"helper\",\"owner\":\"treeloom:function:flow.py:5:0:6\",\"qualified_path\":\"flow.py:helper\",\"span\":{\"coordinate\":\"one-based-line/zero-based-utf8-byte-column\",\"end_byte\":170,\"end_column\":9,\"end_line\":12,\"path\":\"flow.py\",\"precise\":true,\"start_byte\":135,\"start_column\":14,\"start_line\":10}},\"subject\":{\"binding\":{\"candidates\":[],\"node_key\":null,\"reason\":\"no canonical declaration kind\",\"status\":\"unresolved\"},\"id\":\"treeloom:variable:flow.py:10:8:13\",\"kind\":\"variable\",\"name\":\"xé\",\"owner\":\"treeloom:function:flow.py:5:0:6\",\"qualified_path\":\"flow.py:xé\",\"span\":{\"coordinate\":\"one-based-line/zero-based-utf8-byte-column\",\"end_byte\":132,\"end_column\":11,\"end_line\":10,\"path\":\"flow.py\",\"precise\":true,\"start_byte\":129,\"start_column\":8,\"start_line\":10}}},\"granularity\":\"statement\",\"producer\":\"treeloom\",\"producer_version\":\"0.9.0\",\"raw_ref\":\"edge:2c5085a1c1a21a7030721d48\",\"relation\":\"DEF_USE\"}",
+        "producer": "treeloom",
+        "producer_version": "0.9.0",
+        "relation": "DEF_USE",
+        "revision": "test-revision-273c1655d7a7daed"
+      }
+    ],
+    [
+      [
+        "ReflexEvidence",
+        "treeloom:def_use:fb7e2169fd476fd60076fd427329dbf2"
+      ],
+      [
+        "ReflexEvidence"
+      ],
+      {
+        "granularity": "statement",
+        "id": "treeloom:def_use:fb7e2169fd476fd60076fd427329dbf2",
+        "kind": "analyzer-claim",
+        "payload": "{\"artifact\":\"treeloom:181f72d9f3348cda1ba97ece61edf3ab\",\"attributes\":{},\"call_site_span\":null,\"claim_id\":\"treeloom:def_use:22bc8ad9fd2b35f46116ed30\",\"detail\":\"used_by\",\"diagnostics\":{\"incomplete_edges\":0,\"interprocedural_edges_skipped\":8,\"missing_positions\":0,\"raw_edge_count\":71,\"raw_node_count\":31,\"unprojected_edge_kinds\":{}},\"endpoints\":{\"object\":{\"binding\":{\"candidates\":[],\"node_key\":null,\"reason\":\"no canonical declaration kind\",\"status\":\"unresolved\"},\"id\":\"treeloom:return:flow.py:15:4:17\",\"kind\":\"return\",\"name\":\"return\",\"owner\":\"treeloom:function:flow.py:5:0:6\",\"qualified_path\":\"flow.py:return\",\"span\":{\"coordinate\":\"one-based-line/zero-based-utf8-byte-column\",\"end_byte\":211,\"end_column\":14,\"end_line\":15,\"path\":\"flow.py\",\"precise\":true,\"start_byte\":201,\"start_column\":4,\"start_line\":15}},\"subject\":{\"binding\":{\"candidates\":[],\"node_key\":null,\"reason\":\"no canonical declaration kind\",\"status\":\"unresolved\"},\"id\":\"treeloom:variable:flow.py:14:8:15\",\"kind\":\"variable\",\"name\":\"xé\",\"owner\":\"treeloom:function:flow.py:5:0:6\",\"qualified_path\":\"flow.py:xé\",\"span\":{\"coordinate\":\"one-based-line/zero-based-utf8-byte-column\",\"end_byte\":192,\"end_column\":11,\"end_line\":14,\"path\":\"flow.py\",\"precise\":true,\"start_byte\":189,\"start_column\":8,\"start_line\":14}}},\"granularity\":\"statement\",\"producer\":\"treeloom\",\"producer_version\":\"0.9.0\",\"raw_ref\":\"edge:645ee2186ab72144cc57dbb1\",\"relation\":\"DEF_USE\"}",
+        "producer": "treeloom",
+        "producer_version": "0.9.0",
+        "relation": "DEF_USE",
+        "revision": "test-revision-273c1655d7a7daed"
+      }
+    ],
+    [
+      [
+        "ReflexEvidence",
+        "treeloom:def_use:fe95637382230d6c21b452428f983a9d"
+      ],
+      [
+        "ReflexEvidence"
+      ],
+      {
+        "granularity": "statement",
+        "id": "treeloom:def_use:fe95637382230d6c21b452428f983a9d",
+        "kind": "analyzer-claim",
+        "payload": "{\"artifact\":\"treeloom:181f72d9f3348cda1ba97ece61edf3ab\",\"attributes\":{},\"call_site_span\":null,\"claim_id\":\"treeloom:def_use:860cc5f6fe2bc8bf78641006\",\"detail\":\"data_flows_to\",\"diagnostics\":{\"incomplete_edges\":0,\"interprocedural_edges_skipped\":8,\"missing_positions\":0,\"raw_edge_count\":71,\"raw_node_count\":31,\"unprojected_edge_kinds\":{}},\"endpoints\":{\"object\":{\"binding\":{\"candidates\":[],\"node_key\":null,\"reason\":\"no canonical declaration kind\",\"status\":\"unresolved\"},\"id\":\"treeloom:return:flow.py:27:8:27\",\"kind\":\"return\",\"name\":\"return\",\"owner\":\"treeloom:function:flow.py:26:4:26\",\"qualified_path\":\"flow.py:return\",\"span\":{\"coordinate\":\"one-based-line/zero-based-utf8-byte-column\",\"end_byte\":358,\"end_column\":24,\"end_line\":27,\"path\":\"flow.py\",\"precise\":true,\"start_byte\":342,\"start_column\":8,\"start_line\":27}},\"subject\":{\"binding\":{\"candidates\":[],\"node_key\":null,\"reason\":\"no canonical declaration kind\",\"status\":\"unresolved\"},\"id\":\"treeloom:call:flow.py:27:15:29\",\"kind\":\"call\",\"name\":\"helper\",\"owner\":\"treeloom:function:flow.py:26:4:26\",\"qualified_path\":\"flow.py:helper\",\"span\":{\"coordinate\":\"one-based-line/zero-based-utf8-byte-column\",\"end_byte\":358,\"end_column\":24,\"end_line\":27,\"path\":\"flow.py\",\"precise\":true,\"start_byte\":349,\"start_column\":15,\"start_line\":27}}},\"granularity\":\"statement\",\"producer\":\"treeloom\",\"producer_version\":\"0.9.0\",\"raw_ref\":\"edge:1b2dcdd5a1954a7909fbc360\",\"relation\":\"DEF_USE\"}",
+        "producer": "treeloom",
+        "producer_version": "0.9.0",
+        "relation": "DEF_USE",
+        "revision": "test-revision-273c1655d7a7daed"
+      }
+    ]
+  ],
+  "materialized_claim_ids": [
+    "treeloom:call_candidate:30f842f949947700130038e3b2d9db7a",
+    "treeloom:call_candidate:164f7447533b7505b15f089843e88c55",
+    "treeloom:call_candidate:284aa1542461da86f9bf1f4ac55e08e0",
+    "treeloom:call_candidate:a4488972542e40686ef08c87fd81d376",
+    "treeloom:call_candidate:ee90ec8fde723ee257912c2d162ccd66",
+    "treeloom:call_candidate:ee1e775003db93e045737b5d813182a1",
+    "treeloom:control_flow:9d580b5a97999cedfc5faa92f40777cb",
+    "treeloom:control_flow:1abde77236e8d1a9935380938f409756",
+    "treeloom:control_flow:321b78963d7e7a9d951e16b737c3bcf3",
+    "treeloom:control_flow:9e7eda2a0f5da16a1593990f9fe3271c",
+    "treeloom:control_flow:bd19159eeeec29920945eee50103a093",
+    "treeloom:control_flow:5739d27188741a3d9d8951d643d9e96b",
+    "treeloom:control_flow:9bdffae871d38399a1d27809db80c272",
+    "treeloom:control_flow:c66e2d8e935808709ef5e2f60acdb9c0",
+    "treeloom:control_flow:f2e9fe5b18db3792004775275c60ab90",
+    "treeloom:control_flow:5f8bc56d6abe731845e04721f7b3f232",
+    "treeloom:def_use:d347e0c737c0aadd7eac60aa2626c2b7",
+    "treeloom:def_use:e71879167d0a0736e4719e7a210b2ddb",
+    "treeloom:def_use:28abce29614f5f66d02f6bdbe2ee7cbd",
+    "treeloom:def_use:fb7e2169fd476fd60076fd427329dbf2",
+    "treeloom:def_use:f59936dd97b5eaefdf732899a22e2e52",
+    "treeloom:def_use:a3f3dd541637731de609dcba967f0a1b",
+    "treeloom:def_use:c0e4af88f82179dc495bf0f2d06724a6",
+    "treeloom:def_use:18fed7c40596614f8c0bd98624818978",
+    "treeloom:def_use:cae14c052a565c053a5b29309ca13d95",
+    "treeloom:def_use:fe95637382230d6c21b452428f983a9d",
+    "treeloom:def_use:0faf6311ab6597e11b52bec4b7442991",
+    "treeloom:def_use:0403c51321b4ffbb5defe2c4347945c6",
+    "treeloom:def_use:1bff3c5a95e5e315471fce002cd908d3",
+    "treeloom:def_use:00f65f7a2cae8b87b4ab2922487cac36",
+    "treeloom:def_use:48d6b9fe5e81f6e697fd408ed0ae55e7",
+    "treeloom:def_use:f0e1c13aff6b4700da3426506f246d39",
+    "treeloom:def_use:03d2c85098dda77b585f01aa4fd8f22f"
+  ],
+  "source_fingerprint": "273c1655d7a7daed0814dee5c2445d8bc53eb5dee131465fb347846bb1fd471e"
+}

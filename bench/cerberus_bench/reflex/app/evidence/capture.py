@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from ...app.pipeline.working_graph import GraphView
+from ...model.evidence.contracts import manifest_fingerprint
 from ...model.graph.records import prop_str
 from ...ports.graph.reader import GraphReader
 from ...ports.runtime.probe import RuntimeProbe
@@ -26,43 +27,6 @@ from .binding import (
 from .proposals import apply_proposal
 from .signatures import apply_signatures, audit_arity
 from .trace import apply_trace
-
-
-def _int_field(value: object) -> int:
-    """``int(value)`` restricted to the scalar types ``int()`` accepts."""
-    if isinstance(value, (bool, int, float, str, bytes, bytearray)):
-        return int(value)
-    raise TypeError(
-        "int() argument must be a string, a bytes-like object or a real "
-        f"number, not '{type(value).__name__}'"
-    )
-
-
-def manifest_fingerprint(entries: Sequence[Mapping[str, object]]) -> str:
-    """Fingerprint root-relative source manifest entries portably."""
-    rows = sorted(
-        (
-            (
-                str(entry["path"]).replace("\\", "/"),
-                entry["sha256"],
-                _int_field(entry["bytes"]),
-            )
-            for entry in entries
-        ),
-        key=itemgetter(0),
-    )
-    canonical = [
-        {"path": path, "sha256": digest, "bytes": size}
-        for path, digest, size in rows
-    ]
-    payload = json.dumps(
-        canonical,
-        sort_keys=True,
-        ensure_ascii=False,
-        separators=(",", ":"),
-        allow_nan=False,
-    )
-    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
 def indexed_python_files(view: GraphReader) -> list[tuple[str, str | None]]:
