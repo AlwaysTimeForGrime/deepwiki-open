@@ -85,9 +85,13 @@ export const PAIR_REL = new Map<string, string>()
  * picking. Indices line up with node indices: matchesBinaryGraph()
  * enforces node.key === String(i). */
 let nodeIndex: Flatbush | null = null
+// flatbush slot -> node index (Number(node.key)); keeps nodesInBounds
+// correct even if meta.nodes order ever diverges from key order
+let nodeOrder: number[] = []
 
 export function nodesInBounds(minX: number, minY: number, maxX: number, maxY: number): number[] {
-  return nodeIndex?.search(minX, minY, maxX, maxY) ?? []
+  if (!nodeIndex) return []
+  return nodeIndex.search(minX, minY, maxX, maxY).map((i) => nodeOrder[i])
 }
 
 export async function loadGraph(): Promise<void> {
@@ -218,6 +222,7 @@ export async function loadGraph(): Promise<void> {
     relTypes: new Set(RELTYPES.filter((r) => !DEFAULT_HIDDEN_RELS.has(r))),
   })
 
+  nodeOrder = meta.nodes.map((n) => Number(n.key))
   nodeIndex = new Flatbush(meta.nodes.length)
   for (const n of meta.nodes) nodeIndex.add(n.x, n.y, n.x, n.y)
   nodeIndex.finish()
