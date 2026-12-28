@@ -15,11 +15,9 @@ import pytest
 from cerberus_bench.reflex import pipeline
 from cerberus_bench.reflex.adapters.relate.store import RelateStore
 from cerberus_bench.reflex.adapters.scip.decode import PyreflyScipDecoder
-from cerberus_bench.reflex.analyzers import (
-    EvidenceBatch,
-    SourceSnapshot,
-    bind_evidence,
-)
+from cerberus_bench.reflex.app.evidence.analyzers import bind_analyzer_evidence
+from cerberus_bench.reflex.model.evidence import EvidenceBatch
+from cerberus_bench.reflex.ports.analyzers import SourceSnapshot
 from cerberus_bench.reflex.app.pipeline.runner import (
     run_parallel,
     run_sequential,
@@ -748,7 +746,7 @@ def test_evidence_binding_rejects_unstamped_snapshot_before_binding() -> None:
     )
     unstamped = GraphView.empty()
     with pytest.raises(ValueError, match="unstamped"):
-        bind_evidence(unstamped, "rev-1", source, batch)
+        bind_analyzer_evidence(unstamped, "rev-1", source, batch)
 
     class _UnstampedReader(GraphView):
         @override
@@ -757,7 +755,7 @@ def test_evidence_binding_rejects_unstamped_snapshot_before_binding() -> None:
 
     reader = _UnstampedReader.from_records({}, {})
     with pytest.raises(ValueError, match="unstamped"):
-        bind_evidence(reader, "rev-1", source, batch)
+        bind_analyzer_evidence(reader, "rev-1", source, batch)
 
 
 def test_stamped_store_reader_satisfies_evidence_base_revision_precondition(
@@ -772,7 +770,7 @@ def test_stamped_store_reader_satisfies_evidence_base_revision_precondition(
         files=(),
         source_fingerprint=snapshot.base_revision.source_fingerprint,
     )
-    bound = bind_evidence(
+    bound = bind_analyzer_evidence(
         reader,
         snapshot.base_revision.revision,
         source,

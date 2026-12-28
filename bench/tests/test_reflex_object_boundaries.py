@@ -245,3 +245,42 @@ def test_graph_driver_boundary_rejects_unnarrowed_objects(typing_dir: Path) -> N
             ("references_main(graph_driver=object())", "bad-argument-type"),
         ),
     )
+
+
+def test_analyzer_evidence_boundaries_reject_unnarrowed_objects(typing_dir: Path) -> None:
+    check_typing(
+        typing_dir,
+        """
+        from pathlib import Path
+
+        from cerberus_bench.reflex.app.evidence.analyzers import (
+            apply_analyzer_evidence,
+            bind_analyzer_evidence,
+            indexed_source_snapshot,
+        )
+        from cerberus_bench.reflex.app.pipeline.working_graph import GraphView
+        from cerberus_bench.reflex.model.evidence import EvidenceBatch
+        from cerberus_bench.reflex.ports.analyzers import SourceSnapshot
+
+        view = GraphView.empty()
+        source = SourceSnapshot.from_paths("p", [])
+        batch = EvidenceBatch(
+            artifact_identity="a",
+            source_fingerprint=source.source_fingerprint,
+            endpoints=(),
+            claims=(),
+            coverage={},
+            diagnostics={},
+        )
+        indexed = indexed_source_snapshot(view, project="p")
+        bound = bind_analyzer_evidence(view, "rev", indexed, batch)
+        apply_analyzer_evidence(view, "rev", bound)
+        """,
+        (
+            ('indexed_source_snapshot(object(), project="p")', "bad-argument-type"),
+            ('bind_analyzer_evidence(object(), "rev", indexed, batch)', "bad-argument-type"),
+            ('bind_analyzer_evidence(view, "rev", object(), batch)', "bad-argument-type"),
+            ('apply_analyzer_evidence(object(), "rev", bound)', "bad-argument-type"),
+            ('apply_analyzer_evidence(view, "rev", object())', "bad-argument-type"),
+        ),
+    )

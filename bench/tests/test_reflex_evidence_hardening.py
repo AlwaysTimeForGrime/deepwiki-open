@@ -15,15 +15,17 @@ from cerberus_bench.reflex import annotate, runtime_sig
 from cerberus_bench.reflex.adapters.runtime import worker as worker_module
 from cerberus_bench.reflex.adapters.runtime import resolve_signatures
 from cerberus_bench.reflex.adapters.runtime.probe import RuntimeProbeAdapter
-from cerberus_bench.reflex.analyzers import (
+from cerberus_bench.reflex.app.evidence.analyzers import (
+    apply_analyzer_evidence,
+    bind_analyzer_evidence,
+)
+from cerberus_bench.reflex.model.evidence import (
     EndpointBinding,
     EndpointBindingStatus,
     EndpointRef,
     EvidenceBatch,
     EvidenceClaim,
     SourceSpan,
-    apply_evidence,
-    bind_evidence,
 )
 from cerberus_bench.reflex.app.evidence.validate import (
     AbstainProposal,
@@ -553,28 +555,28 @@ def _bound_batch(source: Any) -> EvidenceBatch:
 def test_apply_evidence_revalidates_bound_analyzer_result() -> None:
     view, revision = base_view()
     source = snapshot()
-    bound = bind_evidence(view, revision, source, _bound_batch(source))
+    bound = bind_analyzer_evidence(view, revision, source, _bound_batch(source))
     binding = bound.bindings["fn:helper"]
     assert binding.status == "matched" and binding.node_key is not None
 
-    enriched = apply_evidence(view, revision, bound)
+    enriched = apply_analyzer_evidence(view, revision, bound)
     assert any("ReflexEvidence" in n.labels for n in enriched.nodes().values())
 
     # Stale binding: the matched node is gone from the target view.
     stale = view.apply(DeleteNode(binding.node_key))
     with pytest.raises(ValueError, match="no longer resolves"):
-        apply_evidence(stale, revision, bound)
+        apply_analyzer_evidence(stale, revision, bound)
 
     # Source fingerprint drift between batch and revision node.
     drifted = replace(
         bound, batch=replace(bound.batch, source_fingerprint="other-fingerprint")
     )
     with pytest.raises(ValueError, match="source fingerprint"):
-        apply_evidence(view, revision, drifted)
+        apply_analyzer_evidence(view, revision, drifted)
 
     # Wrong revision argument.
     with pytest.raises(ValueError, match="revision"):
-        apply_evidence(view, cast(Any, "other-revision"), bound)
+        apply_analyzer_evidence(view, cast(Any, "other-revision"), bound)
 
     # Unstamped reader.
     class _Unstamped(GraphView):
@@ -584,7 +586,7 @@ def test_apply_evidence_revalidates_bound_analyzer_result() -> None:
 
     unstamped = _Unstamped.from_records(view.nodes(), view.edges())
     with pytest.raises(UnstampedSnapshotError):
-        apply_evidence(unstamped, revision, bound)
+        apply_analyzer_evidence(unstamped, revision, bound)
 
     # Both unresolved and ambiguous bindings impose no endpoint constraint or edge.
     statuses: tuple[EndpointBindingStatus, ...] = ("unresolved", "ambiguous")
@@ -595,7 +597,7 @@ def test_apply_evidence_revalidates_bound_analyzer_result() -> None:
                 "fn:helper": EndpointBinding(status, reason="non-unique")
             },
         )
-        assert apply_evidence(view, revision, loose) is not None
+        assert apply_analyzer_evidence(view, revision, loose) is not None
     with pytest.raises(ValueError, match="invalid endpoint binding status"):
         EndpointBinding(cast(EndpointBindingStatus, "invalid"))
 

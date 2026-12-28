@@ -2,29 +2,35 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 import json
 from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
-from cerberus_bench.reflex.analyzers import (
-    AnalyzerRequest,
+from cerberus_bench.reflex import pipeline
+from cerberus_bench.reflex.adapters.analyzers.treeloom import TreeloomAdapter
+from cerberus_bench.reflex.adapters.relate.driver import RelateDriver
+from cerberus_bench.reflex.adapters.scip.decode import PyreflyScipDecoder
+from cerberus_bench.reflex.app.evidence.analyzers import (
+    apply_analyzer_evidence,
+    bind_analyzer_evidence,
+    indexed_source_snapshot,
+    materialized_claim_id,
+)
+from cerberus_bench.reflex.app.pipeline.working_graph import GraphView
+from cerberus_bench.reflex.lsp_script import ScriptedLsp
+from cerberus_bench.reflex.model.evidence import (
+    AnalyzerArtifact,
     EvidenceBatch,
     EvidenceClaim,
-    SourceSnapshot,
-    apply_evidence,
-    bind_evidence,
 )
-from cerberus_bench.reflex import pipeline
-from cerberus_bench.reflex.adapters.relate.driver import RelateDriver
-from cerberus_bench.reflex.lsp_script import ScriptedLsp
-from cerberus_bench.reflex.publish import normalize_view, publish_view
-from cerberus_bench.reflex.model.scip.index import ScipDocument
-from cerberus_bench.reflex.treeloom_adapter import TreeloomAdapter
-from cerberus_bench.reflex.app.pipeline.working_graph import GraphView
 from cerberus_bench.reflex.model.graph.changes import UpsertEdge, UpsertNode
 from cerberus_bench.reflex.model.graph.records import Node, NodeKey, file_key, repo_key, symbol_key
+from cerberus_bench.reflex.model.scip.index import ScipDocument
+from cerberus_bench.reflex.ports.analyzers import AnalyzerRequest, SourceSnapshot
+from cerberus_bench.reflex.publish import normalize_view, publish_view
 from support.scip import write_index
 from test_reflex_pilot_local import FIXTURE as PILOT_FIXTURE, make_index
 
@@ -167,7 +173,7 @@ def test_saved_artifact_replays_without_treeloom_and_projects_source_spans(
     def explode(*args: object, **kwargs: object) -> None:  # pragma: no cover - must never be called
         raise AssertionError("replay invoked upstream Treeloom")
 
-    monkeypatch.setattr("cerberus_bench.reflex.treeloom_adapter.CPGBuilder", explode)
+    monkeypatch.setattr("treeloom.CPGBuilder", explode)
     batch = adapter.normalize(replay, snapshot())
     assert adapter.normalize(artifact, snapshot()).canonical() == batch.canonical()
 
@@ -213,7 +219,7 @@ def test_bind_evidence_matches_declarations_and_preserves_unresolved_and_ambiguo
     batch = adapter.normalize(adapter.capture(request()), snapshot())
     view, revision = base_view()
 
-    bound = bind_evidence(view, revision, snapshot(), batch)
+    bound = bind_analyzer_evidence(view, revision, snapshot(), batch)
 
     endpoints = {endpoint.id: endpoint for endpoint in batch.endpoints}
     helper = next(item for item in endpoints.values() if item.kind == "function" and item.name == "helper")
@@ -225,15 +231,15 @@ def test_bind_evidence_matches_declarations_and_preserves_unresolved_and_ambiguo
     same = next(item for item in endpoints.values() if item.kind == "function" and item.name == "same")
     imprecise = replace(same, id="treeloom:imprecise-same", span=None)
     rebound_batch = replace(batch, endpoints=tuple(list(batch.endpoints) + [imprecise]))
-    rebound = bind_evidence(view, revision, snapshot(), rebound_batch)
+    rebound = bind_analyzer_evidence(view, revision, snapshot(), rebound_batch)
     assert rebound.bindings[imprecise.id].status == "ambiguous"
     assert len(rebound.bindings[imprecise.id].candidates) == 2
 
     wrong = replace(snapshot(), source_fingerprint="wrong")
     with pytest.raises(ValueError, match="source fingerprint"):
-        bind_evidence(view, revision, wrong, batch)
+        bind_analyzer_evidence(view, revision, wrong, batch)
     with pytest.raises(ValueError, match="revision"):
-        bind_evidence(view, "other-revision", snapshot(), batch)
+        bind_analyzer_evidence(view, "other-revision", snapshot(), batch)
 
 
 def test_apply_evidence_is_idempotent_and_preserves_base_facts() -> None:
@@ -243,10 +249,12 @@ def test_apply_evidence_is_idempotent_and_preserves_base_facts() -> None:
     before_edges = {
         key: edge for key, edge in view.edges().items() if not edge.type.startswith("EVIDENCE")
     }
-    bound = bind_evidence(view, revision, snapshot(), batch)
+    bound = bind_analyzer_evidence(view, revision, snapshot(), batch)
 
-    enriched = apply_evidence(view, revision, bound)
-    twice = apply_evidence(enriched, revision, bind_evidence(enriched, revision, snapshot(), batch))
+    enriched = apply_analyzer_evidence(view, revision, bound)
+    twice = apply_analyzer_evidence(
+        enriched, revision, bind_analyzer_evidence(enriched, revision, snapshot(), batch)
+    )
 
     assert normalize_view(twice) == normalize_view(enriched)
     assert before_edges
@@ -300,7 +308,7 @@ def test_bind_evidence_accepts_a_real_pipeline_stamped_revision(tmp_path: Path) 
         parallel=False,
     )
     stamped, revision = pipeline.stamp_revision(rebuilt, root)
-    pilot_snapshot = SourceSnapshot.from_indexed_view(stamped, project="reflex-pilot-local")
+    pilot_snapshot = indexed_source_snapshot(stamped, project="reflex-pilot-local")
     assert {file.path for file in pilot_snapshot.files} == {"alpha.py", "beta.py", "gamma.py", "test_indexed.py"}
     pilot_request = AnalyzerRequest(
         snapshot=pilot_snapshot,
@@ -311,8 +319,8 @@ def test_bind_evidence_accepts_a_real_pipeline_stamped_revision(tmp_path: Path) 
     adapter = TreeloomAdapter()
     artifact = adapter.capture(pilot_request)
     batch = adapter.normalize(artifact, pilot_snapshot)
-    bound = bind_evidence(stamped, revision, pilot_snapshot, batch)
-    enriched = apply_evidence(stamped, revision, bound)
+    bound = bind_analyzer_evidence(stamped, revision, pilot_snapshot, batch)
+    enriched = apply_analyzer_evidence(stamped, revision, bound)
 
     assert bound.revision == revision
     assert any("ReflexEvidence" in node.labels for node in enriched.nodes().values())
@@ -326,11 +334,11 @@ def test_binding_retains_artifact_source_and_revision_provenance() -> None:
 
     assert batch.source_fingerprint == artifact.source_fingerprint
     assert batch.base_revision == revision
-    assert bind_evidence(view, revision, snapshot(), batch).revision == revision
+    assert bind_analyzer_evidence(view, revision, snapshot(), batch).revision == revision
     with pytest.raises(ValueError, match="artifact source fingerprint"):
-        bind_evidence(view, revision, snapshot(), replace(batch, source_fingerprint="wrong"))
+        bind_analyzer_evidence(view, revision, snapshot(), replace(batch, source_fingerprint="wrong"))
     with pytest.raises(ValueError, match="artifact base revision"):
-        bind_evidence(
+        bind_analyzer_evidence(
             view,
             revision,
             snapshot(),
@@ -342,14 +350,19 @@ def test_published_evidence_query_explains_def_use_and_projection_is_measured(tm
     adapter = TreeloomAdapter()
     batch = adapter.normalize(adapter.capture(request()), snapshot())
 
-    assert batch.measurements["projection_seconds"] >= 0
-    assert batch.measurements["added_facts"]["total"] == len(batch.claims)
-    assert batch.measurements["added_facts"]["by_relation"]["DEF_USE"] > 0
-    assert batch.measurements["added_facts"]["by_granularity"]["statement"] > 0
+    projection_seconds = batch.measurements["projection_seconds"]
+    assert isinstance(projection_seconds, (int, float)) and projection_seconds >= 0
+    added_facts = batch.measurements["added_facts"]
+    assert isinstance(added_facts, Mapping)
+    assert added_facts["total"] == len(batch.claims)
+    by_relation = added_facts["by_relation"]
+    by_granularity = added_facts["by_granularity"]
+    assert isinstance(by_relation, Mapping) and by_relation["DEF_USE"] > 0
+    assert isinstance(by_granularity, Mapping) and by_granularity["statement"] > 0
 
     view, revision = base_view()
-    bound = bind_evidence(view, revision, snapshot(), batch)
-    enriched = apply_evidence(view, revision, bound)
+    bound = bind_analyzer_evidence(view, revision, snapshot(), batch)
+    enriched = apply_analyzer_evidence(view, revision, bound)
     target = tmp_path / "enriched.rl"
     publish_view(enriched, target)
 
@@ -376,3 +389,111 @@ def test_published_evidence_query_explains_def_use_and_projection_is_measured(tm
     assert payload["endpoints"]["object"]["span"]["path"] == "flow.py"
     assert payload["endpoints"]["subject"]["binding"]["status"] == "unresolved"
     assert all(row["evidence_id"].startswith("treeloom:def_use:") for row in rows)
+
+
+def test_frozen_golden_replay_and_materialization_parity() -> None:
+    golden = json.loads((FIXTURE / "golden_replay.json").read_text(encoding="utf-8"))
+    snap = snapshot()
+    assert snap.source_fingerprint == golden["source_fingerprint"]
+
+    artifact = AnalyzerArtifact.from_dict(golden["artifact"])
+    assert artifact.artifact_id == golden["artifact"]["artifact_id"]
+
+    batch = TreeloomAdapter().normalize(artifact, snap)
+    assert [c.id for c in batch.claims] == golden["claim_ids"]
+
+    view, revision = base_view()
+    assert [materialized_claim_id(c, revision) for c in batch.claims] == golden["materialized_claim_ids"]
+    bound = bind_analyzer_evidence(view, revision, snap, batch)
+    enriched = apply_analyzer_evidence(view, revision, bound)
+
+    root_posix = FIXTURE.resolve().as_posix()
+
+    def _norm(value: object) -> object:
+        if isinstance(value, str):
+            return value.replace(root_posix, "<FIXTURE_ROOT>")
+        if isinstance(value, (list, tuple)):
+            return [_norm(item) for item in value]
+        if isinstance(value, dict):
+            return {k: _norm(v) for k, v in value.items()}
+        return value
+
+    def _norm_props(props: Mapping[str, object]) -> dict[str, object]:
+        return {k: _norm(v) for k, v in props.items()}
+
+    actual_nodes = sorted(
+        [
+            [_norm(list(k)), sorted(n.labels), _norm_props(n.props)]
+            for k, n in enriched.nodes().items()
+            if "ReflexEvidence" in n.labels
+        ],
+        key=lambda row: str(row[0]),
+    )
+    actual_edge_rows: list[tuple[object, object, str, dict[str, object]]] = [
+        (_norm(list(e.start)), _norm(list(e.end)), e.type, _norm_props(e.props))
+        for e in enriched.edges().values()
+        if e.type == "EVIDENCE_ENDPOINT"
+    ]
+    actual_edges = [
+        [start, end, kind, props]
+        for start, end, kind, props in sorted(
+            actual_edge_rows,
+            key=lambda row: (
+                str(row[0]),
+                str(row[1]),
+                row[2],
+                str(row[3].get("role", "")),
+                str(row[3].get("owner_endpoint", "")),
+            ),
+        )
+    ]
+    golden_nodes = sorted(golden["evidence_nodes"], key=lambda row: str(row[0]))
+    golden_edges = sorted(
+        golden["evidence_edges"],
+        key=lambda row: (
+            str(row[0]),
+            str(row[1]),
+            str(row[2]),
+            str(row[3].get("role", "")),
+            str(row[3].get("owner_endpoint", "")),
+        ),
+    )
+    assert actual_nodes == golden_nodes
+    assert actual_edges == golden_edges
+
+
+def test_from_paths_and_indexed_source_snapshot_preserve_include_tests_and_policy(
+    tmp_path: Path,
+) -> None:
+    root = tmp_path / "src"
+    root.mkdir()
+    a_py = root / "alpha.py"
+    a_py.write_text("x = 1\n", encoding="utf-8")
+    t_py = root / "test_alpha.py"
+    t_py.write_text("def test_alpha(): pass\n", encoding="utf-8")
+
+    # include_tests=None derives True from test_*.py, False when absent.
+    assert SourceSnapshot.from_paths("p", [("alpha.py", a_py)]).include_tests is False
+    assert SourceSnapshot.from_paths("p", [("alpha.py", a_py), ("test_alpha.py", t_py)]).include_tests is True
+    assert SourceSnapshot.from_paths(
+        "p", [("alpha.py", a_py), ("test_alpha.py", t_py)], include_tests=False
+    ).include_tests is False
+
+    view = GraphView.from_records(
+        {
+            file_key(a_py.as_posix()): Node(
+                frozenset({"File"}),
+                {"path": a_py.as_posix(), "relative_path": "alpha.py"},
+            ),
+            file_key(t_py.as_posix()): Node(
+                frozenset({"File"}),
+                {"path": t_py.as_posix(), "relative_path": "test_alpha.py"},
+            ),
+        },
+        {},
+    )
+    indexed = indexed_source_snapshot(view, project="p")
+    assert {item.path for item in indexed.files} == {"alpha.py", "test_alpha.py"}
+    assert indexed.include_tests is True
+    assert indexed.file_selection_policy == "indexed-python-files"
+    assert indexed.root_diagnostic is None

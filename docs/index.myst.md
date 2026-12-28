@@ -21,6 +21,8 @@ Archive material under `docs/archive/` and `docs/scratchpad/` is excluded.
 - [apiv2 slice 1: precomputed symbol snapshot](ADR/0008-apiv2-precomputed-symbol-snapshot.myst.md)
 - [ADR projection into Azure DevOps](ADR/0009-adr-projection-to-azure-devops.myst.md)
 - [Moonrepo test-runner modernization](ADR/0010-moonrepo-test-runner-modernization.myst.md)
+- [Reflex Neo4j Cypher adapter and logical snapshot export](ADR/0011-reflex-neo4j-cypher-adapter.myst.md)
+- [Reflex static analyzer port, layer separation, and boundary hardening](ADR/0012-reflex-analyzer-port-and-boundary.myst.md)
 - [Architecture Decision Records](ADR/AGENTS.md) - This directory contains architectural and research decision records. Read the relevant ADR before work that may affect its decision. Check each record’s **Status**, **Supersedes**, and **Related** fields; distinguish accepted decisions from proposals and open questions. Preserve decision history and cross-references when updating records.
 
 ## azure-devops
@@ -51,12 +53,14 @@ Archive material under `docs/archive/` and `docs/scratchpad/` is excluded.
 
 - [Guardian SageMaker Spot Training CLI Implementation Plan](superpowers/plans/2026-12-18-guardian-sagemaker-train.md) - **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 - [Pyrefly Monorepo Project Lifecycle & Live Sidebar Implementation Plan](superpowers/plans/2026-12-18-pyrefly-monorepo-project-sidebar.md) - **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+- [Reflex Neo4j Cypher Adapter & Logical Snapshot Implementation Plan](superpowers/plans/2026-12-25-reflex-neo4j-adapter.md) - **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 ## superpowers › specs
 
 - [Guardian SageMaker Integration Realignment — Design](superpowers/specs/2026-12-18-guardian-sagemaker-managed-realignment-design.md) - _Date: 2026-12-18_
 - [Guardian SageMaker Spot Training CLI — Design](superpowers/specs/2026-12-18-guardian-sagemaker-train-design.md) - _Date: 2026-12-18_
 - [Pyrefly Monorepo Fork Project Lifecycle & Live Sidebar Design](superpowers/specs/2026-12-18-pyrefly-monorepo-project-sidebar-design.md) - Status: proposed, 2026-12-18
+- [Neo4j Adapter & Logical Snapshot Design](superpowers/specs/2026-12-25-neo4j-adapter-design.md) - **Date:** 2026-12-25
 
 ## tooling
 

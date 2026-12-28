@@ -1,136 +1,45 @@
-"""Shared analyzer-evidence interfaces for optional Reflex evidence producers."""
+"""Application-layer analyzer source capture, binding, and evidence materialization."""
 
 from __future__ import annotations
 
-import hashlib
-from dataclasses import dataclass, field
-from pathlib import Path, PurePosixPath
-from typing import Any, Iterable, Mapping, assert_never
+from collections.abc import Mapping
+from pathlib import Path
+from typing import assert_never
 
-from .app.evidence import indexed_python_files, manifest_fingerprint, revision_of
-from .app.pipeline.working_graph import GraphView
-from .helpers.sources import RelPosixPath
-from .model.evidence import (
-    AnalyzerArtifact,
+from ...helpers.sources import RelPosixPath
+from ...model.evidence.contracts import (
     BoundEvidence,
     EndpointBinding,
-    EndpointBindingStatus,
     EndpointRef,
     EvidenceBatch,
     EvidenceClaim,
-    SourceFile,
-    SourceSpan,
     stable_digest,
     stable_json,
 )
-from .model.graph.changes import Op, UpsertEdge, UpsertNode
-from .model.graph.records import NodeKey, prop_int
-from .ports.graph.reader import GraphReader
-from .ports.graph.store import UnstampedSnapshotError
-
-_SKIP_DIRS = {".venv", "__pycache__", "_build", "data"}
-
-
-@dataclass(frozen=True)
-class SourceSnapshot:
-    project: str
-    files: tuple[SourceFile, ...]
-    source_fingerprint: str
-    language: str = "python"
-    include_tests: bool = False
-    file_selection_policy: str = "root-relative-python"
-    root_diagnostic: str | None = None
-
-    @classmethod
-    def from_root(
-        cls,
-        root: Path,
-        *,
-        project: str,
-        include_tests: bool = False,
-        file_selection_policy: str = "root-relative-python",
-    ) -> SourceSnapshot:
-        root = root.resolve()
-        paths = []
-        def _path_sort_key(path: Path) -> str:
-            return path.relative_to(root).as_posix()
-
-        for path in sorted(root.rglob("*.py"), key=_path_sort_key):
-            rel = path.relative_to(root)
-            if any(part in _SKIP_DIRS for part in rel.parts):
-                continue
-            if not include_tests and rel.name.startswith("test_"):
-                continue
-            paths.append((rel.as_posix(), path))
-        return cls._capture_paths(project, paths, include_tests, file_selection_policy, root.as_posix())
-
-    @classmethod
-    def from_indexed_view(cls, view: GraphView, *, project: str) -> SourceSnapshot:
-        """Capture exactly the Python file set recorded by the base build."""
-        paths = []
-        seen: set[str] = set()
-        for path, relative in indexed_python_files(view):
-            if not relative:
-                raise ValueError("cannot capture a File node without relative_path")
-            rel = PurePosixPath(relative.replace("\\", "/"))
-            name = rel.as_posix()
-            if rel.is_absolute() or ".." in rel.parts or name in seen:
-                raise ValueError(f"invalid or duplicate indexed path: {relative!r}")
-            seen.add(name)
-            paths.append((name, Path(path)))
-        return cls._capture_paths(
-            project, paths, any(PurePosixPath(name).name.startswith("test_") for name in seen),
-            "indexed-python-files", None,
-        )
-
-    @classmethod
-    def _capture_paths(
-        cls, project: str, paths: Iterable[tuple[str, Path]], include_tests: bool,
-        file_selection_policy: str, root_diagnostic: str | None,
-    ) -> SourceSnapshot:
-        files = []
-        def _pair_sort_key(entry: tuple[str, Path]) -> str:
-            return entry[0]
-
-        for relative, path in sorted(paths, key=_pair_sort_key):
-            payload = path.read_bytes()
-            files.append(SourceFile(relative, payload, hashlib.sha256(payload).hexdigest()))
-        fingerprint = manifest_fingerprint(
-            [
-                {"path": item.path, "sha256": item.sha256, "bytes": item.byte_count}
-                for item in files
-            ]
-        )
-        return cls(
-            project=project,
-            files=tuple(files),
-            source_fingerprint=fingerprint,
-            include_tests=include_tests,
-            file_selection_policy=file_selection_policy,
-            root_diagnostic=root_diagnostic,
-        )
-
-    @property
-    def manifest(self) -> tuple[dict[str, Any], ...]:
-        return tuple(
-            {"path": item.path, "sha256": item.sha256, "bytes": item.byte_count}
-            for item in self.files
-        )
-
-    def content_for(self, path: str) -> bytes | None:
-        normalized = path.replace("\\", "/")
-        for item in self.files:
-            if item.path == normalized:
-                return item.content
-        return None
+from ...model.graph.changes import Op, UpsertEdge, UpsertNode
+from ...model.graph.records import NodeKey, prop_int
+from ...ports.analyzers.analyzer import SourceSnapshot
+from ...ports.graph.reader import GraphReader
+from ...ports.graph.store import UnstampedSnapshotError
+from ..pipeline.working_graph import GraphView
+from .binding import revision_of
+from .capture import indexed_python_files
 
 
-@dataclass(frozen=True)
-class AnalyzerRequest:
-    snapshot: SourceSnapshot
-    capabilities: tuple[str, ...]
-    producer_config: Mapping[str, Any] = field(default_factory=dict)
-    execution_budget_seconds: float | None = None
+def indexed_source_snapshot(view: GraphReader, *, project: str) -> SourceSnapshot:
+    """Capture exactly the Python file set recorded by the base build."""
+    paths: list[tuple[str, Path]] = []
+    for path, relative in indexed_python_files(view):
+        if not relative:
+            raise ValueError("cannot capture a File node without relative_path")
+        paths.append((relative, Path(path)))
+    return SourceSnapshot.from_paths(
+        project,
+        paths,
+        include_tests=None,
+        file_selection_policy="indexed-python-files",
+        root_diagnostic=None,
+    )
 
 
 def _matched_endpoint_key(binding: EndpointBinding) -> NodeKey | None:
@@ -147,7 +56,7 @@ def _matched_endpoint_key(binding: EndpointBinding) -> NodeKey | None:
             assert_never(status)
 
 
-def _path_matches(props: Mapping[str, Any], relative_path: RelPosixPath) -> bool:
+def path_matches(props: Mapping[str, object], relative_path: RelPosixPath) -> bool:
     rel = props.get("relative_path")
     if rel == relative_path:
         return True
@@ -168,7 +77,7 @@ def _bind_endpoint(view: GraphReader, endpoint: EndpointRef) -> EndpointBinding:
     for key, node in view.nodes().items():
         if label not in node.labels or node.props.get("name") != endpoint.name:
             continue
-        if relative_path is not None and not _path_matches(node.props, relative_path):
+        if relative_path is not None and not path_matches(node.props, relative_path):
             continue
         nodes.append((key, node))
     if endpoint.span is not None and endpoint.span.start_line is not None:
@@ -178,7 +87,11 @@ def _bind_endpoint(view: GraphReader, endpoint: EndpointRef) -> EndpointBinding:
         if len(exact) == 1:
             return EndpointBinding("matched", node_key=exact[0])
         if len(exact) > 1:
-            return EndpointBinding("ambiguous", candidates=tuple(sorted(exact)), reason="multiple exact declarations")
+            return EndpointBinding(
+                "ambiguous",
+                candidates=tuple(sorted(exact)),
+                reason="multiple exact declarations",
+            )
     keys = tuple(sorted(key for key, _node in nodes))
     if len(keys) == 1:
         if endpoint.span is None or endpoint.span.start_line is None:
@@ -193,12 +106,13 @@ def _bind_endpoint(view: GraphReader, endpoint: EndpointRef) -> EndpointBinding:
     return EndpointBinding("unresolved", reason="no compatible canonical declaration")
 
 
-def bind_evidence(
+def bind_analyzer_evidence(
     view: GraphReader,
     revision: str,
     source: SourceSnapshot,
     batch: EvidenceBatch,
 ) -> BoundEvidence:
+    """Bind static-analyzer claims against a stamped ``GraphReader``."""
     base_revision = view.base_revision()
     if base_revision is None:
         raise UnstampedSnapshotError(
@@ -227,7 +141,7 @@ def materialized_claim_id(claim: EvidenceClaim, revision: str) -> str:
     return f"{claim.producer}:{claim.relation.lower()}:{digest}"
 
 
-def _endpoint_payload(endpoint: EndpointRef, binding: EndpointBinding) -> dict[str, Any]:
+def _endpoint_payload(endpoint: EndpointRef, binding: EndpointBinding) -> dict[str, object]:
     return {
         "id": endpoint.id,
         "kind": endpoint.kind,
@@ -244,14 +158,10 @@ def _endpoint_payload(endpoint: EndpointRef, binding: EndpointBinding) -> dict[s
     }
 
 
-def apply_evidence(view: GraphView, revision: str, bound: BoundEvidence) -> GraphView:
-    """Apply a bound analyzer batch, revalidating it against this reader.
-
-    A ``BoundEvidence`` produced against one view must not be applied to a
-    different or mutated graph: the base revision, the recorded source
-    fingerprint, and every matched endpoint binding are rechecked before
-    any op is emitted.
-    """
+def apply_analyzer_evidence(
+    view: GraphView, revision: str, bound: BoundEvidence
+) -> GraphView:
+    """Apply a bound analyzer batch, revalidating it against ``view``."""
     base = view.base_revision()
     if base is None:
         raise UnstampedSnapshotError(
@@ -286,11 +196,11 @@ def apply_evidence(view: GraphView, revision: str, bound: BoundEvidence) -> Grap
     for claim in bound.batch.claims:
         identifier = materialized_claim_id(claim, revision)
         roles = ("subject", "object")
-        endpoint_payloads = {}
+        endpoint_payloads: dict[str, dict[str, object]] = {}
         for role, endpoint_id in zip(roles, claim.endpoints, strict=True):
             endpoint = endpoints[endpoint_id]
             endpoint_payloads[role] = _endpoint_payload(endpoint, bound.bindings[endpoint_id])
-        payload = {
+        payload: dict[str, object] = {
             "claim_id": claim.id,
             "producer": claim.producer,
             "producer_version": claim.producer_version,
@@ -304,7 +214,7 @@ def apply_evidence(view: GraphView, revision: str, bound: BoundEvidence) -> Grap
             "attributes": dict(claim.attributes),
             "diagnostics": dict(bound.batch.diagnostics),
         }
-        key = ("ReflexEvidence", identifier)
+        key: NodeKey = ("ReflexEvidence", identifier)
         ops.append(
             UpsertNode(
                 key,
@@ -368,19 +278,9 @@ def apply_evidence(view: GraphView, revision: str, bound: BoundEvidence) -> Grap
 
 
 __all__ = [
-    "AnalyzerArtifact",
-    "AnalyzerRequest",
-    "BoundEvidence",
-    "EndpointBinding",
-    "EndpointRef",
-    "EvidenceBatch",
-    "EvidenceClaim",
-    "SourceFile",
-    "SourceSnapshot",
-    "SourceSpan",
-    "apply_evidence",
-    "bind_evidence",
+    "apply_analyzer_evidence",
+    "bind_analyzer_evidence",
+    "indexed_source_snapshot",
     "materialized_claim_id",
-    "stable_digest",
-    "stable_json",
+    "path_matches",
 ]

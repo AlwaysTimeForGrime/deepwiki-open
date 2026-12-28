@@ -129,11 +129,18 @@ PACKAGE_EXPORTS = {
         "StaleSnapshotError",
         "UnstampedSnapshotError",
     },
+    "cerberus_bench.reflex.ports.analyzers": {
+        "AnalyzerRequest",
+        "SourceManifestEntry",
+        "SourceSnapshot",
+        "StaticAnalyzer",
+    },
     "cerberus_bench.reflex.ports.lsp": {"LspClient", "LspConnector"},
     "cerberus_bench.reflex.ports.pipeline": {"GraphReadProtocol", "Stage"},
     "cerberus_bench.reflex.ports.retrieval": {"Embedder", "Reranker"},
     "cerberus_bench.reflex.ports.runtime": {"RuntimeCapture", "RuntimeProbe"},
     "cerberus_bench.reflex.ports.scip": {"ScipDecoder", "ScipGenerator"},
+    "cerberus_bench.reflex.adapters.analyzers": {"TreeloomAdapter"},
     "cerberus_bench.reflex.adapters.neo4j": {
         "Neo4jDriver", "Neo4jGraphDriver", "Neo4jRecord", "Neo4jResult",
         "Neo4jSession", "Neo4jTx", "connect_neo4j", "read_snapshot",
@@ -166,16 +173,21 @@ PACKAGE_EXPORTS = {
     },
     "cerberus_bench.reflex.app.evidence": {
         "PROPOSAL_ENDPOINT_LABELS",
+        "apply_analyzer_evidence",
         "apply_evidence",
         "apply_proposal",
         "apply_signatures",
         "apply_trace",
         "audit_arity",
+        "bind_analyzer_evidence",
         "capture",
         "capture_artifact",
         "evidence_record",
         "indexed_python_files",
+        "indexed_source_snapshot",
         "manifest_fingerprint",
+        "materialized_claim_id",
+        "path_matches",
         "require_revision",
         "require_stamped",
         "revision_of",
@@ -244,23 +256,6 @@ COMPATIBILITY_EXPORTS = {
         "stamp_revision",
     },
     "cerberus_bench.reflex.build": {"STEPS", "main", "run_gds", "run_module"},
-    "cerberus_bench.reflex.analyzers": {
-        "AnalyzerArtifact",
-        "AnalyzerRequest",
-        "BoundEvidence",
-        "EndpointBinding",
-        "EndpointRef",
-        "EvidenceBatch",
-        "EvidenceClaim",
-        "SourceFile",
-        "SourceSnapshot",
-        "SourceSpan",
-        "apply_evidence",
-        "bind_evidence",
-        "materialized_claim_id",
-        "stable_digest",
-        "stable_json",
-    },
     "cerberus_bench.reflex.comparison": {
         "ComparisonInputs",
         "ManifestRow",
@@ -323,10 +318,10 @@ COMPATIBILITY_EXPORTS = {
         "resolve",
         "sig_props",
     },
-    "cerberus_bench.reflex.treeloom_adapter": {"TreeloomAdapter"},
 }
 
 SUPPORTED_IMPORTS = {
+    "cerberus_bench.reflex.adapters.analyzers.treeloom": {"TreeloomAdapter"},
     "cerberus_bench.reflex.adapters.neo4j.driver": {"Neo4jDriver"},
     "cerberus_bench.reflex.adapters.neo4j.record": {"Neo4jRecord"},
     "cerberus_bench.reflex.adapters.neo4j.result": {"Neo4jResult"},
@@ -345,6 +340,13 @@ SUPPORTED_IMPORTS = {
         "PyreflyScipDecoder",
         "decode_bytes",
         "decode_index_file",
+    },
+    "cerberus_bench.reflex.app.evidence.analyzers": {
+        "apply_analyzer_evidence",
+        "bind_analyzer_evidence",
+        "indexed_source_snapshot",
+        "materialized_claim_id",
+        "path_matches",
     },
     "cerberus_bench.reflex.app.exploration.symbols": {
         "SymbolCandidate",
@@ -506,6 +508,26 @@ def test_neo4j_imports_stay_in_adapter_and_legacy_modules() -> None:
     assert not unexpected
 
 
+def test_treeloom_imports_stay_in_analyzer_adapter_and_flat_modules_retired() -> None:
+    unexpected = []
+    for path in REFLEX.rglob("*.py"):
+        relative = path.relative_to(REFLEX)
+        if relative.as_posix() == "adapters/analyzers/treeloom.py":
+            continue
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.Import):
+                modules = [alias.name for alias in node.names]
+            elif isinstance(node, ast.ImportFrom) and node.level == 0:
+                modules = [node.module or ""]
+            else:
+                continue
+            if any(module.split(".")[0] == "treeloom" for module in modules):
+                unexpected.append((relative.as_posix(), node.lineno))
+    assert not unexpected
+    assert not (REFLEX / "analyzers.py").exists()
+    assert not (REFLEX / "treeloom_adapter.py").exists()
+
+
 def test_every_package_initializer_declares_exports() -> None:
     missing = []
     for path in sorted(REFLEX.rglob("__init__.py")):
@@ -565,6 +587,7 @@ def test_importing_public_facades_does_not_load_providers() -> None:
         "cerberus_bench.reflex.ports.graph",
         "cerberus_bench.reflex.ports.cypher",
         "cerberus_bench.reflex.ports.lsp",
+        "cerberus_bench.reflex.ports.analyzers",
         "cerberus_bench.reflex.app.evidence",
         "cerberus_bench.reflex.app.exploration",
         "cerberus_bench.reflex.app.pipeline",
@@ -578,7 +601,7 @@ def test_importing_public_facades_does_not_load_providers() -> None:
         "name for name in sys.modules "
         "if name.startswith('cerberus_bench.reflex.adapters') "
         "or name.startswith('cerberus_bench.providers') "
-        "or name in {'relate', 'neo4j'}"
+        "or name in {'relate', 'neo4j', 'treeloom'}"
         "); "
         "print(forbidden)"
     )

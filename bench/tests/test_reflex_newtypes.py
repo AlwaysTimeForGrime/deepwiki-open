@@ -64,13 +64,13 @@ def test_path_match_requires_a_relative_posix_path(typing_dir: Path) -> None:
         typing_dir,
         """
         from pathlib import Path
-        from cerberus_bench.reflex.analyzers import _path_matches
+        from cerberus_bench.reflex.app.evidence.analyzers import path_matches
         from cerberus_bench.reflex.helpers.sources import abs_posix, rel_posix
         root = Path.cwd()
         path = root / "src.py"
-        _path_matches({}, rel_posix(path, root))
+        path_matches({}, rel_posix(path, root))
         """,
-        (("_path_matches({}, abs_posix(path))", "bad-argument-type"),),
+        (("path_matches({}, abs_posix(path))", "bad-argument-type"),),
     )
 
 
