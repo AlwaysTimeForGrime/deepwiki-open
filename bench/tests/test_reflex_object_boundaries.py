@@ -212,7 +212,7 @@ def test_workspace_write_row_helpers(typing_dir: Path) -> None:
     check_typing(
         typing_dir,
         """
-        from cerberus_bench.reflex.workspace_write import (
+        from cerberus_bench.reflex.app.evaluation.write_segment import (
             _unmatched_callshape_rows,
             _written_count,
         )

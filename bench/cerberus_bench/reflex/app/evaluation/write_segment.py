@@ -61,11 +61,10 @@ def _written_count(rows: Sequence[Mapping[str, object]]) -> int:
 
 
 def _unmatched_callshape_rows(
-    snapshot: GraphRecordsSource, rows: object
+    snapshot: GraphRecordsSource,
+    rows: Iterable[Mapping[str, object]] | None,
 ) -> list[dict[str, object]]:
     """Input rows for which callshape's MATCH found no target edge."""
-    if not isinstance(rows, Iterable) or isinstance(rows, (str, bytes)):
-        return []
     nodes, edges = _graph_records(snapshot)
     sites: set[tuple[object, ...]] = set()
     for edge in edges.values():
@@ -83,7 +82,7 @@ def _unmatched_callshape_rows(
         ):
             sites.add(location)
     unmatched: list[dict[str, object]] = []
-    for row in rows:
+    for row in rows or ():
         if not isinstance(row, Mapping):
             continue
         if (
@@ -100,7 +99,7 @@ def _unmatched_callshape_rows(
             )
             not in sites
         ):
-            unmatched.append({str(k): v for k, v in row.items()})
+            unmatched.append(dict(row))
     return unmatched
 
 
@@ -208,9 +207,10 @@ def evaluate_write_segment(
         )
         unmatched_rows: list[dict[str, object]] = []
         if diagnostic is None and segment == "callshape" and engine in snapshots:
-            unmatched_rows = _unmatched_callshape_rows(
-                snapshots[engine], params.get("rows", [])
-            )
+            raw_rows = params.get("rows", [])
+            if isinstance(raw_rows, Iterable) and not isinstance(raw_rows, (str, bytes)):
+                row_items = [row for row in raw_rows if isinstance(row, Mapping)]
+                unmatched_rows = _unmatched_callshape_rows(snapshots[engine], row_items)
         executions[engine] = {
             "diagnostic": diagnostic,
             "memory_measurement": memory["memory_measurement"],

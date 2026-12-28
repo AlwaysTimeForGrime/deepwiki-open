@@ -18,10 +18,10 @@ def main(argv: list[str] | None = None) -> int:
         raise SystemExit(
             "usage: python -m cerberus_bench.reflex.cli.memory_probe_child INPUT OUTPUT"
         )
-    from ..memory_probe import run_probe_child
-    from ..workspace import WorkspaceFactory
+    from ..adapters.evaluation.factory import DefaultWorkspaceFactory
+    from ..app.evaluation.memory_probe import run_probe_child
 
-    run_probe_child(WorkspaceFactory(), Path(args[0]), Path(args[1]))
+    run_probe_child(DefaultWorkspaceFactory(), Path(args[0]), Path(args[1]))
     return 0
 
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Mapping
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any
@@ -10,20 +11,23 @@ from typing import Any
 import pytest
 
 from cerberus_bench.reflex import pipeline, publish
-from cerberus_bench.reflex.comparison import canonical_rows
+from cerberus_bench.reflex.adapters.evaluation import DefaultWorkspaceFactory
+from cerberus_bench.reflex.app.evaluation import (
+    EDGE_LOOKUP_FAMILY,
+    edge_lookup_probe,
+    evaluate_read_parity,
+    reflex_read_query_families,
+)
+from cerberus_bench.reflex.model.graph.canonical import canonical_rows
 from cerberus_bench.reflex.lsp_script import ScriptedLsp
 from cerberus_bench.reflex.app.pipeline.working_graph import GraphView
 from cerberus_bench.reflex.model.graph.changes import UpsertEdge, UpsertNode
 from cerberus_bench.reflex.model.graph.records import NodeKey
-from cerberus_bench.reflex.workspace import (
-    EDGE_LOOKUP_FAMILY,
+from cerberus_bench.reflex.model.graph.snapshot import GraphSnapshot
+from cerberus_bench.reflex.ports.evaluation import (
     QueryOutcome,
     ReadQueryFamily,
     UnsupportedEngineError,
-    WorkspaceFactory,
-    _edge_lookup_probe,
-    evaluate_read_parity,
-    reflex_read_query_families,
 )
 from support.scip import write_index
 from test_reflex_pilot_local import FIXTURE, make_index
@@ -31,7 +35,7 @@ from test_reflex_pilot_local import FIXTURE, make_index
 
 @pytest.mark.parametrize("engine", ["relate", "ocg"])
 def test_workspace_execute_rejects_invalid_access(engine: str) -> None:
-    workspace = WorkspaceFactory().open(engine)
+    workspace = DefaultWorkspaceFactory().open(engine)
     try:
         with pytest.raises(ValueError, match="workspace access must be 'read' or 'write'"):
             workspace.execute("RETURN 1", access="invalid")
@@ -41,7 +45,12 @@ def test_workspace_execute_rejects_invalid_access(engine: str) -> None:
 
 def test_read_memory_probe_accepts_read_only_parameters() -> None:
     family = ReadQueryFamily("parameter", "RETURN $value AS value", MappingProxyType({"value": 42}))
-    report = evaluate_read_parity(GraphView.empty(), [family], engines=("relate",))
+    report = evaluate_read_parity(
+        GraphView.empty(),
+        [family],
+        engines=("relate",),
+        factory=DefaultWorkspaceFactory(),
+    )
     assert report["families"]["parameter"]["row_count"] == 1
     assert report["engines"]["relate"]["memory_probe_error"] is None
 
@@ -50,7 +59,7 @@ def _stub_probe_workspace() -> Any:
     class StubWorkspace:
         engine = "stub"
 
-        def seed(self, view: GraphView) -> None:
+        def seed(self, view: object) -> None:
             pass
 
         def execute(
@@ -62,8 +71,8 @@ def _stub_probe_workspace() -> Any:
         ) -> QueryOutcome:
             return QueryOutcome()
 
-        def snapshot(self) -> GraphView:
-            return GraphView.empty()
+        def snapshot(self) -> GraphSnapshot:
+            return GraphSnapshot(nodes={}, edges={}, base_revision=None)
 
         def close(self) -> None:
             pass
@@ -75,7 +84,7 @@ def test_memory_probe_child_uses_injected_workspace_factory(tmp_path: Path) -> N
     """The probe body opens workspaces through the factory it is given."""
     import pickle
 
-    from cerberus_bench.reflex import memory_probe
+    from cerberus_bench.reflex.app.evaluation import memory_probe
 
     opened: list[str] = []
 
@@ -116,7 +125,7 @@ def test_memory_probe_child_cli_selects_workspace_factory(
     """The child composition root injects the concrete factory itself."""
     import pickle
 
-    import cerberus_bench.reflex.workspace as workspace_module
+    import cerberus_bench.reflex.adapters.evaluation.factory as eval_factory_module
     from cerberus_bench.reflex.cli import memory_probe_child
 
     opened: list[str] = []
@@ -126,7 +135,7 @@ def test_memory_probe_child_cli_selects_workspace_factory(
             opened.append(engine)
             return _stub_probe_workspace()
 
-    monkeypatch.setattr(workspace_module, "WorkspaceFactory", StubFactory)
+    monkeypatch.setattr(eval_factory_module, "DefaultWorkspaceFactory", StubFactory)
     input_path = tmp_path / "input.pkl"
     output_path = tmp_path / "output.pkl"
     payload: dict[str, Any] = {
@@ -164,7 +173,7 @@ def test_reference_and_inheritance_probes_use_workload_identities(tmp_path: Path
     )
     families = {family.name: family for family in reflex_read_query_families(root)}
     for engine in ("relate", "ocg"):
-        workspace = WorkspaceFactory().open(engine)
+        workspace = DefaultWorkspaceFactory().open(engine)
         try:
             workspace.seed(view)
             references = families["reference-lookup"]
@@ -204,7 +213,7 @@ def rebuilt_view(
 
 def test_workspace_factory_rejects_unknown_engines() -> None:
     with pytest.raises(UnsupportedEngineError, match="unsupported"):
-        WorkspaceFactory().open("not-an-engine")
+        DefaultWorkspaceFactory().open("not-an-engine")
 
 
 def test_seed_and_snapshot_roundtrip_preserves_parallel_edges(
@@ -234,14 +243,14 @@ def test_seed_and_snapshot_roundtrip_preserves_parallel_edges(
     )
 
     for engine in ("relate", "ocg"):
-        workspace = WorkspaceFactory().open(engine)
+        workspace = DefaultWorkspaceFactory().open(engine)
         try:
             workspace.seed(probe)
             snapshot = workspace.snapshot()
         finally:
             workspace.close()
         assert publish.normalize_view(snapshot) == publish.normalize_view(probe)
-        parallel = [edge for edge in snapshot.edges().values() if edge.type == "PARITY_PROBE"]
+        parallel = [edge for edge in snapshot.edges.values() if edge.type == "PARITY_PROBE"]
         assert len(parallel) == 2
         assert all(edge.start == functions[0] and edge.end == functions[1] for edge in parallel)
 
@@ -249,7 +258,7 @@ def test_seed_and_snapshot_roundtrip_preserves_parallel_edges(
 def test_execute_returns_named_rows_for_a_parameterized_read(
     rebuilt_view: GraphView,
 ) -> None:
-    workspace = WorkspaceFactory().open("ocg")
+    workspace = DefaultWorkspaceFactory().open("ocg")
     try:
         workspace.seed(rebuilt_view)
         outcome = workspace.execute(
@@ -262,7 +271,12 @@ def test_execute_returns_named_rows_for_a_parameterized_read(
     assert outcome.diagnostic is None
     assert outcome.rows
     assert all(set(row) == {"path", "params"} for row in outcome.rows)
-    assert {tuple(row["params"]) for row in outcome.rows} == {("x",)}
+    seen_params: set[tuple[object, ...]] = set()
+    for row in outcome.rows:
+        params_val = row["params"]
+        assert isinstance(params_val, list)
+        seen_params.add(tuple(params_val))
+    assert seen_params == {("x",)}
 
 
 def test_read_parity_report_compares_actual_reflex_query_families(
@@ -272,7 +286,11 @@ def test_read_parity_report_compares_actual_reflex_query_families(
     publish.publish_view(rebuilt_view, reference)
     reference_bytes = reference.read_bytes()
 
-    report = evaluate_read_parity(rebuilt_view, reflex_read_query_families(FIXTURE.resolve()))
+    report = evaluate_read_parity(
+        rebuilt_view,
+        reflex_read_query_families(FIXTURE.resolve()),
+        factory=DefaultWorkspaceFactory(),
+    )
 
     assert reference.read_bytes() == reference_bytes
     assert report["engines"]["relate"]["engine"] == "relate"
@@ -311,30 +329,40 @@ def test_read_parity_report_compares_actual_reflex_query_families(
         "unwind-parameter-map",
         "properties-labels-read",
     ):
-        assert families[name]["relate"]["status"] == "pass"
-        assert families[name]["ocg"]["status"] == "pass"
+        relate_entry = families[name]["relate"]
+        ocg_entry = families[name]["ocg"]
+        assert isinstance(relate_entry, Mapping) and relate_entry["status"] == "pass"
+        assert isinstance(ocg_entry, Mapping) and ocg_entry["status"] == "pass"
         assert families[name]["equal"] is True
-    assert families["caller-lookup"]["row_count"] > 0
-    assert families["reference-lookup"]["row_count"] > 0
-    assert families["inheritance-traversal"]["row_count"] > 0
+    for count_name in (
+        "caller-lookup",
+        "reference-lookup",
+        "inheritance-traversal",
+        "containment-read",
+    ):
+        row_count = families[count_name]["row_count"]
+        assert isinstance(row_count, int) and row_count > 0
     assert families["reference-lookup"]["vacuous"] is False
     assert families["inheritance-traversal"]["vacuous"] is False
-    assert set(families["reference-lookup"]["relations"]) >= {
-        "REFERENCES",
-        "REFERENCES_EXTERNAL",
-    }
-    assert families["containment-read"]["row_count"] > 0
+    rels = families["reference-lookup"]["relations"]
+    assert isinstance(rels, list)
+    assert set(rels) >= {"REFERENCES", "REFERENCES_EXTERNAL"}
     assert families["unwind-parameter-map"]["row_count"] == 2
-    assert families["edge-element-id-lookup"]["relate"]["status"] == "pass"
-    assert families["edge-element-id-lookup"]["ocg"]["status"] == "error"
-    assert "elementid" in families["edge-element-id-lookup"]["ocg"]["diagnostic"].lower()
+    edge_probe_relate = families["edge-element-id-lookup"]["relate"]
+    edge_probe_ocg = families["edge-element-id-lookup"]["ocg"]
+    assert isinstance(edge_probe_relate, Mapping) and edge_probe_relate["status"] == "pass"
+    assert isinstance(edge_probe_ocg, Mapping) and edge_probe_ocg["status"] == "error"
+    assert "elementid" in str(edge_probe_ocg["diagnostic"]).lower()
 
     # These are capability findings, not silent parity claims: OCG 0.4.6 has
     # no elementId() and cannot parse Neo4j/Relate's typed-property syntax.
-    assert families["verifier-chunks"]["relate"]["status"] == "pass"
-    assert families["verifier-chunks"]["ocg"]["status"] == "error"
-    assert "elementid" in families["verifier-chunks"]["ocg"]["diagnostic"].lower()
-    assert families["required-property-verification"]["ocg"]["status"] == "error"
+    vc_relate = families["verifier-chunks"]["relate"]
+    vc_ocg = families["verifier-chunks"]["ocg"]
+    rp_ocg = families["required-property-verification"]["ocg"]
+    assert isinstance(vc_relate, Mapping) and vc_relate["status"] == "pass"
+    assert isinstance(vc_ocg, Mapping) and vc_ocg["status"] == "error"
+    assert "elementid" in str(vc_ocg["diagnostic"]).lower()
+    assert isinstance(rp_ocg, Mapping) and rp_ocg["status"] == "error"
     assert families["required-property-verification"]["equal"] is False
     assert report["capability_failures"]["ocg"]
 
@@ -369,7 +397,7 @@ def test_workspace_query_outputs_match_saved_baseline(
     families = reflex_read_query_families(FIXTURE.resolve())
 
     for engine in ("relate", "ocg"):
-        workspace = WorkspaceFactory().open(engine)
+        workspace = DefaultWorkspaceFactory().open(engine)
         try:
             workspace.seed(rebuilt_view)
             for family in families:
@@ -390,7 +418,7 @@ def test_workspace_query_outputs_match_saved_baseline(
                     engine,
                     family.name,
                 )
-            probe = _edge_lookup_probe(workspace, engine)
+            probe = edge_lookup_probe(workspace, engine)
             expected = baseline["families"][EDGE_LOOKUP_FAMILY][engine]
             if probe.diagnostic is not None:
                 assert expected["status"] == "error"
@@ -443,7 +471,7 @@ def test_variable_length_inheritance_semantics_are_nonvacuous() -> None:
     """
     outcomes = []
     for engine in ("relate", "ocg"):
-        workspace = WorkspaceFactory().open(engine)
+        workspace = DefaultWorkspaceFactory().open(engine)
         try:
             workspace.seed(view)
             outcome = workspace.execute(query, {"path": path, "line": 8}, access="read")
@@ -458,7 +486,7 @@ def test_variable_length_inheritance_semantics_are_nonvacuous() -> None:
 def test_canonical_row_comparison_excludes_ocg_engine_ids(
     rebuilt_view: GraphView,
 ) -> None:
-    workspace = WorkspaceFactory().open("ocg")
+    workspace = DefaultWorkspaceFactory().open("ocg")
     try:
         workspace.seed(rebuilt_view)
         outcome = workspace.execute(
@@ -503,7 +531,7 @@ def test_seed_uses_cypher_null_property_semantics() -> None:
     )
     outcomes = []
     for engine in ("relate", "ocg"):
-        workspace = WorkspaceFactory().open(engine)
+        workspace = DefaultWorkspaceFactory().open(engine)
         try:
             workspace.seed(view)
             outcome = workspace.execute(
@@ -519,5 +547,8 @@ def test_seed_uses_cypher_null_property_semantics() -> None:
         outcomes.append(outcome.rows)
     assert canonical_rows(outcomes[0]) == canonical_rows(outcomes[1])
     row = outcomes[1][0]
-    assert "optional" not in row["node_props"]
-    assert "optional" not in row["edge_props"]
+    out_node_props = row["node_props"]
+    out_edge_props = row["edge_props"]
+    assert isinstance(out_node_props, Mapping) and isinstance(out_edge_props, Mapping)
+    assert "optional" not in out_node_props
+    assert "optional" not in out_edge_props

@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 import relate
 
-from cerberus_bench.reflex.comparison import (
+from cerberus_bench.reflex.app.evaluation import (
     ComparisonInputs,
     canonical_rows,
     compare_rebuilds,

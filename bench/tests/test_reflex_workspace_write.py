@@ -25,19 +25,30 @@ from cerberus_bench.reflex.callshape import CALLSHAPE_UPDATE, shape_rows
 from cerberus_bench.reflex.lsp_script import ScriptedLsp
 from cerberus_bench.reflex.publish import read_view, write_view
 from support.relate_legacy import connect_legacy_relate
-from cerberus_bench.reflex import workspace_write
+from cerberus_bench.reflex.adapters.evaluation import (
+    DefaultWorkspaceFactory,
+    OcgWorkspace,
+    RelateSnapshotArchiver,
+)
+from cerberus_bench.reflex.app.evaluation import write_segment as workspace_write
+from cerberus_bench.reflex.app.evaluation.write_segment import evaluate_write_segment
 from cerberus_bench.reflex.app.pipeline.seed import seed_view
 from cerberus_bench.reflex.app.pipeline.working_graph import GraphView
 from cerberus_bench.reflex.model.graph.changes import UpsertEdge, UpsertNode
 from cerberus_bench.reflex.model.graph.records import NodeKey
-from cerberus_bench.reflex.workspace import OcgWorkspace
-from cerberus_bench.reflex.workspace_write import evaluate_write_segment
+from cerberus_bench.reflex.model.graph.snapshot import GraphSnapshot
 from support.scip import write_index
 from test_reflex_pilot_local import FIXTURE, make_index
 
 
 def _no_isolated_metrics(_payload: object, **_kwargs: object) -> dict[str, object]:
-    return {}
+    return {
+        "memory_measurement": "stub",
+        "baseline_peak_rss_bytes": 0,
+        "peak_rss_bytes": 0,
+        "peak_rss_delta_bytes": 0,
+        "memory_probe_error": None,
+    }
 
 
 def pre_callshape_view(tmp_path: Path) -> tuple[GraphView, Path]:
@@ -87,6 +98,8 @@ def test_callshape_write_segment_matches_relate_and_publishes_verified_graph(tmp
         CALLSHAPE_UPDATE,
         {"rows": rows},
         directory=tmp_path / "published",
+        factory=DefaultWorkspaceFactory(),
+        archiver=RelateSnapshotArchiver(),
     )
 
     assert report["segment"] == "callshape"
@@ -119,8 +132,15 @@ def test_callshape_write_segment_matches_relate_and_publishes_verified_graph(tmp
         assert outcome["baseline_peak_rss_bytes"] > 0
         assert outcome["peak_rss_delta_bytes"] >= 0
         assert [row["caller_line"] for row in outcome["unmatched_input_rows"]] == [6]
-        assert Path(outcome["publish_path"]).is_file()
-    paths = [Path(report["engines"][engine]["publish_path"]) for engine in ("relate", "ocg")]
+        publish_path = outcome["publish_path"]
+        assert publish_path is not None
+        assert Path(publish_path).is_file()
+    paths = [
+        Path(p)
+        for engine in ("relate", "ocg")
+        if (p := report["engines"][engine]["publish_path"]) is not None
+    ]
+    assert len(paths) == 2
     assert paths[0].parent == paths[1].parent
 
 
@@ -133,6 +153,8 @@ def test_workspace_error_prevents_publication(tmp_path: Path) -> None:
         "MATCH ()-[r]->() WHERE elementId(r) = $rid SET r.probe = true RETURN count(r) AS n",
         {"rid": 1},
         directory=target,
+        factory=DefaultWorkspaceFactory(),
+        archiver=RelateSnapshotArchiver(),
     )
 
     assert report["verified"] is False
@@ -148,14 +170,16 @@ def test_snapshot_mismatch_prevents_publication(tmp_path: Path, monkeypatch: pyt
     rows = shape_rows(root)
     original_snapshot = OcgWorkspace.snapshot
 
-    def divergent_snapshot(workspace: OcgWorkspace) -> GraphView:
-        return original_snapshot(workspace).apply(
+    def divergent_snapshot(workspace: OcgWorkspace) -> GraphSnapshot:
+        snap = original_snapshot(workspace)
+        mutated = GraphView.from_records(snap.nodes, snap.edges).apply(
             UpsertNode(
                 ("PublicationDivergence", "ocg-only"),
                 frozenset({"PublicationDivergence"}),
                 {"id": "ocg-only"},
             )
         )
+        return GraphSnapshot.from_graph(mutated)
 
     monkeypatch.setattr(OcgWorkspace, "snapshot", divergent_snapshot)
     target = tmp_path / "snapshot-blocked"
@@ -165,6 +189,8 @@ def test_snapshot_mismatch_prevents_publication(tmp_path: Path, monkeypatch: pyt
         CALLSHAPE_UPDATE,
         {"rows": rows},
         directory=target,
+        factory=DefaultWorkspaceFactory(),
+        archiver=RelateSnapshotArchiver(),
     )
 
     assert report["verified"] is False
@@ -177,10 +203,11 @@ def test_snapshot_mismatch_prevents_publication(tmp_path: Path, monkeypatch: pyt
 def test_post_publish_mismatch_is_not_finalized(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     view, root = pre_callshape_view(tmp_path)
     rows = shape_rows(root)
-    real_publish = workspace_write.publish_view
+    archiver = RelateSnapshotArchiver()
+    real_publish = archiver.publish_snapshot
 
-    def corrupting_publish(published_view: GraphView, target: Path) -> None:
-        real_publish(published_view, target)
+    def corrupting_publish(published_view: GraphSnapshot, target: Path) -> Path:
+        out = real_publish(published_view, target)
         if "ocg" in target.name:
             with RelateDriver.connect(target) as db:
                 db.execute(
@@ -188,8 +215,9 @@ def test_post_publish_mismatch_is_not_finalized(tmp_path: Path, monkeypatch: pyt
                     "name: 'post-publish-divergence.py', relative_path: 'post-publish-divergence.py', "
                     "language: 'python', is_dependency: false})"
                 ).consume()
+        return out
 
-    monkeypatch.setattr(workspace_write, "publish_view", corrupting_publish)
+    monkeypatch.setattr(archiver, "publish_snapshot", corrupting_publish)
     target = tmp_path / "post-publish-blocked"
     report = evaluate_write_segment(
         view,
@@ -197,6 +225,8 @@ def test_post_publish_mismatch_is_not_finalized(tmp_path: Path, monkeypatch: pyt
         CALLSHAPE_UPDATE,
         {"rows": rows},
         directory=target,
+        factory=DefaultWorkspaceFactory(),
+        archiver=archiver,
     )
 
     assert report["published"] is False
@@ -220,7 +250,15 @@ def test_finalization_failure_keeps_previous_run_and_cleans_staging(
 
     monkeypatch.setattr(Path, "rename", fail_rename)
     monkeypatch.setattr(workspace_write, "measure_isolated", _no_isolated_metrics)
-    report = evaluate_write_segment(GraphView.empty(), "probe", "RETURN 0 AS n", {}, directory=tmp_path)
+    report = evaluate_write_segment(
+        GraphView.empty(),
+        "probe",
+        "RETURN 0 AS n",
+        {},
+        directory=tmp_path,
+        factory=DefaultWorkspaceFactory(),
+        archiver=RelateSnapshotArchiver(),
+    )
     assert report["verified"] is False
     assert report["published"] is False
     assert report["prevention_reason"] == "publication finalization failed"
@@ -250,7 +288,13 @@ def test_unmatched_callshape_respects_shared_callers_and_null_columns(
          "arg_count": 1, "kw_count": 0, "kw_names": [], "star_args": False, "receiver_kind": "name"}
         for line in (2, 3)
     ]
-    report = evaluate_write_segment(view, "callshape", CALLSHAPE_UPDATE, {"rows": rows})
+    report = evaluate_write_segment(
+        view,
+        "callshape",
+        CALLSHAPE_UPDATE,
+        {"rows": rows},
+        factory=DefaultWorkspaceFactory(),
+    )
     for engine in report["engines"].values():
         assert engine["written_count"] == 1
         assert engine["unmatched_input_rows"] == [rows[1]]
@@ -258,4 +302,12 @@ def test_unmatched_callshape_respects_shared_callers_and_null_columns(
 
 def test_write_segment_rejects_output_path_as_segment_name(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="single output name"):
-        evaluate_write_segment(GraphView.empty(), "C:elsewhere", "RETURN 0 AS n", {}, directory=tmp_path)
+        evaluate_write_segment(
+            GraphView.empty(),
+            "C:elsewhere",
+            "RETURN 0 AS n",
+            {},
+            directory=tmp_path,
+            factory=DefaultWorkspaceFactory(),
+            archiver=RelateSnapshotArchiver(),
+        )

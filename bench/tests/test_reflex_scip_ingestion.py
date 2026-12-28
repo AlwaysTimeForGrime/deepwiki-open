@@ -11,7 +11,7 @@ import pytest
 from cerberus_bench.reflex import calls as calls_mod
 from cerberus_bench.reflex.adapters.scip.decode import PyreflyScipDecoder
 from cerberus_bench.reflex.adapters.scip.pb2 import scip_pb2
-from cerberus_bench.reflex.comparison import (
+from cerberus_bench.reflex.app.evaluation import (
     compare_rebuilds,
     pinned_comparison_inputs,
     portable_normalized_view,

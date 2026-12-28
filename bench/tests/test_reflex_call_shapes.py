@@ -25,7 +25,8 @@ from cerberus_bench.reflex.app.pipeline.working_graph import GraphView
 from cerberus_bench.reflex.callshape import CALLSHAPE_UPDATE, ShapeRow, shape_rows
 from cerberus_bench.reflex.model.graph.changes import UpsertEdge, UpsertNode
 from cerberus_bench.reflex.model.pipeline.stage import StageContext, StageResult
-from cerberus_bench.reflex.workspace import RelateWorkspace
+from cerberus_bench.reflex.adapters.evaluation import RelateWorkspace
+from cerberus_bench.reflex.model.graph.snapshot import GraphSnapshot
 from support.scip import write_index
 from test_reflex_pilot_local import FIXTURE, make_index
 from test_reflex_workspace_write import pre_callshape_view
@@ -35,7 +36,7 @@ _CALLSHAPE_AVAILABLE = SEED_ARTIFACTS | {"calls", "external", "external_scip"}
 
 def _cypher_reference(
     view: GraphView, root: Path
-) -> tuple[GraphView, int, list[ShapeRow]]:
+) -> tuple[GraphSnapshot, int, list[ShapeRow]]:
     """Run the legacy CALLSHAPE_UPDATE against the same graph and source."""
     rows = shape_rows(root)
     workspace = RelateWorkspace()
@@ -44,7 +45,7 @@ def _cypher_reference(
         outcome = workspace.execute(CALLSHAPE_UPDATE, {"rows": rows}, access="write")
         assert outcome.diagnostic is None
         written = sum(
-            row.get("n", 0) for row in outcome.rows if isinstance(row.get("n"), int)
+            val for row in outcome.rows if isinstance((val := row.get("n")), int)
         )
         return workspace.snapshot(), written, rows
     finally:

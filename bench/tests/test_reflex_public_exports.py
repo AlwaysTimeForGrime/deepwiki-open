@@ -22,6 +22,7 @@ PACKAGE_EXPORTS = {
         "EdgeKey",
         "GraphRevision",
         "GraphSlice",
+        "GraphRecordsSource",
         "GraphSnapshot",
         "Node",
         "NodeKey",
@@ -135,12 +136,35 @@ PACKAGE_EXPORTS = {
         "SourceSnapshot",
         "StaticAnalyzer",
     },
+    "cerberus_bench.reflex.ports.evaluation": {
+        "AccessMode",
+        "EngineName",
+        "ProbeOperation",
+        "QueryOutcome",
+        "QueryStatus",
+        "ReadQueryFamily",
+        "SnapshotArchiver",
+        "UnsupportedEngineError",
+        "Workspace",
+        "WorkspaceDiagnostic",
+        "WorkspaceFactory",
+        "WorkspaceSeedError",
+        "normalize_engine",
+        "normalize_probe_operation",
+        "validate_access",
+    },
     "cerberus_bench.reflex.ports.lsp": {"LspClient", "LspConnector"},
     "cerberus_bench.reflex.ports.pipeline": {"GraphReadProtocol", "Stage"},
     "cerberus_bench.reflex.ports.retrieval": {"Embedder", "Reranker"},
     "cerberus_bench.reflex.ports.runtime": {"RuntimeCapture", "RuntimeProbe"},
     "cerberus_bench.reflex.ports.scip": {"ScipDecoder", "ScipGenerator"},
     "cerberus_bench.reflex.adapters.analyzers": {"TreeloomAdapter"},
+    "cerberus_bench.reflex.adapters.evaluation": {
+        "DefaultWorkspaceFactory",
+        "OcgWorkspace",
+        "RelateSnapshotArchiver",
+        "RelateWorkspace",
+    },
     "cerberus_bench.reflex.adapters.neo4j": {
         "Neo4jDriver", "Neo4jGraphDriver", "Neo4jRecord", "Neo4jResult",
         "Neo4jSession", "Neo4jTx", "connect_neo4j", "read_snapshot",
@@ -170,6 +194,35 @@ PACKAGE_EXPORTS = {
         "decode_bytes",
         "decode_index_file",
         "pyrefly_binary",
+    },
+    "cerberus_bench.reflex.app.evaluation": {
+        "CHILD_MODULE",
+        "ComparisonInputs",
+        "ComparisonReport",
+        "CoverageReport",
+        "EDGE_LOOKUP_FAMILY",
+        "EngineReadReport",
+        "EngineWriteReport",
+        "ManifestRow",
+        "MemoryProbeReport",
+        "ReadParityReport",
+        "ReadProbeRequest",
+        "RebuildSideSummary",
+        "WriteProbeRequest",
+        "WriteSegmentReport",
+        "canonical_rows",
+        "compare_rebuilds",
+        "coverage_report",
+        "edge_lookup_probe",
+        "evaluate_read_parity",
+        "evaluate_write_segment",
+        "measure_isolated",
+        "pinned_comparison_inputs",
+        "portable_normalized_view",
+        "process_peak_rss_bytes",
+        "reflex_read_query_families",
+        "run_probe_child",
+        "source_manifest",
     },
     "cerberus_bench.reflex.app.evidence": {
         "PROPOSAL_ENDPOINT_LABELS",
@@ -256,31 +309,6 @@ COMPATIBILITY_EXPORTS = {
         "stamp_revision",
     },
     "cerberus_bench.reflex.build": {"STEPS", "main", "run_gds", "run_module"},
-    "cerberus_bench.reflex.comparison": {
-        "ComparisonInputs",
-        "ManifestRow",
-        "canonical_rows",
-        "compare_rebuilds",
-        "coverage_report",
-        "pinned_comparison_inputs",
-        "portable_normalized_view",
-        "source_manifest",
-    },
-    "cerberus_bench.reflex.workspace": {
-        "EDGE_LOOKUP_FAMILY",
-        "OcgWorkspace",
-        "QueryOutcome",
-        "ReadQueryFamily",
-        "RelateWorkspace",
-        "UnsupportedEngineError",
-        "Workspace",
-        "WorkspaceDiagnostic",
-        "WorkspaceFactory",
-        "WorkspaceSeedError",
-        "evaluate_read_parity",
-        "reflex_read_query_families",
-    },
-    "cerberus_bench.reflex.workspace_write": {"evaluate_write_segment"},
     "cerberus_bench.reflex.lsp_script": {
         "RecordingLsp",
         "ScriptedLsp",
@@ -499,6 +527,10 @@ def test_treeloom_imports_stay_in_analyzer_adapter_and_flat_modules_retired() ->
     assert not (REFLEX / "runtime_probe.py").exists()
     assert not (REFLEX / "_runtime_worker.py").exists()
     assert not (REFLEX / "_tracer.py").exists()
+    assert not (REFLEX / "workspace.py").exists()
+    assert not (REFLEX / "workspace_write.py").exists()
+    assert not (REFLEX / "memory_probe.py").exists()
+    assert not (REFLEX / "comparison.py").exists()
 
 
 def test_every_package_initializer_declares_exports() -> None:
@@ -561,6 +593,8 @@ def test_importing_public_facades_does_not_load_providers() -> None:
         "cerberus_bench.reflex.ports.cypher",
         "cerberus_bench.reflex.ports.lsp",
         "cerberus_bench.reflex.ports.analyzers",
+        "cerberus_bench.reflex.ports.evaluation",
+        "cerberus_bench.reflex.app.evaluation",
         "cerberus_bench.reflex.app.evidence",
         "cerberus_bench.reflex.app.exploration",
         "cerberus_bench.reflex.app.pipeline",
@@ -574,7 +608,7 @@ def test_importing_public_facades_does_not_load_providers() -> None:
         "name for name in sys.modules "
         "if name.startswith('cerberus_bench.reflex.adapters') "
         "or name.startswith('cerberus_bench.providers') "
-        "or name in {'relate', 'neo4j', 'treeloom'}"
+        "or name in {'relate', 'neo4j', 'treeloom', 'ocg'}"
         "); "
         "print(forbidden)"
     )
