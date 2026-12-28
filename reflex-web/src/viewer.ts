@@ -30,19 +30,19 @@ import {
 } from './render/explore'
 import { applyView, initRenderer, pushOverlay, rebuild, sceneEdgesFrom } from './render/renderer'
 import { initMinimap } from './render/minimap'
-import { mountCypherDrawer } from './ui/cypherDrawerMount'
 import {
   mountCmdPalette,
   mountContextMenu,
+  mountCypherDrawer,
   mountHelpModal,
   mountLayout,
   mountNodeInfo,
+  mountPanel,
   mountSearchBar,
   mountToaster,
-} from './ui/islandMounts'
+} from './ui/mounts'
 import { initContextMenu } from './render/contextMenu'
 import { loadPrefs, savePrefs } from './core/prefs'
-import { mountPanel } from './ui/panelMount'
 import type { CypherDrawerApi } from './data/cypher'
 import { applyLink, decodeLink, scheduleWrite } from './data/deepLink'
 import type { ViewerPanelApi } from './ui/ViewerPanel.tsrx'

@@ -55,7 +55,7 @@ import { nodeLocation } from '../data/nodeInfo'
 import { exportResultsCsv, exportResultsJson } from '../data/exporters'
 import { loadPrefs, savePrefs } from '../core/prefs'
 import type { QueryServiceClient } from '../data/service'
-import { schemaSnapshot } from '../data/schema'
+import { schemaSnapshot } from '../data/schemaSnapshot'
 import type { MetaNode } from '../core/types'
 
 type TableColKind = 'raw' | 'type' | 'file' | 'line' | 'degree'

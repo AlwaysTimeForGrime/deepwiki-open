@@ -11,7 +11,7 @@
 import { DropdownMenu } from 'radix-ui'
 import { useStore } from 'zustand'
 
-import { closeCtxMenu, ctxMenuStore } from './ctxMenuStore'
+import { closeCtxMenu, ctxMenuStore } from '../core/ctxMenuStore'
 import { itemsFor } from '../render/contextMenu'
 
 export function ContextMenuIsland() {

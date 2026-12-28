@@ -13,9 +13,10 @@ here**; data shape, schema, and query semantics are owned by `reflex-analyzers`
 - deck.gl + vendored `vendor/gpu-graph` (rebuild with `npm run build` in
   `vendor/gpu-graph` after editing its `src/`; `dist/` is gitignored but
   required by `tsconfig.app.json` paths).
-- `.tsrx` components + shared store in `src/core/state.ts`. Zero new runtime
-  dependencies — native Web APIs only (localStorage, IndexedDB, Blob downloads,
-  ResizeObserver).
+- `.tsrx` components + shared zustand/zundo store in `src/core/state.ts`.
+  Runtime deps are the standard set in `package.json` (radix-ui, TanStack, nuqs,
+  sonner, lucide, dexie, zod, …) — prefer them over new hand-rolled equivalents,
+  but do not add a dependency for what a few lines already do.
 - Verify: `npm run typecheck` (`tsrx-tsc --noEmit -p tsconfig.app.json`),
   `npm run lint` (oxlint + tsgolint type-aware via `oxlint-tsgolint`; uses
   `src/tsconfig.json` + `tsconfig.oxlint.json` because `contentMappers` in
@@ -66,16 +67,18 @@ here**; data shape, schema, and query semantics are owned by `reflex-analyzers`
 - `src/viewer.ts` — entry point (`index.html` loads `/src/viewer.ts`); wires
   services, panels, and the WebGL viewer.
 - `src/core/` — leaf state/types (`state.ts`, `scene.ts`, `types.ts`, `ls.ts`,
-  `prefs.ts`, `debugInfo.ts`); imports nothing above it.
+  `prefs.ts`, `debugInfo.ts`, `undoKeys.ts`, `ctxMenuStore.ts`, `db.ts`);
+  imports nothing above it.
 - `src/data/` — graph model, filters, service/cypher/schema/search, persistence
   (`graph.ts`, `filters.ts`, `service.ts`, `cypher.ts`, `snapshotCache.ts`,
-  `deepLink.ts`, `exporters.ts`, …).
+  `deepLink.ts`, `exporters.ts`, `schemas.ts` (zod wire), `schemaSnapshot.ts`
+  (Schema-panel snapshot), …). Tests live next to their module.
 - `src/render/` — view-graph build, deck.gl renderer, exploration actions,
   minimap, context menu (`viewGraph.ts`, `renderer.ts`, `explore.ts`,
   `minimap.ts`, `contextMenu.ts`).
-- `src/ui/` — `.tsrx` components and their `*Mount.tsx` helpers.
+- `src/ui/` — `.tsrx` components plus `mounts.tsx` (all createRoot helpers).
+- `e2e/` — Playwright specs; `/svc/*` mocked via `page.route`.
 - Imports only point downward (`ui → render → data → core`) — keep it that way;
   a lower layer importing upward is a layering violation.
 - `scripts/` — `export_graph.py`/`export_ggraph.mjs`/`graph_service.py`
-  pipeline, `probes/` layout research, `dev/` screenshot/CDP helpers,
-  `query-identity.test.mjs`.
+  pipeline, `probes/` layout research, `dev/` screenshot/CDP helpers.

@@ -3,7 +3,9 @@
 > Companion to `AGENTS.md`. Every UI change, refactor, or feature in
 > `reflex-web` must obey these rules without exception. Target environment:
 > local-first execution on modest laptop hardware (Ryzen 7 7730U / Vega 8 iGPU),
-> zero external UI frameworks, deck.gl + `.tsrx` + native Web APIs only.
+> deck.gl + `.tsrx` + the standard deps in `package.json` (radix-ui for
+> primitives, sonner for toasts, lucide for icons) — no bespoke UI
+> reimplementations of what those already provide.
 
 ---
 

@@ -1,40 +1,77 @@
-# React + TypeScript + Vite
+# reflex-web
 
-This template provides a minimal setup to get React working in Vite with HMR and
-some Oxlint rules.
+Thin WebGL viewer for the [reflex](../bench/cerberus_bench/reflex) graph service
+— renders `.ggraph` artifacts on deck.gl via the vendored `vendor/gpu-graph`
+engine, with graph inspection, saved-view scenes, fielded search, and a Cypher
+query console.
 
-Currently, two official plugins are available:
+No business logic lives here: data shape, schema, and query semantics are owned
+by `reflex-analyzers` / the graph service. See `AGENTS.md` for agent rules and
+`DESIGN.md` for the visual/UX contract.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react)
-  uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc)
-  uses [SWC](https://swc.rs/)
+## Stack
 
-## React Compiler
+- **Rendering:** deck.gl + `@lodge-labs/gpu-graph` (vendored in `vendor/`)
+- **UI:** React 19 + `.tsrx` components, zustand + zundo (undoable store),
+  radix-ui primitives, react-resizable-panels, sonner toasts
+- **Data:** zod-validated service wire schemas, Dexie (IndexedDB) snapshot
+  cache, `#v1=` hash deep-links, TanStack Query/Table/Virtual
+- **Tooling:** Vite, TypeScript (project references), oxlint (type-aware),
+  prettier, vitest + Testing Library + MSW, Playwright
 
-The React Compiler is not enabled on this template because of its impact on dev
-& build performances. To add it, see
-[this documentation](https://react.dev/learn/react-compiler/installation).
+## Layout
 
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware
-lint rules by installing `tsrs` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```
+src/
+  viewer.ts          entry point (index.html loads /src/viewer.ts)
+  core/              leaf state & types — state.ts (zustand+zundo store),
+                     scene.ts, types.ts, ls.ts, prefs.ts, debugInfo.ts,
+                     undoKeys.ts, ctxMenuStore.ts, db.ts
+  data/              graph model, filters, service/cypher/search, persistence
+                     (graph.ts, filters.ts, service.ts, cypher.ts,
+                     snapshotCache.ts, deepLink.ts, exporters.ts, schemas.ts,
+                     schemaSnapshot.ts, …)
+  render/            view-graph build, deck.gl renderer, exploration actions,
+                     minimap, canvas context-menu hit-testing
+  ui/                .tsrx components + mounts.tsx (createRoot helpers)
+e2e/                 Playwright specs (real Chromium, mocked /svc)
+scripts/             export_graph.py / export_ggraph.mjs / graph_service.py
+                     pipeline, probes/ layout research, dev/ screenshot &
+                     CDP helpers
+vendor/gpu-graph/    vendored renderer engine (npm run build inside to rebuild)
 ```
 
-See the
-[Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for
-the full list of rules and categories.
+Imports point downward only: `ui → render → data → core`.
+
+## Commands
+
+```sh
+npm run dev          # vite dev server on :5199
+npm run dev:all      # dev + build:watch + preview together
+npm run build        # tsc -b && vite build
+npm run typecheck    # tsrx-tsc --noEmit -p tsconfig.app.json
+npm run lint         # oxlint --type-aware
+npm run format:check # prettier --check
+npm test             # vitest run (unit + integration, MSW-mocked services)
+npm run test:e2e     # playwright test (boots its own vite server)
+npm run svc:graph    # local graph service (uv run cerberus_bench.reflex.service)
+npm run export:graph # regenerate public/graph.json from the bench pipeline
+```
+
+## Testing
+
+Three tiers, all in CI-able scripts:
+
+- **vitest** (`src/**/*.test.ts(x)`) — pure logic, store/undo transitions, codec
+  round-trips, fast-check property tests, MSW-intercepted service calls, Testing
+  Library component mounts.
+- **Playwright** (`e2e/`) — real-browser invariants the unit tier cannot see:
+  canvas hit-testing (`elementFromPoint`), pointer-events pass-through, fixed-px
+  rail resize, overlay-label caps after expansion, scene badge sync. `/svc/*` is
+  mocked via `page.route`.
+
+## Docs
+
+- `AGENTS.md` — agent rules, stack constraints, design tokens, state/persistence
+- `DESIGN.md` — visual identity, layout rules, interaction contract
+- `BLOOM_SPEC.md` — Neo4j Bloom feature-parity reference (aspirational scope)

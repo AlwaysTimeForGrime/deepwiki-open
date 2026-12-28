@@ -45,7 +45,7 @@ import {
   type Phrase,
 } from '../data/library'
 import { svcText } from '../data/service'
-import { schemaSnapshot } from '../data/schema'
+import { schemaSnapshot } from '../data/schemaSnapshot'
 import { loadPrefs, savePrefs } from '../core/prefs'
 import { snapshotPng } from '../data/exporters'
 import type { CypherDrawerApi } from '../data/cypher'

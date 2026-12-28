@@ -22,7 +22,7 @@ vi.mock('sonner', () => ({ toast: { success: vi.fn() } }))
 
 import { itemsFor } from './contextMenu'
 import { setSelected } from '../core/state'
-import { closeCtxMenu, ctxMenuStore, openCtxMenu } from '../ui/ctxMenuStore'
+import { closeCtxMenu, ctxMenuStore, openCtxMenu } from '../core/ctxMenuStore'
 
 beforeEach(() => {
   for (const f of Object.values(h)) f.mockClear()

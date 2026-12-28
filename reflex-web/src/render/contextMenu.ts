@@ -12,7 +12,7 @@ import { byIndex } from '../data/graph'
 import { nodeVisible } from '../data/filters'
 import { expandNeighbors, findLocalPathTo, focusNode, sceneAction, selectPlain } from './explore'
 import { selected } from '../core/state'
-import { openCtxMenu } from '../ui/ctxMenuStore'
+import { openCtxMenu } from '../core/ctxMenuStore'
 
 const container = document.getElementById('graph') as HTMLDivElement
 
