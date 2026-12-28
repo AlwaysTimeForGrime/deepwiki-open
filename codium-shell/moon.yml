@@ -1,0 +1,75 @@
+language: javascript
+layer: application
+stack: infrastructure
+tags:
+  - "vscodium"
+  - "electron"
+  - "packaging"
+
+project:
+  title: "codium-shell"
+  description: >-
+    Bootstrap, prerequisite verification, overlay synchronization, and Windows
+    desktop build automation for Cerberus's VSCodium distribution.
+  owner: "cerberus"
+
+fileGroups:
+  sources:
+    - "scripts/**/*"
+    - "overlays/**/*"
+    - "upstream.json"
+    - "moon.yml"
+
+tasks:
+  test:
+    description: "Run headless unit tests for codium-shell helpers"
+    command: "node"
+    args: ["--test", "scripts/lib.test.mjs"]
+    inputs:
+      - "@group(sources)"
+
+  doctor:
+    description: "Verify Node, Python 3.11, Rust, jq, 7z, Git Bash, LongPaths, and free disk space"
+    command: "node"
+    args: ["scripts/cli.mjs", "doctor"]
+    options:
+      cache: false
+      runInCI: false
+
+  bootstrap:
+    description: "Extract pinned VSCodium source tarball cleanly via curl | tar"
+    command: "node"
+    args: ["scripts/cli.mjs", "bootstrap"]
+    options:
+      cache: false
+      runInCI: false
+
+  sync:
+    description: "Sync overlays, non-Spectre hooks, and built cerberus-ide extension into VSCodium tree"
+    command: "node"
+    args: ["scripts/cli.mjs", "sync"]
+    deps:
+      - "cerberus-ide:build"
+    options:
+      cache: false
+      runInCI: false
+
+  build:
+    description: "Run VSCodium Windows desktop build (dev/build.sh -s) with clean compact PATH"
+    command: "node"
+    args: ["scripts/cli.mjs", "build"]
+    deps:
+      - "~:doctor"
+      - "~:sync"
+    options:
+      cache: false
+      runInCI: false
+      outputStyle: "stream"
+
+  tests:
+    description: "Run codium-shell unit tests and environment doctor"
+    command: "noop"
+    deps:
+      - "~:test"
+    options:
+      cache: false

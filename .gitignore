@@ -74,6 +74,9 @@ _build
 /.moon/cache/
 /.moon/docker/
 
+# Local custom VSCodium build tree (managed by codium-shell Moon tasks)
+/.vscodium/
+
 # repowise local knowledge-graph and wiki state (regenerable cache)
 /.repowise/
 

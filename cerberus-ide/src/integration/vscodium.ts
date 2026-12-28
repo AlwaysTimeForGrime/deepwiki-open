@@ -4,6 +4,7 @@ import * as path from "node:path";
 export interface ResolveVSCodiumOptions {
   readonly env?: Readonly<Record<string, string | undefined>>;
   readonly platform?: NodeJS.Platform;
+  readonly preferredRoots?: readonly string[];
   readonly exists?: (candidate: string) => boolean;
 }
 
@@ -23,9 +24,39 @@ export function findVSCodiumExecutable(
     return override;
   }
 
+  const pathOps = platform === "win32" ? path.win32 : path.posix;
+  for (const root of options.preferredRoots ?? []) {
+    const localCandidates =
+      platform === "win32"
+        ? [
+            pathOps.join(root, ".vscodium", "VSCode-win32-x64", "VSCodium.exe"),
+            pathOps.resolve(
+              root,
+              "..",
+              "vscodium",
+              "VSCode-win32-x64",
+              "VSCodium.exe",
+            ),
+          ]
+        : [
+            pathOps.join(root, ".vscodium", "VSCode-linux-x64", "codium"),
+            pathOps.resolve(
+              root,
+              "..",
+              "vscodium",
+              "VSCode-linux-x64",
+              "codium",
+            ),
+          ];
+    for (const candidate of localCandidates) {
+      if (exists(candidate)) {
+        return candidate;
+      }
+    }
+  }
+
   const pathEnv = env["PATH"] ?? env["Path"] ?? "";
   const separator = platform === "win32" ? ";" : ":";
-  const pathOps = platform === "win32" ? path.win32 : path.posix;
 
   for (const rawDir of pathEnv.split(separator)) {
     const dir = rawDir.trim();

@@ -28,6 +28,20 @@ describe("findVSCodiumExecutable", () => {
     expect(found).toBe(expectedExe);
   });
 
+  it("prefers local custom .vscodium build ahead of global PATH", () => {
+    const repoRoot = "C:\\Projects\\Cerberus";
+    const localExe = `${repoRoot}\\.vscodium\\VSCode-win32-x64\\VSCodium.exe`;
+    const globalDir = "C:\\Global\\VSCodium";
+    const found = findVSCodiumExecutable({
+      env: { PATH: globalDir },
+      platform: "win32",
+      preferredRoots: [repoRoot],
+      exists: (candidate) =>
+        candidate === localExe || candidate === `${globalDir}\\VSCodium.exe`,
+    });
+    expect(found).toBe(localExe);
+  });
+
   it("returns undefined when no VSCodium installation is found", () => {
     const found = findVSCodiumExecutable({
       env: { PATH: "/usr/bin:/bin" },

@@ -129,7 +129,10 @@ export async function launchDevEnvironment(options: {
     cwd: process.cwd(),
   });
 
-  const vscodiumExe = findVSCodiumExecutable();
+  const repoRoot = path.resolve(options.extensionDir, "..");
+  const vscodiumExe = findVSCodiumExecutable({
+    preferredRoots: [repoRoot],
+  });
   if (!vscodiumExe) {
     throw new Error(
       "Could not locate VSCodium executable (set VSCODIUM_EXECUTABLE_PATH or add VSCodium to PATH).",

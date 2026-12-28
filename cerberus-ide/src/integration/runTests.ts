@@ -20,7 +20,10 @@ async function main(): Promise<void> {
   fs.mkdirSync(userDataDir, { recursive: true });
   fs.mkdirSync(extensionsDir, { recursive: true });
 
-  const localVSCodium = findVSCodiumExecutable();
+  const repoRoot = path.resolve(extensionDevelopmentPath, "..");
+  const localVSCodium = findVSCodiumExecutable({
+    preferredRoots: [repoRoot],
+  });
   const vscodeExecutablePath =
     localVSCodium ?? (await downloadAndUnzipVSCode("stable"));
 

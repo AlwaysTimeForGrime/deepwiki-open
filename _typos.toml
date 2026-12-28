@@ -1,6 +1,7 @@
 [files]
 extend-exclude = [
   ".security/**",
+  ".vscodium/**",
   "docs/CHANGELOG.myst.md",
   "docs/llms-full.txt",
   "guardian/*.jsonl",

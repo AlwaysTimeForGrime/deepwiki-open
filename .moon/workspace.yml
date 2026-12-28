@@ -6,6 +6,7 @@ projects:
   guardian: guardian
   reflex-web: reflex-web
   cerberus-ide: cerberus-ide
+  codium-shell: codium-shell
 
 vcs:
   defaultBranch: main

@@ -1,0 +1,365 @@
+/** CLI entrypoints for codium-shell Moon tasks: doctor, bootstrap, sync, build. */
+
+import { spawn, spawnSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+import {
+  applyBuildSpectreHook,
+  applyCliBuildOverrides,
+  buildCompactWindowsPath,
+  buildVscodiumArchiveUrl,
+  resolveVscodiumDir,
+  syncExtensionPayload,
+} from "./lib.mjs";
+
+const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
+const PROJECT_ROOT = path.resolve(THIS_DIR, "..");
+const REPO_ROOT = path.resolve(PROJECT_ROOT, "..");
+
+function parseArgs(argv) {
+  const [command, ...rest] = argv;
+  const flags = { dryRun: false, force: false, target: undefined };
+  for (let i = 0; i < rest.length; i += 1) {
+    const arg = rest[i];
+    if (arg === "--dry-run") flags.dryRun = true;
+    else if (arg === "--force") flags.force = true;
+    else if (arg === "--target" && rest[i + 1]) {
+      flags.target = rest[i + 1];
+      i += 1;
+    }
+  }
+  return { command, flags };
+}
+
+function findWhere(exeName) {
+  const res = spawnSync("where.exe", [exeName], { encoding: "utf-8" });
+  if (res.status !== 0) return undefined;
+  return res.stdout
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .find((line) => line.length > 0 && fs.existsSync(line));
+}
+
+function findPython311() {
+  const uvDir = path.join(
+    os.homedir(),
+    "AppData",
+    "Roaming",
+    "uv",
+    "python",
+  );
+  if (fs.existsSync(uvDir)) {
+    for (const entry of fs.readdirSync(uvDir).sort().reverse()) {
+      if (entry.startsWith("cpython-3.11.")) {
+        const exe = path.join(uvDir, entry, "python.exe");
+        if (fs.existsSync(exe)) return exe;
+      }
+    }
+  }
+  const proc = spawnSync("uv", ["python", "find", "3.11"], {
+    encoding: "utf-8",
+  });
+  if (proc.status === 0) {
+    const cand = proc.stdout.trim().split(/\r?\n/)[0]?.trim();
+    if (cand && fs.existsSync(cand)) return cand;
+  }
+  return undefined;
+}
+
+function findNvmNodeDir(requiredVersion) {
+  const nvmBase =
+    process.env.NVM_HOME ||
+    path.join(os.homedir(), "AppData", "Local", "Author Software", "nvm");
+  const candidate = path.join(nvmBase, "installs", `v${requiredVersion}`);
+  if (fs.existsSync(path.join(candidate, "node.exe"))) return candidate;
+  const legacy = path.join(nvmBase, `v${requiredVersion}`);
+  if (fs.existsSync(path.join(legacy, "node.exe"))) return legacy;
+  return undefined;
+}
+
+function checkLongPathsEnabled() {
+  if (process.platform !== "win32") return true;
+  const res = spawnSync(
+    "reg",
+    [
+      "query",
+      "HKLM\\SYSTEM\\CurrentControlSet\\Control\\FileSystem",
+      "/v",
+      "LongPathsEnabled",
+    ],
+    { encoding: "utf-8" },
+  );
+  return res.status === 0 && /0x1\b/.test(res.stdout);
+}
+
+function collectDoctorChecks(vscodiumDir) {
+  const nvmrcPath = path.join(vscodiumDir, ".nvmrc");
+  const expectedNode = fs.existsSync(nvmrcPath)
+    ? fs.readFileSync(nvmrcPath, "utf-8").trim()
+    : "24.18.0";
+
+  const nodeDir = findNvmNodeDir(expectedNode);
+  const python311 = findPython311();
+  const gitBash = "C:\\Program Files\\Git\\bin\\bash.exe";
+  const cargoExe = findWhere("cargo.exe");
+  const rustupExe = findWhere("rustup.exe");
+  const jqExe = findWhere("jq.exe");
+  const sevenZipExe = "C:\\Program Files\\7-Zip\\7z.exe";
+  const longPaths = checkLongPathsEnabled();
+
+  const stats = fs.statfsSync(REPO_ROOT);
+  const freeGb = (Number(stats.bavail) * Number(stats.bsize)) / 1024 ** 3;
+
+  const compactPath = buildCompactWindowsPath([
+    nodeDir,
+    "C:\\Program Files\\Git\\bin",
+    python311 ? path.dirname(python311) : undefined,
+    cargoExe ? path.dirname(cargoExe) : undefined,
+    jqExe ? path.dirname(jqExe) : undefined,
+    fs.existsSync(sevenZipExe) ? path.dirname(sevenZipExe) : undefined,
+    "C:\\WINDOWS\\system32",
+    "C:\\WINDOWS",
+    "C:\\WINDOWS\\System32\\Wbem",
+  ]);
+
+  const items = [
+    {
+      name: `node (${expectedNode})`,
+      ok: Boolean(nodeDir),
+      detail: nodeDir ?? `missing (run: nvm install ${expectedNode})`,
+    },
+    {
+      name: "python (3.11)",
+      ok: Boolean(python311),
+      detail: python311 ?? "missing (run: uv python install 3.11)",
+    },
+    {
+      name: "git bash",
+      ok: fs.existsSync(gitBash),
+      detail: gitBash,
+    },
+    {
+      name: "cargo",
+      ok: Boolean(cargoExe),
+      detail: cargoExe ?? "missing",
+    },
+    {
+      name: "rustup",
+      ok: Boolean(rustupExe),
+      detail: rustupExe ?? "missing",
+    },
+    {
+      name: "jq",
+      ok: Boolean(jqExe),
+      detail: jqExe ?? "missing",
+    },
+    {
+      name: "7z",
+      ok: fs.existsSync(sevenZipExe),
+      detail: sevenZipExe,
+    },
+    {
+      name: "LongPathsEnabled",
+      ok: longPaths,
+      detail: longPaths ? "0x1" : "disabled",
+    },
+    {
+      name: "disk free",
+      ok: freeGb >= 10,
+      detail: `${freeGb.toFixed(2)} GB`,
+    },
+  ];
+
+  return { items, compactPath, python311, gitBash };
+}
+
+function runDoctor() {
+  const vscodiumDir = resolveVscodiumDir({ repoRoot: REPO_ROOT });
+  const report = collectDoctorChecks(vscodiumDir);
+  console.log(`vscodium target: ${vscodiumDir}`);
+  for (const item of report.items) {
+    console.log(
+      `  [${item.ok ? "OK" : "FAIL"}] ${item.name.padEnd(18)} ${item.detail}`,
+    );
+  }
+  console.log(`  compact PATH len: ${report.compactPath.length} chars`);
+  if (report.items.some((item) => !item.ok)) {
+    process.exitCode = 1;
+  }
+  return report;
+}
+
+async function runBootstrap(flags) {
+  const upstream = JSON.parse(
+    fs.readFileSync(path.join(PROJECT_ROOT, "upstream.json"), "utf-8"),
+  );
+  const url = buildVscodiumArchiveUrl(upstream);
+  const targetDir = flags.target
+    ? path.resolve(flags.target)
+    : resolveVscodiumDir({ repoRoot: REPO_ROOT });
+
+  if (!flags.force && fs.existsSync(path.join(targetDir, "dev", "build.sh"))) {
+    console.log(`[codium-shell:bootstrap] Already present at ${targetDir}`);
+    return;
+  }
+
+  console.log(`[codium-shell:bootstrap] ${url} -> ${targetDir}`);
+  if (flags.dryRun) {
+    return;
+  }
+
+  fs.mkdirSync(targetDir, { recursive: true });
+  await new Promise((resolve, reject) => {
+    const curl = spawn("curl.exe", ["-fsSL", url], {
+      stdio: ["ignore", "pipe", "inherit"],
+    });
+    const tar = spawn(
+      "tar.exe",
+      ["-xz", "--strip-components=1", "-C", targetDir],
+      { stdio: ["pipe", "inherit", "inherit"] },
+    );
+
+    curl.stdout.pipe(tar.stdin);
+    curl.once("error", reject);
+    tar.once("error", reject);
+
+    let curlCode = null;
+    let tarCode = null;
+    const maybeDone = () => {
+      if (curlCode === null || tarCode === null) return;
+      if (curlCode !== 0 || tarCode !== 0) {
+        reject(
+          new Error(
+            `bootstrap archive pipe failed (curl=${curlCode}, tar=${tarCode})`,
+          ),
+        );
+      } else {
+        resolve();
+      }
+    };
+    curl.once("close", (code) => {
+      curlCode = code ?? 1;
+      tar.stdin.end();
+      maybeDone();
+    });
+    tar.once("close", (code) => {
+      tarCode = code ?? 1;
+      maybeDone();
+    });
+  });
+
+  if (!fs.existsSync(path.join(targetDir, ".git"))) {
+    const gitOpts = { cwd: targetDir, stdio: "inherit" };
+    const init = spawnSync("git", ["init", "-q"], gitOpts);
+    if (init.status !== 0) throw new Error("git init failed in vscodium dir");
+    spawnSync("git", ["config", "user.name", "Cerberus"], gitOpts);
+    spawnSync("git", ["config", "user.email", "cerberus@local"], gitOpts);
+    spawnSync("git", ["add", "-A"], gitOpts);
+    const commit = spawnSync(
+      "git",
+      ["commit", "-q", "-m", "chore: import upstream vscodium snapshot"],
+      gitOpts,
+    );
+    if (commit.status !== 0) {
+      throw new Error("git commit failed in vscodium dir");
+    }
+  }
+}
+
+function runSync(flags) {
+  const vscodiumDir = resolveVscodiumDir({ repoRoot: REPO_ROOT });
+  if (!fs.existsSync(path.join(vscodiumDir, "build.sh"))) {
+    throw new Error(
+      `VSCodium source tree not found at ${vscodiumDir}. Run 'moon run codium-shell:bootstrap' first.`,
+    );
+  }
+
+  const srcProps = path.join(PROJECT_ROOT, "overlays", "no_spectre.props");
+  const destProps = path.join(vscodiumDir, "build", "windows", "no_spectre.props");
+  const cliScriptPath = path.join(vscodiumDir, "build_cli.sh");
+  const buildScriptPath = path.join(vscodiumDir, "build.sh");
+
+  console.log(`[codium-shell:sync] Syncing overlays into ${vscodiumDir}`);
+  if (flags.dryRun) {
+    return;
+  }
+
+  fs.mkdirSync(path.dirname(destProps), { recursive: true });
+  fs.copyFileSync(srcProps, destProps);
+
+  const nextCli = applyCliBuildOverrides(
+    fs.readFileSync(cliScriptPath, "utf-8"),
+  );
+  fs.writeFileSync(cliScriptPath, nextCli, "utf-8");
+
+  const nextBuild = applyBuildSpectreHook(
+    fs.readFileSync(buildScriptPath, "utf-8"),
+  );
+  fs.writeFileSync(buildScriptPath, nextBuild, "utf-8");
+
+  const appRoot = path.join(vscodiumDir, "VSCode-win32-x64");
+  if (syncExtensionPayload({ repoRoot: REPO_ROOT, appRoot })) {
+    console.log(
+      `[codium-shell:sync] Updated bundled cerberus-ide inside ${appRoot}`,
+    );
+  }
+}
+
+function runBuild(flags) {
+  const vscodiumDir = resolveVscodiumDir({ repoRoot: REPO_ROOT });
+  const report = runDoctor();
+  if (report.items.some((item) => !item.ok)) {
+    throw new Error("codium-shell:doctor failed prerequisites");
+  }
+  runSync(flags);
+
+  if (flags.dryRun) {
+    console.log(`[codium-shell:build] (dry-run) ./dev/build.sh -s in ${vscodiumDir}`);
+    return;
+  }
+
+  const tempNpmrc = path.join(os.tmpdir(), "cerberus-vscodium-empty.npmrc");
+  fs.writeFileSync(tempNpmrc, "", "utf-8");
+  try {
+    const res = spawnSync(report.gitBash, ["-c", "./dev/build.sh -s"], {
+      cwd: vscodiumDir,
+      stdio: "inherit",
+      env: {
+        ...process.env,
+        Path: report.compactPath,
+        PATH: report.compactPath,
+        SHOULD_BUILD_REH: "no",
+        SHOULD_BUILD_REH_WEB: "no",
+        NPM_CONFIG_USERCONFIG: tempNpmrc,
+        NODE_GYP_FORCE_PYTHON: report.python311,
+      },
+    });
+    if (res.status !== 0) {
+      throw new Error(`VSCodium build failed with exit code ${String(res.status)}`);
+    }
+  } finally {
+    fs.rmSync(tempNpmrc, { force: true });
+  }
+}
+
+const { command, flags } = parseArgs(process.argv.slice(2));
+switch (command) {
+  case "doctor":
+    runDoctor();
+    break;
+  case "bootstrap":
+    await runBootstrap(flags);
+    break;
+  case "sync":
+    runSync(flags);
+    break;
+  case "build":
+    runBuild(flags);
+    break;
+  default:
+    console.error("Usage: node scripts/cli.mjs <doctor|bootstrap|sync|build>");
+    process.exit(2);
+}
