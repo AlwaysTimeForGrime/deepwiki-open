@@ -24,6 +24,7 @@ Archive material under `docs/archive/` and `docs/scratchpad/` is excluded.
 - [Reflex Neo4j Cypher adapter and logical snapshot export](ADR/0011-reflex-neo4j-cypher-adapter.myst.md)
 - [Reflex static analyzer port, layer separation, and boundary hardening](ADR/0012-reflex-analyzer-port-and-boundary.myst.md)
 - [Reflex evaluation port, layer separation, and exhaustive workspace dispatch](ADR/0013-reflex-evaluation-port-and-boundary.myst.md)
+- [Reflex integration and E2E verification strategy (`bench/reflex`)](ADR/0014-reflex-integration-e2e-testing-strategy.myst.md)
 - [Architecture Decision Records](ADR/AGENTS.md) - This directory contains architectural and research decision records. Read the relevant ADR before work that may affect its decision. Check each record’s **Status**, **Supersedes**, and **Related** fields; distinguish accepted decisions from proposals and open questions. Preserve decision history and cross-references when updating records.
 
 ## azure-devops
