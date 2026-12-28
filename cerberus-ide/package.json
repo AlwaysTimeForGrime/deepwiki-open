@@ -30,6 +30,14 @@
       {
         "command": "cerberus.getBridgeUrl",
         "title": "Cerberus: Get Local Loopback Bridge URL"
+      },
+      {
+        "command": "cerberus.startReflexService",
+        "title": "Cerberus: Start Reflex Snapshot Service"
+      },
+      {
+        "command": "cerberus.stopReflexService",
+        "title": "Cerberus: Stop Reflex Snapshot Service"
       }
     ]
   },

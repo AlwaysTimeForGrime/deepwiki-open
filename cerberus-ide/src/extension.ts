@@ -1,5 +1,7 @@
 /** VSCodium extension host entrypoint. */
 
+import * as path from "node:path";
+
 import * as vscode from "vscode";
 
 import {
@@ -18,7 +20,29 @@ import {
   type NotebookCellContext,
   extractNotebookCellContext,
 } from "./notebookContext.js";
+import {
+  type ReflexServiceHandle,
+  START_REFLEX_SERVICE_COMMAND_ID,
+  STOP_REFLEX_SERVICE_COMMAND_ID,
+  buildViewerUrl,
+  resolveBenchPython,
+  startReflexService,
+} from "./reflexService.js";
 import { STATUS_COMMAND_ID, formatExtensionStatus } from "./status.js";
+
+export interface StartReflexServiceInput {
+  readonly snapshotPath?: string | undefined;
+  readonly port?: number | undefined;
+  readonly openBrowser?: boolean | undefined;
+  readonly viewerBaseUrl?: string | undefined;
+}
+
+export interface StartedReflexServiceResult {
+  readonly serviceUrl: string;
+  readonly viewerUrl: string;
+  readonly snapshotPath: string;
+  readonly port: number;
+}
 
 function workspaceFolderRoots(): string[] {
   return (vscode.workspace.workspaceFolders ?? []).map(
@@ -124,14 +148,91 @@ export async function activate(
     GET_BRIDGE_URL_COMMAND_ID,
     (): string => bridge.url,
   );
+  let activeReflexService: ReflexServiceHandle | null = null;
+
+  const stopReflexService = vscode.commands.registerCommand(
+    STOP_REFLEX_SERVICE_COMMAND_ID,
+    async (): Promise<void> => {
+      const current = activeReflexService;
+      activeReflexService = null;
+      if (current) {
+        await current.stop();
+      }
+    },
+  );
+
+  const startReflexServiceCmd = vscode.commands.registerCommand(
+    START_REFLEX_SERVICE_COMMAND_ID,
+    async (
+      rawInput?: StartReflexServiceInput,
+    ): Promise<StartedReflexServiceResult | undefined> => {
+      let snapshotPath = rawInput?.snapshotPath?.trim();
+      if (!snapshotPath) {
+        const picked = await vscode.window.showOpenDialog({
+          canSelectMany: false,
+          filters: { "Relate Snapshot": ["rl"] },
+          openLabel: "Serve Reflex Snapshot",
+        });
+        snapshotPath = picked?.[0]?.fsPath;
+        if (!snapshotPath) {
+          return undefined;
+        }
+      } else if (!path.isAbsolute(snapshotPath)) {
+        const root = workspaceFolderRoots()[0];
+        snapshotPath = root
+          ? path.resolve(root, snapshotPath)
+          : path.resolve(snapshotPath);
+      }
+
+      const benchRuntime = resolveBenchPython({
+        workspaceRoots: workspaceFolderRoots(),
+        extensionPath: context.extensionPath,
+      });
+      if (!benchRuntime) {
+        throw new Error("could not locate bench/.venv Python executable");
+      }
+
+      if (activeReflexService) {
+        await activeReflexService.stop();
+        activeReflexService = null;
+      }
+
+      const handle = await startReflexService({
+        snapshotPath,
+        pythonPath: benchRuntime.pythonPath,
+        cwd: benchRuntime.benchRoot,
+        port: rawInput?.port,
+      });
+      activeReflexService = handle;
+
+      const viewerUrl = buildViewerUrl({
+        viewerBaseUrl: rawInput?.viewerBaseUrl,
+        ideBridgeUrl: bridge.url,
+      });
+      if (rawInput?.openBrowser) {
+        void vscode.env.openExternal(vscode.Uri.parse(viewerUrl));
+      }
+
+      return {
+        serviceUrl: handle.url,
+        viewerUrl,
+        snapshotPath: handle.snapshotPath,
+        port: handle.port,
+      };
+    },
+  );
+
   context.subscriptions.push(
     showStatus,
     captureActiveCell,
     openLocation,
     uriHandler,
     getBridgeUrl,
+    startReflexServiceCmd,
+    stopReflexService,
     {
       dispose: () => {
+        void activeReflexService?.stop();
         void bridge.close();
       },
     },

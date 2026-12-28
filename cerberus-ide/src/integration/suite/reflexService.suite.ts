@@ -1,0 +1,95 @@
+import * as assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import * as path from "node:path";
+
+import * as vscode from "vscode";
+
+import { GET_BRIDGE_URL_COMMAND_ID } from "../../bridgeServer.js";
+import { type StartedReflexServiceResult } from "../../extension.js";
+import {
+  START_REFLEX_SERVICE_COMMAND_ID,
+  STOP_REFLEX_SERVICE_COMMAND_ID,
+  resolveBenchPython,
+} from "../../reflexService.js";
+
+const EXTENSION_QUALIFIED_ID = "cerberus.cerberus-ide";
+
+suite("Cerberus IDE Reflex Service Lifecycle", () => {
+  test("launches real cli.service for a stamped .rl snapshot and tears it down cleanly", async () => {
+    const extension = vscode.extensions.getExtension(EXTENSION_QUALIFIED_ID);
+    assert.ok(extension);
+    await extension.activate();
+
+    const workspaceFolder = vscode.workspace.workspaceFolders?.[0];
+    assert.ok(workspaceFolder, "expected isolated test workspace folder");
+
+    const runtime = resolveBenchPython({
+      workspaceRoots: [workspaceFolder.uri.fsPath],
+      extensionPath: extension.extensionPath,
+    });
+    assert.ok(runtime, "expected bench/.venv Python executable");
+
+    const snapshotPath = path.join(workspaceFolder.uri.fsPath, "laid-out.rl");
+    const setupScript = [
+      "import sys",
+      "from pathlib import Path",
+      "from cerberus_bench.reflex.adapters.relate.store import RelateStore",
+      "from cerberus_bench.reflex.cli.layout import main as layout_main",
+      "from cerberus_bench.reflex.model.graph.records import Node, node_key_of",
+      "from cerberus_bench.reflex.model.graph.snapshot import GraphRevision, GraphSnapshot, SnapshotTarget",
+      "from cerberus_bench.reflex.ports.pipeline.layout import LayoutResult",
+      "out = Path(sys.argv[1])",
+      "base = out.with_name('base.rl')",
+      "rev = 'a' * 64",
+      "labels = frozenset({'Function'})",
+      "props = {'name': 'demo_fn', 'path': 'demo.py', 'line_number': 1, 'occurrence_index': 0}",
+      "fn_key = node_key_of(labels, props)",
+      "rev_key = ('ReflexRevision', rev)",
+      "nodes = {",
+      "    rev_key: Node(frozenset({'ReflexRevision'}), {'revision': rev, 'root': '.', 'source_fingerprint': 'fp', 'runtime_status': 'pending'}),",
+      "    fn_key: Node(labels, props),",
+      "}",
+      "RelateStore().publish(GraphSnapshot(nodes=nodes, edges={}, base_revision=GraphRevision(rev, '.', 'fp')), SnapshotTarget(base))",
+      "rc = layout_main(['--base', str(base), '--target', str(out)], engine=lambda n, _edges, keys=None: LayoutResult(coordinates=[(0.0, 0.0)] * n, metadata={'engine': 'stub'}))",
+      "assert rc == 0",
+    ].join("\n");
+
+    const seeded = spawnSync(
+      runtime.pythonPath,
+      ["-c", setupScript, snapshotPath],
+      {
+        cwd: runtime.benchRoot,
+        env: { ...process.env, MIMALLOC_VERBOSE: "0" },
+        encoding: "utf-8",
+      },
+    );
+    assert.equal(seeded.status, 0, seeded.stderr || seeded.stdout);
+
+    const bridgeUrl = await vscode.commands.executeCommand<string>(
+      GET_BRIDGE_URL_COMMAND_ID,
+    );
+    const started = await vscode.commands.executeCommand<
+      StartedReflexServiceResult | undefined
+    >(START_REFLEX_SERVICE_COMMAND_ID, { snapshotPath });
+    assert.ok(started, "expected started service result");
+
+    try {
+      assert.match(started.serviceUrl, /^http:\/\/127\.0\.0\.1:\d+$/);
+      assert.equal(
+        new URL(started.viewerUrl).searchParams.get("ideBridge"),
+        bridgeUrl,
+      );
+
+      const health = await fetch(`${started.serviceUrl}/health`);
+      assert.equal(health.status, 200);
+      const healthBody = (await health.json()) as {
+        ok: boolean;
+        nodes: number;
+      };
+      assert.equal(healthBody.ok, true);
+      assert.equal(healthBody.nodes, 2);
+    } finally {
+      await vscode.commands.executeCommand(STOP_REFLEX_SERVICE_COMMAND_ID);
+    }
+  });
+});

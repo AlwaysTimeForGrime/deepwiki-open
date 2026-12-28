@@ -1,0 +1,224 @@
+/** Pure Node process supervisor & URL helpers for ``cerberus_bench.reflex.cli.service``. */
+
+import { type ChildProcess, spawn } from "node:child_process";
+import * as fs from "node:fs";
+import * as path from "node:path";
+
+export const START_REFLEX_SERVICE_COMMAND_ID = "cerberus.startReflexService";
+export const STOP_REFLEX_SERVICE_COMMAND_ID = "cerberus.stopReflexService";
+
+const BANNER_RE = /Reflex service at (http:\/\/127\.0\.0\.1:(\d+))/;
+const DEFAULT_VIEWER_URL = "http://127.0.0.1:5199";
+
+export interface ResolveBenchPythonOptions {
+  readonly workspaceRoots?: readonly string[];
+  readonly extensionPath?: string | undefined;
+  readonly env?: Readonly<Record<string, string | undefined>>;
+  readonly platform?: NodeJS.Platform;
+  readonly exists?: (candidate: string) => boolean;
+}
+
+export interface BenchRuntimePaths {
+  readonly pythonPath: string;
+  readonly benchRoot: string;
+}
+
+export interface BuildViewerUrlOptions {
+  readonly viewerBaseUrl?: string | undefined;
+  readonly ideBridgeUrl?: string | undefined;
+}
+
+export interface StartReflexServiceOptions {
+  readonly snapshotPath: string;
+  readonly pythonPath: string;
+  readonly cwd?: string | undefined;
+  readonly port?: number | undefined;
+  readonly startupTimeoutMs?: number | undefined;
+  readonly env?: Readonly<Record<string, string | undefined>>;
+  readonly commandArgs?: readonly string[];
+}
+
+export interface ReflexServiceHandle {
+  readonly port: number;
+  readonly url: string;
+  readonly snapshotPath: string;
+  readonly running: boolean;
+  stop(): Promise<void>;
+}
+
+export function resolveBenchPython(
+  options: ResolveBenchPythonOptions = {},
+): BenchRuntimePaths | undefined {
+  const env = options.env ?? process.env;
+  const platform = options.platform ?? process.platform;
+  const exists = options.exists ?? fs.existsSync;
+  const pathOps = platform === "win32" ? path.win32 : path.posix;
+  const venvRelParts =
+    platform === "win32"
+      ? [".venv", "Scripts", "python.exe"]
+      : [".venv", "bin", "python"];
+
+  const override = env["CERBERUS_BENCH_PYTHON"]?.trim();
+  if (override && exists(override)) {
+    const inferredBench = pathOps.resolve(
+      pathOps.dirname(override),
+      "..",
+      "..",
+    );
+    return { pythonPath: override, benchRoot: inferredBench };
+  }
+
+  const candidateBenchRoots: string[] = [];
+  for (const root of options.workspaceRoots ?? []) {
+    candidateBenchRoots.push(pathOps.join(root, "bench"));
+    candidateBenchRoots.push(root);
+  }
+  if (options.extensionPath) {
+    candidateBenchRoots.push(
+      pathOps.resolve(options.extensionPath, "..", "bench"),
+    );
+  }
+
+  for (const benchRoot of candidateBenchRoots) {
+    const candidate = pathOps.join(benchRoot, ...venvRelParts);
+    if (exists(candidate)) {
+      return { pythonPath: candidate, benchRoot };
+    }
+  }
+  return undefined;
+}
+
+export function buildViewerUrl(options: BuildViewerUrlOptions = {}): string {
+  const rawBase = options.viewerBaseUrl?.trim() || DEFAULT_VIEWER_URL;
+  const parsed = new URL(rawBase);
+  if (options.ideBridgeUrl?.trim()) {
+    parsed.searchParams.set("ideBridge", options.ideBridgeUrl.trim());
+  }
+  return parsed.toString();
+}
+
+export async function startReflexService(
+  options: StartReflexServiceOptions,
+): Promise<ReflexServiceHandle> {
+  const port = options.port ?? 0;
+  if (!Number.isInteger(port) || port < 0 || port > 65535) {
+    throw new Error(
+      `port must be an integer between 0 and 65535 (got ${port})`,
+    );
+  }
+  if (!options.snapshotPath.trim()) {
+    throw new Error("snapshotPath must be non-empty");
+  }
+  const startupTimeoutMs = options.startupTimeoutMs ?? 15_000;
+  const args = options.commandArgs
+    ? [...options.commandArgs]
+    : [
+        "-m",
+        "cerberus_bench.reflex.cli.service",
+        "--snapshot",
+        options.snapshotPath,
+        "--port",
+        String(port),
+      ];
+
+  const env: NodeJS.ProcessEnv = {
+    ...(options.env ?? process.env),
+    MIMALLOC_VERBOSE: "0",
+  };
+  const child: ChildProcess = spawn(options.pythonPath, args, {
+    cwd: options.cwd,
+    env,
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+
+  let exited = false;
+  let exitCode: number | null = null;
+  let stderrTail = "";
+  let stdoutBuffer = "";
+
+  const exitPromise = new Promise<void>((resolve) => {
+    child.once("close", (code) => {
+      exited = true;
+      exitCode = code;
+      resolve();
+    });
+  });
+
+  child.stderr?.on("data", (chunk: Buffer) => {
+    stderrTail = (stderrTail + chunk.toString("utf-8")).slice(-2000);
+  });
+
+  const banner = await new Promise<{ url: string; port: number }>(
+    (resolve, reject) => {
+      let settled = false;
+
+      const finishError = (err: Error) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        if (!exited) {
+          child.kill();
+        }
+        reject(err);
+      };
+
+      const timer = setTimeout(() => {
+        finishError(
+          new Error(
+            `reflex service did not emit banner within ${startupTimeoutMs}ms: ${stderrTail}`,
+          ),
+        );
+      }, startupTimeoutMs);
+
+      child.once("error", (err) => finishError(err));
+      child.once("close", (code) => {
+        finishError(
+          new Error(
+            `reflex service exited (${String(code)}) before ready: ${stderrTail.trim()}`,
+          ),
+        );
+      });
+
+      child.stdout?.on("data", (chunk: Buffer) => {
+        stdoutBuffer += chunk.toString("utf-8");
+        const lines = stdoutBuffer.split(/\r?\n/);
+        stdoutBuffer = lines.pop() ?? "";
+        for (const line of lines) {
+          const match = BANNER_RE.exec(line);
+          if (match?.[1] && match[2]) {
+            settled = true;
+            clearTimeout(timer);
+            resolve({ url: match[1], port: Number.parseInt(match[2], 10) });
+            return;
+          }
+        }
+      });
+    },
+  );
+
+  return {
+    port: banner.port,
+    url: banner.url,
+    snapshotPath: options.snapshotPath,
+    get running(): boolean {
+      return !exited && exitCode === null;
+    },
+    async stop(): Promise<void> {
+      if (exited) {
+        return;
+      }
+      child.kill();
+      await Promise.race([
+        exitPromise,
+        new Promise<void>((resolve) => {
+          setTimeout(() => {
+            if (!exited) {
+              child.kill("SIGKILL");
+            }
+            resolve();
+          }, 3000);
+        }),
+      ]);
+    },
+  };
+}
