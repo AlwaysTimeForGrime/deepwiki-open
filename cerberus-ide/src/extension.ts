@@ -3,6 +3,11 @@
 import * as vscode from "vscode";
 
 import {
+  type BridgeServerHandle,
+  GET_BRIDGE_URL_COMMAND_ID,
+  startBridgeServer,
+} from "./bridgeServer.js";
+import {
   OPEN_LOCATION_COMMAND_ID,
   type ResolvedSourceLocation,
   parseOpenLocationUri,
@@ -58,7 +63,9 @@ export function createCerberusUriHandler(): vscode.UriHandler {
   };
 }
 
-export function activate(context: vscode.ExtensionContext): void {
+export async function activate(
+  context: vscode.ExtensionContext,
+): Promise<void> {
   const showStatus = vscode.commands.registerCommand(
     STATUS_COMMAND_ID,
     (): string => {
@@ -107,11 +114,27 @@ export function activate(context: vscode.ExtensionContext): void {
   const uriHandler = vscode.window.registerUriHandler(
     createCerberusUriHandler(),
   );
+  const bridge: BridgeServerHandle = await startBridgeServer({
+    extensionId: context.extension.id,
+    hostVersion: vscode.version,
+    getWorkspaceRoots: workspaceFolderRoots,
+    onOpenLocation: openResolvedLocation,
+  });
+  const getBridgeUrl = vscode.commands.registerCommand(
+    GET_BRIDGE_URL_COMMAND_ID,
+    (): string => bridge.url,
+  );
   context.subscriptions.push(
     showStatus,
     captureActiveCell,
     openLocation,
     uriHandler,
+    getBridgeUrl,
+    {
+      dispose: () => {
+        void bridge.close();
+      },
+    },
   );
 }
 

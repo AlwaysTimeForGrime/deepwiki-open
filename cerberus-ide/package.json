@@ -26,6 +26,10 @@
       {
         "command": "cerberus.openLocation",
         "title": "Cerberus: Open Source File at Line"
+      },
+      {
+        "command": "cerberus.getBridgeUrl",
+        "title": "Cerberus: Get Local Loopback Bridge URL"
       }
     ]
   },
