@@ -30,6 +30,13 @@ describe("devLauncher helpers", () => {
     });
 
     expect(defaultCfg.viewerUrl).toBe(DEFAULT_VIEWER_URL);
+    expect(defaultCfg.viewerArgs).toEqual([
+      "run",
+      "dev",
+      "--",
+      "--host",
+      "127.0.0.1",
+    ]);
     expect(defaultCfg.reflexWebDir).toBe(
       path.resolve(extensionDir, "..", "reflex-web"),
     );

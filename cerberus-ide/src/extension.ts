@@ -26,6 +26,7 @@ import {
   STOP_REFLEX_SERVICE_COMMAND_ID,
   buildViewerUrl,
   resolveBenchPython,
+  resolveViewerBaseUrl,
   startReflexService,
 } from "./reflexService.js";
 import {
@@ -125,14 +126,16 @@ function workspaceFolderRoots(): string[] {
 }
 
 function readCerberusSettings(): {
-  readonly viewerUrl: string | undefined;
+  readonly viewerUrl: string;
   readonly benchPython: string | undefined;
 } {
   const config = vscode.workspace.getConfiguration("cerberus");
-  const viewerUrl = config.get<string>("viewerUrl")?.trim();
+  const viewerUrl = resolveViewerBaseUrl({
+    configuredViewerUrl: config.get<string>("viewerUrl"),
+  });
   const benchPython = config.get<string>("benchPython")?.trim();
   return {
-    viewerUrl: viewerUrl || undefined,
+    viewerUrl,
     benchPython: benchPython || undefined,
   };
 }

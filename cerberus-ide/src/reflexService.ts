@@ -127,6 +127,20 @@ export function resolveBenchPython(
   return undefined;
 }
 
+export function resolveViewerBaseUrl(
+  options: {
+    readonly configuredViewerUrl?: string | undefined;
+    readonly env?: Readonly<Record<string, string | undefined>>;
+  } = {},
+): string {
+  const configured = options.configuredViewerUrl?.trim();
+  const fromEnv = (options.env ?? process.env)["CERBERUS_VIEWER_URL"]?.trim();
+  if (configured && configured !== DEFAULT_VIEWER_URL) {
+    return configured;
+  }
+  return fromEnv || configured || DEFAULT_VIEWER_URL;
+}
+
 export function buildViewerUrl(options: BuildViewerUrlOptions = {}): string {
   const rawBase = options.viewerBaseUrl?.trim() || DEFAULT_VIEWER_URL;
   const parsed = new URL(rawBase);

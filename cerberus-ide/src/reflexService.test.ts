@@ -8,6 +8,7 @@ import {
   STOP_REFLEX_SERVICE_COMMAND_ID,
   buildViewerUrl,
   resolveBenchPython,
+  resolveViewerBaseUrl,
   startReflexService,
 } from "./reflexService.js";
 
@@ -43,6 +44,19 @@ describe("reflexService helpers", () => {
       pythonPath: winExpected,
       benchRoot: "C:\\repo\\bench",
     });
+
+    expect(
+      resolveViewerBaseUrl({
+        configuredViewerUrl: "http://127.0.0.1:5199",
+        env: { CERBERUS_VIEWER_URL: "http://localhost:5199" },
+      }),
+    ).toBe("http://localhost:5199");
+    expect(
+      resolveViewerBaseUrl({
+        configuredViewerUrl: "http://127.0.0.1:4173",
+        env: { CERBERUS_VIEWER_URL: "http://localhost:5199" },
+      }),
+    ).toBe("http://127.0.0.1:4173");
 
     expect(
       buildViewerUrl({
