@@ -3,6 +3,7 @@
  * renderer, React panel, search, minimap, cypher drawer), and runs the
  * boot sequence. All behavior lives in the sibling modules. */
 
+import './styles/legacy.css'
 import {
   artifactId,
   base,

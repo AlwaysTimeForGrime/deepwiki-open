@@ -7,3 +7,10 @@ chrome
 public/graph*.json
 public/snapshots.json
 package-lock.json
+
+# astryx-managed files (generated blocks must stay byte-stable)
+AGENTS.md
+GEMINI.md
+astryx.config.mjs
+.agents/
+.claude/
