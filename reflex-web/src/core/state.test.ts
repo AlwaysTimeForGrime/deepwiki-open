@@ -24,6 +24,7 @@ import {
   setSvcInfo,
   showHulls,
   toggleGroup,
+  toggleRelType,
   uiStore,
   undo,
 } from './state'
@@ -143,5 +144,32 @@ describe('setRangeLive (slider drags)', () => {
     expect(canUndo()).toBe(true)
     undo()
     expect(filters.range).toBe(null)
+  })
+})
+
+describe('live-binding identity (store→binding sync)', () => {
+  it('exported Set containers keep stable identity across mutations', () => {
+    // Imperative modules may hold `cohort`/`filters.groups` references —
+    // the sync must copy contents, never swap the container, or cached
+    // refs silently go stale.
+    const cohortRef = cohort
+    const groupsRef = filters.groups
+    const relsRef = filters.relTypes
+    cohortToggleMany([1, 2])
+    toggleGroup('Class', true)
+    toggleRelType('CALLS', true)
+    expect(cohort).toBe(cohortRef)
+    expect(filters.groups).toBe(groupsRef)
+    expect(filters.relTypes).toBe(relsRef)
+    expect(cohort.has(1)).toBe(true)
+    expect(filters.groups.has('Class')).toBe(true)
+  })
+
+  it('undo restores binding contents without swapping container identity', () => {
+    const cohortRef = cohort
+    cohortToggleMany([9])
+    undo()
+    expect(cohort).toBe(cohortRef)
+    expect(cohort.size).toBe(0)
   })
 })

@@ -27,18 +27,11 @@ export function ContextMenuIsland() {
       <DropdownMenu.Trigger asChild>
         <div
           className="ctx-anchor"
-          style={
-            menu ? { left: menu.x, top: menu.y } : { left: -9999, top: -9999 }
-          }
+          style={menu ? { left: menu.x, top: menu.y } : { left: -9999, top: -9999 }}
         />
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
-        <DropdownMenu.Content
-          className="ctxmenu"
-          sideOffset={0}
-          align="start"
-          alignOffset={0}
-        >
+        <DropdownMenu.Content className="ctxmenu" sideOffset={0} align="start" alignOffset={0}>
           {items.map((it) => (
             <DropdownMenu.Item
               key={it.label}
