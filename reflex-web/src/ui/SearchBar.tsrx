@@ -118,7 +118,7 @@ export function SearchBar(props: SearchBarProps) {
     <>
       <input
         id="search"
-        className={`w-full rounded-lg border bg-glass py-2 pl-3.5 pr-[78px] text-[13px] text-ink outline-none backdrop-blur-[8px] focus:border-brand-line ${
+        className={`w-full rounded-lg border bg-glass py-2 pl-3.5 pr-[78px] text-[13px] leading-[normal] text-ink outline-none backdrop-blur-[8px] focus:border-brand-line ${
           query.trim()
             ? 'border-brand focus:border-brand shadow-[0_0_0_1px_color-mix(in_srgb,var(--color-brand)_30%,transparent)]'
             : 'border-line-strong'
@@ -145,7 +145,7 @@ export function SearchBar(props: SearchBarProps) {
       {!query && (
         <kbd
           id="search-kbd"
-          className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 rounded-[5px] border-line-strong border-x border-t border-b-2 bg-control px-[7px] py-0.5 text-[10px] tracking-[0.04em] text-body select-none"
+          className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 rounded-[5px] border-line-strong border-x border-t border-b-2 bg-control px-[7px] py-0.5 text-[10px] leading-[normal] tracking-[0.04em] text-body select-none"
         >
           Ctrl K
         </kbd>
@@ -180,7 +180,7 @@ export function SearchBar(props: SearchBarProps) {
           return (
             <div
               key={s}
-              className="flex cursor-pointer px-3 py-[5px] text-xs whitespace-nowrap text-ellipsis overflow-hidden text-body hover:bg-control-hover hover:text-ink"
+              className="flex cursor-pointer px-3 py-[5px] text-[12px] leading-[normal] whitespace-nowrap text-ellipsis overflow-hidden text-body hover:bg-control-hover hover:text-ink"
               onMouseDown={(e) => {
                 e.preventDefault()
                 pick(s)

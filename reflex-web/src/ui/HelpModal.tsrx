@@ -61,15 +61,15 @@ export function HelpModal() {
           id="help-card"
           className="fixed top-1/2 left-1/2 z-10 min-w-[320px] -translate-x-1/2 -translate-y-1/2 rounded-[10px] border border-line-strong bg-glass-opaque px-[22px] py-[18px] shadow-[0_12px_40px_#000c] backdrop-blur-[8px]"
         >
-          <Dialog.Title className="help-title mb-2.5 text-[13px] font-semibold tracking-[0.04em] text-ink">
+          <Dialog.Title className="help-title mb-2.5 text-[13px] leading-[normal] font-semibold tracking-[0.04em] text-ink">
             Keyboard shortcuts
           </Dialog.Title>
           {SHORTCUTS.map(([k, d]) => (
             <div
-              className="help-row flex justify-between gap-[18px] py-[3px] text-xs text-body"
+              className="help-row flex justify-between gap-[18px] py-[3px] text-[12px] leading-[normal] text-body"
               key={k}
             >
-              <kbd className="flex-none rounded-[5px] border-line border-x border-t border-b-2 bg-control px-[7px] py-px font-mono text-[11px] text-ink">
+              <kbd className="flex-none rounded-[5px] border-line border-x border-t border-b-2 bg-control px-[7px] py-px text-[11px] text-ink [font-family:monospace]">
                 {k}
               </kbd>
               <span>{d}</span>

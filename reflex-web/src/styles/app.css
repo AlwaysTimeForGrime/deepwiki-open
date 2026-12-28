@@ -40,6 +40,20 @@
   --radius-control: 8px;
 }
 
+/* Astryx <Theme> renders a display:contents div carrying body-text font
+ * props (font-family/size/line-height via --font-family-body,
+ * --text-body-size, --text-body-leading). Mounted at every React root it
+ * sits between #cypher/#panel/#info/#workspace and their content, so its
+ * 14px/1.4286 body font severs the panels' own inheritance (12px/1.5).
+ * Resolving the vars to `inherit` makes the wrapper typographically
+ * transparent — same result as if the div weren't there. !important so
+ * the theme classes' own declarations can't win back. */
+:root {
+  --font-family-body: inherit !important;
+  --text-body-size: inherit !important;
+  --text-body-leading: inherit !important;
+}
+
 @utility scrollbar-app {
   scrollbar-width: thin;
   scrollbar-color: var(--color-scrollbar) var(--color-scrollbar-track);

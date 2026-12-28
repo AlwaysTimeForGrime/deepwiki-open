@@ -733,7 +733,7 @@ export function CypherDrawer(props: CypherDrawerProps) {
   return (
     <div className={`cy-wrap${open ? ' open' : ''} view-${view} flex min-h-0 flex-1 flex-col`}>
       <div
-        className="cy-head flex flex-none cursor-pointer select-none items-center gap-2.5 px-3 py-[7px] text-xs font-semibold text-body"
+        className="cy-head flex flex-none cursor-pointer select-none items-center gap-2.5 px-3 py-[7px] text-[12px] font-semibold text-body"
         onClick={() => setOpen((o) => !o)}
       >
         CYPHER
@@ -818,7 +818,7 @@ export function CypherDrawer(props: CypherDrawerProps) {
             <label key={name} className="flex items-center gap-1.5 text-body">
               {'$' + name + ' '}
               <input
-                className="min-w-0 flex-1 rounded-[5px] border border-line bg-control px-[7px] py-[3px] font-mono text-xs text-ink"
+                className="min-w-0 flex-1 rounded-[5px] border border-line bg-control px-[7px] py-[3px] text-[12px] leading-[normal] text-ink [font-family:monospace]"
                 data-param={name}
                 placeholder={name}
                 value={params[name] ?? ''}
@@ -831,7 +831,7 @@ export function CypherDrawer(props: CypherDrawerProps) {
           <textarea
             id="cy-query"
             ref={taRef}
-            className="block h-11 min-h-11 max-h-[180px] w-full min-w-0 resize-y rounded-md border border-line bg-control px-3 py-2.5 font-mono text-xs leading-normal text-ink [tab-size:2] scrollbar-app focus:border-brand-line focus:outline-none"
+            className="block h-11 min-h-11 max-h-[180px] w-full min-w-0 resize-y rounded-md border border-line bg-control px-3 py-2.5 text-[12px] leading-normal text-ink [font-family:monospace] [tab-size:2] scrollbar-app focus:border-brand-line focus:outline-none"
             rows={1}
             spellCheck={false}
             placeholder="MATCH (n) RETURN n LIMIT 25"
@@ -884,14 +884,14 @@ export function CypherDrawer(props: CypherDrawerProps) {
               {ac.items.map((it, i) => (
                 <div
                   key={it.insert}
-                  className={`ac-item flex cursor-pointer items-baseline gap-2 rounded-[5px] px-[9px] py-[5px] font-mono text-xs text-ink${i === ac.sel ? ' bg-control-hover' : ''}`}
+                  className={`ac-item flex cursor-pointer items-baseline gap-2 rounded-[5px] px-[9px] py-[5px] text-[12px] leading-[normal] text-ink [font-family:monospace]${i === ac.sel ? ' bg-control-hover' : ''}`}
                   onMouseDown={(e) => {
                     e.preventDefault()
                     acceptAc(it)
                   }}
                 >
                   <span
-                    className={`ac-kind w-11 flex-none font-sans text-[9px] font-bold tracking-[0.06em] uppercase ${
+                    className={`ac-kind w-11 flex-none text-[9px] font-bold tracking-[0.06em] uppercase [font-family:system-ui,sans-serif] ${
                       it.kind === 'rel'
                         ? 'text-brand'
                         : it.kind === 'prop'
@@ -913,7 +913,7 @@ export function CypherDrawer(props: CypherDrawerProps) {
         <div className="cy-row flex flex-wrap items-center gap-1.5 px-3 pt-0.5 pb-2.5">
           <select
             id="cy-mode"
-            className="rounded-[5px] border border-line bg-control px-1.5 py-1 text-xs text-ink"
+            className="rounded-[5px] border border-line bg-control px-1.5 py-1 text-[12px] leading-[normal] text-ink"
             title="What Run does to the scene"
             value={mode}
             onChange={(e) => {
@@ -939,7 +939,7 @@ export function CypherDrawer(props: CypherDrawerProps) {
           </button>
           <select
             id="cy-history"
-            className="rounded-[5px] border border-line bg-control px-1.5 py-1 text-xs text-ink"
+            className="rounded-[5px] border border-line bg-control px-1.5 py-1 text-[12px] leading-[normal] text-ink"
             title="Query history"
             value={histSel}
             onChange={(e) => {
@@ -958,7 +958,7 @@ export function CypherDrawer(props: CypherDrawerProps) {
           </select>
           <select
             id="cy-saved"
-            className="rounded-[5px] border border-line bg-control px-1.5 py-1 text-xs text-ink"
+            className="rounded-[5px] border border-line bg-control px-1.5 py-1 text-[12px] leading-[normal] text-ink"
             title="Saved queries"
             value={savedSel}
             onChange={(e) => {
@@ -989,7 +989,7 @@ export function CypherDrawer(props: CypherDrawerProps) {
           <div id="cy-row2" className="flex flex-wrap items-center gap-1.5 px-3 pb-2">
             <input
               id="cy-savename"
-              className="rounded-[5px] border border-line bg-control px-1.5 py-1 text-xs text-ink"
+              className="rounded-[5px] border border-line bg-control px-1.5 py-1 text-[12px] leading-[normal] text-ink"
               placeholder="Save as"
               value={saveName}
               onChange={(e) => setSaveName(e.target.value)}
@@ -1007,7 +1007,7 @@ export function CypherDrawer(props: CypherDrawerProps) {
             id="cy-results"
             className="min-h-0 flex-1 overflow-auto border-t border-line px-3 pt-1 pb-2.5 scrollbar-app"
           >
-            <div className="cy-empty px-1 py-3.5 text-center text-xs text-muted">
+            <div className="cy-empty px-1 py-3.5 text-center text-[12px] text-muted">
               Run a query to see results
             </div>
           </div>
@@ -1027,7 +1027,7 @@ export function CypherDrawer(props: CypherDrawerProps) {
               {snap.selected !== null && (
                 <button
                   type="button"
-                  className="ws-sel inline-flex max-w-[220px] flex-none cursor-pointer items-center gap-[5px] rounded-full border border-brand-line bg-[rgba(59,130,246,0.14)] px-2 py-px text-[11px] text-ink hover:bg-[rgba(59,130,246,0.22)]"
+                  className="ws-sel inline-flex max-w-[220px] flex-none cursor-pointer items-center gap-[5px] rounded-full border border-brand-line bg-[rgba(59,130,246,0.14)] px-2 py-px text-[11px] leading-[normal] text-ink hover:bg-[rgba(59,130,246,0.22)]"
                   title={`Selected node #${snap.selected} — shared with the graph view; click to focus`}
                   onClick={() => focusNode(snap.selected!)}
                 >
@@ -1042,7 +1042,7 @@ export function CypherDrawer(props: CypherDrawerProps) {
               {view === 'table' && results && (
                 <input
                   id="ws-filter"
-                  className="min-w-[120px] max-w-[260px] flex-[0_1_260px] rounded-[5px] border border-line bg-control px-2 py-1 text-xs text-ink outline-none focus:border-brand-line"
+                  className="min-w-[120px] max-w-[260px] flex-[0_1_260px] rounded-[5px] border border-line bg-control px-2 py-1 text-[12px] leading-[normal] text-ink outline-none focus:border-brand-line"
                   placeholder="Filter rows…"
                   value={wsQuery}
                   autoComplete="off"
@@ -1115,7 +1115,7 @@ export function CypherDrawer(props: CypherDrawerProps) {
               }}
             >
               {!results && (
-                <div className="ws-empty px-1 py-3.5 text-center text-xs text-muted">
+                <div className="ws-empty px-1 py-3.5 text-center text-[12px] text-muted">
                   Run a query to see results
                 </div>
               )}
@@ -1123,7 +1123,7 @@ export function CypherDrawer(props: CypherDrawerProps) {
                 {displayResults && (
                   <pre
                     id="ws-json"
-                    className="m-0 font-mono text-[11px] leading-normal break-words whitespace-pre-wrap text-ink [word-break:break-word]"
+                    className="m-0 text-[11px] leading-normal break-words whitespace-pre-wrap text-ink [font-family:monospace] [word-break:break-word]"
                   >
                     {jsonLines.map((l, i) => (
                       <span
@@ -1282,7 +1282,7 @@ export function CypherDrawer(props: CypherDrawerProps) {
                       {sortedMeta.length === 0 && (
                         <tr>
                           <td colSpan={tableMeta.cols.length + 1}>
-                            <div className="ws-empty px-1 py-3.5 text-center text-xs text-muted">
+                            <div className="ws-empty px-1 py-3.5 text-center text-[12px] text-muted">
                               No rows match filter
                             </div>
                           </td>

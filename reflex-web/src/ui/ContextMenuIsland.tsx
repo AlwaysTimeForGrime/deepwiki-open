@@ -40,7 +40,7 @@ export function ContextMenuIsland() {
           {items.map((it) => (
             <DropdownMenu.Item
               key={it.label}
-              className="ctx-item flex cursor-pointer items-center justify-between gap-3.5 rounded-[5px] px-2.5 py-1.5 text-xs text-ink outline-none select-none data-[highlighted]:bg-control-hover data-[disabled]:cursor-default data-[disabled]:text-muted data-[disabled]:data-[highlighted]:bg-transparent"
+              className="ctx-item flex cursor-pointer items-center justify-between gap-3.5 rounded-[5px] px-2.5 py-1.5 text-[12px] leading-[normal] text-ink outline-none select-none data-[highlighted]:bg-control-hover data-[disabled]:cursor-default data-[disabled]:text-muted data-[disabled]:data-[highlighted]:bg-transparent"
               disabled={it.disabled}
               onSelect={it.run}
             >

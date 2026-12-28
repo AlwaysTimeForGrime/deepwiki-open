@@ -198,7 +198,7 @@ export function CmdPalette(props: CmdPaletteProps) {
         <Command label="Command palette">
           <Command.Input
             ref={inputRef}
-            className="w-full border-b border-line bg-transparent px-3.5 py-3 text-sm text-ink outline-none"
+            className="w-full border-b border-line bg-transparent px-3.5 py-3 text-[14px] leading-[normal] text-ink outline-none"
             placeholder="Type a command…"
             onKeyDown={(e) => {
               if (e.key === 'Escape') setOpen(false)
@@ -206,7 +206,7 @@ export function CmdPalette(props: CmdPaletteProps) {
           />
           <Command.List className="pal-list box-border max-h-[310px] overflow-y-auto px-1 pt-1 pb-0 scrollbar-app">
             <Command.Empty>
-              <div className="pal-empty p-3.5 text-center text-xs text-muted">No matches</div>
+              <div className="pal-empty p-3.5 text-center text-[12px] text-muted">No matches</div>
             </Command.Empty>
             {sections.map((s) => (
               <Command.Group key={s.title} heading={s.title}>
@@ -215,7 +215,7 @@ export function CmdPalette(props: CmdPaletteProps) {
                     key={c.id}
                     value={c.id}
                     keywords={[c.label, c.hint ?? '', GROUP_LABEL[c.group] ?? c.group]}
-                    className="flex h-[34px] cursor-pointer items-center gap-2 rounded-md px-2.5 text-xs text-ink box-border aria-selected:bg-control-hover"
+                    className="flex h-[34px] cursor-pointer items-center gap-2 rounded-md px-2.5 text-[12px] leading-[normal] text-ink box-border aria-selected:bg-control-hover"
                     onSelect={() => run(c)}
                   >
                     <span className="pal-group w-[76px] flex-none text-[10px] font-bold tracking-[0.06em] text-muted uppercase">

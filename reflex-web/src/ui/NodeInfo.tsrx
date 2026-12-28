@@ -75,7 +75,7 @@ function NeighborGroup(props: { title: string; items: NeighborRef[] }) {
         {items.length > NB_CAP && (
           <button
             type="button"
-            className="ni-more ml-1.5 cursor-pointer border-0 bg-transparent p-0 text-[10px] text-brand"
+            className="ni-more ml-1.5 cursor-pointer border-0 bg-transparent p-0 text-[10px] leading-[normal] text-brand"
             onClick={() => setOpen((o) => !o)}
           >
             {open ? 'less' : `+${items.length - NB_CAP} more`}
@@ -86,14 +86,14 @@ function NeighborGroup(props: { title: string; items: NeighborRef[] }) {
         <button
           key={nb.id}
           type="button"
-          className="ni-nb flex w-full cursor-pointer justify-between gap-2 rounded border-0 bg-transparent px-[5px] py-0.5 text-left text-[11px] text-ink hover:bg-control-hover"
+          className="ni-nb flex w-full cursor-pointer justify-between gap-2 rounded border-0 bg-transparent px-[5px] py-0.5 text-left text-[11px] leading-[normal] text-ink hover:bg-control-hover"
           title={`${nb.rel} · #${nb.id} — click to focus`}
           onClick={() => focusNode(nb.id)}
         >
           <span className="ni-nb-label min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap">
             {nb.label}
           </span>
-          <span className="ni-nb-rel max-w-[55%] min-w-0 flex-[0_1_auto] text-right font-mono text-[9px] text-body [overflow-wrap:anywhere]">
+          <span className="ni-nb-rel max-w-[55%] min-w-0 flex-[0_1_auto] text-right text-[9px] leading-[normal] text-body [overflow-wrap:anywhere] [font-family:monospace]">
             {nb.rel}
           </span>
         </button>
@@ -124,7 +124,7 @@ export function NodeInfo() {
     <button
       key={label}
       type="button"
-      className="ni-btn inline-block w-full cursor-pointer rounded-[5px] border border-line bg-control px-2 py-[3px] text-center text-[10px] text-body no-underline hover:bg-control-hover hover:text-ink disabled:cursor-default disabled:opacity-40 disabled:hover:bg-control disabled:hover:text-body"
+      className="ni-btn inline-block w-full cursor-pointer rounded-[5px] border border-line bg-control px-2 py-[3px] text-center text-[10px] leading-[normal] text-body no-underline hover:bg-control-hover hover:text-ink disabled:cursor-default disabled:opacity-40 disabled:hover:bg-control disabled:hover:text-body"
       title={title}
       disabled={disabled}
       onClick={run}
@@ -158,10 +158,12 @@ export function NodeInfo() {
           <span className="ni-title break-all font-semibold text-ink" title={n.nodeKey ?? ''}>
             {n.label}
           </span>
-          <span className="ni-id flex-none font-mono text-[10px] text-muted">#{id}</span>
+          <span className="ni-id flex-none text-[10px] leading-[normal] text-muted [font-family:monospace]">
+            #{id}
+          </span>
         </div>
         <div className="ni-meta mb-1">
-          <div className="ni-mhead mb-[3px] break-all font-mono text-[11px] leading-normal text-body">
+          <div className="ni-mhead mb-[3px] break-all text-[11px] leading-normal text-body [font-family:monospace]">
             {infoHead}
           </div>
           {infoMetrics.length > 0 && (
@@ -169,7 +171,7 @@ export function NodeInfo() {
               {infoMetrics.map(([k, v]) => (
                 <span
                   key={k}
-                  className="ni-m flex justify-between gap-2 font-mono text-[11px] text-ink"
+                  className="ni-m flex justify-between gap-2 text-[11px] leading-[normal] text-ink [font-family:monospace]"
                 >
                   <span className="text-muted">{k}</span>
                   <span className="tabular-nums">{v}</span>
@@ -180,7 +182,7 @@ export function NodeInfo() {
         </div>
         {loc?.path && (
           <div
-            className="ni-loc mb-1.5 font-mono text-[10px] text-muted [overflow-wrap:break-word]"
+            className="ni-loc mb-1.5 text-[10px] leading-[normal] text-muted [overflow-wrap:break-word] [font-family:monospace]"
             title={loc.path}
           >
             {loc.path}
@@ -220,7 +222,7 @@ export function NodeInfo() {
           )}
           {loc?.path && (
             <a
-              className="ni-btn ni-link inline-block w-full cursor-pointer rounded-[5px] border border-line bg-control px-2 py-[3px] text-center text-[10px] text-brand no-underline hover:bg-control-hover hover:text-ink"
+              className="ni-btn ni-link inline-block w-full cursor-pointer rounded-[5px] border border-line bg-control px-2 py-[3px] text-center text-[10px] leading-[normal] text-brand no-underline hover:bg-control-hover hover:text-ink"
               title={`open ${loc.path}${loc.line ? `:${loc.line}` : ''}`}
               href={`vscode://file/${loc.path}${loc.line ? `:${loc.line}` : ''}`}
             >
@@ -233,7 +235,7 @@ export function NodeInfo() {
         {pathIds && pathIds.length > 1 && (
           <div className="ni-path mt-1.5 border-t border-line pt-1.5 text-[11px] text-gold">
             Path · {pathIds.length - 1} hops
-            <div className="ni-path-chain mt-0.5 break-all font-mono text-[10px] leading-[1.4] text-body">
+            <div className="ni-path-chain mt-0.5 break-all text-[10px] leading-[1.4] text-body [font-family:monospace]">
               {pathIds.map((pid) => byIndex.get(pid)?.label ?? `#${pid}`).join(' → ')}
             </div>
           </div>
