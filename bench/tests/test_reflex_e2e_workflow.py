@@ -8,6 +8,7 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+import threading
 from typing import Any
 from urllib.parse import quote
 
@@ -26,7 +27,6 @@ from cerberus_bench.reflex.app.pipeline.working_graph import GraphView
 from cerberus_bench.reflex.cli import build as build_cli
 from cerberus_bench.reflex.cli import capture as capture_cli
 from cerberus_bench.reflex.cli import inspect as inspect_cli
-from cerberus_bench.reflex.cli import layout as layout_cli
 from cerberus_bench.reflex.lsp_script import build_lsp_factory
 from cerberus_bench.reflex.model.graph.snapshot import GraphSnapshot, SnapshotTarget
 from cerberus_bench.reflex.pipeline import rebuild, stamp_revision
@@ -99,7 +99,7 @@ def test_end_to_end_cli_to_http_service_workflow(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """Exercise build -> layout -> capture/Treeloom -> inspect -> HTTP service over one .rl."""
+    """Exercise build -> capture/Treeloom -> layout -> inspect -> HTTP service over one .rl."""
     repo = _create_sample_repo(tmp_path)
     lsp_path = tmp_path / "lsp.json"
     lsp_path.write_text('{"functions": {}}', encoding="utf-8")
@@ -148,6 +148,8 @@ def test_end_to_end_cli_to_http_service_workflow(
     assert rc == 0
     capsys.readouterr()
     assert trace_json.is_file()
+    trace_payload = json.loads(trace_json.read_text(encoding="utf-8"))
+    assert trace_payload.get("rows") or trace_payload.get("signatures")
 
     rc = capture_cli.main(
         [
@@ -176,6 +178,8 @@ def test_end_to_end_cli_to_http_service_workflow(
         AnalyzerRequest(snapshot=snapshot, capabilities=("ast", "cfg", "dfg", "pdg"))
     )
     batch = analyzer.normalize(analyzer_artifact, snapshot)
+    assert batch.endpoints
+    assert batch.claims
     bound = bind_analyzer_evidence(runtime_reader, revision.revision, snapshot, batch)
     analyzed_view = apply_analyzer_evidence(
         GraphView.from_reader(runtime_reader),
@@ -188,9 +192,26 @@ def test_end_to_end_cli_to_http_service_workflow(
         SnapshotTarget(analyzed_rl),
     )
 
-    rc = layout_cli.main(["--base", str(analyzed_rl), "--target", str(layout_rl)])
-    assert rc == 0
-    layout_report: dict[str, Any] = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+    bench_root = Path(__file__).resolve().parents[1]
+    layout_proc = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "cerberus_bench.reflex.cli.layout",
+            "--base",
+            str(analyzed_rl),
+            "--target",
+            str(layout_rl),
+        ],
+        cwd=bench_root,
+        capture_output=True,
+        text=True,
+        env=_child_env(),
+        check=False,
+        timeout=30,
+    )
+    assert layout_proc.returncode == 0, layout_proc.stderr
+    layout_report: dict[str, Any] = json.loads(layout_proc.stdout.strip().splitlines()[-1])
     assert layout_report["revision"] == build_report["revision"]
     assert layout_rl.is_file()
     final_ref = store.reference_for_path(layout_rl)
@@ -200,7 +221,6 @@ def test_end_to_end_cli_to_http_service_workflow(
     inspect_out = capsys.readouterr().out
     assert "helper" in inspect_out
 
-    bench_root = Path(__file__).resolve().parents[1]
     proc = subprocess.Popen(
         [
             sys.executable,
@@ -219,7 +239,12 @@ def test_end_to_end_cli_to_http_service_workflow(
     )
     try:
         assert proc.stdout is not None
-        banner = proc.stdout.readline().strip()
+        banner_timer = threading.Timer(10.0, proc.kill)
+        banner_timer.start()
+        try:
+            banner = proc.stdout.readline().strip()
+        finally:
+            banner_timer.cancel()
         match = _BANNER_RE.match(banner)
         if match is None:
             proc.wait(timeout=5)

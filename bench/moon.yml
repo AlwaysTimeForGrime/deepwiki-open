@@ -84,6 +84,8 @@ tasks:
       - --preview-features
       - lockfile-format-check
       - --locked
+      - --extra
+      - test
       - pyrefly
       - check
       - --config
