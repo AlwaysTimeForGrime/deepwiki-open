@@ -1,9 +1,10 @@
 import * as esbuild from "esbuild";
 
 await esbuild.build({
-  entryPoints: ["src/extension.ts"],
+  entryPoints: ["src/extension.ts", "src/devLauncher.ts"],
   bundle: true,
-  outfile: "dist/extension.cjs",
+  outdir: "dist",
+  outExtension: { ".js": ".cjs" },
   external: ["vscode"],
   format: "cjs",
   platform: "node",

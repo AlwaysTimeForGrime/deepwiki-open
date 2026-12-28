@@ -16,6 +16,7 @@ project:
 fileGroups:
   sources:
     - "src/**/*"
+    - "bin/**/*"
     - "esbuild.mjs"
     - "esbuild.integration.mjs"
     - "tsconfig.json"
@@ -51,7 +52,7 @@ tasks:
         hash: "stdout"
 
   build:
-    description: "Bundle src/extension.ts into dist/extension.cjs via esbuild"
+    description: "Bundle src/extension.ts and src/devLauncher.ts into dist/*.cjs via esbuild"
     command: "npm"
     args: ["run", "build"]
     deps:
@@ -65,6 +66,18 @@ tasks:
       - check: "fingerprint"
         script: "node --version"
         hash: "stdout"
+
+  dev:
+    description: "Start reflex-web (:5199) if needed and launch VSCodium with cerberus-ide loaded"
+    command: "node"
+    args: ["bin/dev.mjs"]
+    deps:
+      - "~:build"
+    options:
+      persistent: true
+      cache: false
+      runInCI: false
+      outputStyle: "stream"
 
   lint:
     description: "Run oxlint --type-aware across src/"

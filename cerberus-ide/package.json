@@ -74,6 +74,7 @@
   "scripts": {
     "build": "node esbuild.mjs",
     "build:tests": "node esbuild.integration.mjs",
+    "dev": "npm run build && node bin/dev.mjs",
     "typecheck": "tsc --noEmit",
     "lint": "oxlint --type-aware",
     "format": "prettier --write .",
