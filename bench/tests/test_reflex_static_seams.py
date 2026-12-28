@@ -147,3 +147,26 @@ def test_graph_read_protocol_accepts_snapshot_reader(typing_dir: Path) -> None:
         """,
         (("accepts(42)", "bad-argument-type"),),
     )
+
+
+def test_static_analyzer_protocol_accepts_treeloom_adapter(typing_dir: Path) -> None:
+    check_typing(
+        typing_dir,
+        """
+        from cerberus_bench.reflex.adapters.analyzers.treeloom import TreeloomAdapter
+        from cerberus_bench.reflex.ports.analyzers import StaticAnalyzer
+
+        def accepts(analyzer: StaticAnalyzer) -> str:
+            return analyzer.analyzer
+
+        accepts(TreeloomAdapter())
+
+        class MissingNormalize:
+            analyzer = "broken"
+            def capture(self, request: object) -> object: ...
+        """,
+        (
+            ("accepts(object())", "bad-argument-type"),
+            ("accepts(MissingNormalize())", "bad-argument-type"),
+        ),
+    )
