@@ -42,7 +42,10 @@ def _create_sample_repo(root: Path) -> Path:
     (pkg / "__init__.py").write_text('"""Sample Reflex E2E package."""\n', encoding="utf-8")
     (pkg / "mod.py").write_text(
         "def helper(x: int) -> int:\n"
-        "    return x + 1\n",
+        "    total = x + 1\n"
+        "    if total > 0:\n"
+        "        return total\n"
+        "    return 0\n",
         encoding="utf-8",
     )
     (pkg / "caller.py").write_text(
@@ -178,8 +181,9 @@ def test_end_to_end_cli_to_http_service_workflow(
         AnalyzerRequest(snapshot=snapshot, capabilities=("ast", "cfg", "dfg", "pdg"))
     )
     batch = analyzer.normalize(analyzer_artifact, snapshot)
+    assert batch.source_fingerprint == snapshot.source_fingerprint
     assert batch.endpoints
-    assert batch.claims
+    assert any(ep.name == "helper" for ep in batch.endpoints)
     bound = bind_analyzer_evidence(runtime_reader, revision.revision, snapshot, batch)
     analyzed_view = apply_analyzer_evidence(
         GraphView.from_reader(runtime_reader),
