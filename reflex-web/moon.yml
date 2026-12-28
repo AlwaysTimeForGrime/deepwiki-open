@@ -194,6 +194,61 @@ tasks:
       cache: false
       runInCI: false
 
+  # .rl pipeline — local artifacts only (bench/data/relate is gitignored,
+  # ~100MB+ binaries). Run in order: graph-build → graph-layout →
+  # graph-export-reflex-web → svc-graph. Tasks stay independent so a
+  # re-layout or re-export doesn't force the ~10min rebuild.
+  graph-build:
+    description: 'Build stamped reflex-web-base.rl (pyrefly/AST/LSP; heavy, uncached)'
+    command: 'uv'
+    args:
+      - 'run'
+      - '--project'
+      - '../bench'
+      - '--locked'
+      - '--extra'
+      - 'test'
+      - 'python'
+      - '-m'
+      - 'cerberus_bench.reflex.build'
+      - '--root'
+      - 'bench'
+      - '--target'
+      - '../bench/data/relate/reflex-web-base.rl'
+      - '--write'
+    options:
+      cache: false
+      runInCI: false
+
+  graph-layout:
+    description: 'Publish viz_x/viz_y coords → reflex-web-layout.rl (needs graph-build first)'
+    command: 'uv'
+    args:
+      - 'run'
+      - '--project'
+      - '../bench'
+      - '--locked'
+      - '--extra'
+      - 'test'
+      - 'python'
+      - '-m'
+      - 'cerberus_bench.reflex.layout'
+      - '--base'
+      - '../bench/data/relate/reflex-web-base.rl'
+      - '--target'
+      - '../bench/data/relate/reflex-web-layout.rl'
+    options:
+      cache: false
+      runInCI: false
+
+  graph-export-reflex-web:
+    description: 'Export reflex-web-layout.rl → public/graph.json + graph.ggraph; svc-graph then auto-follows meta.snapshot'
+    command: 'npm'
+    args: ['run', 'export:graph:rl']
+    options:
+      cache: false
+      runInCI: false
+
   svc-graph:
     description: 'Local reflex graph service on :5300 (uv/bench)'
     command: 'npm'

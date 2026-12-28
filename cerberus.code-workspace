@@ -296,6 +296,10 @@
         "python-envs.defaultEnvManager": "ms-python.python:venv",
         "python-envs.defaultPackageManager": "ms-python.python:uv",
         "python-envs.pythonProjects": [],
-        "python-envs.discovery.enabled": false
+        "python-envs.discovery.enabled": false,
+        // ── TS7 environment (TypeScriptTeam extension) ────────────────
+        "extensions.verifySignature": false,
+        "js/ts.experimental.useTsgo": true,
+        "js/ts.tsdk.path": "reflex-web\\node_modules\\typescript",
     }
 }

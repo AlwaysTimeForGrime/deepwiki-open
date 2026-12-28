@@ -58,6 +58,31 @@ tasks:
       cache: false
       runInCI: false
       runFromWorkspaceRoot: true
+  fix-ts7:
+    command: pwsh
+    args:
+      - -NoLogo
+      - -NoProfile
+      - -NonInteractive
+      - -File
+      - scripts/fix_ts7_extension.ps1
+    options:
+      cache: false
+      runInCI: false
+      runFromWorkspaceRoot: true
+  fix-ts7-status:
+    command: pwsh
+    args:
+      - -NoLogo
+      - -NoProfile
+      - -NonInteractive
+      - -File
+      - scripts/fix_ts7_extension.ps1
+      - -Check
+    options:
+      cache: false
+      runInCI: false
+      runFromWorkspaceRoot: true
   ado-pr:
     command: pwsh
     args:

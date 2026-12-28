@@ -73,9 +73,25 @@ npm run lint         # oxlint --type-aware
 npm run format:check # prettier --check
 npm test             # vitest run (unit + integration, MSW-mocked services)
 npm run test:e2e     # playwright test (boots its own vite server)
-npm run svc:graph    # local graph service (uv run cerberus_bench.reflex.service)
+npm run svc:graph    # local graph service — resolves the .rl via graph.json meta
 npm run export:graph # regenerate public/graph.json from the bench pipeline
 ```
+
+### Graph pipeline (moon)
+
+The viewer's data comes from a local `.rl` relate snapshot — gitignored,
+regenerate when the bench graph changes:
+
+```powershell
+moon run reflex-web:graph-build          # stamped .rl base (heavy, ~10min)
+moon run reflex-web:graph-layout         # adds viz coords → reflex-web-layout.rl
+moon run reflex-web:graph-export-reflex-web  # → public/graph.json + .ggraph
+moon run reflex-web:svc-graph            # serve it on :5300
+```
+
+`svc:graph` reads `meta.snapshot` from `graph.json`, so it always serves
+the snapshot the viewer actually loaded — no filename to keep in sync.
+E2E never needs any of this: `/svc/*` is mocked in the specs.
 
 ## Testing
 

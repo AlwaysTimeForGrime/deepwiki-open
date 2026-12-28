@@ -31,6 +31,10 @@ here**; data shape, schema, and query semantics are owned by `reflex-analyzers`
   Playwright serialized (parallel runs starve the e2e pair). Live check via CDP
   `evaluate_script` on `http://localhost:5199` — synthetic KeyboardEvents don't
   exercise React; use `press_key` for real keys.
+- Graph data pipeline (local `.rl` artifacts, gitignored):
+  `moon run reflex-web:graph-build` → `:graph-layout` →
+  `:graph-export-reflex-web` → `:svc-graph` (serves :5300; resolves the
+  snapshot from `graph.json` `meta.snapshot`). See README "Graph pipeline".
 
 ## Design tokens (do not drift)
 
