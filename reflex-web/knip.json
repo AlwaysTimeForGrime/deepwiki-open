@@ -1,0 +1,8 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "entry": ["e2e/**/*.spec.ts", "scripts/dev/*.cjs", "scripts/*.mjs"],
+  "project": ["src/**/*.{ts,tsx,tsrx}", "e2e/**/*.ts", "scripts/**/*.{mjs,cjs}"],
+  "ignore": [],
+  "ignoreDependencies": ["chrome-devtools-mcp", "selenium-webdriver"],
+  "ignoreBinaries": ["uv"]
+}

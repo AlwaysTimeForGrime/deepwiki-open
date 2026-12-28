@@ -21,7 +21,9 @@ try {
   process.exit(1)
 }
 if (!meta?.snapshot) {
-  console.error('svc:graph: graph.json has no meta.snapshot — re-export with scripts/export_graph.py')
+  console.error(
+    'svc:graph: graph.json has no meta.snapshot — re-export with scripts/export_graph.py',
+  )
   process.exit(1)
 }
 

@@ -11,13 +11,13 @@ here**; data shape, schema, and query semantics are owned by `reflex-analyzers`
 ## Stack & constraints
 
 - Editor: `.tsrx` intellisense comes from the `TSRX.tsrx-vscode-plugin`
-  extension (a TS-server plugin, `enableForWorkspaceTypeScriptVersions`) and
-  TS7 checking from `typescriptteam.native-preview` (tsgo) — both recommended
-  in `.vscode/extensions.json`. The workspace sets
-  `js/ts.experimental.useTsgo` + `js/ts.tsdk.path` → this project's
-  `node_modules/typescript`; CLI typecheck remains `tsrx-tsc` regardless of
-  editor state. On Devin Desktop the native-preview VSIX must be planted via
-  `scripts/fix_ts7_extension.ps1` (the marketplace sweep flags it).
+  extension (a TS-server plugin, `enableForWorkspaceTypeScriptVersions`) and TS7
+  checking from `typescriptteam.native-preview` (tsgo) — both recommended in
+  `.vscode/extensions.json`. The workspace sets `js/ts.experimental.useTsgo` +
+  `js/ts.tsdk.path` → this project's `node_modules/typescript`; CLI typecheck
+  remains `tsrx-tsc` regardless of editor state. On Devin Desktop the
+  native-preview VSIX must be planted via `scripts/fix_ts7_extension.ps1` (the
+  marketplace sweep flags it).
 - deck.gl + vendored `vendor/gpu-graph` (rebuild with `npm run build` in
   `vendor/gpu-graph` after editing its `src/`; `dist/` is gitignored but
   required by `tsconfig.app.json` paths).
@@ -33,8 +33,8 @@ here**; data shape, schema, and query semantics are owned by `reflex-analyzers`
   exercise React; use `press_key` for real keys.
 - Graph data pipeline (local `.rl` artifacts, gitignored):
   `moon run reflex-web:graph-build` → `:graph-layout` →
-  `:graph-export-reflex-web` → `:svc-graph` (serves :5300; resolves the
-  snapshot from `graph.json` `meta.snapshot`). See README "Graph pipeline".
+  `:graph-export-reflex-web` → `:svc-graph` (serves :5300; resolves the snapshot
+  from `graph.json` `meta.snapshot`). See README "Graph pipeline".
 
 ## Design tokens (do not drift)
 

@@ -89,9 +89,9 @@ moon run reflex-web:graph-export-reflex-web  # → public/graph.json + .ggraph
 moon run reflex-web:svc-graph            # serve it on :5300
 ```
 
-`svc:graph` reads `meta.snapshot` from `graph.json`, so it always serves
-the snapshot the viewer actually loaded — no filename to keep in sync.
-E2E never needs any of this: `/svc/*` is mocked in the specs.
+`svc:graph` reads `meta.snapshot` from `graph.json`, so it always serves the
+snapshot the viewer actually loaded — no filename to keep in sync. E2E never
+needs any of this: `/svc/*` is mocked in the specs.
 
 ## Testing
 
