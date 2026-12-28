@@ -1,4 +1,12 @@
+import * as fs from "node:fs";
 import * as esbuild from "esbuild";
+
+const suiteDir = "src/integration/suite";
+const suiteEntryPoints = fs
+  .readdirSync(suiteDir)
+  .filter((name) => name === "index.ts" || name.endsWith(".suite.ts"))
+  .sort()
+  .map((name) => `${suiteDir}/${name}`);
 
 await esbuild.build({
   entryPoints: ["src/integration/runTests.ts"],
@@ -13,10 +21,7 @@ await esbuild.build({
 });
 
 await esbuild.build({
-  entryPoints: [
-    "src/integration/suite/index.ts",
-    "src/integration/suite/extension.suite.ts",
-  ],
+  entryPoints: suiteEntryPoints,
   bundle: true,
   outdir: "dist-test/suite",
   outExtension: { ".js": ".cjs" },

@@ -18,6 +18,10 @@
       {
         "command": "cerberus.showStatus",
         "title": "Cerberus: Show IDE Extension Status"
+      },
+      {
+        "command": "cerberus.captureActiveCell",
+        "title": "Cerberus: Capture Active Notebook Cell Context"
       }
     ]
   },
