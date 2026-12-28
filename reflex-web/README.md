@@ -45,6 +45,25 @@ Imports point downward only: `ui → render → data → core`.
 
 ## Commands
 
+From the repo root, prefer moon (`moon.yml` wraps these npm scripts with
+caching, input hashing, and task deps — `moon run reflex-web:<task>`):
+
+```sh
+moon run reflex-web:dev        # vite dev server on :5199
+moon run reflex-web:dev-all    # dev + build:watch + preview together
+moon run reflex-web:build      # tsc -b && vite build -> dist/
+moon run reflex-web:typecheck  # tsrx-tsc --noEmit -p tsconfig.app.json
+moon run reflex-web:lint       # oxlint --type-aware
+moon run reflex-web:format-check
+moon run reflex-web:test       # vitest run (unit + integration, MSW)
+moon run reflex-web:test-e2e   # playwright test (real Chromium, mocked /svc)
+moon run reflex-web:tests      # vitest then e2e, serialized
+moon run reflex-web:svc-graph  # local graph service (:5300, via bench/uv)
+moon run reflex-web:export-graph
+```
+
+Direct npm equivalents also work inside `reflex-web/`:
+
 ```sh
 npm run dev          # vite dev server on :5199
 npm run dev:all      # dev + build:watch + preview together

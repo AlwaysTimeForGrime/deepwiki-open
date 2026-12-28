@@ -18,6 +18,12 @@ tasks:
       - bench/cerberus_bench/**/*
       - bench/cerberus_bench_cli/**/*
       - bench/tests/test_docs_hygiene.py
+      - reflex-web/AGENTS.md
+      - reflex-web/README.md
+      - reflex-web/DESIGN.md
+      - reflex-web/BLOOM_SPEC.md
+      - reflex-web/package.json
+      - reflex-web/moon.yml
       - .gitignore
       - prek.toml
       - .github/workflows/docs-hygiene.yml

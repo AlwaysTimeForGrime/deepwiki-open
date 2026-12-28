@@ -17,13 +17,12 @@ here**; data shape, schema, and query semantics are owned by `reflex-analyzers`
   Runtime deps are the standard set in `package.json` (radix-ui, TanStack, nuqs,
   sonner, lucide, dexie, zod, …) — prefer them over new hand-rolled equivalents,
   but do not add a dependency for what a few lines already do.
-- Verify: `npm run typecheck` (`tsrx-tsc --noEmit -p tsconfig.app.json`),
-  `npm run lint` (oxlint + tsgolint type-aware via `oxlint-tsgolint`; uses
-  `src/tsconfig.json` + `tsconfig.oxlint.json` because `contentMappers` in
-  `tsconfig.app.json` is unsupported by tsgolint), `npx vitest run`, and
-  `npm run format:check`. Live check via CDP `evaluate_script` on
-  `http://localhost:5199` — synthetic KeyboardEvents don't exercise React; use
-  `press_key` for real keys.
+- Verify: `moon run reflex-web:typecheck` / `:lint` / `:format-check` from the
+  repo root (or the npm equivalents below), `npx vitest run`, and
+  `npm run format:check`. `moon run reflex-web:tests` runs vitest then
+  Playwright serialized (parallel runs starve the e2e pair). Live check via CDP
+  `evaluate_script` on `http://localhost:5199` — synthetic KeyboardEvents don't
+  exercise React; use `press_key` for real keys.
 
 ## Design tokens (do not drift)
 

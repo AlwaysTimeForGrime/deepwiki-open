@@ -1,0 +1,219 @@
+language: typescript
+layer: application
+stack: frontend
+tags:
+  - 'react'
+  - 'webgl'
+  - 'graph-viz'
+
+project:
+  title: 'reflex-web'
+  description: >-
+    Thin deck.gl/gpu-graph WebGL viewer for the reflex graph service:
+    graph inspection, saved-view scenes, fielded search, and a Cypher
+    query console. Rendering/inspection only — data semantics are owned
+    by bench/cerberus_bench/reflex.
+  owner: 'cerberus'
+
+dependsOn:
+  # export:graph / svc:graph shell into the bench uv project
+  - 'bench'
+
+fileGroups:
+  sources:
+    - 'src/**/*'
+    - 'public/**/*'
+    - 'index.html'
+    - 'vite.config.ts'
+    - 'tsconfig*.json'
+    - 'package.json'
+    - 'package-lock.json'
+  tests:
+    - 'src/**/*.test.*'
+    - 'e2e/**/*'
+  configs:
+    - '*.json'
+    - '*.ts'
+    - '*.mjs'
+  # the vendored engine actually consumed (vite aliases + tsconfig paths
+  # resolve into dist/; src/ is its build input). The rest of vendor/
+  # (bench/, demo/, node_modules) is ~150MB and must stay out of hashes.
+  vendor:
+    - 'vendor/gpu-graph/src/**/*'
+    - 'vendor/gpu-graph/dist/**/*'
+    - 'vendor/gpu-graph/package.json'
+    - 'vendor/gpu-graph/tsconfig*.json'
+
+tasks:
+  install:
+    description: 'Install npm dependencies from the lockfile'
+    command: 'npm'
+    args: ['ci']
+    options:
+      cache: false
+      # not a ci step — moon ci consumers run it explicitly or via npm
+      runInCI: false
+
+  dev:
+    description: 'Vite dev server on :5199 (proxies /svc -> :5300)'
+    command: 'npm'
+    args: ['run', 'dev']
+    # name 'dev' auto-applies the server preset: persistent, streamed,
+    # uncached, skipped in CI
+
+  dev-all:
+    description: 'Dev server + build:watch + preview together'
+    command: 'npm'
+    args: ['run', 'dev:all']
+    preset: 'server'
+
+  build:
+    description: 'tsc -b && vite build -> dist/'
+    command: 'npm'
+    args: ['run', 'build']
+    deps:
+      - '~:typecheck'
+    inputs:
+      - '@group(sources)'
+      - '@group(vendor)'
+      - '@group(configs)'
+    outputs:
+      - 'dist/**'
+    checks:
+      - check: 'fingerprint'
+        script: 'node --version'
+        hash: 'stdout'
+
+  build-watch:
+    description: 'Incremental tsc + vite build --watch'
+    command: 'npm'
+    args: ['run', 'build:watch']
+    options:
+      persistent: true
+      cache: false
+      runInCI: false
+      outputStyle: 'stream'
+
+  preview:
+    description: 'Serve the production build on :5198'
+    command: 'npm'
+    args: ['run', 'preview']
+    deps:
+      - '~:build'
+    preset: 'server'
+
+  typecheck:
+    description: 'tsrx-tsc --noEmit against tsconfig.app.json'
+    command: 'npm'
+    args: ['run', 'typecheck']
+    inputs:
+      - '@group(sources)'
+      - '@group(vendor)'
+      - '@group(configs)'
+    checks:
+      - check: 'fingerprint'
+        script: 'node --version'
+        hash: 'stdout'
+
+  lint:
+    description: 'oxlint --type-aware (tsgolint via tsconfig.oxlint.json)'
+    command: 'npm'
+    args: ['run', 'lint']
+    inputs:
+      - '@group(sources)'
+      - '@group(configs)'
+      - 'tsconfig.oxlint.json'
+
+  format:
+    description: 'prettier --write (mutates sources — never in CI)'
+    command: 'npm'
+    args: ['run', 'format']
+    options:
+      cache: false
+      runInCI: false
+
+  format-check:
+    description: 'prettier --check'
+    command: 'npm'
+    args: ['run', 'format:check']
+    inputs:
+      - '@group(sources)'
+      - '@group(configs)'
+      - '@group(tests)'
+      - '.prettierrc*'
+      - '.prettierignore'
+
+  test:
+    description: 'vitest run — unit, integration (MSW), property tests'
+    command: 'npm'
+    args: ['run', 'test']
+    inputs:
+      - '@group(sources)'
+      - '@group(tests)'
+      - '@group(configs)'
+      - 'vitest.config.*'
+      - 'vite.config.ts'
+    checks:
+      - check: 'fingerprint'
+        script: 'node --version'
+        hash: 'stdout'
+
+  test-e2e:
+    description: >-
+      Playwright specs against a real Chromium + vite dev server.
+      Requires `npx playwright install chromium` once per machine.
+    command: 'npm'
+    args: ['run', 'test:e2e']
+    inputs:
+      - '@group(sources)'
+      - '@group(tests)'
+      - '@group(configs)'
+      - 'playwright.config.ts'
+      - 'public/graph*.json'
+    options:
+      # browsers are a machine-level prerequisite, not a cached artifact
+      cache: false
+
+  tests:
+    description: 'Aggregator: vitest + Playwright'
+    command: 'noop'
+    deps:
+      - '~:test'
+      - '~:test-e2e'
+    options:
+      cache: false
+      # serialize: vitest saturates CPU and starves the e2e dev-server +
+      # Chromium pair, which flaked cypher.spec under parallel runs
+      runDepsInParallel: false
+
+  export-graph:
+    description: 'Regenerate public/graph.json via the bench pipeline'
+    command: 'npm'
+    args: ['run', 'export:graph']
+    options:
+      cache: false
+      runInCI: false
+
+  svc-graph:
+    description: 'Local reflex graph service on :5300 (uv/bench)'
+    command: 'npm'
+    args: ['run', 'svc:graph']
+    preset: 'server'
+
+  browsers-install:
+    description: 'Install Chrome for Testing canary (puppeteer cache)'
+    command: 'npm'
+    args: ['run', 'browsers:install']
+    options:
+      cache: false
+      runInCI: false
+      os: 'windows'
+
+  browsers-dev:
+    description: 'Launch instrumented Chrome on :9222 against the dev server'
+    command: 'npm'
+    args: ['run', 'browsers:dev']
+    options:
+      cache: false
+      runInCI: false
+      os: 'windows'

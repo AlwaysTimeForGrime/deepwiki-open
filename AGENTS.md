@@ -113,7 +113,9 @@ Or use the VS Code tasks defined in `cerberus.code-workspace`:
 
 ### moonrepo
 
-Moonrepo is configured in `.moon/workspace.yml` and tracks all projects: `root`, `docs`, `api`, `bench`, `inference`, `guardian`.
+Moonrepo is configured in `.moon/workspace.yml` and tracks all projects: `root`, `docs`, `bench`, `inference`, `guardian`, `reflex-web`. (`api/` is not currently a moon project.)
+
+`reflex-web/` is the npm/TypeScript exception to the uv-project rule: it has its own `package.json`/`package-lock.json` and `moon.yml` (`language: typescript`, `layer: application`, `stack: frontend`, `dependsOn: bench` for the `export:graph`/`svc:graph` uv bridge). Its tasks wrap the npm scripts — `moon run reflex-web:tests` runs vitest then Playwright (serialized; parallel runs starve the e2e dev-server pair), `moon run reflex-web:dev` for the Vite server, `moon run reflex-web:build` for `tsc -b && vite build`. See `reflex-web/AGENTS.md` and `reflex-web/README.md`.
 
 Run moon tasks from the repo root:
 
@@ -122,5 +124,6 @@ moon run api:tests
 moon run bench:tests
 moon run inference:tests
 moon run guardian:tests
+moon run reflex-web:tests
 moon run root:tests   # runs api:tests + bench:tests + guardian:tests
 ```

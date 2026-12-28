@@ -4,6 +4,7 @@ projects:
   bench: bench
   inference: inference
   guardian: guardian
+  reflex-web: reflex-web
 
 vcs:
   defaultBranch: main
