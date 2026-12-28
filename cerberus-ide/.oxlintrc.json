@@ -1,0 +1,13 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "oxc", "unicorn"],
+  "ignorePatterns": [
+    "dist/**",
+    "dist-test/**",
+    "node_modules/**",
+    ".vscode-test/**"
+  ],
+  "rules": {
+    "typescript/no-explicit-any": "error"
+  }
+}

@@ -1,0 +1,131 @@
+language: typescript
+layer: application
+stack: backend
+tags:
+  - "vscodium"
+  - "extension"
+  - "ide"
+
+project:
+  title: "cerberus-ide"
+  description: >-
+    VSCodium extension and ML IDE host shell for Cerberus: native notebook/editor
+    integration, Reflex snapshot & Webview panels, and agent session wiring.
+  owner: "cerberus"
+
+fileGroups:
+  sources:
+    - "src/**/*"
+    - "esbuild.mjs"
+    - "esbuild.integration.mjs"
+    - "tsconfig.json"
+    - "package.json"
+    - "package-lock.json"
+  tests:
+    - "src/**/*.test.*"
+    - "src/integration/**/*"
+  configs:
+    - "*.json"
+    - "*.mjs"
+    - ".oxlintrc.json"
+
+tasks:
+  install:
+    description: "Install npm dependencies from package-lock.json"
+    command: "npm"
+    args: ["ci"]
+    options:
+      cache: false
+      runInCI: false
+
+  typecheck:
+    description: "Run tsc --noEmit against tsconfig.json"
+    command: "npm"
+    args: ["run", "typecheck"]
+    inputs:
+      - "@group(sources)"
+      - "@group(configs)"
+    checks:
+      - check: "fingerprint"
+        script: "node --version"
+        hash: "stdout"
+
+  build:
+    description: "Bundle src/extension.ts into dist/extension.cjs via esbuild"
+    command: "npm"
+    args: ["run", "build"]
+    deps:
+      - "~:typecheck"
+    inputs:
+      - "@group(sources)"
+      - "@group(configs)"
+    outputs:
+      - "dist/**"
+    checks:
+      - check: "fingerprint"
+        script: "node --version"
+        hash: "stdout"
+
+  lint:
+    description: "Run oxlint --type-aware across src/"
+    command: "npm"
+    args: ["run", "lint"]
+    inputs:
+      - "@group(sources)"
+      - "@group(configs)"
+
+  format:
+    description: "Format sources with prettier --write (local only)"
+    command: "npm"
+    args: ["run", "format"]
+    options:
+      cache: false
+      runInCI: false
+
+  format-check:
+    description: "Check formatting with prettier --check"
+    command: "npm"
+    args: ["run", "format:check"]
+    inputs:
+      - "@group(sources)"
+      - "@group(configs)"
+
+  test:
+    description: "Run vitest unit tests"
+    command: "npm"
+    args: ["run", "test"]
+    inputs:
+      - "@group(sources)"
+      - "@group(tests)"
+      - "@group(configs)"
+      - "vitest.config.ts"
+    checks:
+      - check: "fingerprint"
+        script: "node --version"
+        hash: "stdout"
+
+  test-integration:
+    description: "Run extension host integration tests inside VSCodium via @vscode/test-electron"
+    command: "npm"
+    args: ["run", "test:integration"]
+    deps:
+      - "~:build"
+    inputs:
+      - "@group(sources)"
+      - "@group(configs)"
+      - "esbuild.integration.mjs"
+    outputs:
+      - "dist-test/**"
+    options:
+      # Local VSCodium binary is a machine-level prerequisite unless downloaded
+      cache: false
+
+  tests:
+    description: "Aggregator: unit + VSCodium extension host integration tests"
+    command: "noop"
+    deps:
+      - "~:test"
+      - "~:test-integration"
+    options:
+      cache: false
+      runDepsInParallel: false

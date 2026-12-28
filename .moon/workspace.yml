@@ -5,6 +5,7 @@ projects:
   inference: inference
   guardian: guardian
   reflex-web: reflex-web
+  cerberus-ide: cerberus-ide
 
 vcs:
   defaultBranch: main

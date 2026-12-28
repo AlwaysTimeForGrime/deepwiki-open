@@ -1,0 +1,47 @@
+{
+  "name": "cerberus-ide",
+  "publisher": "cerberus",
+  "displayName": "Cerberus ML IDE",
+  "description": "VSCodium extension shell for Cerberus ML workflows and Reflex graph inspection.",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "vscode": "^1.100.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "main": "./dist/extension.cjs",
+  "contributes": {
+    "commands": [
+      {
+        "command": "cerberus.showStatus",
+        "title": "Cerberus: Show IDE Extension Status"
+      }
+    ]
+  },
+  "scripts": {
+    "build": "node esbuild.mjs",
+    "build:tests": "node esbuild.integration.mjs",
+    "typecheck": "tsc --noEmit",
+    "lint": "oxlint --type-aware",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "vitest run",
+    "test:integration": "npm run build && npm run build:tests && node dist-test/runTests.mjs"
+  },
+  "devDependencies": {
+    "@types/mocha": "^10.0.10",
+    "@types/node": "^24.0.0",
+    "@types/vscode": "^1.100.0",
+    "@vscode/test-electron": "^2.5.2",
+    "esbuild": "^0.25.0",
+    "mocha": "^11.1.0",
+    "oxlint": "^1.99.0",
+    "oxlint-tsgolint": "^7.1.2000",
+    "prettier": "^3.10.3",
+    "typescript": "^5.8.3",
+    "vitest": "^4.1.12"
+  }
+}
