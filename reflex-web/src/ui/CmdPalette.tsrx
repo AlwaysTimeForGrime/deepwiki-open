@@ -1,9 +1,12 @@
-/* CmdPalette — Ctrl+K command palette. Lists phrases (run cypher),
- * perspectives (apply saved view), presets, scene actions, and expand;
- * fuzzy-substring filtered, keyboard navigable, Esc/click-outside to
- * dismiss. Command data is read fresh from the library on each open. */
+/* CmdPalette — Ctrl+K command palette on cmdk primitives. Lists
+ * phrases (run cypher), perspectives (apply saved view), presets,
+ * scene actions, expand, and undo/redo; substring-filtered client-side
+ * (shouldFilter=false keeps our label/group/hint matching), dismissed
+ * on Esc or outside click. Command data is read fresh from the library
+ * on each open. */
 
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
+import { Command } from 'cmdk'
 
 import { canRedo, canUndo, redo, undo } from '../core/state'
 import type { CypherDrawerApi } from '../data/cypher'
@@ -23,7 +26,7 @@ export interface CmdPaletteProps {
   expandNeighbors: () => Promise<void> | void
 }
 
-interface Command {
+interface PaletteCommand {
   id: string
   group: string
   label: string
@@ -53,13 +56,11 @@ const GROUP_LABEL: Record<string, string> = {
 export function CmdPalette(props: CmdPaletteProps) {
   const [open, setOpen] = useState(false)
   const [q, setQ] = useState('')
-  const [sel, setSel] = useState(0)
   const inputRef = useRef<HTMLInputElement | null>(null)
-  const listRef = useRef<HTMLDivElement | null>(null)
 
-  const commands = useMemo<Command[]>(() => {
+  const commands = useMemo<PaletteCommand[]>(() => {
     if (!open) return []
-    const out: Command[] = []
+    const out: PaletteCommand[] = []
     for (const p of PRESET_QUERIES) {
       out.push({
         id: `query:${p.id}`,
@@ -163,7 +164,6 @@ export function CmdPalette(props: CmdPaletteProps) {
         e.preventDefault()
         setOpen((o) => !o)
         setQ('')
-        setSel(0)
       }
     }
     window.addEventListener('keydown', onKey)
@@ -174,17 +174,7 @@ export function CmdPalette(props: CmdPaletteProps) {
     if (open) inputRef.current?.focus()
   }, [open])
 
-  useEffect(() => setSel(0), [q])
-
-  // keep the keyboard-selected row inside the scrollable list
-  useEffect(() => {
-    listRef.current
-      ?.querySelector('.pal-item.sel')
-      ?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-  }, [sel, filtered])
-
-  function run(cmd: Command | undefined) {
-    if (!cmd) return
+  function run(cmd: PaletteCommand) {
     setOpen(false)
     setQ('')
     cmd.run()
@@ -200,56 +190,43 @@ export function CmdPalette(props: CmdPaletteProps) {
       }}
     >
       <div id="palette">
-        <input
-          ref={inputRef}
-          placeholder="Type a command…"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Escape') setOpen(false)
-            else if (e.key === 'ArrowDown') {
-              e.preventDefault()
-              setSel((s) => Math.min(s + 1, filtered.length - 1))
-            } else if (e.key === 'ArrowUp') {
-              e.preventDefault()
-              setSel((s) => Math.max(s - 1, 0))
-            } else if (e.key === 'Enter') {
-              e.preventDefault()
-              run(filtered[sel])
-            }
-          }}
-        />
-        <div id="palette-list" ref={listRef}>
-          {filtered.map((c, i) => {
-            const sect = SECTION_OF[c.group] ?? c.group
-            const prevSect =
-              i > 0 ? (SECTION_OF[filtered[i - 1].group] ?? filtered[i - 1].group) : null
-            return (
-              <Fragment key={c.id}>
-                {sect !== prevSect && <div className="pal-sect">{sect}</div>}
-                <div
-                  className={`pal-item${i === sel ? ' sel' : ''}`}
-                  onMouseEnter={() => setSel(i)}
-                  onMouseDown={(e) => {
-                    e.preventDefault()
-                    run(c)
-                  }}
-                >
-                  <span className="pal-group">
-                    {GROUP_LABEL[c.group] ?? c.group.charAt(0).toUpperCase() + c.group.slice(1)}
-                  </span>
-                  <span className="pal-label">{c.label}</span>
-                  {c.hint && (
-                    <span className="pal-hint">
-                      {c.hint.charAt(0).toUpperCase() + c.hint.slice(1)}
+        <Command shouldFilter={false} label="Command palette">
+          <Command.Input
+            ref={inputRef}
+            value={q}
+            onValueChange={setQ}
+            placeholder="Type a command…"
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') setOpen(false)
+            }}
+          />
+          <Command.List className="pal-list">
+            <Command.Empty>
+              <div className="pal-empty">No matches</div>
+            </Command.Empty>
+            {filtered.map((c, i) => {
+              const sect = SECTION_OF[c.group] ?? c.group
+              const prevSect =
+                i > 0 ? (SECTION_OF[filtered[i - 1].group] ?? filtered[i - 1].group) : null
+              return (
+                <Fragment key={c.id}>
+                  {sect !== prevSect && <div className="pal-sect">{sect}</div>}
+                  <Command.Item value={c.id} className="pal-item" onSelect={() => run(c)}>
+                    <span className="pal-group">
+                      {GROUP_LABEL[c.group] ?? c.group.charAt(0).toUpperCase() + c.group.slice(1)}
                     </span>
-                  )}
-                </div>
-              </Fragment>
-            )
-          })}
-          {filtered.length === 0 && <div className="pal-empty">No matches</div>}
-        </div>
+                    <span className="pal-label">{c.label}</span>
+                    {c.hint && (
+                      <span className="pal-hint">
+                        {c.hint.charAt(0).toUpperCase() + c.hint.slice(1)}
+                      </span>
+                    )}
+                  </Command.Item>
+                </Fragment>
+              )
+            })}
+          </Command.List>
+        </Command>
       </div>
     </div>
   )

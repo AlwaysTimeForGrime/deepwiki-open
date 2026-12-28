@@ -421,7 +421,7 @@
         box-shadow: 0 12px 40px #000a;
         overflow: hidden;
       }
-      #palette > input {
+      #palette input {
         width: 100%;
         box-sizing: border-box;
         padding: 12px 14px;
@@ -436,7 +436,7 @@
       }
       /* fixed 34px rows → max-height is always a whole number of rows,
          so the last visible item is never half-clipped */
-      #palette-list {
+      .pal-list {
         box-sizing: border-box;
         max-height: calc(9 * 34px + 4px);
         overflow-y: auto;
@@ -444,17 +444,17 @@
         scrollbar-width: thin;
         scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
       }
-      #palette-list::-webkit-scrollbar {
+      .pal-list::-webkit-scrollbar {
         width: 8px;
       }
-      #palette-list::-webkit-scrollbar-thumb {
+      .pal-list::-webkit-scrollbar-thumb {
         background: var(--scrollbar-thumb);
         border-radius: 4px;
       }
-      #palette-list::-webkit-scrollbar-thumb:hover {
+      .pal-list::-webkit-scrollbar-thumb:hover {
         background: var(--scrollbar-thumb-hover);
       }
-      #palette-list::-webkit-scrollbar-track {
+      .pal-list::-webkit-scrollbar-track {
         background: transparent;
       }
       /* section headers share the 34px row quantum — every child of
@@ -487,7 +487,7 @@
         color: var(--text-primary);
         box-sizing: border-box;
       }
-      .pal-item.sel {
+      .pal-item[aria-selected='true'] {
         background: var(--bg-control-hover);
       }
       .pal-group {
