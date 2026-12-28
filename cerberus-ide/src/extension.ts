@@ -109,6 +109,19 @@ function workspaceFolderRoots(): string[] {
   );
 }
 
+function readCerberusSettings(): {
+  readonly viewerUrl: string | undefined;
+  readonly benchPython: string | undefined;
+} {
+  const config = vscode.workspace.getConfiguration("cerberus");
+  const viewerUrl = config.get<string>("viewerUrl")?.trim();
+  const benchPython = config.get<string>("benchPython")?.trim();
+  return {
+    viewerUrl: viewerUrl || undefined,
+    benchPython: benchPython || undefined,
+  };
+}
+
 async function openResolvedLocation(
   resolved: ResolvedSourceLocation,
 ): Promise<ResolvedSourceLocation> {
@@ -264,9 +277,11 @@ export async function activate(
           : path.resolve(snapshotPath);
       }
 
+      const settings = readCerberusSettings();
       const benchRuntime = resolveBenchPython({
         workspaceRoots: workspaceFolderRoots(),
         extensionPath: context.extensionPath,
+        configuredPythonPath: settings.benchPython,
       });
       if (!benchRuntime) {
         throw new Error("could not locate bench/.venv Python executable");
@@ -288,7 +303,7 @@ export async function activate(
         activeReflexService = handle;
 
         const viewerUrl = buildViewerUrl({
-          viewerBaseUrl: rawInput?.viewerBaseUrl,
+          viewerBaseUrl: rawInput?.viewerBaseUrl ?? settings.viewerUrl,
           ideBridgeUrl: bridge.url,
           serviceUrl: handle.url,
         });
@@ -330,7 +345,9 @@ export async function activate(
       }
       switch (picked.action) {
         case "openViewer": {
+          const settings = readCerberusSettings();
           const viewerUrl = buildViewerUrl({
+            viewerBaseUrl: settings.viewerUrl,
             ideBridgeUrl: bridge.url,
             serviceUrl: current.url,
           });

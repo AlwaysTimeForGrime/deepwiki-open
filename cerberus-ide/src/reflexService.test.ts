@@ -52,6 +52,45 @@ describe("reflexService helpers", () => {
     ).toBe(
       "http://127.0.0.1:5199/?ideBridge=http%3A%2F%2F127.0.0.1%3A54321&svc=http%3A%2F%2F127.0.0.1%3A55123",
     );
+
+    const customPython = path.win32.join(
+      "C:\\custom\\venv",
+      "Scripts",
+      "python.exe",
+    );
+    expect(
+      resolveBenchPython({
+        workspaceRoots: ["C:\\repo"],
+        platform: "win32",
+        configuredPythonPath: customPython,
+        env: {},
+        exists: (candidate) =>
+          candidate === customPython || candidate === winExpected,
+      }),
+    ).toEqual({
+      pythonPath: customPython,
+      benchRoot: "C:\\custom",
+    });
+
+    const relPython = path.win32.join(
+      "C:\\repo",
+      "bench-alt",
+      ".venv",
+      "Scripts",
+      "python.exe",
+    );
+    expect(
+      resolveBenchPython({
+        workspaceRoots: ["C:\\repo"],
+        platform: "win32",
+        configuredPythonPath: "bench-alt\\.venv\\Scripts\\python.exe",
+        env: {},
+        exists: (candidate) => candidate === relPython,
+      }),
+    ).toEqual({
+      pythonPath: relPython,
+      benchRoot: "C:\\repo\\bench-alt",
+    });
   });
 
   it("captures service banner port and stops cleanly, surfacing early failures and timeouts", async () => {

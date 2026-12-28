@@ -13,6 +13,7 @@ const DEFAULT_VIEWER_URL = "http://127.0.0.1:5199";
 export interface ResolveBenchPythonOptions {
   readonly workspaceRoots?: readonly string[];
   readonly extensionPath?: string | undefined;
+  readonly configuredPythonPath?: string | undefined;
   readonly env?: Readonly<Record<string, string | undefined>>;
   readonly platform?: NodeJS.Platform;
   readonly exists?: (candidate: string) => boolean;
@@ -47,6 +48,32 @@ export interface ReflexServiceHandle {
   stop(): Promise<void>;
 }
 
+function inferExplicitBenchRuntime(
+  rawOverride: string | undefined,
+  workspaceRoots: readonly string[],
+  pathOps: path.PlatformPath,
+  exists: (candidate: string) => boolean,
+): BenchRuntimePaths | undefined {
+  const trimmed = rawOverride?.trim();
+  if (!trimmed) {
+    return undefined;
+  }
+  const candidates = pathOps.isAbsolute(trimmed)
+    ? [trimmed]
+    : workspaceRoots.length > 0
+      ? workspaceRoots.map((root) => pathOps.resolve(root, trimmed))
+      : [pathOps.resolve(trimmed)];
+  for (const candidate of candidates) {
+    if (exists(candidate)) {
+      return {
+        pythonPath: candidate,
+        benchRoot: pathOps.resolve(pathOps.dirname(candidate), "..", ".."),
+      };
+    }
+  }
+  return undefined;
+}
+
 export function resolveBenchPython(
   options: ResolveBenchPythonOptions = {},
 ): BenchRuntimePaths | undefined {
@@ -54,23 +81,34 @@ export function resolveBenchPython(
   const platform = options.platform ?? process.platform;
   const exists = options.exists ?? fs.existsSync;
   const pathOps = platform === "win32" ? path.win32 : path.posix;
+  const workspaceRoots = options.workspaceRoots ?? [];
   const venvRelParts =
     platform === "win32"
       ? [".venv", "Scripts", "python.exe"]
       : [".venv", "bin", "python"];
 
-  const override = env["CERBERUS_BENCH_PYTHON"]?.trim();
-  if (override && exists(override)) {
-    const inferredBench = pathOps.resolve(
-      pathOps.dirname(override),
-      "..",
-      "..",
-    );
-    return { pythonPath: override, benchRoot: inferredBench };
+  const fromConfig = inferExplicitBenchRuntime(
+    options.configuredPythonPath,
+    workspaceRoots,
+    pathOps,
+    exists,
+  );
+  if (fromConfig) {
+    return fromConfig;
+  }
+
+  const fromEnv = inferExplicitBenchRuntime(
+    env["CERBERUS_BENCH_PYTHON"],
+    workspaceRoots,
+    pathOps,
+    exists,
+  );
+  if (fromEnv) {
+    return fromEnv;
   }
 
   const candidateBenchRoots: string[] = [];
-  for (const root of options.workspaceRoots ?? []) {
+  for (const root of workspaceRoots) {
     candidateBenchRoots.push(pathOps.join(root, "bench"));
     candidateBenchRoots.push(root);
   }

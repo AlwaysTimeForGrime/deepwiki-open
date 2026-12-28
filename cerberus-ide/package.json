@@ -50,7 +50,22 @@
         "command": "cerberus.getReflexStatus",
         "title": "Cerberus: Get Reflex Service Status"
       }
-    ]
+    ],
+    "configuration": {
+      "title": "Cerberus",
+      "properties": {
+        "cerberus.viewerUrl": {
+          "type": "string",
+          "default": "http://127.0.0.1:5199",
+          "description": "Base URL of the Reflex web viewer (for example http://127.0.0.1:5199)."
+        },
+        "cerberus.benchPython": {
+          "type": "string",
+          "default": "",
+          "description": "Optional path to the cerberus-bench Python executable (absolute or workspace-relative)."
+        }
+      }
+    }
   },
   "scripts": {
     "build": "node esbuild.mjs",

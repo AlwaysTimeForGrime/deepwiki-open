@@ -90,6 +90,14 @@ suite("Cerberus IDE Reflex Service Lifecycle", () => {
     assert.ok(relativePaths.includes("laid-out.rl"));
     assert.ok(!relativePaths.some((p) => p.includes("ignored.rl")));
 
+    const config = vscode.workspace.getConfiguration("cerberus");
+    assert.equal(config.get<string>("viewerUrl"), "http://127.0.0.1:5199");
+    await config.update(
+      "viewerUrl",
+      "http://127.0.0.1:4173",
+      vscode.ConfigurationTarget.Workspace,
+    );
+
     const bridgeUrl = await vscode.commands.executeCommand<string>(
       GET_BRIDGE_URL_COMMAND_ID,
     );
@@ -101,6 +109,7 @@ suite("Cerberus IDE Reflex Service Lifecycle", () => {
     try {
       assert.match(started.serviceUrl, /^http:\/\/127\.0\.0\.1:\d+$/);
       const viewer = new URL(started.viewerUrl);
+      assert.equal(viewer.origin, "http://127.0.0.1:4173");
       assert.equal(viewer.searchParams.get("ideBridge"), bridgeUrl);
       assert.equal(viewer.searchParams.get("svc"), started.serviceUrl);
 
@@ -142,6 +151,11 @@ suite("Cerberus IDE Reflex Service Lifecycle", () => {
       assert.equal(healthBody.nodes, 2);
     } finally {
       await vscode.commands.executeCommand(STOP_REFLEX_SERVICE_COMMAND_ID);
+      await config.update(
+        "viewerUrl",
+        undefined,
+        vscode.ConfigurationTarget.Workspace,
+      );
     }
 
     const stoppedStatus =
