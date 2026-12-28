@@ -146,22 +146,8 @@
   }
   /* .pal-item/.pal-group/.pal-label/.pal-hint/.pal-empty migrated to
      utilities in CmdPalette.tsrx; only the cmdk heading hook remains. */
-  .hist {
-    display: flex;
-    align-items: flex-end;
-    gap: 1px;
-    height: 34px;
-    margin: 4px 0 2px;
-  }
-  .hist i {
-    flex: 1;
-    background: var(--line-strong);
-    border-radius: 1px 1px 0 0;
-    min-height: 1px;
-  }
-  .hist i.in {
-    background: var(--accent);
-  }
+  /* .hist/.hist i/.hist i.in migrated to utilities in ViewerPanel.tsrx
+     (Phase 3c). */
   /* #panel IS the rail Panel's div (id lands on it via <Panel id>) —
          react-resizable-panels owns its geometry; these are card styles */
   #panel {
@@ -180,108 +166,13 @@
       sans-serif;
     overflow: hidden;
   }
-  #panel .tabbar {
-    display: flex;
-    gap: 2px;
-    padding: 6px 8px 0;
-    flex: none;
-    border-bottom: var(--border-subtle);
-  }
-  #panel .tab {
-    flex: 1;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 4px;
-    text-align: center;
-    padding: 5px 4px;
-    cursor: pointer;
-    color: var(--text-secondary);
-    font-size: 11px;
-    font-weight: 600;
-    letter-spacing: 0.02em;
-    border: 1px solid transparent;
-    border-bottom: none;
-    border-radius: 6px 6px 0 0;
-    background: none;
-    font-family: inherit;
-  }
-  #panel .tab:hover {
-    color: var(--text-primary);
-  }
-  #panel .tab.active {
-    color: var(--text-primary);
-    background: var(--bg-control-hover);
-    border-color: var(--line);
-    box-shadow: inset 0 -2px 0 var(--accent);
-  }
+  /* .tabbar/.tab/.tabbody/.sect/.sect-title/.sc-head/.sc-count/.chk
+     label migrated to utilities in ViewerPanel.tsrx (Phase 3c). */
   /* PanelResizeHandle / PanelGroup / .main-ctx pointer-events contract
      migrated to Tailwind utilities in LayoutIsland.tsx (Phase 3) —
      guarded by layout.contract.test.ts source assertions. */
-  #panel .tabbody {
-    flex: 1;
-    overflow-y: auto;
-    overflow-x: hidden;
-    padding: 12px;
-    scrollbar-width: thin;
-    scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
-  }
-  #panel .tabbody::-webkit-scrollbar {
-    width: 8px;
-  }
-  #panel .tabbody::-webkit-scrollbar-thumb {
-    background: var(--scrollbar-thumb);
-    border-radius: 4px;
-  }
-  #panel .tabbody::-webkit-scrollbar-thumb:hover {
-    background: var(--scrollbar-thumb-hover);
-  }
-  #panel .tabbody::-webkit-scrollbar-track {
-    background: transparent;
-  }
-  #panel .sect {
-    margin-bottom: 16px;
-  }
-  #panel .sect > .sect-title,
-  #panel .sc-head .sect-title {
-    color: var(--text-secondary);
-    font-size: 10px;
-    font-weight: 700;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    margin-bottom: 8px;
-  }
-  #panel .sect-title.sub {
-    margin: 12px 0 4px;
-    font-weight: 600;
-    opacity: 0.75;
-  }
-  /* section header row: title left, compact count pill right */
-  #panel .sc-head {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 8px;
-  }
-  #panel .sc-head .sect-title {
-    margin-bottom: 0;
-  }
-  #panel .sc-count {
-    font-size: 11px;
-    font-variant-numeric: tabular-nums;
-    color: var(--text-secondary);
-    background: rgba(255, 255, 255, 0.05);
-    border: var(--border-subtle);
-    border-radius: 999px;
-    padding: 1px 7px;
-    flex: none;
-  }
-  #panel .chk {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin: 4px 0;
-  }
+  /* #panel .chk input[type='checkbox'] custom control stays — pseudo-
+     element checkmark isn't expressible as utilities. */
   #panel .chk input[type='checkbox'] {
     appearance: none;
     -webkit-appearance: none;
@@ -310,51 +201,8 @@
     border-width: 0 2px 2px 0;
     transform: rotate(45deg);
   }
-  /* borderless hover-fill rows for phrase/perspective pickers —
-         calmer than full-bordered buttons in a long column */
-  #panel .phrase-btn {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    width: 100%;
-    text-align: left;
-    margin: 1px 0;
-    padding: 6px 8px;
-    cursor: pointer;
-    background: rgba(255, 255, 255, 0.03);
-    border: 1px solid transparent;
-    border-radius: 6px;
-    color: var(--text-primary);
-    font:
-      12px system-ui,
-      sans-serif;
-  }
-  #panel .phrase-btn:hover {
-    background: rgba(255, 255, 255, 0.07);
-    border-color: var(--border-subtle);
-  }
-  #panel .phrase-btn .ph-label {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  /* $param tokens read as fill-in slots, not literal text */
-  #panel .phrase-btn .ph-param {
-    font: 11px monospace;
-    color: var(--accent);
-  }
-  #panel .phrase-btn .ph-chev {
-    flex: none;
-    color: var(--text-secondary);
-    opacity: 0.7;
-    font-size: 13px;
-  }
-  #panel .phrase-btn:hover .ph-chev {
-    opacity: 1;
-    color: var(--text-primary);
-  }
+  /* .phrase-btn/.ph-label/.ph-param/.ph-chev migrated to utilities
+     in ViewerPanel.tsrx (Phase 3c). */
   #panel select {
     background: var(--bg-control);
     color: var(--text-primary);
@@ -379,43 +227,9 @@
   #panel button:hover {
     background: var(--bg-control-hover);
   }
-  /* button hierarchy: every control is not equally loud */
-  #panel .btn-danger {
-    color: var(--status-danger);
-  }
-  /* quiet utility tier: transparent at rest, subtle border,
-         fills on hover — reads as available but not insistent */
-  #panel .btn-ghost {
-    background: transparent;
-    border: var(--border-subtle);
-    border-radius: 6px;
-    padding: 5px 10px;
-    font-size: 12px;
-    color: var(--text-secondary);
-    cursor: pointer;
-  }
-  #panel .btn-ghost:hover {
-    color: var(--text-primary);
-    background: var(--bg-control);
-    border-color: rgba(255, 255, 255, 0.2);
-  }
-  /* every button in the SCENE grid shares one metric box so tiers
-         differ only in surface, never in size */
-  #panel .sc-grid button {
-    padding: 5px 10px;
-    font-size: 12px;
-    border-radius: 6px;
-  }
-  /* destructive action gets its own row, separated from pairs */
-  #panel .sc-span {
-    grid-column: 1 / -1;
-  }
-  /* toggle buttons (Isolate scene) show active state */
-  #panel .btn-toggle.on {
-    background: color-mix(in srgb, var(--accent) 14%, transparent);
-    border-color: var(--accent-line);
-    color: var(--text-primary);
-  }
+  /* button hierarchy (.btn-danger/.btn-ghost/.btn-soft/.btn-toggle/
+     .sc-grid/.sc-span) migrated to utilities in ViewerPanel.tsrx
+     (Phase 3c). */
   /* disabled controls keep their chrome at low opacity so they
          still read as buttons, not stray text */
   #panel button:disabled {
@@ -425,25 +239,8 @@
   #panel button:disabled:hover {
     background: var(--bg-control);
   }
-  /* quiet chrome for small action clusters (Save view / Export /
-         Import) — filled but calmer than the default button */
-  #panel .btn-soft {
-    background: var(--bg-control);
-    border: var(--border-subtle);
-    border-radius: 6px;
-    padding: 5px 10px;
-    font-size: 12px;
-    color: var(--text-primary);
-    cursor: pointer;
-  }
-  #panel .btn-soft:hover {
-    background: rgba(255, 255, 255, 0.08);
-    border-color: rgba(255, 255, 255, 0.2);
-  }
-  #panel .btn-danger:hover {
-    background: color-mix(in srgb, var(--status-danger) 14%, transparent);
-    border-color: color-mix(in srgb, var(--status-danger) 45%, transparent);
-  }
+  /* .btn-soft/.btn-danger hover migrated to utilities in
+     ViewerPanel.tsrx (Phase 3c). */
   #panel input:not([type='checkbox']):not([type='range']),
   #panel input[type='text'] {
     background: var(--bg-control);
@@ -455,80 +252,8 @@
       sans-serif;
     padding: 3px 6px;
   }
-  #panel .dbg {
-    display: flex;
-    justify-content: space-between;
-    gap: 10px;
-    font: 11px/1.7 monospace;
-    color: var(--text-secondary);
-    padding: 0 2px;
-  }
-  #panel .dbg .v {
-    color: var(--text-primary);
-    font-variant-numeric: tabular-nums;
-  }
-  #panel .dbg-clear {
-    margin-top: 6px;
-    width: 100%;
-    background: var(--bg-control);
-    color: var(--text-secondary);
-    border: var(--border-subtle);
-    border-radius: 5px;
-    font:
-      11px system-ui,
-      sans-serif;
-    padding: 4px 8px;
-    cursor: pointer;
-  }
-  #panel .dbg-clear:hover {
-    background: var(--bg-control-hover);
-    color: var(--text-primary);
-  }
-  /* quiet passive status — dot carries the state, text stays muted */
-  #panel .svcrow {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    font:
-      12px system-ui,
-      sans-serif;
-    padding: 0;
-    border: none;
-    background: transparent;
-    border-radius: 0;
-    margin: 8px 10px 0;
-    color: var(--text-secondary);
-    flex: none;
-    width: fit-content;
-  }
-  #panel .svcrow::before {
-    content: '';
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    background: var(--text-muted);
-    flex: none;
-  }
-  /* ok state stays calm — quiet dot + neutral text; warn/down keep
-         their color because they ask for attention */
-  #panel .svcrow.ok::before {
-    background: var(--status-ok);
-  }
-  #panel .svcrow.down {
-    color: var(--status-warn);
-    cursor: pointer;
-  }
-  #panel .svcrow.down::before {
-    background: var(--status-warn);
-  }
-  #panel .svcrow.checking::before {
-    background: var(--text-secondary);
-  }
-  #panel .expand-btn {
-    flex: none;
-    margin: 6px 10px 0;
-    width: calc(100% - 20px);
-  }
+  /* .dbg/.dbg-clear/.svcrow/.expand-btn/.lg/.reltable/.fld migrated
+     to utilities in ViewerPanel.tsrx (Phase 3c). */
   #minimap {
     position: fixed;
     right: 8px;
@@ -541,50 +266,8 @@
     z-index: 2;
     cursor: pointer;
   }
-  #panel .lg {
-    display: flex;
-    align-items: center;
-    gap: 5px;
-    margin: 1px 0;
-    overflow: hidden;
-  }
-  #panel .lg > span {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  #panel .lg .cnt {
-    flex: none;
-  }
-  #panel .lg .dot {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    flex: none;
-  }
-  #panel .lg .cnt {
-    color: var(--text-muted);
-  }
-  /* single column — long edge-type labels (CALLS_EXTERNAL) clip
-         in a 2-col masonry layout */
-  #panel .reltable {
-    columns: 1;
-  }
-  #panel .reltable .chk {
-    break-inside: avoid;
-  }
-  /* label-above-control field rows (Color by / Size by / Metric) */
-  #panel .fld {
-    display: block;
-    margin: 4px 0;
-  }
-  #panel .fld > span {
-    display: block;
-    color: var(--text-secondary);
-    font-size: 11px;
-    margin-bottom: 2px;
-  }
+  /* #panel .lg/.reltable/.fld migrated to utilities in
+     ViewerPanel.tsrx (Phase 3c). */
   #cypher {
     position: absolute;
     left: 8px;
@@ -927,49 +610,8 @@
          full-width; .jkh marks every line containing it */
   /* #cy-params/.cy-qwrap/#cy-query/#cy-ac/.ac-* migrated to
      utilities in CypherDrawer.tsrx (Phase 3b). */
-  #panel .sch-sub {
-    color: var(--text-muted);
-    font-size: 10px;
-    font-weight: 700;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    margin: 6px 0 2px;
-  }
-  /* schema lists flow in the tabbody — one primary scrollbar per
-         panel, no nested scrollers */
-  #panel .sch-item {
-    display: block;
-    width: 100%;
-    text-align: left;
-    background: var(--bg-control);
-    color: var(--text-primary);
-    border: var(--border-subtle);
-    border-radius: 4px;
-    padding: 3px 7px;
-    margin: 2px 0;
-    cursor: pointer;
-  }
-  #panel .sch-item:hover {
-    background: var(--bg-control-hover);
-  }
-  #panel .sch-name {
-    font-weight: 600;
-  }
-  #panel .sch-cnt {
-    float: right;
-    color: var(--text-muted);
-    font-size: 10px;
-  }
-  #panel .sch-props {
-    display: block;
-    color: var(--text-muted);
-    font-size: 10px;
-    font-family: monospace;
-    margin-top: 1px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
+  /* #panel .sch-* migrated to utilities in ViewerPanel.tsrx
+     (Phase 3c). */
   /* .cy-row/#cy-row2 + control styles migrated to utilities
      in CypherDrawer.tsrx (Phase 3b). */
   #cypher button {
@@ -1002,8 +644,7 @@
   }
   /* Remaining rules are the permanent selector-bound set: panel/card
      shells (#cypher/#workspace/#info/#ws-body table), element-scoped
-     button themes (#cypher button, #ws-bar button, #cy-views),
-     :has() cross-component hooks, schema-panel (.sch-*) and history
-     (.hist) styles awaiting Phase 3c, and third-party hooks
-     ([cmdk-group-heading]). */
+     button themes (#cypher button, #ws-bar button, #cy-views,
+     #panel button/select/input/checkbox), :has() cross-component
+     hooks, and third-party hooks ([cmdk-group-heading]). */
 }

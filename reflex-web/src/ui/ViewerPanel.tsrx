@@ -97,15 +97,37 @@ const PRESETS: Record<string, () => void> = {
   },
 }
 
-/* cls is a visual-hierarchy hint: '' secondary, 'btn-ghost' quiet
- * utility, 'btn-danger' destructive — see DESIGN.md */
+/* Shared utility strings for the Phase-3c migration. The #panel
+ * element themes (button/select/input/checkbox) intentionally stay
+ * in legacy.css — same pattern as #cypher button. Class hooks
+ * (.sect/.chk/.phrase-btn/.btn-…/.tab/.svcrow) are kept for tests
+ * and debugging. */
+const SECT = 'sect mb-4'
+const SECT_TITLE = 'sect-title mb-2 text-[10px] font-bold tracking-[0.08em] text-body uppercase'
+const CHK = 'chk my-1 flex items-center gap-2'
+const FLD = 'fld my-1 block'
+const FLD_SPAN = 'mb-0.5 block text-[11px] text-body'
+const PHRASE_BTN =
+  'group phrase-btn my-px flex w-full cursor-pointer items-center justify-between rounded-md border border-transparent bg-[rgba(255,255,255,0.03)] px-2 py-1.5 text-left text-xs text-ink hover:border-line hover:bg-[rgba(255,255,255,0.07)]'
+const BTN_GHOST =
+  'btn-ghost cursor-pointer rounded-md border border-line bg-transparent px-2.5 py-[5px] text-xs text-body hover:border-[rgba(255,255,255,0.2)] hover:bg-control hover:text-ink'
+const BTN_SOFT =
+  'btn-soft cursor-pointer rounded-md border border-line bg-control px-2.5 py-[5px] text-xs text-ink hover:border-[rgba(255,255,255,0.2)] hover:bg-[rgba(255,255,255,0.08)]'
+const BTN_DANGER =
+  'btn-danger text-danger hover:border-[color-mix(in_srgb,var(--color-danger)_45%,transparent)] hover:bg-[color-mix(in_srgb,var(--color-danger)_14%,transparent)]'
+/* metrics every .sc-grid button shared via `#panel .sc-grid button` */
+const GRID_BTN = 'px-2.5 py-[5px] text-xs rounded-md'
+
+/* cls is a visual-hierarchy hint mapped to utility strings —
+ * '' secondary, BTN_GHOST quiet utility, BTN_DANGER destructive —
+ * see DESIGN.md */
 export const SCENE_BTNS: [string, string, string, string][] = [
   ['sc-pin', 'Pin', 'pin selected (survives Replace)', ''],
   ['sc-hide', 'Hide', 'hide selected from view + scene', ''],
   ['sc-unhide', 'Unhide', 'unhide all hidden nodes', ''],
-  ['sc-undo', 'Undo', 'undo last scene change', 'btn-ghost'],
+  ['sc-undo', 'Undo', 'undo last scene change', BTN_GHOST],
   ['sc-frame', 'Frame', 'frame camera on scene', ''],
-  ['sc-clear', 'Clear', 'clear scene + highlight', 'btn-danger sc-span'],
+  ['sc-clear', 'Clear', 'clear scene + highlight', `${GRID_BTN} ${BTN_DANGER} col-span-full`],
 ]
 
 export const PRESET_NAMES = Object.keys(PRESETS)
@@ -123,9 +145,9 @@ function DebugStats() {
     return () => window.clearInterval(id)
   }, [])
   const row = (k: string, v: string) => (
-    <div className="dbg">
+    <div className="dbg flex justify-between gap-2.5 px-0.5 font-mono text-[11px] leading-[1.7] text-body">
       <span>{k.charAt(0).toUpperCase() + k.slice(1)}</span>
-      <span className="v">{v}</span>
+      <span className="v text-ink tabular-nums">{v}</span>
     </div>
   )
   const ci = snapshotInfo
@@ -156,8 +178,8 @@ function DebugStats() {
     <>
       {/* Scene state first — it's the live diagnostic users actually
           check; Load/Cache/Render telemetry sinks below the fold */}
-      <div className="sect">
-        <div className="sect-title">Scene</div>
+      <div className={SECT}>
+        <div className={SECT_TITLE}>Scene</div>
         {row('status', sceneStatus())}
         {row('selected', snap.selected !== null ? `#${snap.selected}` : '—')}
         {row('path end', snap.pathEnd !== null ? `#${snap.pathEnd}` : '—')}
@@ -168,25 +190,29 @@ function DebugStats() {
           expansion ? `${expansion.points.length} pts · ${expansion.paths.length} paths` : '—',
         )}
       </div>
-      <div className="sect">
-        <div className="sect-title">Load</div>
+      <div className={SECT}>
+        <div className={SECT_TITLE}>Load</div>
         {row('artifact', artifactId?.slice(0, 12) ?? '—')}
         {row('load', `${debugInfo.loadMs.toFixed(0)}ms`)}
         {row('loaded', `${debugInfo.loadedNodes}n · ${debugInfo.loadedEdges}e`)}
         {row('rendered', `${debugInfo.renderedNodes}n · ${debugInfo.renderedEdges}e`)}
         {row('storage', `${(lsBytes / 1024).toFixed(1)}KB ls`)}
       </div>
-      <div className="sect">
-        <div className="sect-title">Cache</div>
+      <div className={SECT}>
+        <div className={SECT_TITLE}>Cache</div>
         {row('snapshot', `${stateLabel}${ci.source ? ` (${ci.source})` : ''}`)}
         {row('size', ci.bytes ? fmtBytes(ci.bytes) : '—')}
         {row('saved', ci.savedAt ? format(ci.savedAt, 'HH:mm:ss') : '—')}
-        <button type="button" className="dbg-clear" onClick={() => void clearSnapshotCache()}>
+        <button
+          type="button"
+          className="dbg-clear mt-1.5 w-full cursor-pointer rounded-[5px] border border-line bg-control px-2 py-1 text-[11px] text-body hover:bg-control-hover hover:text-ink"
+          onClick={() => void clearSnapshotCache()}
+        >
           Clear cache
         </button>
       </div>
-      <div className="sect">
-        <div className="sect-title">Render</div>
+      <div className={SECT}>
+        <div className={SECT_TITLE}>Render</div>
         {s ? (
           <>
             {row('fps', debugInfo.fps > 0.5 ? debugInfo.fps.toFixed(0) : 'idle')}
@@ -201,13 +227,15 @@ function DebugStats() {
             {row('settled', viewerSettled() ? 'yes' : 'no')}
           </>
         ) : (
-          <div className="dbg">
+          <div className="dbg flex justify-between gap-2.5 px-0.5 font-mono text-[11px] leading-[1.7] text-body">
             <span>Viewer</span>
-            <span className="v">Not ready</span>
+            <span className="v text-ink tabular-nums">Not ready</span>
           </div>
         )}
-        <div className="sect-title sub">View</div>
-        <label className="chk">
+        <div className={`${SECT_TITLE} sect-title-sub mt-3 mb-1 font-semibold opacity-75`}>
+          View
+        </div>
+        <label className={CHK}>
           <input
             type="checkbox"
             checked={snap.display.showMinimap}
@@ -343,7 +371,7 @@ export function ViewerPanel(props: ViewerPanelProps) {
       <button
         id={id}
         type="button"
-        className={cls || undefined}
+        className={cls || GRID_BTN}
         title={title}
         disabled={sceneDisabled(id.slice(3))}
         style={{ cursor: 'pointer' }}
@@ -386,7 +414,15 @@ export function ViewerPanel(props: ViewerPanelProps) {
     <>
       <div
         id="svcrow"
-        className={`svcrow ${snap.svcState}`}
+        className={`svcrow mt-2 mx-2.5 flex w-fit flex-none items-center gap-1.5 p-0 text-xs text-body before:size-[7px] before:flex-none before:rounded-full before:bg-muted before:content-[''] ${
+          snap.svcState === 'ok'
+            ? 'before:bg-ok'
+            : snap.svcState === 'down'
+              ? 'cursor-pointer text-warn before:bg-warn'
+              : snap.svcState === 'checking'
+                ? 'before:bg-body'
+                : ''
+        }`}
         onClick={() => {
           if (svcDown) props.probeService()
         }}
@@ -395,7 +431,7 @@ export function ViewerPanel(props: ViewerPanelProps) {
       </div>
       <button
         id="expand-neighbors"
-        className="expand-btn"
+        className="expand-btn mx-2.5 mt-1.5 w-[calc(100%-20px)] flex-none"
         type="button"
         disabled={expandDisabled}
         title={
@@ -411,7 +447,7 @@ export function ViewerPanel(props: ViewerPanelProps) {
         {selNeighbors !== null ? ` (${selVisible})` : ''}
       </button>
 
-      <div className="tabbar">
+      <div className="tabbar flex flex-none gap-0.5 border-b border-line px-2 pt-1.5">
         {(
           [
             ['filter', 'Filter', Filter],
@@ -423,7 +459,11 @@ export function ViewerPanel(props: ViewerPanelProps) {
           <button
             key={t}
             type="button"
-            className={`tab${tab === t ? ' active' : ''}`}
+            className={`tab flex flex-1 cursor-pointer items-center justify-center gap-1 border-x border-t bg-transparent px-1 py-[5px] text-center text-[11px] font-semibold tracking-[0.02em] ${
+              tab === t
+                ? 'active border-line bg-control-hover text-ink shadow-[inset_0_-2px_0_var(--color-brand)]'
+                : 'border-transparent text-body hover:text-ink'
+            }`}
             onClick={() => setTab(t)}
           >
             <Icon size={11} aria-hidden="true" /> {label}
@@ -432,9 +472,9 @@ export function ViewerPanel(props: ViewerPanelProps) {
       </div>
 
       {tab === 'filter' && (
-        <div className="tabbody">
-          <div className="sect">
-            <div className="sect-title">Presets</div>
+        <div className="tabbody flex-1 overflow-y-auto overflow-x-hidden p-3 scrollbar-app">
+          <div className={SECT}>
+            <div className={SECT_TITLE}>Presets</div>
             <div>
               @for (const name of PRESET_NAMES; key name) {
                 <button
@@ -453,11 +493,11 @@ export function ViewerPanel(props: ViewerPanelProps) {
               }
             </div>
           </div>
-          <div className="sect">
-            <div className="sect-title">Node groups</div>
+          <div className={SECT}>
+            <div className={SECT_TITLE}>Node groups</div>
             <div>
               @for (const g of GROUPS; key g) {
-                <label className="lg">
+                <label className="lg my-px flex items-center gap-[5px] overflow-hidden">
                   <input
                     type="checkbox"
                     checked={snap.filters.groups.has(g)}
@@ -466,18 +506,23 @@ export function ViewerPanel(props: ViewerPanelProps) {
                       rebuild()
                     }}
                   />
-                  <span className="dot" style={{ background: GROUP_COLOR.get(g) ?? '#888' }} />
-                  <span>{g}</span>
-                  <span className="cnt"> {GROUP_COUNT.get(g) ?? 0}</span>
+                  <span
+                    className="dot size-2 flex-none rounded-full"
+                    style={{ background: GROUP_COLOR.get(g) ?? '#888' }}
+                  />
+                  <span className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">
+                    {g}
+                  </span>
+                  <span className="cnt flex-none text-muted"> {GROUP_COUNT.get(g) ?? 0}</span>
                 </label>
               }
             </div>
           </div>
-          <div className="sect">
-            <div className="sect-title">Edge types</div>
-            <div className="reltable">
+          <div className={SECT}>
+            <div className={SECT_TITLE}>Edge types</div>
+            <div className="reltable columns-1">
               @for (const r of RELTYPES; key r) {
-                <label className="chk">
+                <label className={`${CHK} break-inside-avoid`}>
                   <input
                     type="checkbox"
                     checked={snap.filters.relTypes.has(r)}
@@ -491,10 +536,10 @@ export function ViewerPanel(props: ViewerPanelProps) {
               }
             </div>
           </div>
-          <div className="sect">
-            <div className="sect-title">Slicer</div>
-            <label className="fld">
-              <span>Metric</span>
+          <div className={SECT}>
+            <div className={SECT_TITLE}>Slicer</div>
+            <label className={FLD}>
+              <span className={FLD_SPAN}>Metric</span>
               <select
                 value={snap.filters.metric ?? ''}
                 onChange={(e) => {
@@ -541,18 +586,21 @@ export function ViewerPanel(props: ViewerPanelProps) {
                     queueRebuild()
                   }}
                 />
-                <div className="hist">
+                <div className="hist mb-0.5 mt-1 flex h-[34px] items-end gap-px">
                   @for (const b of hist; key b.i) {
-                    <i style={{ height: `${b.height}%` }} className={b.inRange ? 'in' : ''} />
+                    <i
+                      style={{ height: `${b.height}%` }}
+                      className={`min-h-px flex-1 rounded-t-[1px] ${b.inRange ? 'in bg-brand' : 'bg-line-strong'}`}
+                    />
                   }
                 </div>
               </>
             }
           </div>
 
-          <div className="sect">
+          <div className={SECT}>
             <div
-              className="sect-title"
+              className={SECT_TITLE}
               style={{ cursor: 'pointer', userSelect: 'none' }}
               onClick={() => setSchemaOpen((o) => !o)}
             >
@@ -560,36 +608,42 @@ export function ViewerPanel(props: ViewerPanelProps) {
             </div>
             {schemaOpen && (
               <>
-                <div className="sch-sub">Node labels</div>
+                <div className="sch-sub mt-1.5 mb-0.5 text-[10px] font-bold tracking-[0.06em] text-muted uppercase">
+                  Node labels
+                </div>
                 <div className="sch-list">
                   {schemaSnapshot().labels.map((l) => (
                     <button
                       key={l.name}
                       type="button"
-                      className="sch-item"
+                      className="sch-item my-0.5 block w-full cursor-pointer rounded border border-line bg-control px-[7px] py-[3px] text-left text-ink hover:bg-control-hover"
                       title={`insert :${l.name} — props: ${l.props.join(', ')}`}
                       onClick={() => props.drawerApi.insertCypher(`:${l.name}`)}
                     >
-                      <span className="sch-name">{l.name}</span>
-                      <span className="sch-cnt">{l.count}</span>
+                      <span className="sch-name font-semibold">{l.name}</span>
+                      <span className="sch-cnt float-right text-[10px] text-muted">{l.count}</span>
                       {l.props.length > 0 && (
-                        <span className="sch-props">{l.props.slice(0, 5).join(' · ')}</span>
+                        <span className="sch-props mt-px block overflow-hidden text-ellipsis whitespace-nowrap font-mono text-[10px] text-muted">
+                          {l.props.slice(0, 5).join(' · ')}
+                        </span>
                       )}
                     </button>
                   ))}
                 </div>
-                <div className="sch-sub">Edge types</div>
+                <div className="sch-sub mt-1.5 mb-0.5 text-[10px] font-bold tracking-[0.06em] text-muted uppercase">
+                  Edge types
+                </div>
                 <div className="sch-list">
                   {schemaSnapshot().rels.map((r) => (
                     <button
                       key={r.name}
                       type="button"
-                      className="sch-item"
+                      className="sch-item my-0.5 block w-full cursor-pointer rounded border border-line bg-control px-[7px] py-[3px] text-left text-ink hover:bg-control-hover"
                       title={`insert [:${r.name}]`}
                       onClick={() => props.drawerApi.insertCypher(`[:${r.name}]`)}
                     >
-                      <span className="sch-name">{r.name}</span>
-                      <span className="sch-cnt">{r.count}</span>
+                      <span className="sch-name font-semibold">{r.name}</span>
+                      <span className="sch-cnt float-right text-[10px] text-muted">{r.count}</span>
                     </button>
                   ))}
                 </div>
@@ -600,11 +654,11 @@ export function ViewerPanel(props: ViewerPanelProps) {
       )}
 
       {tab === 'style' && (
-        <div className="tabbody">
-          <div className="sect">
-            <div className="sect-title">Color &amp; size</div>
-            <label className="fld">
-              <span>Color by</span>
+        <div className="tabbody flex-1 overflow-y-auto overflow-x-hidden p-3 scrollbar-app">
+          <div className={SECT}>
+            <div className={SECT_TITLE}>Color &amp; size</div>
+            <label className={FLD}>
+              <span className={FLD_SPAN}>Color by</span>
               <select
                 value={snap.filters.colorBy ?? ''}
                 onChange={(e) => {
@@ -618,8 +672,8 @@ export function ViewerPanel(props: ViewerPanelProps) {
                 }
               </select>
             </label>
-            <label className="fld">
-              <span>Size by</span>
+            <label className={FLD}>
+              <span className={FLD_SPAN}>Size by</span>
               <select
                 value={snap.filters.sizeBy ?? ''}
                 onChange={(e) => {
@@ -634,9 +688,9 @@ export function ViewerPanel(props: ViewerPanelProps) {
               </select>
             </label>
           </div>
-          <div className="sect">
-            <div className="sect-title">Display</div>
-            <label className="chk">
+          <div className={SECT}>
+            <div className={SECT_TITLE}>Display</div>
+            <label className={CHK}>
               <input
                 type="checkbox"
                 checked={snap.display.showHulls}
@@ -647,7 +701,7 @@ export function ViewerPanel(props: ViewerPanelProps) {
               />
               Community hulls
             </label>
-            <label className="chk">
+            <label className={CHK}>
               <input
                 type="checkbox"
                 checked={snap.display.hubEdgesOnly}
@@ -658,7 +712,7 @@ export function ViewerPanel(props: ViewerPanelProps) {
               />
               Hub edges only
             </label>
-            <label className="chk">
+            <label className={CHK}>
               <input
                 type="checkbox"
                 checked={snap.display.showShelf}
@@ -674,11 +728,13 @@ export function ViewerPanel(props: ViewerPanelProps) {
       )}
 
       {tab === 'scenes' && (
-        <div className="tabbody">
-          <div className="sect">
-            <div className="sc-head">
-              <div className="sect-title">Scene</div>
-              <span className="sc-count">
+        <div className="tabbody flex-1 overflow-y-auto overflow-x-hidden p-3 scrollbar-app">
+          <div className={SECT}>
+            <div className="sc-head mb-2 flex items-center justify-between">
+              <div className="sect-title text-[10px] font-bold tracking-[0.08em] text-body uppercase">
+                Scene
+              </div>
+              <span className="sc-count flex-none rounded-full border border-line bg-control px-[7px] py-px text-[11px] tabular-nums text-body">
                 {scene.scene.size} {scene.scene.size === 1 ? 'node' : 'nodes'}
                 {snap.expansionCount > 0 && ` · +${snap.expansionCount} expanded`}
               </span>
@@ -696,7 +752,7 @@ export function ViewerPanel(props: ViewerPanelProps) {
               <button
                 id="sc-isolate"
                 type="button"
-                className={snap.display.isolateScene ? 'btn-toggle on' : 'btn-toggle'}
+                className={`${GRID_BTN} btn-toggle${snap.display.isolateScene ? ' on bg-[color-mix(in_srgb,var(--color-brand)_14%,transparent)] border-brand-line text-ink' : ''}`}
                 title="isolate scene view"
                 style={{ cursor: 'pointer' }}
                 onClick={() => {
@@ -711,7 +767,7 @@ export function ViewerPanel(props: ViewerPanelProps) {
               {sbtn('sc-undo')}
               <button
                 type="button"
-                className="btn-ghost"
+                className={`${GRID_BTN} ${BTN_GHOST}`}
                 title="Reset camera to the full graph"
                 onClick={() => props.sceneAction('resetview')}
               >
@@ -720,7 +776,7 @@ export function ViewerPanel(props: ViewerPanelProps) {
               {sbtn('sc-frame')}
               <button
                 type="button"
-                className="btn-ghost"
+                className={`${GRID_BTN} ${BTN_GHOST}`}
                 title="Download the canvas as PNG"
                 onClick={() => void snapshotPng()}
               >
@@ -730,17 +786,17 @@ export function ViewerPanel(props: ViewerPanelProps) {
             </div>
           </div>
 
-          <div className="sect">
-            <div className="sect-title">Search phrases</div>
+          <div className={SECT}>
+            <div className={SECT_TITLE}>Search phrases</div>
             <div style={{ color: 'var(--text-muted)', marginBottom: '4px', whiteSpace: 'nowrap' }}>
               Templates — click to run
             </div>
             @for (const p of phrases; key p.id) {
-              <button type="button" className="phrase-btn" onClick={() => loadPhrase(p)}>
-                <span className="ph-label">
+              <button type="button" className={PHRASE_BTN} onClick={() => loadPhrase(p)}>
+                <span className="ph-label min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap">
                   {p.label.split(/(\$[\w.]+)/).map((seg, i) =>
                     seg.startsWith('$') ? (
-                      <span key={i} className="ph-param">
+                      <span key={i} className="ph-param font-mono text-[11px] text-brand">
                         {seg}
                       </span>
                     ) : (
@@ -748,15 +804,18 @@ export function ViewerPanel(props: ViewerPanelProps) {
                     ),
                   )}
                 </span>
-                <span className="ph-chev" aria-hidden="true">
+                <span
+                  className="ph-chev flex-none text-[13px] text-body opacity-70 group-hover:text-ink group-hover:opacity-100"
+                  aria-hidden="true"
+                >
                   ›
                 </span>
               </button>
             }
           </div>
 
-          <div className="sect">
-            <div className="sect-title">Perspectives</div>
+          <div className={SECT}>
+            <div className={SECT_TITLE}>Perspectives</div>
             <div style={{ display: 'flex', gap: '3px', marginBottom: '4px' }}>
               <input
                 id="pv-name"
@@ -775,7 +834,7 @@ export function ViewerPanel(props: ViewerPanelProps) {
               />
               <button
                 type="button"
-                className="btn-soft"
+                className={BTN_SOFT}
                 title="Save perspective"
                 onClick={() => {
                   const name = pvName.trim()
@@ -796,21 +855,24 @@ export function ViewerPanel(props: ViewerPanelProps) {
               <div style={{ display: 'flex', gap: '4px', alignItems: 'center', margin: '4px 0' }}>
                 <button
                   type="button"
-                  className="phrase-btn"
-                  style={{ flex: '1', minWidth: '0' }}
+                  className={`${PHRASE_BTN} flex-1 min-w-0`}
                   title={`artifact ${p.artifactId?.slice(0, 12) ?? '?'} — applies style + phrases, resets scene`}
                   onClick={() => applyPerspective(p)}
                 >
-                  <span className="ph-label">{p.name}</span>
-                  <span className="ph-chev" aria-hidden="true">
+                  <span className="ph-label min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap">
+                    {p.name}
+                  </span>
+                  <span
+                    className="ph-chev flex-none text-[13px] text-body opacity-70 group-hover:text-ink group-hover:opacity-100"
+                    aria-hidden="true"
+                  >
                     ›
                   </span>
                 </button>
                 <button
                   type="button"
-                  className="btn-danger"
+                  className={`${BTN_DANGER} cursor-pointer px-1.5 py-0`}
                   title="Delete perspective"
-                  style={{ padding: '0 6px', cursor: 'pointer' }}
                   onClick={() => {
                     const next = perspectives.filter((x) => x.name !== p.name)
                     setPerspectives(next)
@@ -831,7 +893,7 @@ export function ViewerPanel(props: ViewerPanelProps) {
             >
               <button
                 type="button"
-                className="btn-soft"
+                className={BTN_SOFT}
                 title="Export perspectives as JSON"
                 onClick={exportPerspectives}
               >
@@ -839,7 +901,7 @@ export function ViewerPanel(props: ViewerPanelProps) {
               </button>
               <button
                 type="button"
-                className="btn-soft"
+                className={BTN_SOFT}
                 title="Import perspectives from JSON"
                 onClick={() => {
                   const inp = document.createElement('input')
@@ -860,7 +922,7 @@ export function ViewerPanel(props: ViewerPanelProps) {
       )}
 
       {tab === 'debug' && (
-        <div className="tabbody">
+        <div className="tabbody flex-1 overflow-y-auto overflow-x-hidden p-3 scrollbar-app">
           <DebugStats />
         </div>
       )}
