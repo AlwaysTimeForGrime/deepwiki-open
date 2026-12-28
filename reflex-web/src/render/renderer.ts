@@ -42,6 +42,15 @@ import {
 
 const container = document.getElementById('graph') as HTMLDivElement
 
+// #panel is a resizable overlay at left:8px — fit bounds clear its live
+// right edge (+8px gap). Fallback 296 = 8 + 280 default width + 8, used
+// before the panel island mounts or where layout isn't measurable.
+const RAIL_INSET_FALLBACK = 296
+export function graphInsets(): { left: number } {
+  const right = document.getElementById('panel')?.getBoundingClientRect().right ?? 0
+  return { left: right > 0 ? Math.ceil(right) + 8 : RAIL_INSET_FALLBACK }
+}
+
 export interface RendererDeps {
   onNodeHover: (node: GpuGraphNodeEvent | null) => void
   onNodeClick: (node: GpuGraphNodeEvent | null) => void
@@ -127,12 +136,11 @@ export function applyView() {
   setSvcPath(undefined)
   deps.clearAllTransient()
   ;(window as unknown as { __viewer?: GpuGraph }).__viewer = v // debug hook
-  // #panel is a fixed 280px overlay at left:8px — keep fitted bounds clear of it
-  v.fitBounds(GRAPH_BOUNDS, { insets: { left: 296 } })
+  v.fitBounds(GRAPH_BOUNDS, { insets: graphInsets() })
   v.setSpotlight(deps.spotlightIds()) // restore scene/selection focus
   pushOverlay() // hulls + any restored selection state
-  debugInfo.viewNodes = graph.nodeCount
-  debugInfo.viewEdges = graph.edgeCount
+  debugInfo.renderedNodes = graph.nodeCount
+  debugInfo.renderedEdges = graph.edgeCount
 }
 
 export function pushOverlay() {

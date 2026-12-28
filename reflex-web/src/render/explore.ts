@@ -36,7 +36,7 @@ import {
 } from '../core/state'
 import { byIndex, GRAPH_BOUNDS, nodeKeyToIndex, RELTYPES } from '../data/graph'
 import { adj, bfs, metricValue, nodeVisible } from '../data/filters'
-import { pushOverlay, rebuild, sceneEdgesFrom } from './renderer'
+import { graphInsets, pushOverlay, rebuild, sceneEdgesFrom } from './renderer'
 import {
   describeErr,
   ServiceQueryError,
@@ -285,7 +285,7 @@ export function frameSelection() {
     my = (maxY - minY) * 0.15
   viewer.fitBounds(
     { minX: minX + mx, minY: minY + my, maxX: maxX - mx, maxY: maxY - my },
-    { insets: { left: 296 } },
+    { insets: graphInsets() },
   )
 }
 
@@ -528,7 +528,7 @@ export function frameScene() {
     my = (maxY - minY) * 0.15
   viewer.fitBounds(
     { minX: minX + mx, minY: minY + my, maxX: maxX - mx, maxY: maxY - my },
-    { insets: { left: 296 } },
+    { insets: graphInsets() },
   )
 }
 
@@ -552,7 +552,7 @@ export function sceneAction(kind: string) {
     frameScene()
     return
   } else if (kind === 'resetview') {
-    viewer?.fitBounds(GRAPH_BOUNDS, { insets: { left: 296 } })
+    viewer?.fitBounds(GRAPH_BOUNDS, { insets: graphInsets() })
     return
   } else if (kind === 'isolate' && selected !== null) {
     // highlight-only scene mode: spotlight settles on node + 1-hop and

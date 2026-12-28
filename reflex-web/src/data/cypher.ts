@@ -11,7 +11,9 @@ export interface QueryErrorLike extends Error {
 
 export type { CypherResponse, EdgeWire, HistoryEntry, SavedQuery } from './schemas'
 
-export const SCENE_MODES: { value: SceneMode; label: string }[] = [
+// label map for the apply-mode picker — core/scene.ts exports the bare
+// SCENE_MODES list; same domain, different shape, distinct name.
+export const SCENE_MODE_LABELS: { value: SceneMode; label: string }[] = [
   { value: 'replace', label: 'Replace scene' },
   { value: 'add', label: 'Add to scene' },
   { value: 'intersect', label: 'Intersect' },

@@ -54,8 +54,8 @@ import { lsReady } from './core/ls'
 const t0 = performance.now()
 await Promise.all([loadGraph(), lsReady()])
 debugInfo.loadMs = performance.now() - t0
-debugInfo.totalNodes = base.nodeCount
-debugInfo.totalEdges = base.edgeCount
+debugInfo.loadedNodes = base.nodeCount
+debugInfo.loadedEdges = base.edgeCount
 
 const svc = createQueryService({
   artifactId: () => artifactId,

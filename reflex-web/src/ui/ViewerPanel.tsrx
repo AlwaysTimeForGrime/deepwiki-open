@@ -176,8 +176,8 @@ function DebugStats() {
         <div className="sect-title">Load</div>
         {row('artifact', artifactId?.slice(0, 12) ?? '—')}
         {row('load', `${debugInfo.loadMs.toFixed(0)}ms`)}
-        {row('graph', `${debugInfo.totalNodes}n · ${debugInfo.totalEdges}e`)}
-        {row('view', `${debugInfo.viewNodes}n · ${debugInfo.viewEdges}e`)}
+        {row('loaded', `${debugInfo.loadedNodes}n · ${debugInfo.loadedEdges}e`)}
+        {row('rendered', `${debugInfo.renderedNodes}n · ${debugInfo.renderedEdges}e`)}
         {row('storage', `${(lsBytes / 1024).toFixed(1)}KB ls`)}
       </div>
       <div className="sect">

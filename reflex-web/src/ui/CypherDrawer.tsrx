@@ -35,7 +35,7 @@ import {
   LS,
   LS_LEGACY,
   nodeIdsForKeys,
-  SCENE_MODES,
+  SCENE_MODE_LABELS,
   type CypherDrawerApi,
   type CypherResponse,
   type EdgeWire,
@@ -901,7 +901,7 @@ export function CypherDrawer(props: CypherDrawerProps) {
               deps.scene.mode = m
             }}
           >
-            {SCENE_MODES.map((m) => (
+            {SCENE_MODE_LABELS.map((m) => (
               <option key={m.value} value={m.value}>
                 {m.label}
               </option>
