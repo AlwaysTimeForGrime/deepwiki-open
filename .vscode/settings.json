@@ -1,0 +1,9 @@
+{
+  "git.ignoredRepositories": [".vscodium", ".vscodium/vscode"],
+  "files.watcherExclude": {
+    "**/.vscodium/**": true
+  },
+  "search.exclude": {
+    "**/.vscodium/**": true
+  }
+}
