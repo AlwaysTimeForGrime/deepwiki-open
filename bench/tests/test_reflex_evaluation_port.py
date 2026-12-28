@@ -328,3 +328,65 @@ def test_app_evaluation_rejects_missing_publication_ports(tmp_path: Path) -> Non
     )
     with pytest.raises(ValueError, match="graph_store"):
         compare_rebuilds(inputs, publish_first=True)
+
+
+def _with_tests_on_pythonpath(monkeypatch: pytest.MonkeyPatch) -> None:
+    import os
+
+    tests_dir = str(Path(__file__).resolve().parent)
+    existing = os.environ.get("PYTHONPATH")
+    monkeypatch.setenv(
+        "PYTHONPATH",
+        f"{tests_dir}{os.pathsep}{existing}" if existing else tests_dir,
+    )
+
+
+def test_measure_isolated_surfaces_child_exit_and_stderr(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from cerberus_bench.reflex.app.evaluation import measure_isolated
+    from cerberus_bench.reflex.model.graph.snapshot import GraphSnapshot
+
+    _with_tests_on_pythonpath(monkeypatch)
+    monkeypatch.setenv("MIMALLOC_VERBOSE", "0")
+    monkeypatch.setenv("REFLEX_TEST_PROBE_MODE", "fail")
+    payload: dict[str, object] = {
+        "operation": "read",
+        "engine": "relate",
+        "view": GraphSnapshot(nodes={}, edges={}, base_revision=None),
+        "families": (),
+    }
+    with pytest.raises(RuntimeError) as exc_info:
+        measure_isolated(
+            payload,
+            timeout_seconds=10.0,
+            child_module="support.memory_probe_fault_child",
+        )
+    message = str(exc_info.value)
+    assert "memory probe exited 2:" in message
+    assert "child-probe-failure-sentinel" in message
+
+
+@pytest.mark.slow
+def test_measure_isolated_enforces_timeout_seconds(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import subprocess
+
+    from cerberus_bench.reflex.app.evaluation import measure_isolated
+    from cerberus_bench.reflex.model.graph.snapshot import GraphSnapshot
+
+    _with_tests_on_pythonpath(monkeypatch)
+    monkeypatch.setenv("REFLEX_TEST_PROBE_MODE", "sleep")
+    payload: dict[str, object] = {
+        "operation": "read",
+        "engine": "relate",
+        "view": GraphSnapshot(nodes={}, edges={}, base_revision=None),
+        "families": (),
+    }
+    with pytest.raises(subprocess.TimeoutExpired):
+        measure_isolated(
+            payload,
+            timeout_seconds=0.2,
+            child_module="support.memory_probe_fault_child",
+        )
