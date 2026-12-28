@@ -3,6 +3,7 @@ import { defineConfig } from 'vite'
 import { configDefaults } from 'vitest/config'
 import tsrxReact from '@tsrx/vite-plugin-react'
 import { unplugin as stylex } from '@stylexjs/unplugin'
+import tailwindcss from '@tailwindcss/vite'
 import { fileURLToPath } from 'node:url'
 
 const gpuGraphDist = (p: string) =>
@@ -42,6 +43,7 @@ export default defineConfig({
       useCSSLayers: { before: ['legacy'], prefix: 'stylex' },
       runtimeInjection: false,
     }),
+    tailwindcss(),
     react(),
     tsrxReact(),
     {

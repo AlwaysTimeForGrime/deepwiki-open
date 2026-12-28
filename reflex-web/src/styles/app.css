@@ -1,0 +1,58 @@
+/* Styling-system layer order — must be declared before any layered
+ * content so priority is unambiguous:
+ *   legacy (hand CSS, weakest) → tailwind theme/base/components →
+ *   utilities (strongest). Astryx layers (reset, astryx-base,
+ *   astryx-theme) were declared earlier by astryx.css and sit below
+ *   legacy — fine, the namespaces don't overlap (.xds-* vs our hooks).
+ * StyleX's useCSSLayers {before:['legacy']} lands under all of these. */
+@layer legacy, theme, base, components, utilities;
+
+@import 'tailwindcss';
+
+/* .tsrx is not in Tailwind's automatic scan extensions. */
+@source '../**/*.{ts,tsx,tsrx}';
+
+@theme {
+  --color-canvas: #0a0c10;
+  --color-glass: rgb(10 12 16 / 0.92);
+  --color-glass-opaque: rgb(10 12 16 / 0.98);
+  --color-control: rgb(255 255 255 / 0.05);
+  --color-control-hover: rgb(255 255 255 / 0.1);
+  --color-ink: #e5e7eb;
+  --color-body: #9ca3af;
+  --color-muted: #6b7280;
+  --color-brand: #3b82f6;
+  --color-brand-line: rgb(96 165 250);
+  --color-line: rgb(255 255 255 / 0.1);
+  --color-line-strong: rgb(255 255 255 / 0.18);
+  --color-ok: #22c55e;
+  --color-warn: #f59e0b;
+  --color-danger: #ef4444;
+  --color-gold: #e8c56a;
+  --color-prop: #b8a7e0;
+  --color-scrollbar: rgb(255 255 255 / 0.1);
+  --color-scrollbar-hover: rgb(255 255 255 / 0.2);
+  --color-scrollbar-track: rgb(10 12 16 / 0.4);
+  --radius-card: 10px;
+  --radius-control: 8px;
+}
+
+@utility scrollbar-app {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-scrollbar) var(--color-scrollbar-track);
+
+  &::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  &::-webkit-scrollbar-thumb {
+    background: var(--color-scrollbar);
+    border-radius: 4px;
+  }
+  &::-webkit-scrollbar-thumb:hover {
+    background: var(--color-scrollbar-hover);
+  }
+  &::-webkit-scrollbar-track {
+    background: var(--color-scrollbar-track);
+  }
+}

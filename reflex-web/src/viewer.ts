@@ -3,6 +3,10 @@
  * renderer, React panel, search, minimap, cypher drawer), and runs the
  * boot sequence. All behavior lives in the sibling modules. */
 
+import '@astryxdesign/core/astryx.css'
+// import '@astryxdesign/theme-neutral/theme.css'
+// import '@astryxdesign/theme-neutral/fonts.css'
+import './styles/app.css'
 import './styles/legacy.css'
 import {
   artifactId,

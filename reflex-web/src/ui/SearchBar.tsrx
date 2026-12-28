@@ -4,6 +4,7 @@
  * greedy screen-space label placement. */
 
 import { useState } from 'react'
+import { Button } from '@astryxdesign/core/Button'
 
 import { pushOverlay, showPointOverlay, viewerStats } from '../render/renderer'
 import { landOnNode, visibleIndexForKey } from '../render/explore'
@@ -147,10 +148,11 @@ export function SearchBar(props: SearchBarProps) {
         {chips.length > 0 && (
           <div className="chip-row">
             {chips.map((p) => (
-              <button
+              <Button
                 key={p.id}
-                type="button"
-                className="chip"
+                label={p.label}
+                variant="ghost"
+                size="sm"
                 onMouseDown={(e) => {
                   e.preventDefault()
                   setOpen(false)
@@ -160,9 +162,7 @@ export function SearchBar(props: SearchBarProps) {
                   })
                   void props.drawerApi.run()
                 }}
-              >
-                {p.label}
-              </button>
+              />
             ))}
           </div>
         )}

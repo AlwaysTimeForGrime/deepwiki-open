@@ -1,9 +1,9 @@
 /* Layout contract — regression guard for the pointer-events swallow
  * (c0f0369): the chrome overlay chain must let canvas pointer events
  * through everywhere except the interactive children. happy-dom can't
- * hit-test, so this asserts the CSS contract in index.html directly —
- * if anyone drops pointer-events:none from an ancestor or re-enables
- * it on a wrapper, this fails before it ships. */
+ * hit-test, so this asserts the CSS contract in src/styles/legacy.css
+ * directly — if anyone drops pointer-events:none from an ancestor or
+ * re-enables it on a wrapper, this fails before it ships. */
 
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
@@ -12,7 +12,7 @@ import { describe, expect, it } from 'vitest'
 // Strip CSS comments — they contain ';' and '}' which corrupt naive
 // declaration-block parsing.
 const html = readFileSync(
-  fileURLToPath(new URL('../../index.html', import.meta.url)),
+  fileURLToPath(new URL('../styles/legacy.css', import.meta.url)),
   'utf8',
 ).replace(/\/\*[\s\S]*?\*\//g, '')
 
