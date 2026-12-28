@@ -2,8 +2,8 @@ language: python
 
 fileGroups:
   sources:
-    - 'deepwiki_bench/**/*.py'
-    - 'deepwiki_bench_cli/**/*.py'
+    - 'cerberus_bench/**/*.py'
+    - 'cerberus_bench_cli/**/*.py'
     - 'tests/**/*.py'
 
 tasks:
@@ -28,6 +28,7 @@ tasks:
     inputs:
       - '@group(sources)'
       - '/prek.toml'
+      - 'pyrefly.toml'
       - 'pyproject.toml'
       - 'uv.lock'
     options:
@@ -41,9 +42,66 @@ tasks:
         hash: stdout
 
   test-integration:
-    command: noop
+    command: uv
+    args:
+      - run
+      - --project
+      - bench
+      - --preview-features
+      - lockfile-format-check
+      - --locked
+      - --extra
+      - test
+      - python
+      - -m
+      - pytest
+      - bench/tests
+      - -m
+      - "slow"
+      - -q
+    inputs:
+      - '@group(sources)'
+      - '/prek.toml'
+      - 'pyrefly.toml'
+      - 'pyproject.toml'
+      - 'uv.lock'
     options:
-      cache: false
+      cache: true
+      cacheLifetime: '7 days'
+      runInCI: true
+      runFromWorkspaceRoot: true
+    checks:
+      - check: fingerprint
+        script: 'python --version'
+        hash: stdout
+
+  typecheck:
+    command: uv
+    args:
+      - run
+      - --project
+      - bench
+      - --preview-features
+      - lockfile-format-check
+      - --locked
+      - pyrefly
+      - check
+      - --config
+      - bench/pyrefly.toml
+      - bench/cerberus_bench/reflex
+      - bench/tests/test_reflex_object_boundaries.py
+      - bench/tests/test_reflex_evaluation_port.py
+      - bench/tests/test_reflex_public_exports.py
+      - bench/tests/test_reflex_e2e_workflow.py
+    inputs:
+      - '@group(sources)'
+      - 'pyrefly.toml'
+      - 'pyproject.toml'
+      - 'uv.lock'
+    options:
+      cache: true
+      cacheLifetime: '7 days'
+      runInCI: true
       runFromWorkspaceRoot: true
 
   tests:
