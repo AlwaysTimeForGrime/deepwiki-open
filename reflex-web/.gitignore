@@ -38,3 +38,7 @@ Screenshot*.png
 test-results/
 playwright-report/
 blob-report/
+
+# Pixel-diff scratch dirs (local A/B captures)
+.diff-*/
+.shots-old/

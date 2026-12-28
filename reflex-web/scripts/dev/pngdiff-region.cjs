@@ -22,7 +22,7 @@ async function loadPixels(page, file) {
   }, b64);
 }
 
-(async () => {
+void (async () => {
   const [fa, fb] = process.argv.slice(2);
   const browser = await chromium.launch();
   const page = await browser.newPage();

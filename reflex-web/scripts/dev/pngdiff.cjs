@@ -26,7 +26,7 @@ async function loadPixels(page, file) {
   }, b64);
 }
 
-(async () => {
+void (async () => {
   const browser = await chromium.launch();
   const page = await browser.newPage();
   for (const name of files) {

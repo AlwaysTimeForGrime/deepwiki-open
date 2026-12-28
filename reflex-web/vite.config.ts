@@ -37,10 +37,15 @@ export default defineConfig({
   },
   plugins: [
     // Dormant until a *.styles.ts imports @stylexjs/stylex — the plugin
-    // gates on that import, so nothing else pays the Babel cost. Layer
-    // order keeps StyleX below the future @layer legacy stylesheet.
+    // gates on that import, so nothing else pays the Babel cost. The
+    // anchor MUST be a layer that's safe to declare first: the stylex
+    // virtual stylesheet emits `@layer <anchor>;` before everything
+    // else, and first declaration fixes a layer's cascade position.
+    // 'legacy' was the wrong anchor — it pinned hand CSS below
+    // Tailwind's preflight, killing every legacy border/margin/padding.
+    // 'theme' is token-only, so weakest-position is harmless.
     stylex.vite({
-      useCSSLayers: { before: ['legacy'], prefix: 'stylex' },
+      useCSSLayers: { before: ['theme'], prefix: 'stylex' },
       runtimeInjection: false,
     }),
     tailwindcss(),

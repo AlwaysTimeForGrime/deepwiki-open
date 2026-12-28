@@ -1,11 +1,14 @@
 /* Styling-system layer order — must be declared before any layered
  * content so priority is unambiguous:
- *   legacy (hand CSS, weakest) → tailwind theme/base/components →
- *   utilities (strongest). Astryx layers (reset, astryx-base,
- *   astryx-theme) were declared earlier by astryx.css and sit below
- *   legacy — fine, the namespaces don't overlap (.xds-* vs our hooks).
- * StyleX's useCSSLayers {before:['legacy']} lands under all of these. */
-@layer legacy, theme, base, components, utilities;
+ *   theme/base (tailwind tokens + preflight) → legacy (hand CSS) →
+ *   components → utilities (strongest). Legacy MUST sit above base:
+ *   preflight's `* { margin:0; padding:0; border:0 solid }` would
+ *   otherwise kill every hand-written border/spacing declaration.
+ *   Astryx layers (reset, astryx-base, astryx-theme) were declared
+ *   earlier by astryx.css and sit below theme — fine, the namespaces
+ *   don't overlap (.xds-* vs our hooks). StyleX's useCSSLayers
+ *   {before:['theme']} lands under all of these. */
+@layer theme, base, legacy, components, utilities;
 
 @import 'tailwindcss';
 

@@ -108,15 +108,17 @@ const CHK = 'chk my-1 flex items-center gap-2'
 const FLD = 'fld my-1 block'
 const FLD_SPAN = 'mb-0.5 block text-[11px] text-body'
 const PHRASE_BTN =
-  'group phrase-btn my-px flex w-full cursor-pointer items-center justify-between rounded-md border border-transparent bg-[rgba(255,255,255,0.03)] px-2 py-1.5 text-left text-xs text-ink hover:border-line hover:bg-[rgba(255,255,255,0.07)]'
+  'group phrase-btn my-px flex w-full cursor-pointer items-center justify-between rounded-md border border-transparent bg-[rgba(255,255,255,0.03)] px-2 py-1.5 text-left text-xs leading-[normal] text-ink hover:border-line hover:bg-[rgba(255,255,255,0.07)]'
 const BTN_GHOST =
-  'btn-ghost cursor-pointer rounded-md border border-line bg-transparent px-2.5 py-[5px] text-xs text-body hover:border-[rgba(255,255,255,0.2)] hover:bg-control hover:text-ink'
+  'btn-ghost cursor-pointer rounded-md border border-line bg-transparent px-2.5 py-[5px] text-[12px] text-body hover:border-[rgba(255,255,255,0.2)] hover:bg-control hover:text-ink'
 const BTN_SOFT =
-  'btn-soft cursor-pointer rounded-md border border-line bg-control px-2.5 py-[5px] text-xs text-ink hover:border-[rgba(255,255,255,0.2)] hover:bg-[rgba(255,255,255,0.08)]'
+  'btn-soft cursor-pointer rounded-md border border-line bg-control px-2.5 py-[5px] text-[12px] text-ink hover:border-[rgba(255,255,255,0.2)] hover:bg-[rgba(255,255,255,0.08)]'
 const BTN_DANGER =
   'btn-danger text-danger hover:border-[color-mix(in_srgb,var(--color-danger)_45%,transparent)] hover:bg-[color-mix(in_srgb,var(--color-danger)_14%,transparent)]'
-/* metrics every .sc-grid button shared via `#panel .sc-grid button` */
-const GRID_BTN = 'px-2.5 py-[5px] text-xs rounded-md'
+/* metrics every .sc-grid button shared via `#panel .sc-grid button` —
+ * text-[12px] not text-xs: the legacy rule was a font-size longhand,
+ * so line-height stayed inherited (1.5); text-xs would force 1.333 */
+const GRID_BTN = 'px-2.5 py-[5px] text-[12px] rounded-md'
 
 /* cls is a visual-hierarchy hint mapped to utility strings —
  * '' secondary, BTN_GHOST quiet utility, BTN_DANGER destructive —
@@ -145,7 +147,7 @@ function DebugStats() {
     return () => window.clearInterval(id)
   }, [])
   const row = (k: string, v: string) => (
-    <div className="dbg flex justify-between gap-2.5 px-0.5 font-mono text-[11px] leading-[1.7] text-body">
+    <div className="dbg flex justify-between gap-2.5 px-0.5 text-[11px] leading-[1.7] [font-family:monospace] text-body">
       <span>{k.charAt(0).toUpperCase() + k.slice(1)}</span>
       <span className="v text-ink tabular-nums">{v}</span>
     </div>
@@ -205,7 +207,7 @@ function DebugStats() {
         {row('saved', ci.savedAt ? format(ci.savedAt, 'HH:mm:ss') : '—')}
         <button
           type="button"
-          className="dbg-clear mt-1.5 w-full cursor-pointer rounded-[5px] border border-line bg-control px-2 py-1 text-[11px] text-body hover:bg-control-hover hover:text-ink"
+          className="dbg-clear mt-1.5 w-full cursor-pointer rounded-[5px] border border-line bg-control px-2 py-1 text-[11px] leading-[normal] text-body hover:bg-control-hover hover:text-ink"
           onClick={() => void clearSnapshotCache()}
         >
           Clear cache
@@ -227,12 +229,12 @@ function DebugStats() {
             {row('settled', viewerSettled() ? 'yes' : 'no')}
           </>
         ) : (
-          <div className="dbg flex justify-between gap-2.5 px-0.5 font-mono text-[11px] leading-[1.7] text-body">
+          <div className="dbg flex justify-between gap-2.5 px-0.5 text-[11px] leading-[1.7] [font-family:monospace] text-body">
             <span>Viewer</span>
             <span className="v text-ink tabular-nums">Not ready</span>
           </div>
         )}
-        <div className={`${SECT_TITLE} sect-title-sub mt-3 mb-1 font-semibold opacity-75`}>
+        <div className="sect-title-sub mt-3 mb-1 text-[10px] font-semibold tracking-[0.08em] text-body uppercase opacity-75">
           View
         </div>
         <label className={CHK}>
@@ -414,7 +416,7 @@ export function ViewerPanel(props: ViewerPanelProps) {
     <>
       <div
         id="svcrow"
-        className={`svcrow mt-2 mx-2.5 flex w-fit flex-none items-center gap-1.5 p-0 text-xs text-body before:size-[7px] before:flex-none before:rounded-full before:bg-muted before:content-[''] ${
+        className={`svcrow mt-2 mx-2.5 flex w-fit flex-none items-center gap-1.5 p-0 text-[12px] leading-[normal] [font-family:system-ui,sans-serif] text-body before:size-[7px] before:flex-none before:rounded-full before:bg-muted before:content-[''] ${
           snap.svcState === 'ok'
             ? 'before:bg-ok'
             : snap.svcState === 'down'
@@ -459,10 +461,10 @@ export function ViewerPanel(props: ViewerPanelProps) {
           <button
             key={t}
             type="button"
-            className={`tab flex flex-1 cursor-pointer items-center justify-center gap-1 border-x border-t bg-transparent px-1 py-[5px] text-center text-[11px] font-semibold tracking-[0.02em] ${
+            className={`tab flex flex-1 cursor-pointer items-center justify-center gap-1 rounded-t-md border-x border-t border-b-0 px-1 py-[5px] text-center text-[11px] font-semibold tracking-[0.02em] ${
               tab === t
                 ? 'active border-line bg-control-hover text-ink shadow-[inset_0_-2px_0_var(--color-brand)]'
-                : 'border-transparent text-body hover:text-ink'
+                : 'border-transparent bg-transparent text-body hover:text-ink'
             }`}
             onClick={() => setTab(t)}
           >
@@ -623,7 +625,7 @@ export function ViewerPanel(props: ViewerPanelProps) {
                       <span className="sch-name font-semibold">{l.name}</span>
                       <span className="sch-cnt float-right text-[10px] text-muted">{l.count}</span>
                       {l.props.length > 0 && (
-                        <span className="sch-props mt-px block overflow-hidden text-ellipsis whitespace-nowrap font-mono text-[10px] text-muted">
+                        <span className="sch-props mt-px block overflow-hidden text-ellipsis whitespace-nowrap text-[10px] [font-family:monospace] text-muted">
                           {l.props.slice(0, 5).join(' · ')}
                         </span>
                       )}
@@ -796,7 +798,10 @@ export function ViewerPanel(props: ViewerPanelProps) {
                 <span className="ph-label min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap">
                   {p.label.split(/(\$[\w.]+)/).map((seg, i) =>
                     seg.startsWith('$') ? (
-                      <span key={i} className="ph-param font-mono text-[11px] text-brand">
+                      <span
+                        key={i}
+                        className="ph-param text-[11px] [font-family:monospace] text-brand"
+                      >
                         {seg}
                       </span>
                     ) : (
