@@ -281,31 +281,6 @@ COMPATIBILITY_EXPORTS = {
         "reflex_read_query_families",
     },
     "cerberus_bench.reflex.workspace_write": {"evaluate_write_segment"},
-    "cerberus_bench.reflex.pilot": {
-        "Check",
-        "Ctx",
-        "MANIFESTS",
-        "Manifest",
-        "Report",
-        "SEED_ARTIFACTS",
-        "STAGES",
-        "WritePattern",
-        "calls_external_key",
-        "load_index",
-        "load_seed",
-        "main",
-        "run_batch",
-        "run_sequential",
-        "stage_calls",
-        "stage_enrich",
-        "stage_external",
-        "stage_imports",
-        "stage_params",
-        "stage_spans",
-        "validate_batch",
-        "verify_pilot",
-        "writes_conflict",
-    },
     "cerberus_bench.reflex.lsp_script": {
         "RecordingLsp",
         "ScriptedLsp",
@@ -526,6 +501,7 @@ def test_treeloom_imports_stay_in_analyzer_adapter_and_flat_modules_retired() ->
     assert not unexpected
     assert not (REFLEX / "analyzers.py").exists()
     assert not (REFLEX / "treeloom_adapter.py").exists()
+    assert not (REFLEX / "pilot.py").exists()
 
 
 def test_every_package_initializer_declares_exports() -> None:

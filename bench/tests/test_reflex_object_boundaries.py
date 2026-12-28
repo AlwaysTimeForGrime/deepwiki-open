@@ -128,18 +128,18 @@ def test_publish_boundaries_reject_unnarrowed_objects(typing_dir: Path) -> None:
     )
 
 
-def test_pilot_write_patterns_are_discriminated(typing_dir: Path) -> None:
+def test_write_claim_patterns_are_discriminated(typing_dir: Path) -> None:
     check_typing(
         typing_dir,
         """
-        from cerberus_bench.reflex.pilot import writes_conflict
+        from cerberus_bench.reflex.model.pipeline.stage import WriteClaim
 
-        assert writes_conflict(("prop", frozenset({"Function"}), "sig"), ("edge", "CALLS")) is False
-        assert writes_conflict(("node", "ExternalClass"), ("node", "ExternalClass")) is True
+        assert WriteClaim.for_prop({"Function"}, "sig").conflicts_with(WriteClaim.for_edge("CALLS")) is False
+        assert WriteClaim.for_node("ExternalClass").conflicts_with(WriteClaim.for_node("ExternalClass")) is True
         """,
         (
-            ('writes_conflict(("bogus", "x"), ("edge", "CALLS"))', "bad-argument-type"),
-            ('writes_conflict(("prop", "not-a-frozenset", "sig"), ("edge", "CALLS"))', "bad-argument-type"),
+            ('WriteClaim("bogus", frozenset({"Function"}))', "bad-argument-type"),
+            ('WriteClaim("prop", "not-a-frozenset", "sig")', "bad-argument-type"),
         ),
     )
 

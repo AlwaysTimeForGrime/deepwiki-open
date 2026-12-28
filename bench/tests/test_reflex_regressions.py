@@ -283,11 +283,14 @@ def relate_db() -> Any:
 def test_lsp_failure_replays_and_preserves_existing_edges(
     tmp_path: Path, failed_method: str
 ) -> None:
-    from cerberus_bench.reflex import external, pilot
+    from cerberus_bench.reflex import external
+    from cerberus_bench.reflex.app.pipeline import runner as app_runner
+    from cerberus_bench.reflex.app.pipeline.stages import ResolveExternalCalls
     from cerberus_bench.reflex.lsp_script import RecordingLsp, ScriptedLsp
     from cerberus_bench.reflex.app.pipeline.working_graph import GraphView
     from cerberus_bench.reflex.model.graph.changes import UpsertEdge, UpsertNode
     from cerberus_bench.reflex.model.graph.records import EdgeKey, NodeKey
+    from cerberus_bench.reflex.model.pipeline.stage import StageContext
 
     root = tmp_path.resolve()
     source = root / "probe.py"
@@ -322,15 +325,21 @@ def test_lsp_failure_replays_and_preserves_existing_edges(
     def _scripted_lsp() -> ScriptedLsp:
         return ScriptedLsp(script)
 
-    live = pilot.stage_external(view, pilot.Ctx(root=root, lsp_factory=_recording_lsp))
+    live, _ = app_runner.run_sequential(
+        view,
+        [ResolveExternalCalls(lsp_factory=_recording_lsp)],
+        StageContext(root=root),
+    )
     assert edge in live.edges()
     external_meta = live.meta["external"]
     assert isinstance(external_meta, dict)
     assert external_meta["failed"] == 1
     script = root / "lsp.json"
     script.write_text(json.dumps(recording.script()), encoding="utf-8")
-    replay, _ = pilot.run_batch(
-        view, ["external"], pilot.Ctx(root=root, lsp_factory=_scripted_lsp)
+    replay, _ = app_runner.run_parallel(
+        view,
+        [ResolveExternalCalls(lsp_factory=_scripted_lsp)],
+        StageContext(root=root),
     )
     assert replay.edges() == live.edges()
     assert replay.meta == live.meta

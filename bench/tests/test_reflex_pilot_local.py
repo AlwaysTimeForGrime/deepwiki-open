@@ -26,9 +26,21 @@ from cerberus_bench.reflex import calls as calls_mod
 from cerberus_bench.reflex import enrich as enrich_mod
 from cerberus_bench.reflex import imports as imports_mod
 from cerberus_bench.reflex import params as params_mod
-from cerberus_bench.reflex import pilot, publish, spans as spans_mod
+from cerberus_bench.reflex import publish, spans as spans_mod
+from cerberus_bench.reflex.app.pipeline.runner import run_parallel, run_sequential
+from cerberus_bench.reflex.app.pipeline.seed import seed_view
+from cerberus_bench.reflex.app.pipeline.stages import (
+    DeriveSpans,
+    EnrichInheritance,
+    ExtractParams,
+    InferCallEdges,
+    ResolveExternalCalls,
+    ResolveImports,
+)
+from cerberus_bench.reflex.app.pipeline.working_graph import GraphView
 from cerberus_bench.reflex.lsp_script import ScriptedLsp
 from cerberus_bench.reflex.model.graph.records import prop_int, prop_str
+from cerberus_bench.reflex.model.pipeline.stage import StageContext
 from cerberus_bench.reflex.model.scip.index import (
     UTF32_CODE_UNIT_OFFSET_FROM_LINE_START,
     ScipDocument,
@@ -216,44 +228,45 @@ def reference_graph(
     return norm
 
 
-def pilot_ctx(
-    index: ScipIndex, lsp_script: Path | None = None
-) -> pilot.Ctx:
-    factory = None
-    if lsp_script is not None:
-        factory = lambda: ScriptedLsp(lsp_script)  # noqa: E731
-    return pilot.Ctx(root=FIXTURE, lsp_factory=factory, scip=index)
+def stage_context(index: ScipIndex) -> StageContext:
+    return StageContext(root=FIXTURE, scip=index)
 
 
-LOCAL_STAGES = ["spans", "calls", "enrich", "imports", "params"]
+def _local_stages() -> list[DeriveSpans | InferCallEdges | EnrichInheritance | ResolveImports | ExtractParams]:
+    return [
+        DeriveSpans(),
+        InferCallEdges(),
+        EnrichInheritance(),
+        ResolveImports(),
+        ExtractParams(),
+    ]
 
 
 def test_local_stages_match_reference(tmp_path: Path) -> None:
     view, index = seed_and_index()
     ref = reference_graph(view, index, tmp_path / "ref.rl")
-    out, _ = pilot.run_sequential(view, LOCAL_STAGES, pilot_ctx(index))
+    out, _ = run_sequential(view, _local_stages(), stage_context(index))
     assert publish.normalize_view(out) == ref
 
 
 def test_local_batch_parallel_matches_sequential(tmp_path: Path) -> None:
     view, index = seed_and_index()
-    seq, _ = pilot.run_sequential(view, LOCAL_STAGES, pilot_ctx(index))
+    seq, _ = run_sequential(view, _local_stages(), stage_context(index))
     # external joins the batch with an empty replay: every lookup succeeds
     # with zero outgoing calls, exercising a sixth disjoint writer.
     script = tmp_path / "empty.json"
     script.write_text('{"functions": {}}', encoding="utf-8")
-    par, _ = pilot.run_batch(
-        view, LOCAL_STAGES + ["external"], pilot_ctx(index, script)
-    )
-    seq_with_ext, _ = pilot.run_sequential(
-        view, LOCAL_STAGES + ["external"], pilot_ctx(index, script)
+    ext = ResolveExternalCalls(lsp_factory=lambda: ScriptedLsp(script))
+    par, _ = run_parallel(view, [*_local_stages(), ext], stage_context(index))
+    seq_with_ext, _ = run_sequential(
+        view, [*_local_stages(), ext], stage_context(index)
     )
     assert publish.normalize_view(par) == publish.normalize_view(seq_with_ext)
 
 
 def test_calls_edges_and_provenance() -> None:
     view, index = seed_and_index()
-    out, _ = pilot.run_sequential(view, LOCAL_STAGES, pilot_ctx(index))
+    out, _ = run_sequential(view, _local_stages(), stage_context(index))
 
     calls = [e for e in out.edges().values() if e.type == "CALLS"]
     assert len(calls) == 3
@@ -268,7 +281,7 @@ def test_calls_edges_and_provenance() -> None:
 
 def test_enrich_edges_and_external_class() -> None:
     view, index = seed_and_index()
-    out, _ = pilot.run_sequential(view, LOCAL_STAGES, pilot_ctx(index))
+    out, _ = run_sequential(view, _local_stages(), stage_context(index))
     nodes, edges = out.materialize()
 
     inst = [e for e in edges.values() if e.type == "INSTANTIATES"]
@@ -297,7 +310,7 @@ def test_enrich_edges_and_external_class() -> None:
 
 def test_imports_and_params_facts() -> None:
     view, index = seed_and_index()
-    out, _ = pilot.run_sequential(view, LOCAL_STAGES, pilot_ctx(index))
+    out, _ = run_sequential(view, _local_stages(), stage_context(index))
 
     imports = [e for e in out.edges().values() if e.type == "IMPORTS"]
     assert len(imports) == 2
@@ -336,13 +349,13 @@ def test_calls_stage_requires_scip() -> None:
     import pytest
 
     view, _index = seed_and_index()
-    with pytest.raises(ValueError, match=r"context\.scip"):
-        pilot.stage_calls(view, pilot.Ctx(root=FIXTURE))
+    with pytest.raises(ValueError, match="scip_index"):
+        run_sequential(view, [InferCallEdges()], StageContext(root=FIXTURE))
 
 
 def test_enrich_stage_requires_scip() -> None:
     import pytest
 
     view, _index = seed_and_index()
-    with pytest.raises(ValueError, match=r"context\.scip"):
-        pilot.stage_enrich(view, pilot.Ctx(root=FIXTURE))
+    with pytest.raises(ValueError, match="scip_index"):
+        run_sequential(view, [EnrichInheritance()], StageContext(root=FIXTURE))

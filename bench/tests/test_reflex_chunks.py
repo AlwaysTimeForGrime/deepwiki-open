@@ -13,7 +13,6 @@ import pytest
 from cerberus_bench.reflex import chunks as chunks_mod
 from cerberus_bench.reflex import (
     external_scip,
-    pilot,
     pipeline,
     publish,
     references,
@@ -30,6 +29,12 @@ from cerberus_bench.reflex.app.pipeline.seed import seed_view
 from cerberus_bench.reflex.app.pipeline.stages import (
     DeriveCallShapes,
     DeriveChunks,
+    DeriveSpans,
+    EnrichInheritance,
+    ExtractParams,
+    InferCallEdges,
+    ResolveExternalCalls,
+    ResolveImports,
     derive_chunks as chunks_stage,
 )
 from cerberus_bench.reflex.app.pipeline.working_graph import GraphView
@@ -54,7 +59,6 @@ from support.scip import write_index
 from test_reflex_pilot_local import FIXTURE, make_index
 
 _CHUNKS_AVAILABLE = SEED_ARTIFACTS | {"calls", "external", "spans"}
-_LOCAL_STAGES = ["spans", "calls", "enrich", "imports", "params", "external"]
 _PREFIX_STAGES = (external_scip, stubresolve, references)
 
 
@@ -69,10 +73,18 @@ def _pre_chunks_view(tmp_path: Path, root: Path) -> GraphView:
     write_index(scip, make_index(root))
     lsp = tmp_path / "lsp.json"
     lsp.write_text(json.dumps({"functions": {}}), encoding="utf-8")
-    index = pilot.load_index(scip, root, decoder=PyreflyScipDecoder())
+    index = PyreflyScipDecoder().decode(scip, expected_root=root)
     seed = seed_view(index, root)
-    ctx = pilot.Ctx(root=root, lsp_factory=lambda: ScriptedLsp(lsp), scip=index)
-    view, _timings = pilot.run_sequential(seed, _LOCAL_STAGES, ctx)
+    ctx = StageContext(root=root, scip=index)
+    local_stages = [
+        DeriveSpans(),
+        InferCallEdges(),
+        EnrichInheritance(),
+        ResolveImports(),
+        ExtractParams(),
+        ResolveExternalCalls(lsp_factory=lambda: ScriptedLsp(lsp)),
+    ]
+    view, _timings = run_sequential(seed, local_stages, ctx)
     root_args = ["--root", str(root)]
     scip_args = ["--scip", str(scip)]
     with connect_legacy_relate(":memory:") as driver:

@@ -8,9 +8,19 @@ from typing import Any
 
 import pytest
 
-from cerberus_bench.reflex import external_scip, pilot, references, stubresolve
+from cerberus_bench.reflex import external_scip, references, stubresolve
 from cerberus_bench.reflex.adapters.scip.decode import PyreflyScipDecoder
 from cerberus_bench.reflex.adapters.relate.driver import RelateDriver
+from cerberus_bench.reflex.app.pipeline.runner import run_sequential
+from cerberus_bench.reflex.app.pipeline.stages import (
+    DeriveSpans,
+    EnrichInheritance,
+    ExtractParams,
+    InferCallEdges,
+    ResolveExternalCalls,
+    ResolveImports,
+)
+from cerberus_bench.reflex.model.pipeline.stage import StageContext
 from cerberus_bench.reflex.callshape import CALLSHAPE_UPDATE, shape_rows
 from cerberus_bench.reflex.lsp_script import ScriptedLsp
 from cerberus_bench.reflex.publish import read_view, write_view
@@ -37,15 +47,24 @@ def pre_callshape_view(tmp_path: Path) -> tuple[GraphView, Path]:
     write_index(scip, make_index(root))
     lsp = tmp_path / "lsp.json"
     lsp.write_text(json.dumps({"functions": {}}), encoding="utf-8")
-    index = pilot.load_index(scip, root, decoder=PyreflyScipDecoder())
+    index = PyreflyScipDecoder().decode(scip, expected_root=root)
     seed = seed_view(index, root)
 
     def _lsp_factory() -> ScriptedLsp:
         return ScriptedLsp(lsp)
 
-    ctx = pilot.Ctx(root=root, lsp_factory=_lsp_factory, scip=index)
-    view, _timings = pilot.run_sequential(
-        seed, ["spans", "calls", "enrich", "imports", "params", "external"], ctx
+    ctx = StageContext(root=root, scip=index)
+    view, _timings = run_sequential(
+        seed,
+        [
+            DeriveSpans(),
+            InferCallEdges(),
+            EnrichInheritance(),
+            ResolveImports(),
+            ExtractParams(),
+            ResolveExternalCalls(lsp_factory=_lsp_factory),
+        ],
+        ctx,
     )
     root_args = ["--root", str(root)]
     scip_args = ["--scip", str(scip)]
