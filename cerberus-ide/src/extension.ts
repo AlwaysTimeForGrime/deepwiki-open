@@ -28,6 +28,16 @@ import {
   resolveBenchPython,
   startReflexService,
 } from "./reflexService.js";
+import {
+  GET_REFLEX_STATUS_COMMAND_ID,
+  REFLEX_STATUS_MENU_COMMAND_ID,
+  SNAPSHOT_EXCLUDE_GLOB,
+  SNAPSHOT_INCLUDE_GLOB,
+  type SnapshotCandidate,
+  buildRunningMenuItems,
+  buildSnapshotQuickPickItems,
+  formatReflexStatusBar,
+} from "./reflexUi.js";
 import { STATUS_COMMAND_ID, formatExtensionStatus } from "./status.js";
 
 export interface StartReflexServiceInput {
@@ -42,6 +52,55 @@ export interface StartedReflexServiceResult {
   readonly viewerUrl: string;
   readonly snapshotPath: string;
   readonly port: number;
+}
+
+export interface ReflexStatusSnapshot {
+  readonly running: boolean;
+  readonly port?: number | undefined;
+  readonly serviceUrl?: string | undefined;
+  readonly snapshotPath?: string | undefined;
+  readonly statusBarText: string;
+  readonly statusBarTooltip: string;
+  readonly statusBarCommand: string | undefined;
+  readonly discoveredSnapshots: readonly SnapshotCandidate[];
+}
+
+async function discoverWorkspaceSnapshots(): Promise<SnapshotCandidate[]> {
+  const uris = await vscode.workspace.findFiles(
+    SNAPSHOT_INCLUDE_GLOB,
+    SNAPSHOT_EXCLUDE_GLOB,
+    50,
+  );
+  return uris.map((uri) => ({
+    fsPath: uri.fsPath,
+    displayPath: vscode.workspace.asRelativePath(uri, false),
+  }));
+}
+
+async function pickSnapshotPath(): Promise<string | undefined> {
+  const candidates = await discoverWorkspaceSnapshots();
+  if (candidates.length > 0) {
+    const selected = await vscode.window.showQuickPick(
+      buildSnapshotQuickPickItems(candidates),
+      {
+        placeHolder: "Select a Reflex .rl snapshot to serve",
+        matchOnDescription: true,
+        matchOnDetail: true,
+      },
+    );
+    if (!selected) {
+      return undefined;
+    }
+    if (selected.choice.kind === "snapshot") {
+      return selected.choice.snapshotPath;
+    }
+  }
+  const picked = await vscode.window.showOpenDialog({
+    canSelectMany: false,
+    filters: { "Relate Snapshot": ["rl"] },
+    openLabel: "Serve Reflex Snapshot",
+  });
+  return picked?.[0]?.fsPath;
 }
 
 function workspaceFolderRoots(): string[] {
@@ -149,14 +208,37 @@ export async function activate(
     (): string => bridge.url,
   );
   let activeReflexService: ReflexServiceHandle | null = null;
+  const statusBarItem = vscode.window.createStatusBarItem(
+    vscode.StatusBarAlignment.Right,
+    100,
+  );
+
+  const syncStatusBar = (busy = false): void => {
+    const presentation = formatReflexStatusBar({
+      running: Boolean(activeReflexService?.running),
+      port: activeReflexService?.port,
+      snapshotPath: activeReflexService?.snapshotPath,
+      busy,
+    });
+    statusBarItem.text = presentation.text;
+    statusBarItem.tooltip = presentation.tooltip;
+    statusBarItem.command = presentation.command;
+  };
+
+  syncStatusBar(false);
+  statusBarItem.show();
 
   const stopReflexService = vscode.commands.registerCommand(
     STOP_REFLEX_SERVICE_COMMAND_ID,
     async (): Promise<void> => {
       const current = activeReflexService;
       activeReflexService = null;
-      if (current) {
-        await current.stop();
+      try {
+        if (current) {
+          await current.stop();
+        }
+      } finally {
+        syncStatusBar(false);
       }
     },
   );
@@ -168,12 +250,7 @@ export async function activate(
     ): Promise<StartedReflexServiceResult | undefined> => {
       let snapshotPath = rawInput?.snapshotPath?.trim();
       if (!snapshotPath) {
-        const picked = await vscode.window.showOpenDialog({
-          canSelectMany: false,
-          filters: { "Relate Snapshot": ["rl"] },
-          openLabel: "Serve Reflex Snapshot",
-        });
-        snapshotPath = picked?.[0]?.fsPath;
+        snapshotPath = await pickSnapshotPath();
         if (!snapshotPath) {
           return undefined;
         }
@@ -192,32 +269,104 @@ export async function activate(
         throw new Error("could not locate bench/.venv Python executable");
       }
 
-      if (activeReflexService) {
-        await activeReflexService.stop();
-        activeReflexService = null;
+      syncStatusBar(true);
+      try {
+        if (activeReflexService) {
+          await activeReflexService.stop();
+          activeReflexService = null;
+        }
+
+        const handle = await startReflexService({
+          snapshotPath,
+          pythonPath: benchRuntime.pythonPath,
+          cwd: benchRuntime.benchRoot,
+          port: rawInput?.port,
+        });
+        activeReflexService = handle;
+
+        const viewerUrl = buildViewerUrl({
+          viewerBaseUrl: rawInput?.viewerBaseUrl,
+          ideBridgeUrl: bridge.url,
+        });
+        if (rawInput?.openBrowser) {
+          void vscode.env.openExternal(vscode.Uri.parse(viewerUrl));
+        }
+
+        return {
+          serviceUrl: handle.url,
+          viewerUrl,
+          snapshotPath: handle.snapshotPath,
+          port: handle.port,
+        };
+      } finally {
+        syncStatusBar(false);
       }
+    },
+  );
 
-      const handle = await startReflexService({
-        snapshotPath,
-        pythonPath: benchRuntime.pythonPath,
-        cwd: benchRuntime.benchRoot,
-        port: rawInput?.port,
-      });
-      activeReflexService = handle;
-
-      const viewerUrl = buildViewerUrl({
-        viewerBaseUrl: rawInput?.viewerBaseUrl,
-        ideBridgeUrl: bridge.url,
-      });
-      if (rawInput?.openBrowser) {
-        void vscode.env.openExternal(vscode.Uri.parse(viewerUrl));
+  const reflexMenu = vscode.commands.registerCommand(
+    REFLEX_STATUS_MENU_COMMAND_ID,
+    async (): Promise<void> => {
+      const current = activeReflexService;
+      if (!current?.running) {
+        await vscode.commands.executeCommand(START_REFLEX_SERVICE_COMMAND_ID, {
+          openBrowser: true,
+        });
+        return;
       }
+      const picked = await vscode.window.showQuickPick(
+        buildRunningMenuItems({
+          snapshotPath: current.snapshotPath,
+          serviceUrl: current.url,
+        }),
+        { placeHolder: `Reflex service active at ${current.url}` },
+      );
+      if (!picked) {
+        return;
+      }
+      switch (picked.action) {
+        case "openViewer": {
+          const viewerUrl = buildViewerUrl({ ideBridgeUrl: bridge.url });
+          void vscode.env.openExternal(vscode.Uri.parse(viewerUrl));
+          break;
+        }
+        case "copyServiceUrl":
+          await vscode.env.clipboard.writeText(current.url);
+          break;
+        case "switchSnapshot":
+          await vscode.commands.executeCommand(
+            START_REFLEX_SERVICE_COMMAND_ID,
+            { openBrowser: false },
+          );
+          break;
+        case "stopService":
+          await vscode.commands.executeCommand(STOP_REFLEX_SERVICE_COMMAND_ID);
+          break;
+      }
+    },
+  );
 
+  const getReflexStatus = vscode.commands.registerCommand(
+    GET_REFLEX_STATUS_COMMAND_ID,
+    async (): Promise<ReflexStatusSnapshot> => {
+      const current = activeReflexService;
+      const commandId =
+        typeof statusBarItem.command === "string"
+          ? statusBarItem.command
+          : statusBarItem.command?.command;
+      const tooltip =
+        typeof statusBarItem.tooltip === "string"
+          ? statusBarItem.tooltip
+          : (statusBarItem.tooltip?.value ?? "");
       return {
-        serviceUrl: handle.url,
-        viewerUrl,
-        snapshotPath: handle.snapshotPath,
-        port: handle.port,
+        running: Boolean(current?.running),
+        port: current?.port,
+        serviceUrl: current?.url,
+        snapshotPath: current?.snapshotPath,
+        statusBarText: statusBarItem.text,
+        statusBarTooltip: tooltip,
+        statusBarCommand: commandId,
+        discoveredSnapshots: await discoverWorkspaceSnapshots(),
       };
     },
   );
@@ -228,8 +377,11 @@ export async function activate(
     openLocation,
     uriHandler,
     getBridgeUrl,
+    statusBarItem,
     startReflexServiceCmd,
     stopReflexService,
+    reflexMenu,
+    getReflexStatus,
     {
       dispose: () => {
         void activeReflexService?.stop();

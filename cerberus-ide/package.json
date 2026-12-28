@@ -13,6 +13,9 @@
     "Other"
   ],
   "main": "./dist/extension.cjs",
+  "activationEvents": [
+    "onStartupFinished"
+  ],
   "contributes": {
     "commands": [
       {
@@ -38,6 +41,14 @@
       {
         "command": "cerberus.stopReflexService",
         "title": "Cerberus: Stop Reflex Snapshot Service"
+      },
+      {
+        "command": "cerberus.reflexMenu",
+        "title": "Cerberus: Reflex Service Menu"
+      },
+      {
+        "command": "cerberus.getReflexStatus",
+        "title": "Cerberus: Get Reflex Service Status"
       }
     ]
   },

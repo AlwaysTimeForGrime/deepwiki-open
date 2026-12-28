@@ -1,16 +1,24 @@
 import * as assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import * as fs from "node:fs";
 import * as path from "node:path";
 
 import * as vscode from "vscode";
 
 import { GET_BRIDGE_URL_COMMAND_ID } from "../../bridgeServer.js";
-import { type StartedReflexServiceResult } from "../../extension.js";
+import {
+  type ReflexStatusSnapshot,
+  type StartedReflexServiceResult,
+} from "../../extension.js";
 import {
   START_REFLEX_SERVICE_COMMAND_ID,
   STOP_REFLEX_SERVICE_COMMAND_ID,
   resolveBenchPython,
 } from "../../reflexService.js";
+import {
+  GET_REFLEX_STATUS_COMMAND_ID,
+  REFLEX_STATUS_MENU_COMMAND_ID,
+} from "../../reflexUi.js";
 
 const EXTENSION_QUALIFIED_ID = "cerberus.cerberus-ide";
 
@@ -65,6 +73,23 @@ suite("Cerberus IDE Reflex Service Lifecycle", () => {
     );
     assert.equal(seeded.status, 0, seeded.stderr || seeded.stdout);
 
+    const ignoredDir = path.join(workspaceFolder.uri.fsPath, ".venv");
+    fs.mkdirSync(ignoredDir, { recursive: true });
+    fs.writeFileSync(path.join(ignoredDir, "ignored.rl"), "ignored");
+
+    const idleStatus =
+      await vscode.commands.executeCommand<ReflexStatusSnapshot>(
+        GET_REFLEX_STATUS_COMMAND_ID,
+      );
+    assert.equal(idleStatus.running, false);
+    assert.equal(idleStatus.statusBarText, "$(graph) Reflex: Off");
+    assert.equal(idleStatus.statusBarCommand, REFLEX_STATUS_MENU_COMMAND_ID);
+    const relativePaths = idleStatus.discoveredSnapshots.map((s) =>
+      s.displayPath.replaceAll("\\", "/"),
+    );
+    assert.ok(relativePaths.includes("laid-out.rl"));
+    assert.ok(!relativePaths.some((p) => p.includes("ignored.rl")));
+
     const bridgeUrl = await vscode.commands.executeCommand<string>(
       GET_BRIDGE_URL_COMMAND_ID,
     );
@@ -80,6 +105,17 @@ suite("Cerberus IDE Reflex Service Lifecycle", () => {
         bridgeUrl,
       );
 
+      const activeStatus =
+        await vscode.commands.executeCommand<ReflexStatusSnapshot>(
+          GET_REFLEX_STATUS_COMMAND_ID,
+        );
+      assert.equal(activeStatus.running, true);
+      assert.equal(activeStatus.port, started.port);
+      assert.equal(
+        activeStatus.statusBarText,
+        `$(pulse) Reflex :${started.port}`,
+      );
+
       const health = await fetch(`${started.serviceUrl}/health`);
       assert.equal(health.status, 200);
       const healthBody = (await health.json()) as {
@@ -91,5 +127,12 @@ suite("Cerberus IDE Reflex Service Lifecycle", () => {
     } finally {
       await vscode.commands.executeCommand(STOP_REFLEX_SERVICE_COMMAND_ID);
     }
+
+    const stoppedStatus =
+      await vscode.commands.executeCommand<ReflexStatusSnapshot>(
+        GET_REFLEX_STATUS_COMMAND_ID,
+      );
+    assert.equal(stoppedStatus.running, false);
+    assert.equal(stoppedStatus.statusBarText, "$(graph) Reflex: Off");
   });
 });
