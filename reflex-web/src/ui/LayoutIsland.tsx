@@ -13,7 +13,9 @@ const railPct = (px: number) => (px / window.innerWidth) * 100
 
 export function LayoutIsland() {
   return (
-    <PanelGroup direction="horizontal" autoSaveId="reflex.chrome" className="layout-group">
+    {/* v2: earlier builds saved %-of-viewport layouts that read ~2x too
+        wide — bump the key so stale persisted sizes don't carry over */}
+    <PanelGroup direction="horizontal" autoSaveId="reflex.chrome.v2" className="layout-group">
       <Panel id="panel" defaultSize={railPct(280)} minSize={railPct(200)} maxSize={railPct(560)}>
         {/* ViewerPanel island mounts into #panel */}
       </Panel>
