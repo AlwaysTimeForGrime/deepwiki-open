@@ -6,10 +6,15 @@
 
 import { Panel, PanelGroup, PanelResizeHandle } from 'react-resizable-panels'
 
+/* PanelGroup sizes are percentages of the group, not pixels — anchor
+ * the rail to its old fixed-px footprint (~280px) by converting at
+ * mount, or it balloons on wide viewports. */
+const railPct = (px: number) => (px / window.innerWidth) * 100
+
 export function LayoutIsland() {
   return (
     <PanelGroup direction="horizontal" autoSaveId="reflex.chrome" className="layout-group">
-      <Panel id="panel" defaultSize={16} minSize={10} maxSize={35}>
+      <Panel id="panel" defaultSize={railPct(280)} minSize={railPct(200)} maxSize={railPct(560)}>
         {/* ViewerPanel island mounts into #panel */}
       </Panel>
       <PanelResizeHandle className="rail-handle" />
