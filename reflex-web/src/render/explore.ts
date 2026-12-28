@@ -47,8 +47,15 @@ import {
 
 const tip = document.getElementById('tip') as HTMLDivElement
 const container = document.getElementById('graph') as HTMLDivElement
-const cyEl = document.getElementById('cypher')
-const infoEl = document.getElementById('info')
+// #cypher/#info are mounted by React islands — module-level
+// getElementById can run before they exist and cache null forever.
+// Query live at hover time instead.
+function cypherTop(): number {
+  return document.getElementById('cypher')?.getBoundingClientRect().top ?? 0
+}
+function infoOn(): boolean {
+  return document.getElementById('info')?.classList.contains('on') ?? false
+}
 
 export interface ExploreDeps {
   svc: QueryServiceClient
@@ -119,14 +126,14 @@ export function showTip(node: GpuGraphNodeEvent | null) {
   }
   // keep the tip strictly above the cypher drawer's top edge so it can
   // never slide behind the bottom bar; closed drawer ≈ old 48px offset
-  const cyTop = cyEl?.getBoundingClientRect().top ?? 0
+  const cyTop = cypherTop()
   tip.style.bottom = cyTop > 0 ? `${Math.max(48, window.innerHeight - cyTop + 8)}px` : ''
   // track the rail panel's live right edge (resizable via PanelGroup)
   const rail = document.getElementById('panel')
   if (rail) tip.style.left = `${rail.getBoundingClientRect().right + 24}px`
   // inspector open → it already shows full metrics; keep the hover card
   // to identity (head) + location only
-  tip.textContent = infoEl?.classList.contains('on') ? nodeTip(node.id) : nodeInfo(node.id)
+  tip.textContent = infoOn() ? nodeTip(node.id) : nodeInfo(node.id)
   tip.style.display = 'block'
   // Bloom-style peek: after a short settle, dim everything outside the
   // hovered node's 1-hop neighborhood. Selection/cohort/path state wins —

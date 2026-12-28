@@ -118,6 +118,38 @@ test.describe('chrome interactions', () => {
     expect(await width()).toBeLessThan(w0 + 30)
   })
 
+  test('hover tip never overlaps the cypher drawer', async ({ page }) => {
+    await boot(page)
+    // regression: explore.ts cached #cypher at module load (null — the
+    // island mounts later), so the tip fell back to bottom:48px and
+    // painted over the drawer. Sweep until a node hover shows the tip.
+    let checked = false
+    for (const [x, y] of [
+      [600, 500],
+      [700, 450],
+      [800, 500],
+      [500, 550],
+      [900, 450],
+      [650, 600],
+    ] as const) {
+      await page.mouse.move(x, y)
+      await page.waitForTimeout(600)
+      const st = await page.evaluate(() => {
+        const tip = document.getElementById('tip') as HTMLElement
+        if (tip.style.display !== 'block') return null
+        const t = tip.getBoundingClientRect()
+        const cy = document.getElementById('cypher')!.getBoundingClientRect()
+        return { tipBottom: t.bottom, cyTop: cy.top }
+      })
+      if (st) {
+        checked = true
+        expect(st.tipBottom).toBeLessThanOrEqual(st.cyTop)
+        break
+      }
+    }
+    expect(checked, 'hover tip never appeared — node sweep missed').toBe(true)
+  })
+
   test('rail resize handle drags the panel wider', async ({ page }) => {
     await boot(page)
     const handle = page.locator('.rail-handle')
