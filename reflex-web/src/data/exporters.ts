@@ -2,6 +2,7 @@
  * of the live WebGL canvas. Native Blob/URL APIs only. */
 
 import { format } from 'date-fns'
+import Papa from 'papaparse'
 import { toast } from 'sonner'
 
 import { viewer } from '../core/state'
@@ -26,15 +27,12 @@ function cellText(v: unknown): string {
   return String(deepParseJson(v))
 }
 
-/** RFC 4180: quote fields containing comma, quote, CR or LF. */
-function csvField(s: string): string {
-  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
-}
-
+/** papaparse unparse applies RFC 4180 quoting (comma/quote/CR/LF). */
 export function resultsToCsv(r: CypherResponse): string {
-  const head = r.columns.map(csvField).join(',')
-  const lines = r.rows.map((row) => row.map((cell) => csvField(cellText(cell))).join(','))
-  return [head, ...lines].join('\r\n')
+  return Papa.unparse({
+    fields: r.columns.map(cellText),
+    data: r.rows.map((row) => row.map(cellText)),
+  })
 }
 
 export function exportResultsJson(r: CypherResponse) {

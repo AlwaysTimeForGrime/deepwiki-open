@@ -101,10 +101,12 @@ describe('handleUndoKey', () => {
 describe('installUndoKeys', () => {
   it('routes real dispatched keydowns and uninstalls cleanly', () => {
     const off = installUndoKeys()
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true }))
+    // tinykeys requires a full keyboard event — synthetic events need `code`
+    const kd = () => new KeyboardEvent('keydown', { key: 'z', code: 'KeyZ', ctrlKey: true })
+    window.dispatchEvent(kd())
     expect(h.undo).toHaveBeenCalledTimes(1)
     off()
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true }))
+    window.dispatchEvent(kd())
     expect(h.undo).toHaveBeenCalledTimes(1)
   })
 })

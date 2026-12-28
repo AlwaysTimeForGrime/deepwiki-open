@@ -4,6 +4,7 @@
  * visible node within a screen-space radius. */
 
 import { toast } from 'sonner'
+import { tinykeys } from 'tinykeys'
 
 import { viewer } from '../core/state'
 import { byIndex } from '../data/graph'
@@ -189,8 +190,6 @@ export function initContextMenu() {
   window.addEventListener('pointerdown', (e) => {
     if (menuEl && !menuEl.contains(e.target as Node)) close()
   })
-  window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') close()
-  })
+  tinykeys(window, { Escape: () => close() }, { ignore: (e) => e.repeat || e.isComposing })
   container.addEventListener('wheel', close, { passive: true })
 }

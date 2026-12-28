@@ -1,7 +1,10 @@
-/* HelpModal — '?' cheat sheet. Global keydown toggles it when focus
- * isn't inside a field; Esc or backdrop click closes. */
+/* HelpModal — '?' cheat sheet as a radix Dialog (focus trap, Esc and
+ * backdrop dismissal, aria-modal for free). '?' toggles via tinykeys
+ * when focus isn't inside a field. */
 
 import { useEffect, useState } from 'react'
+import { Dialog } from 'radix-ui'
+import { tinykeys } from 'tinykeys'
 
 const SHORTCUTS: [string, string][] = [
   ['Ctrl K / ⌘K', 'Command palette'],
@@ -31,38 +34,39 @@ export function HelpModal() {
   const [open, setOpen] = useState(false)
 
   useEffect(() => {
-    function onKey(e: KeyboardEvent) {
-      if (e.key === 'Escape' && open) {
-        setOpen(false)
-        return
-      }
-      if (e.key === '?' && !inField(e)) {
-        e.preventDefault()
-        setOpen((o) => !o)
-      }
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [open])
+    return tinykeys(
+      window,
+      {
+        // '?' only exists with Shift on US layouts — optional modifier
+        // keeps it working on layouts where it doesn't
+        '[Shift]+?': (e) => {
+          if (!inField(e)) {
+            e.preventDefault()
+            setOpen((o) => !o)
+          }
+        },
+      },
+      { ignore: (e) => e.repeat || e.isComposing },
+    )
+  }, [])
 
-  if (!open) return null
   return (
-    <div
-      id="help-overlay"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) setOpen(false)
-      }}
-    >
-      <div id="help-card">
-        <div className="help-title">Keyboard shortcuts</div>
-        {SHORTCUTS.map(([k, d]) => (
-          <div className="help-row" key={k}>
-            <kbd>{k}</kbd>
-            <span>{d}</span>
-          </div>
-        ))}
-        <div className="help-foot">Esc or click outside to close</div>
-      </div>
-    </div>
+    <Dialog.Root open={open} onOpenChange={setOpen}>
+      <Dialog.Portal>
+        <Dialog.Overlay id="help-overlay" />
+        <Dialog.Content id="help-card">
+          <Dialog.Title className="help-title">Keyboard shortcuts</Dialog.Title>
+          {SHORTCUTS.map(([k, d]) => (
+            <div className="help-row" key={k}>
+              <kbd>{k}</kbd>
+              <span>{d}</span>
+            </div>
+          ))}
+          <Dialog.Description className="help-foot">
+            Esc or click outside to close
+          </Dialog.Description>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
   )
 }

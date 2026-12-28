@@ -1,12 +1,13 @@
 /* CmdPalette — Ctrl+K command palette on cmdk primitives. Lists
  * phrases (run cypher), perspectives (apply saved view), presets,
- * scene actions, expand, and undo/redo; substring-filtered client-side
- * (shouldFilter=false keeps our label/group/hint matching), dismissed
- * on Esc or outside click. Command data is read fresh from the library
- * on each open. */
+ * scene actions, expand, and undo/redo. Filtering, scoring, grouping,
+ * and keyboard nav are all cmdk-native: items carry `keywords` for
+ * matching and Command.Group auto-hides empty sections. Command data
+ * is read fresh from the library on each open. */
 
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Command } from 'cmdk'
+import { tinykeys } from 'tinykeys'
 
 import { canRedo, canUndo, redo, undo } from '../core/state'
 import type { CypherDrawerApi } from '../data/cypher'
@@ -35,7 +36,8 @@ interface PaletteCommand {
 }
 
 /* section headers group the flat command list — commands are built in
- * an order that keeps each section contiguous */
+ * an order that keeps each section contiguous, and Command.Group
+ * collapses when a filter empties it */
 const SECTION_OF: Record<string, string> = {
   query: 'Queries',
   phrase: 'Queries',
@@ -55,7 +57,6 @@ const GROUP_LABEL: Record<string, string> = {
 
 export function CmdPalette(props: CmdPaletteProps) {
   const [open, setOpen] = useState(false)
-  const [q, setQ] = useState('')
   const inputRef = useRef<HTMLInputElement | null>(null)
 
   const commands = useMemo<PaletteCommand[]>(() => {
@@ -147,27 +148,28 @@ export function CmdPalette(props: CmdPaletteProps) {
     return out
   }, [open, props])
 
-  const filtered = useMemo(() => {
-    const needle = q.trim().toLowerCase()
-    if (!needle) return commands
-    return commands.filter(
-      (c) =>
-        c.label.toLowerCase().includes(needle) ||
-        c.group.includes(needle) ||
-        (c.hint ?? '').toLowerCase().includes(needle),
-    )
-  }, [commands, q])
+  const sections = useMemo(() => {
+    const out: { title: string; items: PaletteCommand[] }[] = []
+    for (const c of commands) {
+      const title = SECTION_OF[c.group] ?? c.group
+      const last = out[out.length - 1]
+      if (last && last.title === title) last.items.push(c)
+      else out.push({ title, items: [c] })
+    }
+    return out
+  }, [commands])
 
   useEffect(() => {
-    function onKey(e: KeyboardEvent) {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
-        e.preventDefault()
-        setOpen((o) => !o)
-        setQ('')
-      }
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    return tinykeys(
+      window,
+      {
+        '$mod+k': (e) => {
+          e.preventDefault()
+          setOpen((o) => !o)
+        },
+      },
+      { ignore: (e) => e.repeat || e.isComposing },
+    )
   }, [])
 
   useEffect(() => {
@@ -176,7 +178,6 @@ export function CmdPalette(props: CmdPaletteProps) {
 
   function run(cmd: PaletteCommand) {
     setOpen(false)
-    setQ('')
     cmd.run()
   }
 
@@ -190,11 +191,9 @@ export function CmdPalette(props: CmdPaletteProps) {
       }}
     >
       <div id="palette">
-        <Command shouldFilter={false} label="Command palette">
+        <Command label="Command palette">
           <Command.Input
             ref={inputRef}
-            value={q}
-            onValueChange={setQ}
             placeholder="Type a command…"
             onKeyDown={(e) => {
               if (e.key === 'Escape') setOpen(false)
@@ -204,14 +203,16 @@ export function CmdPalette(props: CmdPaletteProps) {
             <Command.Empty>
               <div className="pal-empty">No matches</div>
             </Command.Empty>
-            {filtered.map((c, i) => {
-              const sect = SECTION_OF[c.group] ?? c.group
-              const prevSect =
-                i > 0 ? (SECTION_OF[filtered[i - 1].group] ?? filtered[i - 1].group) : null
-              return (
-                <Fragment key={c.id}>
-                  {sect !== prevSect && <div className="pal-sect">{sect}</div>}
-                  <Command.Item value={c.id} className="pal-item" onSelect={() => run(c)}>
+            {sections.map((s) => (
+              <Command.Group key={s.title} heading={s.title}>
+                {s.items.map((c) => (
+                  <Command.Item
+                    key={c.id}
+                    value={c.id}
+                    keywords={[c.label, c.hint ?? '', GROUP_LABEL[c.group] ?? c.group]}
+                    className="pal-item"
+                    onSelect={() => run(c)}
+                  >
                     <span className="pal-group">
                       {GROUP_LABEL[c.group] ?? c.group.charAt(0).toUpperCase() + c.group.slice(1)}
                     </span>
@@ -222,9 +223,9 @@ export function CmdPalette(props: CmdPaletteProps) {
                       </span>
                     )}
                   </Command.Item>
-                </Fragment>
-              )
-            })}
+                ))}
+              </Command.Group>
+            ))}
           </Command.List>
         </Command>
       </div>

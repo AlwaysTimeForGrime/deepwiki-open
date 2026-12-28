@@ -1,6 +1,9 @@
-/* Global undo/redo keys — Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y (Cmd on mac).
- * Skips form fields where the chord means text undo, and tolerates
- * non-Element event targets (window/document) without throwing. */
+/* Global undo/redo keys — Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y (Cmd on mac),
+ * bound through tinykeys. Skips form fields where the chord means text
+ * undo, and tolerates non-Element event targets (window/document)
+ * without throwing. */
+
+import { tinykeys } from 'tinykeys'
 
 import { redo, undo } from './state'
 
@@ -22,10 +25,22 @@ export function handleUndoKey(e: KeyboardEvent): boolean {
   return done
 }
 
+const ignore = (e: KeyboardEvent) => e.repeat || e.isComposing || isFormFieldTarget(e.target)
+
 export function installUndoKeys(): () => void {
-  const onKey = (e: KeyboardEvent) => {
-    handleUndoKey(e)
-  }
-  window.addEventListener('keydown', onKey)
-  return () => window.removeEventListener('keydown', onKey)
+  return tinykeys(
+    window,
+    {
+      '$mod+z': (e) => {
+        if (undo()) e.preventDefault()
+      },
+      '$mod+Shift+z': (e) => {
+        if (redo()) e.preventDefault()
+      },
+      '$mod+y': (e) => {
+        if (redo()) e.preventDefault()
+      },
+    },
+    { ignore },
+  )
 }

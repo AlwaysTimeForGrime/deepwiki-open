@@ -462,7 +462,7 @@
       /* section headers share the 34px row quantum — every child of
          the list is exactly one row tall, so the height cap always
          lands on a whole row and nothing is ever half-clipped */
-      .pal-sect {
+      .pal-list [cmdk-group-heading] {
         display: flex;
         align-items: center;
         height: 34px;
@@ -1767,6 +1767,13 @@
         justify-content: center;
       }
       #help-card {
+        /* radix Portal renders Overlay/Content as siblings — the card
+           centers itself instead of relying on overlay flex */
+        position: fixed;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+        z-index: 10;
         background: var(--bg-glass-opaque);
         border: 1px solid var(--line-strong);
         border-radius: 10px;
@@ -1804,7 +1811,7 @@
         flex: none;
       }
       #help-card .help-foot {
-        margin-top: 10px;
+        margin: 10px 0 0;
         color: var(--text-muted);
         font-size: 10px;
       }

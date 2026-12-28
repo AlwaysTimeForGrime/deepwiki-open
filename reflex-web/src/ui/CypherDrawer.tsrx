@@ -49,7 +49,8 @@ import {
 import { scheduleWrite, setLinkQueryView } from '../data/deepLink'
 import { focusNode, sceneAction } from '../render/explore'
 import { adj } from '../data/filters'
-import { byIndex } from '../data/graph'
+import { artifactId, byIndex } from '../data/graph'
+import { queryClient } from '../data/queryClient'
 import { nodeLocation } from '../data/nodeInfo'
 import { exportResultsCsv, exportResultsJson } from '../data/exporters'
 import { loadPrefs, savePrefs } from '../core/prefs'
@@ -579,10 +580,16 @@ export function CypherDrawer(props: CypherDrawerProps) {
     setDrawerNote('running…')
     const p = collectParams()
     try {
-      const j = await deps.svcPost(cypherResponseSchema, '/cypher', {
-        query: queryText,
-        params: p,
-        limit: 500,
+      // react-query caches by (artifact, query, params) — re-running an
+      // identical query is instant; errors propagate uncached as before
+      const j = await queryClient.fetchQuery({
+        queryKey: ['cypher', artifactId, queryText, p],
+        queryFn: () =>
+          deps.svcPost(cypherResponseSchema, '/cypher', {
+            query: queryText,
+            params: p,
+            limit: 500,
+          }),
       })
       // replacing the table can drop a hovered row without mouseleave —
       // restore the scene/selection spotlight before repainting
