@@ -21,8 +21,6 @@ import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react'
 import { format } from 'date-fns'
 import { createPortal } from 'react-dom'
 
-import type { GpuGraph } from '@lodge-labs/gpu-graph'
-
 import { lsGetMigratedSchema, lsSet } from '../core/ls'
 import { cypherResponseSchema, historyListSchema, savedQueryListSchema } from '../data/schemas'
 import type { SceneStore, SceneMode } from '../core/scene'
@@ -47,9 +45,10 @@ import {
   type SavedQuery,
 } from '../data/cypher'
 import { scheduleWrite, setLinkQueryView } from '../data/deepLink'
-import { focusNode, sceneAction } from '../render/explore'
-import { adj } from '../data/filters'
-import { artifactId, byIndex } from '../data/graph'
+import { focusNode, landOnNode, sceneAction, visibleIndexForKey } from '../render/explore'
+import { suspendViewer, spotlightViewer } from '../render/renderer'
+import { filteredDegree } from '../data/filters'
+import { artifactId } from '../data/graph'
 import { queryClient } from '../data/queryClient'
 import { nodeLocation } from '../data/nodeInfo'
 import { exportResultsCsv, exportResultsJson } from '../data/exporters'
@@ -85,9 +84,6 @@ export interface CypherDrawerDeps {
   scene: SceneStore
   nodeKeyToIndex: Map<string, number>
   byIndex: Map<number, MetaNode>
-  getViewer: () => GpuGraph | null
-  isNodeVisible: (id: number) => boolean
-  selectNode: (id: number) => void
   svcPost: QueryServiceClient['post']
   getSvcState: () => 'checking' | 'ok' | 'down'
   svcFail: (e: unknown) => void
@@ -290,7 +286,7 @@ export function CypherDrawer(props: CypherDrawerProps) {
             num: loc.line,
             dim: true,
           }
-        const deg = adj.get(hit.id)?.length ?? 0
+        const deg = filteredDegree(hit.id)
         return { j: ci, text: String(deg), num: deg, dim: true }
       })
       return {
@@ -327,7 +323,7 @@ export function CypherDrawer(props: CypherDrawerProps) {
   // line ranges highlighted so Table and JSON read as two views of
   // the same selection
   const selNodeCanon = useMemo(() => {
-    const k = snap.selected !== null ? byIndex.get(snap.selected)?.nodeKey : null
+    const k = snap.selected !== null ? deps.byIndex.get(snap.selected)?.nodeKey : null
     if (!k) return null
     try {
       return JSON.stringify(JSON.parse(k))
@@ -537,18 +533,10 @@ export function CypherDrawer(props: CypherDrawerProps) {
   }
 
   function focusNodeByKey(nodeKey: string) {
-    const id = deps.nodeKeyToIndex.get(nodeKey)
-    if (id === undefined || !deps.isNodeVisible(id)) return
+    const id = visibleIndexForKey(nodeKey)
+    if (id === null) return
     changeView('graph')
-    const n = deps.byIndex.get(id)
-    const viewer = deps.getViewer()
-    if (!n || !viewer) return
-    viewer.setView({
-      x: n.x,
-      y: n.y,
-      zoom: Math.max(viewer.stats().zoom, 8),
-    })
-    deps.selectNode(id)
+    landOnNode(id)
   }
 
   function applyEntry(entry: { query: string; params: Record<string, unknown> }) {
@@ -593,14 +581,14 @@ export function CypherDrawer(props: CypherDrawerProps) {
       })
       // replacing the table can drop a hovered row without mouseleave —
       // restore the scene/selection spotlight before repainting
-      deps.getViewer()?.setSpotlight(deps.spotlightIds())
+      spotlightViewer(deps.spotlightIds())
       setResults(j)
       deps.onSceneEdges(j.edgeKeys)
       deps.scene.mode = mode
       deps.scene.apply(nodeIdsForKeys(j.nodeKeys, deps.nodeKeyToIndex))
       pushHistory(queryText, p)
       deps.pushOverlay()
-      deps.getViewer()?.setSpotlight(deps.spotlightIds())
+      spotlightViewer(deps.spotlightIds())
       const trunc = j.truncatedBy ? ` · truncated (${j.truncatedBy})` : ''
       setDrawerNote(
         `${j.nodeKeys.length} nodes · ${j.edgeKeys.length} edges · ` +
@@ -693,7 +681,7 @@ export function CypherDrawer(props: CypherDrawerProps) {
   useEffect(() => {
     setActiveView(view)
     document.body.classList.toggle('ws-data', view !== 'graph')
-    deps.getViewer()?.setSuspended(view !== 'graph')
+    suspendViewer(view !== 'graph')
   }, [view, deps])
 
   useEffect(() => {
@@ -999,8 +987,8 @@ export function CypherDrawer(props: CypherDrawerProps) {
                 >
                   <span className="ws-sel-label">
                     ● #{snap.selected}
-                    {byIndex.get(snap.selected)?.label
-                      ? ` ${byIndex.get(snap.selected)!.label}`
+                    {deps.byIndex.get(snap.selected)?.label
+                      ? ` ${deps.byIndex.get(snap.selected)!.label}`
                       : ''}
                   </span>
                 </button>
@@ -1148,10 +1136,10 @@ export function CypherDrawer(props: CypherDrawerProps) {
                               : undefined
                           }
                           onMouseEnter={() => {
-                            if (r.ids.length) deps.getViewer()?.setSpotlight(r.ids)
+                            if (r.ids.length) spotlightViewer(r.ids)
                           }}
                           onMouseLeave={() => {
-                            if (r.ids.length) deps.getViewer()?.setSpotlight(deps.spotlightIds())
+                            if (r.ids.length) spotlightViewer(deps.spotlightIds())
                           }}
                           onClick={(e) => {
                             setRowSel(ri)

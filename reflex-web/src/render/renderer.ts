@@ -143,6 +143,40 @@ export function applyView() {
   debugInfo.renderedEdges = graph.edgeCount
 }
 
+/* ---- viewer command/query surface (the only viewer access UI gets) ---- */
+
+export type ViewerStats = ReturnType<GpuGraph['stats']>
+
+export function viewerStats(): ViewerStats | null {
+  return viewer?.stats() ?? null
+}
+
+export function viewerSettled(): boolean {
+  return viewer?.isSettled() ?? false
+}
+
+/** Label-layer internals not on the public GpuGraph API. */
+export function viewerLabelStats(): { labels: number; hovered: number | null } {
+  const vi = viewer as unknown as { labels?: unknown[]; hovered?: number | null } | null
+  return { labels: vi?.labels?.length ?? 0, hovered: vi?.hovered ?? null }
+}
+
+/** Raw point overlay (search pills etc.) — bypasses scene merge by
+ *  design; callers own clearing it via pushOverlay. */
+export function showPointOverlay(points: OverlayPoint[]) {
+  viewer?.setOverlay({ points })
+}
+
+/** Workspace suspend — Table/JSON views stop the canvas drawing. */
+export function suspendViewer(suspended: boolean) {
+  viewer?.setSuspended(suspended)
+}
+
+/** Bloom-style focus dim — null restores the unspotlighted scene. */
+export function spotlightViewer(ids: number[] | null) {
+  viewer?.setSpotlight(ids)
+}
+
 export function pushOverlay() {
   const paths: OverlayPath[] = [...sceneEdgePaths]
   const points: OverlayPoint[] = []

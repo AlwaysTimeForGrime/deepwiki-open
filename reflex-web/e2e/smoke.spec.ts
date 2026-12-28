@@ -1,10 +1,18 @@
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { expect, test, type Page } from '@playwright/test'
 
 /* Canvas smoke — the regression suite for the chrome-overlay layer.
  * Every test here maps to a bug that shipped unguarded: the
  * pointer-events swallow (c0f0369), dead canvas hit targets, and
  * overlay chrome that must stay interactive while gaps stay
- * click-through. */
+ * click-through. /svc/health is mocked so the probe resolves 'ok'
+ * without a live service — an unmocked 502 logs a console error that
+ * the zero-error assertions would (correctly) flag. */
+
+const graphJson = JSON.parse(
+  readFileSync(fileURLToPath(new URL('../public/graph.json', import.meta.url)), 'utf8'),
+) as { meta: { artifactId: string } }
 
 async function boot(page: Page) {
   const errors: string[] = []
@@ -12,6 +20,9 @@ async function boot(page: Page) {
   page.on('console', (m) => {
     if (m.type() === 'error') errors.push(m.text())
   })
+  await page.route('**/svc/health', (route) =>
+    route.fulfill({ json: { artifactId: graphJson.meta.artifactId } }),
+  )
   await page.goto('/')
   // deck.gl overlay canvas — the graph must actually rasterize
   await page.waitForSelector('canvas', { timeout: 30_000 })

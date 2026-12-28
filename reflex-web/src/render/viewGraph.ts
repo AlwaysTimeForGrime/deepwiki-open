@@ -100,7 +100,7 @@ export function viewportNodeCount(): number {
   return nodesInBounds(v.x - hw, v.y - hh, v.x + hw, v.y + hh).length
 }
 
-export function metricStats(key: string): { min: number; max: number } {
+export function metricExtent(key: string): { min: number; max: number } {
   let min = Infinity
   let max = -Infinity
   for (let i = 0; i < N; i++) {
@@ -112,6 +112,43 @@ export function metricStats(key: string): { min: number; max: number } {
   }
   if (!isFinite(min)) return { min: 0, max: 1 }
   return { min, max: max === min ? min + 1 : max }
+}
+
+export interface MetricHistogram {
+  min: number
+  max: number
+  bins: { i: number; height: number; inRange: boolean }[]
+}
+
+/** Slicer histogram — metric distribution over visible nodes, bins
+ *  flagged in/out of the active range. Owns the N-node scan so UI never
+ *  touches nodeVisible/metricValue directly. */
+export function metricHistogram(metric: string, range: [number, number]): MetricHistogram {
+  const st = metricExtent(metric)
+  const BINS = 28
+  const counts = new Array<number>(BINS).fill(0)
+  for (let i = 0; i < N; i++) {
+    if (!nodeVisible(i)) continue
+    const v = metricValue(i, metric)
+    if (v === null) continue
+    const b = Math.min(BINS - 1, Math.floor(((v - st.min) / (st.max - st.min)) * BINS))
+    counts[b]++
+  }
+  const maxc = Math.max(...counts, 1)
+  const [r0, r1] = range
+  return {
+    min: st.min,
+    max: st.max,
+    bins: counts.map((c, b) => {
+      const loV = st.min + ((st.max - st.min) * b) / BINS
+      const hiV = st.min + ((st.max - st.min) * (b + 1)) / BINS
+      return {
+        i: b,
+        height: Math.max(4, (c / maxc) * 100),
+        inRange: hiV >= r0 && loV <= r1,
+      }
+    }),
+  }
 }
 
 export function buildViewGraph(): {
@@ -134,8 +171,8 @@ export function buildViewGraph(): {
   const radii = new Float32Array(n)
   const colors = new Uint8ClampedArray(4 * n)
 
-  const colorStats = filters.colorBy ? metricStats(filters.colorBy) : null
-  const sizeStats = filters.sizeBy ? metricStats(filters.sizeBy) : null
+  const colorStats = filters.colorBy ? metricExtent(filters.colorBy) : null
+  const sizeStats = filters.sizeBy ? metricExtent(filters.sizeBy) : null
 
   for (let j = 0; j < n; j++) {
     const old = keptOld[j]

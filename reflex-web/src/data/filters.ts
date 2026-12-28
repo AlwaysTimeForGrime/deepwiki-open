@@ -56,6 +56,12 @@ export function rebuildAdj() {
   adj = next
 }
 
+/** Degree within the filtered adjacency — what the canvas actually
+ *  shows, vs graph.deg which counts every edge regardless of filters. */
+export function filteredDegree(i: number): number {
+  return adj.get(i)?.length ?? 0
+}
+
 /** BFS over the filtered adjacency — returns node → depth map. */
 export function bfs(start: number, maxDepth: number): Map<number, number> {
   const dist = new Map<number, number>([[start, 0]])

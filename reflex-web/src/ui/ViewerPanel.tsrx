@@ -28,14 +28,13 @@ import {
   toggleGroup,
   toggleRelType,
   uiStore,
-  viewer,
 } from '../core/state'
 import { debugInfo } from '../core/debugInfo'
 import { clearSnapshotCache, snapshotInfo } from '../data/snapshotCache'
-import { artifactId, GROUP_COLOR, GROUP_COUNT, GROUPS, METRICS, N, RELTYPES } from '../data/graph'
-import { metricValue, nodeVisible } from '../data/filters'
+import { artifactId, GROUP_COLOR, GROUP_COUNT, GROUPS, METRICS, RELTYPES } from '../data/graph'
 import { inOutNeighbors, neighborText } from '../data/nodeInfo'
-import { metricStats, viewportNodeCount } from '../render/viewGraph'
+import { metricExtent, metricHistogram, viewportNodeCount } from '../render/viewGraph'
+import { viewerLabelStats, viewerSettled, viewerStats, type ViewerStats } from '../render/renderer'
 import {
   loadPhrases,
   loadPerspectives,
@@ -116,9 +115,9 @@ export const PRESET_NAMES = Object.keys(PRESETS)
  * UI state and would thrash store subscribers. */
 function DebugStats() {
   const snap = useStore(uiStore)
-  const [s, setS] = useState<ReturnType<NonNullable<typeof viewer>['stats']> | null>(null)
+  const [s, setS] = useState<ViewerStats | null>(null)
   useEffect(() => {
-    const tick = () => setS(viewer ? viewer.stats() : null)
+    const tick = () => setS(viewerStats())
     tick()
     const id = window.setInterval(tick, 250)
     return () => window.clearInterval(id)
@@ -132,11 +131,8 @@ function DebugStats() {
   const ci = snapshotInfo
   const fmtBytes = (b: number) =>
     b >= 1048576 ? `${(b / 1048576).toFixed(1)}MB` : `${(b / 1024).toFixed(0)}KB`
-  // viewer internals not on the public API — labels drawn + hovered id
-  const vi = viewer as unknown as {
-    labels?: unknown[]
-    hovered?: number | null
-  } | null
+  // label-layer internals via the renderer's query — not on the public API
+  const vl = viewerLabelStats()
   let lsBytes = 0
   try {
     for (let i = 0; i < localStorage.length; i++) {
@@ -198,11 +194,11 @@ function DebugStats() {
             {row('frame p95', debugInfo.fps > 0.5 ? `${s.frameMsP95.toFixed(1)}ms` : '—')}
             {row('drawn', `${s.loadedNodes}n · ${s.drawnEdges}e`)}
             {row('viewport', `${viewportNodeCount()}n`)}
-            {row('labels', `${vi?.labels?.length ?? 0}`)}
-            {row('hover', vi?.hovered != null ? `#${vi.hovered}` : '—')}
+            {row('labels', `${vl.labels}`)}
+            {row('hover', vl.hovered != null ? `#${vl.hovered}` : '—')}
             {row('zoom', s.zoom.toFixed(2))}
             {row('window', debugInfo.fps > 0.5 ? `${s.lastWindowMs.toFixed(0)}ms` : '—')}
-            {row('settled', viewer?.isSettled() ? 'yes' : 'no')}
+            {row('settled', viewerSettled() ? 'yes' : 'no')}
           </>
         ) : (
           <div className="dbg">
@@ -327,31 +323,8 @@ export function ViewerPanel(props: ViewerPanelProps) {
   // with in-range bins highlighted (Bloom-style)
   const metric = snap.filters.metric
   const range = snap.filters.range
-  let hist: { i: number; height: number; inRange: boolean }[] = []
-  let st: { min: number; max: number } | null = null
-  if (metric && range) {
-    st = metricStats(metric)
-    const BINS = 28
-    const counts = new Array<number>(BINS).fill(0)
-    for (let i = 0; i < N; i++) {
-      if (!nodeVisible(i)) continue
-      const v = metricValue(i, metric)
-      if (v === null) continue
-      const b = Math.min(BINS - 1, Math.floor(((v - st.min) / (st.max - st.min)) * BINS))
-      counts[b]++
-    }
-    const maxc = Math.max(...counts, 1)
-    const [r0, r1] = range
-    hist = counts.map((c, b) => {
-      const loV = st!.min + ((st!.max - st!.min) * b) / BINS
-      const hiV = st!.min + ((st!.max - st!.min) * (b + 1)) / BINS
-      return {
-        i: b,
-        height: Math.max(4, (c / maxc) * 100),
-        inRange: hiV >= r0 && loV <= r1,
-      }
-    })
-  }
+  const hh = metric && range ? metricHistogram(metric, range) : null
+  const hist = hh?.bins ?? []
 
   const sceneDisabled = (kind: string) => {
     if (kind === 'pin' || kind === 'hide') return selected === null
@@ -526,7 +499,7 @@ export function ViewerPanel(props: ViewerPanelProps) {
                 value={snap.filters.metric ?? ''}
                 onChange={(e) => {
                   const m = e.target.value || null
-                  const s = m ? metricStats(m) : null
+                  const s = m ? metricExtent(m) : null
                   setFilterState({ metric: m, range: s ? [s.min, s.max] : null })
                   rebuild()
                 }}
@@ -537,15 +510,15 @@ export function ViewerPanel(props: ViewerPanelProps) {
                 }
               </select>
             </label>
-            @if (metric && range && st) {
+            @if (metric && range && hh) {
               <>
                 <div style={{ color: 'var(--text-secondary)' }}>
                   {range[0].toPrecision(3)} … {range[1].toPrecision(3)}
                 </div>
                 <input
                   type="range"
-                  min={String(st.min)}
-                  max={String(st.max)}
+                  min={String(hh.min)}
+                  max={String(hh.max)}
                   step="any"
                   value={range[0]}
                   style={{ width: '100%' }}
@@ -557,8 +530,8 @@ export function ViewerPanel(props: ViewerPanelProps) {
                 />
                 <input
                   type="range"
-                  min={String(st.min)}
-                  max={String(st.max)}
+                  min={String(hh.min)}
+                  max={String(hh.max)}
                   step="any"
                   value={range[1]}
                   style={{ width: '100%' }}

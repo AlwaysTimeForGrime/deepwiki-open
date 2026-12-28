@@ -5,11 +5,8 @@
 
 import { useState } from 'react'
 
-import { byIndex, nodeKeyToIndex } from '../data/graph'
-import { nodeVisible } from '../data/filters'
-import { pushOverlay } from '../render/renderer'
-import { selectNode } from '../render/explore'
-import { viewer } from '../core/state'
+import { pushOverlay, showPointOverlay, viewerStats } from '../render/renderer'
+import { landOnNode, visibleIndexForKey } from '../render/explore'
 import { svcState, type QueryServiceClient } from '../data/service'
 import { parseQuery, searchNodes, searchSuggestions } from '../data/searchCore'
 import { loadPhrases } from '../data/library'
@@ -41,11 +38,11 @@ export function SearchBar(props: SearchBarProps) {
     // Greedy screen-space label placement: hits in the same file disk stack at
     // identical positions, so require ~140px of separation at the current zoom
     // before granting a pill. Layout distance = px / pxPerUnit.
-    const pxPerUnit = Math.pow(2, viewer?.stats().zoom ?? 0)
+    const pxPerUnit = Math.pow(2, viewerStats()?.zoom ?? 0)
     const minDist = 140 / pxPerUnit
     const labeled: { x: number; y: number }[] = []
-    viewer?.setOverlay({
-      points: hits.map((n) => {
+    showPointOverlay(
+      hits.map((n) => {
         let label: string | undefined
         const clear = labeled.every((p) => (p.x - n.x) ** 2 + (p.y - n.y) ** 2 >= minDist * minDist)
         if (clear && labeled.length < 24) {
@@ -60,7 +57,7 @@ export function SearchBar(props: SearchBarProps) {
           label,
         }
       }),
-    })
+    )
   }
 
   function pick(s: string) {
@@ -93,8 +90,8 @@ export function SearchBar(props: SearchBarProps) {
           const j = await props.svc.get(searchResponseSchema, '/search', params)
           if (svcState === 'ok') {
             for (const result of j.results) {
-              const index = nodeKeyToIndex.get(result.nodeKey)
-              if (index !== undefined && nodeVisible(index)) {
+              const index = visibleIndexForKey(result.nodeKey)
+              if (index !== null) {
                 svcHit = index
                 break
               }
@@ -108,13 +105,12 @@ export function SearchBar(props: SearchBarProps) {
     }
 
     if (query.trim() !== q) return
-    const hit = svcHit !== null ? byIndex.get(svcHit) : searchNodes(q)[0]
-    if (hit && viewer) {
-      const id = Number(hit.key)
-      const n = byIndex.get(id)!
-      viewer.setView({ x: n.x, y: n.y, zoom: Math.max(viewer.stats().zoom, 8) })
-      selectNode(id)
+    let id = svcHit
+    if (id === null) {
+      const first = searchNodes(q)[0]
+      id = first ? Number(first.key) : null
     }
+    if (id !== null) landOnNode(id)
   }
 
   return (

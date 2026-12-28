@@ -244,6 +244,23 @@ export function selectPlain(id: number) {
   pushOverlay()
 }
 
+/** First filter-visible index for a service nodeKey, or null — the
+ *  lookup UI callers need before landing on a service result. */
+export function visibleIndexForKey(nodeKey: string): number | null {
+  const id = nodeKeyToIndex.get(nodeKey)
+  return id !== undefined && nodeVisible(id) ? id : null
+}
+
+/** Search-result landing: pan at search zoom (floor 8, tighter than
+ *  focusNode's 6) and select with the canvas's two-click path chaining. */
+export function landOnNode(id: number): boolean {
+  const n = byIndex.get(id)
+  if (!n || !viewer) return false
+  viewer.setView({ x: n.x, y: n.y, zoom: Math.max(viewer.stats().zoom, 8) })
+  selectNode(id)
+  return true
+}
+
 /** Pan the camera onto a node and make it the selection. */
 export function focusNode(id: number) {
   const n = byIndex.get(id)

@@ -12,7 +12,6 @@ import {
   N,
   nodeKeyToIndex,
 } from './data/graph'
-import { nodeVisible } from './data/filters'
 import { createQueryService, describeErr, ServiceQueryError, svcState } from './data/service'
 import {
   clearAllTransient,
@@ -24,7 +23,6 @@ import {
   pathBetween,
   resetTransient,
   sceneAction,
-  selectNode,
   spotlightIds,
   toggleCohortMany,
 } from './render/explore'
@@ -88,9 +86,6 @@ const { apiRef: drawerApiRef } = mountCypherDrawer(
     scene,
     nodeKeyToIndex,
     byIndex,
-    getViewer: () => viewer,
-    isNodeVisible: nodeVisible,
-    selectNode,
     svcPost: svc.post,
     getSvcState: () => svcState,
     svcFail: svc.fail,
