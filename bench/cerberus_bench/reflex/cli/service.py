@@ -142,3 +142,10 @@ def main(argv: list[str] | None = None, *, graph_store: GraphStore | None = None
 
 
 __all__ = ["main"]
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+
+
+__all__ = ["main"]
