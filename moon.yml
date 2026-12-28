@@ -24,6 +24,9 @@ tasks:
       - reflex-web/BLOOM_SPEC.md
       - reflex-web/package.json
       - reflex-web/moon.yml
+      - cerberus-ide/AGENTS.md
+      - cerberus-ide/package.json
+      - cerberus-ide/moon.yml
       - .gitignore
       - prek.toml
       - .github/workflows/docs-hygiene.yml
@@ -204,8 +207,11 @@ tasks:
     deps:
       - bench:tests
       - guardian:tests
+      - cerberus-ide:tests
+      - reflex-web:tests
     options:
       cache: false
+      runDepsInParallel: false
       runFromWorkspaceRoot: true
       runInCI: true
   local-checks:
