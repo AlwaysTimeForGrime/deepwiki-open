@@ -39,7 +39,8 @@ import type { CypherDrawerApi } from './data/cypher'
 import { applyLink, decodeLink, scheduleWrite } from './data/deepLink'
 import type { ViewerPanelApi } from './ui/ViewerPanel.tsrx'
 import { debugInfo } from './core/debugInfo'
-import { redo, scene, subscribe, undo, viewer } from './core/state'
+import { scene, subscribe, viewer } from './core/state'
+import { installUndoKeys } from './core/undoKeys'
 import { lsReady } from './core/ls'
 
 const t0 = performance.now()
@@ -209,17 +210,8 @@ window.addEventListener('pagehide', () => {
   if (v) savePrefs({ camera: v })
 })
 
-// store-level undo/redo (filters, display, selection, cohort) — skip
-// form fields where Ctrl+Z means text undo, and the palette input
-window.addEventListener('keydown', (e) => {
-  if (!(e.ctrlKey || e.metaKey)) return
-  const k = e.key.toLowerCase()
-  if (k !== 'z' && k !== 'y') return
-  const el = e.target
-  if (el instanceof Element && el.closest('input, textarea, [contenteditable="true"]')) return
-  const done = k === 'y' || e.shiftKey ? redo() : undo()
-  if (done) e.preventDefault()
-})
+// store-level undo/redo (filters, display, selection, cohort)
+installUndoKeys()
 
 // fps over a trailing wall-clock window: deck.gl renders on demand, so
 // idle time must not dilute the rate — 0 frames in the window reads as
