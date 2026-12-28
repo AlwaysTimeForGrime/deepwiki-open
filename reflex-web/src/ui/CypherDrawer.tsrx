@@ -8,6 +8,17 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useStore } from 'zustand'
 import { useVirtualizer } from '@tanstack/react-virtual'
+import {
+  createSortedRowModel,
+  rowSortingFeature,
+  sortFns,
+  tableFeatures,
+  useTable,
+} from '@tanstack/react-table'
+import type { ColumnDef, Row, SortingState, SortFn } from '@tanstack/react-table'
+import { useQueryState } from 'nuqs'
+import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react'
+import { format } from 'date-fns'
 import { createPortal } from 'react-dom'
 
 import type { GpuGraph } from '@lodge-labs/gpu-graph'
@@ -94,6 +105,39 @@ export interface CypherDrawerProps {
 
 const PARAM_RE = /\$([A-Za-z_]\w*)/g
 
+/* table sorting runs through @tanstack/react-table (v9 features API);
+ * the sorting slice itself is URL state via nuqs (?s=col:dir) so a
+ * sorted view survives reload/share. Column ids are positional indexes
+ * into tableMeta.cols. */
+const sortFeatures = tableFeatures({
+  rowSortingFeature,
+  sortedRowModel: createSortedRowModel(),
+  sortFns,
+})
+type SortFeatures = typeof sortFeatures
+
+const sortCompare: SortFn<SortFeatures, RowMeta> = (
+  a: Row<SortFeatures, RowMeta>,
+  b: Row<SortFeatures, RowMeta>,
+  colId: string,
+) => {
+  const va = a.getValue<unknown>(colId)
+  const vb = b.getValue<unknown>(colId)
+  return typeof va === 'number' && typeof vb === 'number'
+    ? va - vb
+    : String(va).localeCompare(String(vb))
+}
+
+function parseSortParam(s: string | null): SortingState {
+  const m = s?.match(/^(\d+):(-?1)$/)
+  return m ? [{ id: m[1], desc: m[2] === '-1' }] : []
+}
+
+function serializeSort(s: SortingState): string | null {
+  const f = s[0]
+  return f ? `${Number(f.id)}:${f.desc ? -1 : 1}` : null
+}
+
 export function CypherDrawer(props: CypherDrawerProps) {
   const snap = useStore(uiStore)
   const { deps } = props
@@ -117,7 +161,8 @@ export function CypherDrawer(props: CypherDrawerProps) {
     const v = loadPrefs().resultView
     return v === 'table' || v === 'json' ? v : 'graph'
   })
-  const [sort, setSort] = useState<{ col: number; dir: 1 | -1 } | null>(null)
+  const [sortParam, setSortParam] = useQueryState('s')
+  const sorting = useMemo(() => parseSortParam(sortParam), [sortParam])
   const [wsFilter, setWsFilter] = useState('')
   const [rowSel, setRowSel] = useState(-1)
   const [copied, setCopied] = useState(false)
@@ -263,8 +308,11 @@ export function CypherDrawer(props: CypherDrawerProps) {
 
   const rowMeta = tableMeta.rows
 
-  // new result set → drop the column sort
-  useEffect(() => setSort(null), [results])
+  // new result set → drop the column sort (positional column ids are
+  // meaningless across different queries)
+  useEffect(() => {
+    void setSortParam(null)
+  }, [results])
 
   // JSON view shows the payload with stringified-JSON cell values parsed
   const displayResults = useMemo(() => (results ? deepParseJson(results) : null), [results])
@@ -339,32 +387,46 @@ export function CypherDrawer(props: CypherDrawerProps) {
     return rowMeta.filter((r) => r.search.includes(needle))
   }, [rowMeta, wsFilter])
 
-  const sortedMeta = useMemo(() => {
-    if (!sort || !results) return filteredMeta
-    const desc = tableMeta.cols[sort.col]
-    const rawVal = (cell: unknown): string | number => {
-      if (typeof cell === 'number') return cell
-      if (typeof cell === 'string') {
-        const t = cell.trim()
-        const n = Number(t)
-        return t !== '' && !Number.isNaN(n) ? n : cell
-      }
-      return cellInfo(cell, deps.nodeKeyToIndex, deps.byIndex).text
-    }
-    return [...filteredMeta].sort((a, b) => {
-      const ca = a.cells[sort.col]
-      const cb = b.cells[sort.col]
-      const va =
-        desc?.kind === 'raw' ? rawVal(results.rows[a.i]?.[desc.src]) : (ca?.num ?? ca?.text ?? '')
-      const vb =
-        desc?.kind === 'raw' ? rawVal(results.rows[b.i]?.[desc.src]) : (cb?.num ?? cb?.text ?? '')
-      const c =
-        typeof va === 'number' && typeof vb === 'number'
-          ? va - vb
-          : String(va).localeCompare(String(vb))
-      return c * sort.dir
-    })
-  }, [filteredMeta, sort, results, deps, tableMeta])
+  // sorting runs through the table's sorted row model; the comparator
+  // sees accessor values (raw cells coerced numeric, derived cells num
+  // first) — identical semantics to the old hand-rolled sort
+  const tableColumns = useMemo<ColumnDef<SortFeatures, RowMeta>[]>(
+    () =>
+      tableMeta.cols.map((c, ci) => ({
+        id: String(ci),
+        sortFn: sortCompare,
+        accessorFn: (row: RowMeta): string | number => {
+          if (c.kind === 'raw') {
+            const cell = results?.rows[row.i]?.[c.src]
+            if (typeof cell === 'number') return cell
+            if (typeof cell === 'string') {
+              const t = cell.trim()
+              const n = Number(t)
+              return t !== '' && !Number.isNaN(n) ? n : cell
+            }
+            return cellInfo(cell, deps.nodeKeyToIndex, deps.byIndex).text
+          }
+          const cell = row.cells[ci]
+          return cell?.num ?? cell?.text ?? ''
+        },
+      })),
+    [tableMeta, results, deps],
+  )
+  const table = useTable({
+    features: sortFeatures,
+    columns: tableColumns,
+    data: filteredMeta,
+    state: { sorting },
+    onSortingChange: (updater) => {
+      const next = typeof updater === 'function' ? updater(sorting) : updater
+      void setSortParam(serializeSort(next))
+    },
+    getRowId: (row) => String(row.i),
+  })
+  const sortedMeta = useMemo(
+    () => table.getRowModel().rows.map((r) => r.original),
+    [table, filteredMeta, sorting],
+  )
 
   // new result set / sort / filter → anchor the keyboard cursor on
   // row 0 so j/k/Enter/o always have a visible target
@@ -411,8 +473,13 @@ export function CypherDrawer(props: CypherDrawerProps) {
     document.querySelector('#ws-json .jkh')?.scrollIntoView({ block: 'center' })
   }, [view, jsonHits, results])
 
+  // 3-state column sort: none → asc → desc → none (single column)
   function toggleSort(col: number) {
-    setSort((s) => (s?.col !== col ? { col, dir: 1 } : s.dir === 1 ? { col, dir: -1 } : null))
+    const id = String(col)
+    const cur = sorting[0]
+    const next: SortingState =
+      !cur || cur.id !== id ? [{ id, desc: false }] : cur.desc ? [] : [{ id, desc: true }]
+    void setSortParam(serializeSort(next))
   }
 
   async function copyJson() {
@@ -856,7 +923,7 @@ export function CypherDrawer(props: CypherDrawerProps) {
             <option value="">History…</option>
             {history.map((h, i) => (
               <option key={h.ts} value={String(i)}>
-                {new Date(h.ts).toLocaleTimeString() + ' ' + h.query.slice(0, 42)}
+                {format(h.ts, 'HH:mm:ss') + ' ' + h.query.slice(0, 42)}
               </option>
             ))}
           </select>
@@ -1035,14 +1102,14 @@ export function CypherDrawer(props: CypherDrawerProps) {
                           }
                         >
                           {c.label}
-                          {sort?.col === ci ? (
-                            sort.dir === 1 ? (
-                              ' ↑'
+                          {sorting[0]?.id === String(ci) ? (
+                            sorting[0].desc ? (
+                              <ArrowDown size={11} aria-label="sorted descending" />
                             ) : (
-                              ' ↓'
+                              <ArrowUp size={11} aria-label="sorted ascending" />
                             )
                           ) : (
-                            <span className="th-hint"> ⇅</span>
+                            <ArrowUpDown size={11} className="th-hint" aria-hidden="true" />
                           )}
                         </th>
                       ))}

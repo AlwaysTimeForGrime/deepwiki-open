@@ -1,7 +1,7 @@
 /* Saved library — phrases (parameterized cypher templates) and
- * perspectives (named filter/style snapshots), persisted to
- * localStorage. Shared by ViewerPanel, the Ctrl+K palette, and the
- * search chips so all three see the same data. */
+ * perspectives (named filter/style snapshots), persisted through the
+ * ls facade (Dexie kv). Shared by ViewerPanel, the Ctrl+K palette, and
+ * the search chips so all three see the same data. */
 
 import { lsGetMigratedSchema, lsSet } from '../core/ls'
 import { perspectiveListSchema, phraseListSchema, type Perspective, type Phrase } from './schemas'

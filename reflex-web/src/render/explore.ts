@@ -5,6 +5,8 @@
  * Panel sync callbacks are injected lazily (panel.ts imports this
  * module for sceneAction/expandNeighbors — no import cycle). */
 
+import { toast } from 'sonner'
+
 import type { GpuGraphNodeEvent, OverlayPath, OverlayPoint } from '@lodge-labs/gpu-graph'
 
 import { resolveServicePath } from '../data/query-identity'
@@ -318,7 +320,7 @@ export async function expandNeighbors(depth = 1) {
       scene.mode = mode
       pushOverlay()
       viewer?.setSpotlight(spotlightIds())
-      setDrawerNote(`expanded ${allNodes.size} nodes · ${allEdges.length} edges`)
+      toast.success(`expanded ${allNodes.size} nodes · ${allEdges.length} edges`)
     } catch (e) {
       if (gen === expansionGen) {
         if (!(e instanceof ServiceQueryError && e.status < 500 && e.status !== 409))
@@ -384,7 +386,7 @@ export async function expandNeighbors(depth = 1) {
     setExpansion({ points, paths })
     pushOverlay()
     const shown = Math.max(0, nodes.size - 1) // minus the center node
-    setDrawerNote(
+    toast.success(
       `expanded ${shown} neighbor${shown === 1 ? '' : 's'}` +
         (filterHidden ? ` · ${filterHidden} hidden by filters` : ''),
     )
@@ -535,7 +537,7 @@ export function sceneAction(kind: string) {
     scene.apply(ids)
     pushOverlay()
     viewer?.setSpotlight(spotlightIds())
-    setDrawerNote(`isolated ${ids.length} node${ids.length === 1 ? '' : 's'}`)
+    toast.success(`isolated ${ids.length} node${ids.length === 1 ? '' : 's'}`)
     return
   } else {
     return

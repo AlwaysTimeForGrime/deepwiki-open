@@ -1,11 +1,14 @@
 /* Zero-dependency exports — query results (JSON/CSV) and a PNG snapshot
  * of the live WebGL canvas. Native Blob/URL APIs only. */
 
-import { setDrawerNote, viewer } from '../core/state'
+import { format } from 'date-fns'
+import { toast } from 'sonner'
+
+import { viewer } from '../core/state'
 import { deepParseJson, type CypherResponse } from './cypher'
 
 function stamp(): string {
-  return new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)
+  return format(new Date(), "yyyy-MM-dd'T'HH-mm-ss")
 }
 
 export function downloadBlob(name: string, blob: Blob) {
@@ -42,12 +45,12 @@ export function exportResultsJson(r: CypherResponse) {
       type: 'application/json',
     }),
   )
-  setDrawerNote(`exported ${r.rows.length} rows as JSON`)
+  toast.success(`exported ${r.rows.length} rows as JSON`)
 }
 
 export function exportResultsCsv(r: CypherResponse) {
   downloadBlob(`reflex-query-${stamp()}.csv`, new Blob([resultsToCsv(r)], { type: 'text/csv' }))
-  setDrawerNote(`exported ${r.rows.length} rows as CSV`)
+  toast.success(`exported ${r.rows.length} rows as CSV`)
 }
 
 /** Capture the deck.gl canvas. redraw() schedules a fresh frame; two
@@ -55,7 +58,7 @@ export function exportResultsCsv(r: CypherResponse) {
 export async function snapshotPng(): Promise<void> {
   const canvas = document.querySelector<HTMLCanvasElement>('#graph canvas')
   if (!canvas || !viewer) {
-    setDrawerNote('snapshot: canvas not ready')
+    toast.error('snapshot: canvas not ready')
     return
   }
   viewer.redraw()
@@ -64,8 +67,8 @@ export async function snapshotPng(): Promise<void> {
     const blob = await new Promise<Blob | null>((res) => canvas.toBlob(res, 'image/png'))
     if (!blob) throw new Error('toBlob returned null')
     downloadBlob(`reflex-snapshot-${stamp()}.png`, blob)
-    setDrawerNote('snapshot exported as PNG')
+    toast.success('snapshot exported as PNG')
   } catch {
-    setDrawerNote('snapshot failed — canvas read blocked')
+    toast.error('snapshot failed — canvas read blocked')
   }
 }

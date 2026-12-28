@@ -3,8 +3,11 @@
  * every control reads the snapshot and calls a store action, then
  * props.rebuild() where the change affects graph membership. */
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useStore } from 'zustand'
+import { debounce } from 'es-toolkit'
+import { format } from 'date-fns'
+import { Bug, Filter, Layers, Palette } from 'lucide-react'
 
 import {
   cohort,
@@ -181,7 +184,7 @@ function DebugStats() {
         <div className="sect-title">Cache</div>
         {row('snapshot', `${stateLabel}${ci.source ? ` (${ci.source})` : ''}`)}
         {row('size', ci.bytes ? fmtBytes(ci.bytes) : '—')}
-        {row('saved', ci.savedAt ? new Date(ci.savedAt).toLocaleTimeString() : '—')}
+        {row('saved', ci.savedAt ? format(ci.savedAt, 'HH:mm:ss') : '—')}
         <button type="button" className="dbg-clear" onClick={() => void clearSnapshotCache()}>
           Clear cache
         </button>
@@ -238,20 +241,10 @@ export function ViewerPanel(props: ViewerPanelProps) {
   const { rebuild } = props
 
   // Slider drags fire onChange per pixel; rebuild once the drag settles.
-  const rebuildTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  useEffect(
-    () => () => {
-      if (rebuildTimer.current) clearTimeout(rebuildTimer.current)
-    },
-    [],
-  )
-  function queueRebuild() {
-    if (rebuildTimer.current) clearTimeout(rebuildTimer.current)
-    rebuildTimer.current = setTimeout(() => {
-      rebuildTimer.current = null
-      rebuild()
-    }, 60)
-  }
+  const rebuildRef = useRef(rebuild)
+  rebuildRef.current = rebuild
+  const queueRebuild = useMemo(() => debounce(() => rebuildRef.current(), 60), [])
+  useEffect(() => () => queueRebuild.cancel(), [queueRebuild])
 
   function loadPhrase(p: Phrase) {
     props.drawerApi.applyEntry({
@@ -446,20 +439,21 @@ export function ViewerPanel(props: ViewerPanelProps) {
       </button>
 
       <div className="tabbar">
-        {(['filter', 'style', 'scenes', 'debug'] as const).map((t) => (
+        {(
+          [
+            ['filter', 'Filter', Filter],
+            ['style', 'Style', Palette],
+            ['scenes', 'Scenes', Layers],
+            ['debug', 'Debug', Bug],
+          ] as const
+        ).map(([t, label, Icon]) => (
           <button
             key={t}
             type="button"
             className={`tab${tab === t ? ' active' : ''}`}
             onClick={() => setTab(t)}
           >
-            {t === 'filter'
-              ? 'Filter'
-              : t === 'style'
-                ? 'Style'
-                : t === 'scenes'
-                  ? 'Scenes'
-                  : 'Debug'}
+            <Icon size={11} aria-hidden="true" /> {label}
           </button>
         ))}
       </div>

@@ -7,6 +7,8 @@
  * since it isn't store state. Reads happen once at boot via applyLink().
  * The hash never reaches the server, so multi-KB payloads are fine. */
 
+import { debounce } from 'es-toolkit'
+
 import type { ResultView } from './cypher'
 import { GROUPS, RELTYPES, artifactId } from './graph'
 import { getSnapshot, scene, setDisplay, setFilterState } from '../core/state'
@@ -43,10 +45,9 @@ export function setLinkQueryView(query: string, view: ResultView) {
   lastView = view
 }
 
-let writeTimer = 0
+const writeDebounced = debounce(writeNow, 400)
 export function scheduleWrite() {
-  window.clearTimeout(writeTimer)
-  writeTimer = window.setTimeout(writeNow, 400)
+  writeDebounced()
 }
 
 export function writeNow() {

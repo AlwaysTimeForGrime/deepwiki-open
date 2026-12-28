@@ -31,7 +31,13 @@ import {
 import { applyView, initRenderer, pushOverlay, rebuild, sceneEdgesFrom } from './render/renderer'
 import { initMinimap } from './render/minimap'
 import { mountCypherDrawer } from './ui/cypherDrawerMount'
-import { mountCmdPalette, mountHelpModal, mountNodeInfo, mountSearchBar } from './ui/islandMounts'
+import {
+  mountCmdPalette,
+  mountHelpModal,
+  mountNodeInfo,
+  mountSearchBar,
+  mountToaster,
+} from './ui/islandMounts'
 import { initContextMenu } from './render/contextMenu'
 import { loadPrefs, savePrefs } from './core/prefs'
 import { mountPanel } from './ui/panelMount'
@@ -41,6 +47,7 @@ import type { ViewerPanelApi } from './ui/ViewerPanel.tsrx'
 import { debugInfo } from './core/debugInfo'
 import { scene, subscribe, viewer } from './core/state'
 import { installUndoKeys } from './core/undoKeys'
+import { installRailResize } from './ui/railResize'
 import { lsReady } from './core/ls'
 
 const t0 = performance.now()
@@ -167,6 +174,7 @@ mountCmdPalette(document.getElementById('palette-mount') as HTMLElement, {
 })
 
 mountHelpModal(document.getElementById('help-mount') as HTMLElement)
+mountToaster(document.getElementById('toast-mount') as HTMLElement)
 
 // deep link: #v1={...} restores filters/display/scene + seeds the drawer
 const link = decodeLink(location.hash)
@@ -212,6 +220,9 @@ window.addEventListener('pagehide', () => {
 
 // store-level undo/redo (filters, display, selection, cohort)
 installUndoKeys()
+
+// left-rail width drag handle (--rail-w drives panel/drawer/workspace offsets)
+installRailResize()
 
 // fps over a trailing wall-clock window: deck.gl renders on demand, so
 // idle time must not dilute the rate — 0 frames in the window reads as

@@ -3,11 +3,13 @@
  * invert the orthographic view transform ourselves and take the nearest
  * visible node within a screen-space radius. */
 
+import { toast } from 'sonner'
+
 import { viewer } from '../core/state'
 import { byIndex } from '../data/graph'
 import { nodeVisible } from '../data/filters'
 import { expandNeighbors, findLocalPathTo, focusNode, sceneAction, selectPlain } from './explore'
-import { setDrawerNote, selected } from '../core/state'
+import { selected } from '../core/state'
 
 const container = document.getElementById('graph') as HTMLDivElement
 
@@ -91,7 +93,7 @@ function copy(text: string, what: string) {
   void navigator.clipboard
     .writeText(text)
     .catch(() => {})
-    .finally(() => setDrawerNote(`copied ${what}`))
+    .finally(() => toast.success(`copied ${what}`))
 }
 
 function cypherFor(id: number): string {
