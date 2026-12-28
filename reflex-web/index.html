@@ -50,6 +50,9 @@
         right: 8px;
         bottom: 8px;
         z-index: 2;
+        /* chrome overlay — only the cards/handle inside re-enable
+           pointer events; empty areas must reach the canvas */
+        pointer-events: none;
       }
       #graph {
         position: fixed;
@@ -606,6 +609,7 @@
         width: 8px;
         cursor: col-resize;
         border-radius: 4px;
+        pointer-events: auto;
       }
       .rail-handle:hover,
       .rail-handle[data-resize-handle-active] {
@@ -614,6 +618,10 @@
       .layout-group {
         height: 100%;
         width: 100%;
+        pointer-events: none;
+      }
+      #panel {
+        pointer-events: auto;
       }
       .main-panel {
         min-width: 0;
