@@ -35,8 +35,6 @@
         --gold: #e8c56a;
         --prop: #b8a7e0;
         --scrollbar-thumb-hover: rgba(255, 255, 255, 0.2);
-        /* left rail width — drag-resized via #rail-handle, persisted in prefs */
-        --rail-w: 264px;
       }
       html,
       body {
@@ -45,13 +43,22 @@
         background: var(--bg-canvas);
         overflow: hidden;
       }
+      #layout-mount {
+        position: fixed;
+        left: 8px;
+        top: 8px;
+        right: 8px;
+        bottom: 8px;
+        z-index: 2;
+      }
       #graph {
         position: fixed;
         inset: 0;
       }
       #tip {
         position: fixed;
-        left: calc(var(--rail-w) + 32px);
+        /* left is set in JS from the rail panel's live rect (explore.ts) */
+        left: 296px;
         bottom: 48px;
         display: none;
         pointer-events: none;
@@ -66,12 +73,13 @@
         white-space: pre-wrap;
       }
       #info {
-        /* top+bottom (not max-height) so the panel can never slide
-           under the cypher drawer — it scrolls internally instead */
-        position: fixed;
-        right: 8px;
-        top: 40px;
-        bottom: 56px;
+        /* absolutely positioned inside .main-ctx (the resizable main
+           panel) — top+bottom (not max-height) so the panel can never
+           slide under the cypher drawer — it scrolls internally instead */
+        position: absolute;
+        right: 0;
+        top: 32px;
+        bottom: 48px;
         display: none;
         z-index: 2;
         background: var(--bg-glass);
@@ -84,7 +92,7 @@
         border-radius: 8px;
         /* fixed width (not shrink-to-fit) so the action grid gets a
            stable 4-column track instead of sizing to content */
-        width: min(380px, calc(100vw - 24px));
+        width: min(380px, 100%);
         overflow-y: auto;
         backdrop-filter: blur(8px);
         /* inspector scrolls often — keep its thumb discoverable even
@@ -94,7 +102,7 @@
       }
       /* drawer open → reserve its full 46vh; closed → just its header */
       body:has(#cypher .cy-wrap.open) #info {
-        bottom: calc(46vh + 16px);
+        bottom: calc(46vh + 8px);
       }
       #info::-webkit-scrollbar {
         width: 8px;
@@ -538,15 +546,12 @@
       .hist i.in {
         background: var(--accent);
       }
+      /* #panel IS the rail Panel's div (id lands on it via <Panel id>) —
+         react-resizable-panels owns its geometry; these are card styles */
       #panel {
-        position: fixed;
-        left: 8px;
-        top: 8px;
-        bottom: 8px;
-        width: var(--rail-w);
-        z-index: 2;
         display: flex;
         flex-direction: column;
+        height: 100%;
         background: var(--bg-glass);
         color: var(--text-primary);
         border: var(--border-subtle);
@@ -594,25 +599,36 @@
         border-color: var(--line);
         box-shadow: inset 0 -2px 0 var(--accent);
       }
-      #rail-handle {
-        position: fixed;
-        left: calc(var(--rail-w) + 5px);
-        top: 8px;
-        bottom: 8px;
+      /* PanelResizeHandle between the rail and main panels — invisible
+         until hover; keyboard-resizable when focused (tab + arrows) */
+      .rail-handle {
+        flex: none;
         width: 8px;
-        z-index: 4;
         cursor: col-resize;
         border-radius: 4px;
       }
-      #rail-handle:hover {
+      .rail-handle:hover,
+      .rail-handle[data-resize-handle-active] {
         background: var(--bg-control-hover);
       }
-      body.rail-resizing {
-        cursor: col-resize;
-        user-select: none;
+      .layout-group {
+        height: 100%;
+        width: 100%;
       }
-      body.rail-resizing #rail-handle {
-        background: var(--bg-control-hover);
+      .main-panel {
+        min-width: 0;
+        /* the panel box is empty chrome — only the cards inside
+           .main-ctx capture pointer events, gaps reach the canvas */
+        pointer-events: none;
+      }
+      .main-ctx {
+        position: relative;
+        width: 100%;
+        height: 100%;
+        pointer-events: none;
+      }
+      .main-ctx > * {
+        pointer-events: auto;
       }
       #panel .tabbody {
         flex: 1;
@@ -982,10 +998,11 @@
         margin-bottom: 2px;
       }
       #cypher {
-        position: fixed;
-        left: calc(var(--rail-w) + 16px);
-        right: 196px;
-        bottom: 8px;
+        position: absolute;
+        left: 8px;
+        /* right reserves the inspector rail (~380px card + gaps) */
+        right: 188px;
+        bottom: 0;
         z-index: 3;
         display: flex;
         flex-direction: column;
@@ -1006,7 +1023,7 @@
          console, so it stays slim but spans the workspace width */
       #cypher:has(.cy-wrap.view-table),
       #cypher:has(.cy-wrap.view-json) {
-        right: 12px;
+        right: 4px;
       }
       #cypher .cy-head {
         padding: 7px 12px;
@@ -1134,11 +1151,11 @@
       }
       /* ---- workspace: full-viewport Table/JSON views ---- */
       #workspace {
-        position: fixed;
-        left: calc(var(--rail-w) + 16px);
+        position: absolute;
+        left: 8px;
         right: 8px;
-        top: 8px;
-        bottom: 48px;
+        top: 0;
+        bottom: 40px;
         z-index: 1;
         display: none;
         flex-direction: column;
@@ -1156,14 +1173,14 @@
       /* inspector visible → dock the workspace's right edge left of it
          so Table/JSON columns are never covered */
       body:has(#info.on) #workspace {
-        right: 412px;
+        right: 404px;
       }
       body.ws-data #workspace {
         display: flex;
       }
       /* clear the floating search/command pill (top ~10–46px) */
       body.ws-data #workspace {
-        top: 54px;
+        top: 46px;
       }
       /* data views own the workspace — hide the WebGL canvas, its hover
          tooltip, and the graph-only minimap */
@@ -1729,8 +1746,14 @@
       #cy-results::-webkit-scrollbar-corner {
         background: transparent;
       }
-      #ctxmenu {
+      /* radix ContextMenu — Content portals to body with .ctxmenu */
+      .ctx-anchor {
         position: fixed;
+        width: 1px;
+        height: 1px;
+        pointer-events: none;
+      }
+      .ctxmenu {
         z-index: 8;
         min-width: 170px;
         background: var(--bg-glass-opaque);
@@ -1740,12 +1763,11 @@
         backdrop-filter: blur(8px);
         box-shadow: 0 8px 24px #000a;
       }
-      #ctxmenu .ctx-item {
-        display: block;
-        width: 100%;
-        text-align: left;
-        background: none;
-        border: none;
+      .ctx-item {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 14px;
         border-radius: 5px;
         color: var(--text-primary);
         font:
@@ -1753,9 +1775,23 @@
           sans-serif;
         padding: 6px 10px;
         cursor: pointer;
+        outline: none;
+        user-select: none;
       }
-      #ctxmenu .ctx-item:hover {
+      .ctx-item[data-highlighted] {
         background: var(--bg-control-hover);
+      }
+      .ctx-item[data-disabled] {
+        color: var(--text-muted);
+        cursor: default;
+      }
+      .ctx-item[data-disabled][data-highlighted] {
+        background: none;
+      }
+      .ctx-hint {
+        color: var(--text-muted);
+        font-size: 10px;
+        white-space: nowrap;
       }
       #help-overlay {
         position: fixed;
@@ -1819,13 +1855,13 @@
   </head>
   <body>
     <div id="graph"></div>
-    <div id="panel"></div>
-    <div id="rail-handle" title="drag to resize · double-click to reset"></div>
+    <!-- PanelGroup island owns #panel/#cypher/#workspace/#info-mount -->
+    <div id="layout-mount"></div>
     <div id="tip"></div>
-    <div id="info-mount"></div>
     <div id="search-mount"></div>
     <div id="palette-mount"></div>
     <div id="help-mount"></div>
+    <div id="ctxmenu-mount"></div>
     <div id="toast-mount"></div>
     <canvas
       id="minimap"
@@ -1833,8 +1869,6 @@
       height="120"
       title="minimap — click to center, drag to pan"
     ></canvas>
-    <div id="workspace"></div>
-    <div id="cypher"><div class="cy-shell"></div></div>
     <script type="module" src="/src/viewer.ts"></script>
   </body>
 </html>

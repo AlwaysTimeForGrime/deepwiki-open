@@ -121,6 +121,9 @@ export function showTip(node: GpuGraphNodeEvent | null) {
   // never slide behind the bottom bar; closed drawer ≈ old 48px offset
   const cyTop = cyEl?.getBoundingClientRect().top ?? 0
   tip.style.bottom = cyTop > 0 ? `${Math.max(48, window.innerHeight - cyTop + 8)}px` : ''
+  // track the rail panel's live right edge (resizable via PanelGroup)
+  const rail = document.getElementById('panel')
+  if (rail) tip.style.left = `${rail.getBoundingClientRect().right + 24}px`
   // inspector open → it already shows full metrics; keep the hover card
   // to identity (head) + location only
   tip.textContent = infoEl?.classList.contains('on') ? nodeTip(node.id) : nodeInfo(node.id)

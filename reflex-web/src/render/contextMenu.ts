@@ -1,16 +1,18 @@
 /* Canvas right-click context menu — node picking is geometric: the
  * gpu-graph Deck doesn't expose pickObject outside click handling, so we
  * invert the orthographic view transform ourselves and take the nearest
- * visible node within a screen-space radius. */
+ * visible node within a screen-space radius. The menu chrome itself is
+ * a radix-ui ContextMenu island (ui/ContextMenuIsland.tsx) driven by
+ * ctxMenuStore — this module owns hit-testing and the item actions. */
 
 import { toast } from 'sonner'
-import { tinykeys } from 'tinykeys'
 
 import { viewer } from '../core/state'
 import { byIndex } from '../data/graph'
 import { nodeVisible } from '../data/filters'
 import { expandNeighbors, findLocalPathTo, focusNode, sceneAction, selectPlain } from './explore'
 import { selected } from '../core/state'
+import { openCtxMenu } from '../ui/ctxMenuStore'
 
 const container = document.getElementById('graph') as HTMLDivElement
 
@@ -52,42 +54,11 @@ function nodeAtClient(clientX: number, clientY: number): number | null {
   return bestD <= thresh2 ? best : null
 }
 
-interface MenuItem {
+export interface MenuItem {
   label: string
   hint?: string
+  disabled?: boolean
   run: () => void
-}
-
-let menuEl: HTMLDivElement | null = null
-
-function close() {
-  menuEl?.remove()
-  menuEl = null
-}
-
-function openMenu(x: number, y: number, items: MenuItem[]) {
-  close()
-  const el = document.createElement('div')
-  el.id = 'ctxmenu'
-  for (const it of items) {
-    const b = document.createElement('button')
-    b.type = 'button'
-    b.className = 'ctx-item'
-    b.textContent = it.label
-    if (it.hint) b.title = it.hint
-    b.addEventListener('mousedown', (e) => e.preventDefault()) // keep selection
-    b.addEventListener('click', () => {
-      close()
-      it.run()
-    })
-    el.appendChild(b)
-  }
-  document.body.appendChild(el)
-  // clamp inside the viewport
-  const r = el.getBoundingClientRect()
-  el.style.left = `${Math.min(x, innerWidth - r.width - 8)}px`
-  el.style.top = `${Math.min(y, innerHeight - r.height - 8)}px`
-  menuEl = el
 }
 
 function copy(text: string, what: string) {
@@ -120,7 +91,7 @@ function cypherFor(id: number): string {
   }
 }
 
-function itemsFor(id: number): MenuItem[] {
+export function itemsFor(id: number): MenuItem[] {
   const n = byIndex.get(id)
   const hasStart = selected !== null && selected !== id
   return [
@@ -158,6 +129,7 @@ function itemsFor(id: number): MenuItem[] {
     {
       label: 'Find path from start',
       hint: hasStart ? undefined : 'Select a start node first',
+      disabled: !hasStart,
       run: () => {
         if (hasStart) findLocalPathTo(id)
         else selectPlain(id)
@@ -178,18 +150,9 @@ export function initContextMenu() {
   container.addEventListener('contextmenu', (e) => {
     e.preventDefault()
     const id = nodeAtClient(e.clientX, e.clientY)
-    if (id === null) {
-      close()
-      return
-    }
+    if (id === null) return
     // NOTE: deliberately no selectPlain here — 'Find path from start'
     // needs the previous selection to survive as the path start
-    openMenu(e.clientX, e.clientY, itemsFor(id))
+    openCtxMenu(e.clientX, e.clientY, id)
   })
-  // dismiss on any other press, scroll/zoom, or Escape
-  window.addEventListener('pointerdown', (e) => {
-    if (menuEl && !menuEl.contains(e.target as Node)) close()
-  })
-  tinykeys(window, { Escape: () => close() }, { ignore: (e) => e.repeat || e.isComposing })
-  container.addEventListener('wheel', close, { passive: true })
 }

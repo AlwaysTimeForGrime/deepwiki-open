@@ -2,7 +2,10 @@
  * JSX live outside the .tsrx template syntax. Called once by viewer.ts. */
 
 import { createRoot } from 'react-dom/client'
+import { flushSync } from 'react-dom'
 
+import { LayoutIsland } from './LayoutIsland'
+import { ContextMenuIsland } from './ContextMenuIsland'
 import { NodeInfo } from './NodeInfo.tsrx'
 import { HelpModal } from './HelpModal.tsrx'
 import { SearchBar, type SearchBarProps } from './SearchBar.tsrx'
@@ -27,4 +30,15 @@ export function mountHelpModal(container: HTMLElement) {
 
 export function mountToaster(container: HTMLElement) {
   createRoot(container).render(<Toaster theme="dark" position="bottom-right" />)
+}
+
+/* The layout owns #panel/#cypher/#workspace/#info-mount — flushSync so
+ * the mount points exist before viewer.ts queries them. */
+export function mountLayout(container: HTMLElement) {
+  const root = createRoot(container)
+  flushSync(() => root.render(<LayoutIsland />))
+}
+
+export function mountContextMenu(container: HTMLElement) {
+  createRoot(container).render(<ContextMenuIsland />)
 }

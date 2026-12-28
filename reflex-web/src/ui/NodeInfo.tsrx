@@ -8,7 +8,7 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { useStore } from 'zustand'
 
 import { byIndex, deg } from '../data/graph'
-import { uiStore } from '../core/state'
+import { scene, uiStore } from '../core/state'
 import {
   inOutNeighbors,
   nodeInfo,
@@ -108,7 +108,7 @@ export function NodeInfo() {
   const neighbors = useMemo(
     () => (id !== null ? inOutNeighbors(id) : { into: [], out: [] }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [id, snap.version],
+    [id, snap],
   )
   const pathIds = id !== null ? currentPathIds() : null
 
@@ -189,7 +189,7 @@ export function NodeInfo() {
           {btn('Frame', 'frame selected + neighbors', () => frameSelection())}
           {btn('Isolate', 'highlight node + 1-hop', () => sceneAction('isolate'))}
           {btn('Hide', 'hide node from view + scene', () => sceneAction('hide'))}
-          {(snap.scene.scene.size > 0 || snap.scene.highlighted.size > 0) &&
+          {(scene.scene.size > 0 || scene.highlighted.size > 0) &&
             btn('Reset scene', 'clear scene + highlight', () => sceneAction('clear'))}
           {btn('Copy ID', 'copy node id + key', () =>
             copyText(`#${id}${n.nodeKey ? ` ${n.nodeKey}` : ''}`, () => flash('Copy ID')),

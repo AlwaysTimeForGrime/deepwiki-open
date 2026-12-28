@@ -13,7 +13,6 @@ const uiPrefsSchema = z.object({
   drawerOpen: z.boolean().optional(),
   resultView: z.string().optional(),
   camera: z.object({ x: z.number(), y: z.number(), zoom: z.number() }).optional(),
-  railW: z.number().optional(),
 })
 export type UiPrefs = z.infer<typeof uiPrefsSchema>
 

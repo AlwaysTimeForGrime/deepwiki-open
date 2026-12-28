@@ -1,25 +1,33 @@
 /* Shared view-model — the blackboard every module reads (GoF: shared
- * model / context object). ESM live bindings mean importers always see
- * current values; writes go through the exported setters since only
- * this module may assign the `let` exports. Const collections are
- * mutated in place by their owners. */
+ * model / context object). The zustand store IS the state: actions are
+ * immer producers, undo/redo is zundo temporal — no snapshot projection
+ * or reconciliation layer. ESM live bindings mirror the store for
+ * imperative (non-React) readers; every mutation flows action → setState
+ * → subscribe sync, one direction only. */
 
 import type { GpuGraph, OverlayPath, OverlayPoint } from '@lodge-labs/gpu-graph'
+import { enableMapSet } from 'immer'
 import { createStore } from 'zustand/vanilla'
 import { immer } from 'zustand/middleware/immer'
 import { temporal } from 'zundo'
 
 import { SceneStore } from './scene'
 
+// immer's Set/Map draft support is opt-in even in v11 — state holds
+// Set<string>/Set<number> collections mutated inside producers.
+enableMapSet()
+
 export type SvcState = 'checking' | 'ok' | 'down'
 
 /* ---- scene / cohort working set ---- */
 
 export const scene = new SceneStore()
-export const cohort = new Set<number>()
 export const sceneEdgePaths: OverlayPath[] = []
 
-/* ---- filters: membership predicates ---- */
+/* ---- live-binding mirrors (synced from uiStore below) ----
+ * Imperative modules keep their existing read syntax (`filters.groups`,
+ * `selected`, `cohort.has(id)`); the bindings are stable containers whose
+ * contents mirror the store, so cached references never go stale. */
 
 export interface Filters {
   groups: Set<string>
@@ -70,45 +78,18 @@ export let isolateScene = false
 export let showMinimap = false
 
 /* ---- workspace view (graph | table | json) ----
- * The drawer owns the React state; this live binding lets non-React
+ * The drawer owns the React state; this store field lets non-React
  * modules (renderer suspend, deep-link) read the current workspace
  * without importing the component. */
 export type WorkspaceView = 'graph' | 'table' | 'json'
 export let activeView: WorkspaceView = 'graph'
-export function setActiveView(v: WorkspaceView) {
-  if (activeView === v) return
-  activeView = v
-  bump()
-}
-
-export function setDisplay(patch: {
-  showHulls?: boolean
-  hubEdgesOnly?: boolean
-  showShelf?: boolean
-  isolateScene?: boolean
-  showMinimap?: boolean
-}) {
-  if (patch.showHulls !== undefined) showHulls = patch.showHulls
-  if (patch.hubEdgesOnly !== undefined) hubEdgesOnly = patch.hubEdgesOnly
-  if (patch.showShelf !== undefined) showShelf = patch.showShelf
-  if (patch.isolateScene !== undefined) isolateScene = patch.isolateScene
-  if (patch.showMinimap !== undefined) showMinimap = patch.showMinimap
-  bump()
-}
 
 /* ---- selection / path focus ---- */
 
 export let selected: number | null = null
 export let pathEnd: number | null = null
 
-export function setSelected(id: number | null) {
-  selected = id
-  bump()
-}
-export function setPathEnd(id: number | null) {
-  pathEnd = id
-  bump()
-}
+export const cohort = new Set<number>()
 
 /* ---- service-backed path / expansion cache ---- */
 
@@ -129,10 +110,6 @@ export function setExpansion(value: { points: OverlayPoint[]; paths: OverlayPath
  * cypher drawer and the expand-neighbors controller ---- */
 
 export let drawerNote = ''
-export function setDrawerNote(note: string) {
-  drawerNote = note
-  bump()
-}
 
 /* ---- renderer ---- */
 
@@ -141,25 +118,21 @@ export function setViewer(value: GpuGraph | null) {
   viewer = value
 }
 
-/* ---- subscribable store (zustand vanilla) ----
- * uiStore is the reactive seam for .tsrx consumers: every bump() swaps in
- * a fresh snapshot, so useStore() subscribers re-render per mutation and
- * can select slices (useStore(uiStore, s => s.selected)) for finer
- * granularity. The live bindings above remain the read API for
- * imperative callers; every mutation path funnels through an action
- * (or setter) that calls bump(). Transient fields (svcPath, expansion,
- * viewer) intentionally don't notify — they're render-side, not UI
- * state. */
+/* ---- the store ----
+ * Plain-data state only — the SceneStore stays outside (it's a live
+ * mutable object with its own undo; freezing it inside immer state
+ * would break its writes). sceneVersion is the reactivity counter for
+ * scene mutations. svcPath/expansion/viewer stay out entirely: they're
+ * render-side transients that never notify. */
 
-export interface StoreSnapshot {
-  version: number
+export interface UiState {
   filters: {
-    groups: ReadonlySet<string>
-    relTypes: ReadonlySet<string>
+    groups: Set<string>
+    relTypes: Set<string>
     colorBy: string | null
     sizeBy: string | null
     metric: string | null
-    range: readonly [number, number] | null
+    range: [number, number] | null
   }
   display: {
     showHulls: boolean
@@ -170,83 +143,52 @@ export interface StoreSnapshot {
   }
   selected: number | null
   pathEnd: number | null
-  cohort: ReadonlySet<number>
-  scene: SceneStore
+  cohort: Set<number>
+  activeView: WorkspaceView
   sceneVersion: number
   svcState: SvcState
   svcErr: string
   drawerNote: string
 }
 
-let version = 0
-let sceneVersion = 0
-
-// svcInfo mirrors service.ts's svcState/svcErr — the store can't import
-// the service module (service imports state), so the service pushes its
-// transitions in via setSvcInfo.
-export const svcInfo = { state: 'checking' as SvcState, err: '' }
-
-function buildSnapshot(): StoreSnapshot {
-  return {
-    version,
-    filters: {
-      groups: new Set(filters.groups),
-      relTypes: new Set(filters.relTypes),
-      colorBy: filters.colorBy,
-      sizeBy: filters.sizeBy,
-      metric: filters.metric,
-      range: filters.range ? ([...filters.range] as [number, number]) : null,
-    },
-    display: { showHulls, hubEdgesOnly, showShelf, isolateScene, showMinimap },
-    selected,
-    pathEnd,
-    cohort: new Set(cohort),
-    scene,
-    sceneVersion,
-    svcState: svcInfo.state,
-    svcErr: svcInfo.err,
-    drawerNote,
-  }
+const initialState: UiState = {
+  filters: {
+    groups: new Set(),
+    relTypes: new Set(),
+    colorBy: null,
+    sizeBy: 'pagerank',
+    metric: null,
+    range: null,
+  },
+  display: {
+    showHulls: false,
+    hubEdgesOnly: true,
+    showShelf: false,
+    isolateScene: false,
+    showMinimap: false,
+  },
+  selected: null,
+  pathEnd: null,
+  cohort: new Set(),
+  activeView: 'graph',
+  sceneVersion: 0,
+  svcState: 'checking',
+  svcErr: '',
+  drawerNote: '',
 }
 
 /* ---- undo/redo (zundo temporal + immer) ----
  * Only user-meaningful slices are tracked — filters, display toggles,
- * selection, path end, cohort. Ephemeral fields (version counters,
- * svcState, drawerNote) stay out, and the SceneStore keeps its own
- * undo (scene.ts) since it's a live mutable object, not snapshot data.
- * equality() deep-compares the slice so unrelated bumps (notes, svc
- * transitions) don't fill the history. */
+ * selection, path end, cohort. Ephemeral fields (sceneVersion, svcState,
+ * drawerNote, activeView) stay out of history. Immer's structural
+ * sharing keeps untouched branch references stable, so a shallow field
+ * compare is a complete equality check — no hand-rolled deep-equal. */
 
-type TrackedSlice = Pick<StoreSnapshot, 'filters' | 'display' | 'selected' | 'pathEnd' | 'cohort'>
+type TrackedSlice = Pick<UiState, 'filters' | 'display' | 'selected' | 'pathEnd' | 'cohort'>
 
-const setEq = (a: ReadonlySet<unknown>, b: ReadonlySet<unknown>) =>
-  a.size === b.size && [...a].every((x) => b.has(x))
-
-const rangeEq = (a: readonly [number, number] | null, b: readonly [number, number] | null) =>
-  a === b || (a !== null && b !== null && a[0] === b[0] && a[1] === b[1])
-
-function trackedEqual(a: TrackedSlice, b: TrackedSlice): boolean {
-  return (
-    a.selected === b.selected &&
-    a.pathEnd === b.pathEnd &&
-    a.display.showHulls === b.display.showHulls &&
-    a.display.hubEdgesOnly === b.display.hubEdgesOnly &&
-    a.display.showShelf === b.display.showShelf &&
-    a.display.isolateScene === b.display.isolateScene &&
-    a.display.showMinimap === b.display.showMinimap &&
-    a.filters.colorBy === b.filters.colorBy &&
-    a.filters.sizeBy === b.filters.sizeBy &&
-    a.filters.metric === b.filters.metric &&
-    rangeEq(a.filters.range, b.filters.range) &&
-    setEq(a.filters.groups, b.filters.groups) &&
-    setEq(a.filters.relTypes, b.filters.relTypes) &&
-    setEq(a.cohort, b.cohort)
-  )
-}
-
-export const uiStore = createStore<StoreSnapshot>()(
+export const uiStore = createStore<UiState>()(
   temporal(
-    immer(() => buildSnapshot()),
+    immer(() => initialState),
     {
       limit: 50,
       partialize: (s): TrackedSlice => ({
@@ -256,7 +198,12 @@ export const uiStore = createStore<StoreSnapshot>()(
         pathEnd: s.pathEnd,
         cohort: s.cohort,
       }),
-      equality: trackedEqual,
+      equality: (a, b) =>
+        a.filters === b.filters &&
+        a.display === b.display &&
+        a.selected === b.selected &&
+        a.pathEnd === b.pathEnd &&
+        a.cohort === b.cohort,
     },
   ),
 )
@@ -265,52 +212,61 @@ function temporalState() {
   return uiStore.temporal.getState()
 }
 
-/** Copy a restored tracked slice back into the live bindings — the
- *  snapshot is a projection, so a store merge alone can't reach the
- *  imperative readers (filters.ts, renderer) that own the truth. */
-function applyTracked(t: TrackedSlice) {
-  filters.groups = new Set(t.filters.groups)
-  filters.relTypes = new Set(t.filters.relTypes)
-  filters.colorBy = t.filters.colorBy
-  filters.sizeBy = t.filters.sizeBy
-  filters.metric = t.filters.metric
-  filters.range = t.filters.range ? ([...t.filters.range] as [number, number]) : null
-  showHulls = t.display.showHulls
-  hubEdgesOnly = t.display.hubEdgesOnly
-  showShelf = t.display.showShelf
-  isolateScene = t.display.isolateScene
-  showMinimap = t.display.showMinimap
-  selected = t.selected
-  pathEnd = t.pathEnd
-  cohort.clear()
-  for (const id of t.cohort) cohort.add(id)
+/* ---- store → live bindings sync ----
+ * Set contents are copied (not referenced) so the exported containers
+ * keep stable identity for any module that cached them. */
+
+function syncSet<T>(dst: Set<T>, src: ReadonlySet<T>) {
+  if (dst.size === src.size) {
+    let same = true
+    for (const x of src)
+      if (!dst.has(x)) {
+        same = false
+        break
+      }
+    if (same) return
+  }
+  dst.clear()
+  for (const x of src) dst.add(x)
 }
+
+// svcInfo mirrors the store's svc fields for the service module, which
+// can't be imported here (service imports state — cycle).
+export const svcInfo = { state: 'checking' as SvcState, err: '' }
+
+uiStore.subscribe((s) => {
+  const f = s.filters
+  syncSet(filters.groups, f.groups)
+  syncSet(filters.relTypes, f.relTypes)
+  filters.colorBy = f.colorBy
+  filters.sizeBy = f.sizeBy
+  filters.metric = f.metric
+  filters.range = f.range ? [f.range[0], f.range[1]] : null
+  showHulls = s.display.showHulls
+  hubEdgesOnly = s.display.hubEdgesOnly
+  showShelf = s.display.showShelf
+  isolateScene = s.display.isolateScene
+  showMinimap = s.display.showMinimap
+  selected = s.selected
+  pathEnd = s.pathEnd
+  syncSet(cohort, s.cohort)
+  activeView = s.activeView
+  drawerNote = s.drawerNote
+  svcInfo.state = s.svcState
+  svcInfo.err = s.svcErr
+})
 
 export function undo(): boolean {
   const t = temporalState()
   if (!t.pastStates.length) return false
-  t.pause()
-  try {
-    t.undo()
-    applyTracked(uiStore.getState())
-    uiStore.setState(buildSnapshot())
-  } finally {
-    t.resume()
-  }
+  t.undo()
   return true
 }
 
 export function redo(): boolean {
   const t = temporalState()
   if (!t.futureStates.length) return false
-  t.pause()
-  try {
-    t.redo()
-    applyTracked(uiStore.getState())
-    uiStore.setState(buildSnapshot())
-  } finally {
-    t.resume()
-  }
+  t.redo()
   return true
 }
 
@@ -335,7 +291,7 @@ export function setRangeLive(range: [number, number] | null) {
   }
 }
 
-export function getSnapshot(): StoreSnapshot {
+export function getSnapshot(): UiState {
   return uiStore.getState()
 }
 
@@ -343,30 +299,68 @@ export function subscribe(listener: () => void): () => void {
   return uiStore.subscribe(listener)
 }
 
-function bump() {
-  version++
-  uiStore.setState(buildSnapshot())
-}
-
 // SceneStore mutations notify through the store — the scene object itself
 // stays the single source of truth for its sets.
 scene.onChange = () => {
-  sceneVersion++
-  bump()
+  uiStore.setState((d) => {
+    d.sceneVersion++
+  })
 }
 
 /* ---- store actions (the only sanctioned mutation paths) ---- */
 
+export function setActiveView(v: WorkspaceView) {
+  uiStore.setState((d) => {
+    d.activeView = v
+  })
+}
+
+export function setDisplay(patch: {
+  showHulls?: boolean
+  hubEdgesOnly?: boolean
+  showShelf?: boolean
+  isolateScene?: boolean
+  showMinimap?: boolean
+}) {
+  uiStore.setState((d) => {
+    if (patch.showHulls !== undefined) d.display.showHulls = patch.showHulls
+    if (patch.hubEdgesOnly !== undefined) d.display.hubEdgesOnly = patch.hubEdgesOnly
+    if (patch.showShelf !== undefined) d.display.showShelf = patch.showShelf
+    if (patch.isolateScene !== undefined) d.display.isolateScene = patch.isolateScene
+    if (patch.showMinimap !== undefined) d.display.showMinimap = patch.showMinimap
+  })
+}
+
+export function setSelected(id: number | null) {
+  uiStore.setState((d) => {
+    d.selected = id
+  })
+}
+
+export function setPathEnd(id: number | null) {
+  uiStore.setState((d) => {
+    d.pathEnd = id
+  })
+}
+
+export function setDrawerNote(note: string) {
+  uiStore.setState((d) => {
+    d.drawerNote = note
+  })
+}
+
 export function toggleGroup(group: string, on: boolean) {
-  if (on) filters.groups.add(group)
-  else filters.groups.delete(group)
-  bump()
+  uiStore.setState((d) => {
+    if (on) d.filters.groups.add(group)
+    else d.filters.groups.delete(group)
+  })
 }
 
 export function toggleRelType(relType: string, on: boolean) {
-  if (on) filters.relTypes.add(relType)
-  else filters.relTypes.delete(relType)
-  bump()
+  uiStore.setState((d) => {
+    if (on) d.filters.relTypes.add(relType)
+    else d.filters.relTypes.delete(relType)
+  })
 }
 
 export function setFilterState(patch: {
@@ -377,37 +371,43 @@ export function setFilterState(patch: {
   metric?: string | null
   range?: [number, number] | null
 }) {
-  if (patch.groups !== undefined) filters.groups = patch.groups
-  if (patch.relTypes !== undefined) filters.relTypes = patch.relTypes
-  if (patch.colorBy !== undefined) filters.colorBy = patch.colorBy
-  if (patch.sizeBy !== undefined) filters.sizeBy = patch.sizeBy
-  if (patch.metric !== undefined) filters.metric = patch.metric
-  if (patch.range !== undefined) filters.range = patch.range
-  bump()
+  uiStore.setState((d) => {
+    if (patch.groups !== undefined) d.filters.groups = new Set(patch.groups)
+    if (patch.relTypes !== undefined) d.filters.relTypes = new Set(patch.relTypes)
+    if (patch.colorBy !== undefined) d.filters.colorBy = patch.colorBy
+    if (patch.sizeBy !== undefined) d.filters.sizeBy = patch.sizeBy
+    if (patch.metric !== undefined) d.filters.metric = patch.metric
+    if (patch.range !== undefined)
+      d.filters.range = patch.range ? [patch.range[0], patch.range[1]] : null
+  })
 }
 
 export function setRange(range: [number, number] | null) {
-  filters.range = range
-  bump()
+  uiStore.setState((d) => {
+    d.filters.range = range ? [range[0], range[1]] : null
+  })
 }
 
 export function cohortToggleMany(ids: number[]) {
-  for (const id of ids) {
-    if (cohort.has(id)) cohort.delete(id)
-    else cohort.add(id)
-  }
-  bump()
+  uiStore.setState((d) => {
+    for (const id of ids) {
+      if (d.cohort.has(id)) d.cohort.delete(id)
+      else d.cohort.add(id)
+    }
+  })
 }
 
 export function cohortClear() {
-  cohort.clear()
-  bump()
+  uiStore.setState((d) => {
+    d.cohort.clear()
+  })
 }
 
 export function setSvcInfo(state: SvcState, err = '') {
-  svcInfo.state = state
-  svcInfo.err = err
-  bump()
+  uiStore.setState((d) => {
+    d.svcState = state
+    d.svcErr = err
+  })
 }
 
 /** Compact scene summary for badges/status rows. */

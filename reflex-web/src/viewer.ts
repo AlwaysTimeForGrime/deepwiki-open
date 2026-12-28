@@ -33,7 +33,9 @@ import { initMinimap } from './render/minimap'
 import { mountCypherDrawer } from './ui/cypherDrawerMount'
 import {
   mountCmdPalette,
+  mountContextMenu,
   mountHelpModal,
+  mountLayout,
   mountNodeInfo,
   mountSearchBar,
   mountToaster,
@@ -47,7 +49,6 @@ import type { ViewerPanelApi } from './ui/ViewerPanel.tsrx'
 import { debugInfo } from './core/debugInfo'
 import { scene, subscribe, viewer } from './core/state'
 import { installUndoKeys } from './core/undoKeys'
-import { installRailResize } from './ui/railResize'
 import { lsReady } from './core/ls'
 
 const t0 = performance.now()
@@ -76,6 +77,10 @@ initRenderer({
   spotlightIds,
   pathBetween,
 })
+
+// PanelGroup island — owns #panel/#cypher/#workspace/#info-mount; must
+// flush before the mounts below query those ids
+mountLayout(document.getElementById('layout-mount') as HTMLElement)
 
 const { apiRef: drawerApiRef } = mountCypherDrawer(
   document.getElementById('cypher') as HTMLElement,
@@ -125,7 +130,8 @@ if (wsEl && cyEl) {
     // #info-mount, so resolve lazily.
     const infoEl = document.getElementById('info')
     if (infoEl) {
-      infoEl.style.top = '54px'
+      // #info lives inside .main-ctx — offsets are container-relative
+      infoEl.style.top = '46px'
       infoEl.style.bottom = bottom
     }
   }
@@ -174,6 +180,7 @@ mountCmdPalette(document.getElementById('palette-mount') as HTMLElement, {
 })
 
 mountHelpModal(document.getElementById('help-mount') as HTMLElement)
+mountContextMenu(document.getElementById('ctxmenu-mount') as HTMLElement)
 mountToaster(document.getElementById('toast-mount') as HTMLElement)
 
 // deep link: #v1={...} restores filters/display/scene + seeds the drawer
@@ -220,9 +227,6 @@ window.addEventListener('pagehide', () => {
 
 // store-level undo/redo (filters, display, selection, cohort)
 installUndoKeys()
-
-// left-rail width drag handle (--rail-w drives panel/drawer/workspace offsets)
-installRailResize()
 
 // fps over a trailing wall-clock window: deck.gl renders on demand, so
 // idle time must not dilute the rate — 0 frames in the window reads as
