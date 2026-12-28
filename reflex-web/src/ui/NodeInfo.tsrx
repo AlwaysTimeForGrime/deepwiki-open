@@ -8,6 +8,7 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { useStore } from 'zustand'
 
 import { byIndex, deg } from '../data/graph'
+import { openInIde, resolveIdeBridgeUrl, vscodeUriFor } from '../data/ideBridge'
 import { scene, uiStore } from '../core/state'
 import {
   inOutNeighbors,
@@ -224,7 +225,13 @@ export function NodeInfo() {
             <a
               className="ni-btn ni-link inline-block w-full cursor-pointer rounded-[5px] border border-line bg-control px-2 py-[3px] text-center text-[10px] leading-[normal] text-brand no-underline hover:bg-control-hover hover:text-ink"
               title={`open ${loc.path}${loc.line ? `:${loc.line}` : ''}`}
-              href={`vscode://file/${loc.path}${loc.line ? `:${loc.line}` : ''}`}
+              href={vscodeUriFor({ path: loc.path, line: loc.line })}
+              onClick={(e) => {
+                if (resolveIdeBridgeUrl() && loc.path) {
+                  e.preventDefault()
+                  void openInIde({ path: loc.path, line: loc.line })
+                }
+              }}
             >
               Editor
             </a>

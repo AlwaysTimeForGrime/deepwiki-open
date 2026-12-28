@@ -45,6 +45,7 @@ import {
   type SavedQuery,
 } from '../data/cypher'
 import { scheduleWrite, setLinkQueryView } from '../data/deepLink'
+import { openInIde } from '../data/ideBridge'
 import { focusNode, landOnNode, sceneAction, visibleIndexForKey } from '../render/explore'
 import { suspendViewer, spotlightViewer } from '../render/renderer'
 import { filteredDegree } from '../data/filters'
@@ -529,7 +530,7 @@ export function CypherDrawer(props: CypherDrawerProps) {
     if (!n) return
     const loc = nodeLocation(n)
     if (!loc.path) return
-    window.open(`vscode://file/${loc.path}${loc.line ? `:${loc.line}` : ''}`, '_blank')
+    void openInIde({ path: loc.path, line: loc.line })
   }
 
   function focusNodeByKey(nodeKey: string) {
