@@ -287,6 +287,7 @@ export async function activate(
         const viewerUrl = buildViewerUrl({
           viewerBaseUrl: rawInput?.viewerBaseUrl,
           ideBridgeUrl: bridge.url,
+          serviceUrl: handle.url,
         });
         if (rawInput?.openBrowser) {
           void vscode.env.openExternal(vscode.Uri.parse(viewerUrl));
@@ -326,7 +327,10 @@ export async function activate(
       }
       switch (picked.action) {
         case "openViewer": {
-          const viewerUrl = buildViewerUrl({ ideBridgeUrl: bridge.url });
+          const viewerUrl = buildViewerUrl({
+            ideBridgeUrl: bridge.url,
+            serviceUrl: current.url,
+          });
           void vscode.env.openExternal(vscode.Uri.parse(viewerUrl));
           break;
         }

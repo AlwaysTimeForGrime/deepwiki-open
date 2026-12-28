@@ -18,9 +18,14 @@ afterAll(() => server.close())
 import {
   createQueryService,
   describeErr,
+  normalizeServiceUrl,
+  resolveServiceBaseUrl,
   ServiceQueryError,
+  type ServiceStorage,
   ServiceStatusError,
+  SVC,
   svcState,
+  svcText,
 } from './service'
 import { cypherResponseSchema } from './schemas'
 
@@ -160,5 +165,44 @@ describe('describeErr', () => {
     expect(describeErr(new DOMException('t', 'TimeoutError'))).toBe('timeout')
     expect(describeErr(new TypeError('fetch failed'))).toBe('unreachable')
     expect(describeErr(new Error('boom'))).toBe('boom')
+  })
+})
+
+function memoryServiceStorage(): ServiceStorage {
+  const map = new Map<string, string>()
+  return {
+    getItem: (key) => map.get(key) ?? null,
+    setItem: (key, value) => {
+      map.set(key, value)
+    },
+  }
+}
+
+describe('resolveServiceBaseUrl', () => {
+  it('accepts loopback ?svc= overrides cleanly, persists across navigation, and falls back to /svc', () => {
+    expect(normalizeServiceUrl('http://127.0.0.1:54321/')).toBe('http://127.0.0.1:54321')
+    expect(normalizeServiceUrl('https://evil.example:443')).toBeNull()
+
+    const store = memoryServiceStorage()
+    expect(resolveServiceBaseUrl('', store)).toBe(SVC)
+    expect(resolveServiceBaseUrl('?svc=https://evil.example:443', store)).toBe(SVC)
+    expect(resolveServiceBaseUrl('?svc=http://127.0.0.1:54321', store)).toBe(
+      'http://127.0.0.1:54321',
+    )
+    expect(resolveServiceBaseUrl('', store)).toBe('http://127.0.0.1:54321')
+  })
+
+  it('probes an explicit loopback service base URL and displays its port when down', async () => {
+    server.use(
+      http.get('http://127.0.0.1:54321/health', () => HttpResponse.json({ artifactId: 'art-1' })),
+    )
+    const svc = createQueryService({ ...deps, baseUrl: 'http://127.0.0.1:54321' })
+    await svc.probe()
+    expect(svcState).toBe('ok')
+    expect(svcText()).toBe('Graph service connected')
+
+    svc.fail(new TypeError('fetch failed'))
+    expect(svcState).toBe('down')
+    expect(svcText()).toContain('svc :54321 offline')
   })
 })

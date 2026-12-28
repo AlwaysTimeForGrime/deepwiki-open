@@ -1,45 +1,30 @@
 /* Browser -> VSCodium loopback jump helper (`POST /open` with `vscode://` fallback). */
 
+import { type LoopbackStorage, normalizeLoopbackUrl, resolveLoopbackUrl } from './loopbackUrl'
+
 export interface EditorLocation {
   path: string
   line?: number | undefined
 }
 
-const LOOPBACK_BRIDGE_RE = /^http:\/\/(127\.0\.0\.1|localhost):\d+$/
 const BRIDGE_STORAGE_KEY = 'cerberus:ideBridge'
 
-export function normalizeBridgeUrl(raw: string | null | undefined): string | null {
-  if (!raw) return null
-  const trimmed = raw.trim().replace(/\/+$/, '')
-  return LOOPBACK_BRIDGE_RE.test(trimmed) ? trimmed : null
-}
+export type BridgeStorage = LoopbackStorage
 
-export interface BridgeStorage {
-  getItem(key: string): string | null
-  setItem(key: string, value: string): void
+export function normalizeBridgeUrl(raw: string | null | undefined): string | null {
+  return normalizeLoopbackUrl(raw)
 }
 
 export function resolveIdeBridgeUrl(
   search?: string,
   storage?: BridgeStorage | null,
 ): string | null {
-  const query = search ?? (typeof window !== 'undefined' ? window.location.search : '')
-  const store =
-    storage !== undefined ? storage : typeof window !== 'undefined' ? window.sessionStorage : null
-  const fromParam = normalizeBridgeUrl(new URLSearchParams(query).get('ideBridge'))
-  if (fromParam) {
-    try {
-      store?.setItem(BRIDGE_STORAGE_KEY, fromParam)
-    } catch {
-      /* sessionStorage unavailable — query value still applies for this load */
-    }
-    return fromParam
-  }
-  try {
-    return normalizeBridgeUrl(store?.getItem(BRIDGE_STORAGE_KEY) ?? null)
-  } catch {
-    return null
-  }
+  return resolveLoopbackUrl({
+    paramName: 'ideBridge',
+    storageKey: BRIDGE_STORAGE_KEY,
+    search,
+    storage,
+  })
 }
 
 export function vscodeUriFor(loc: EditorLocation): string {

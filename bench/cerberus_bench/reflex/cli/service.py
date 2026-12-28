@@ -6,6 +6,7 @@ from contextlib import ExitStack
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
 from pathlib import Path
+import re
 from typing import override
 from urllib.parse import parse_qs, urlsplit
 
@@ -25,6 +26,9 @@ class _QueryHTTPServer(HTTPServer):
         super().__init__(("127.0.0.1", port), _Handler)
 
 
+_LOOPBACK_ORIGIN_RE = re.compile(r"^http://(127\.0\.0\.1|localhost)(:\d+)?$")
+
+
 class _Handler(BaseHTTPRequestHandler):
     timeout = 5
 
@@ -34,33 +38,72 @@ class _Handler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         self._dispatch(post=True)
 
-    def _dispatch(self, *, post: bool) -> None:
+    def do_OPTIONS(self) -> None:
+        if not self._loopback_host_ok():
+            self._write_json(403, {"error": "loopback host required"})
+            return
+        allowed, origin = self._resolve_cors_origin()
+        if not allowed:
+            self._write_json(403, {"error": "loopback origin required"})
+            return
+        self.send_response(204)
+        self.send_header("Cache-Control", "no-store")
+        if origin is not None:
+            self._send_cors_headers(origin)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def _loopback_host_ok(self) -> bool:
         server = self.server
         if not isinstance(server, _QueryHTTPServer):
             raise RuntimeError("query request handler needs a query server")
         port = server.server_port
-        if self.headers.get("Host") not in {f"127.0.0.1:{port}", f"localhost:{port}"}:
+        return self.headers.get("Host") in {f"127.0.0.1:{port}", f"localhost:{port}"}
+
+    def _resolve_cors_origin(self) -> tuple[bool, str | None]:
+        origin = self.headers.get("Origin")
+        if origin is None:
+            return True, None
+        if _LOOPBACK_ORIGIN_RE.match(origin) is None:
+            return False, None
+        return True, origin
+
+    def _send_cors_headers(self, origin: str) -> None:
+        self.send_header("Access-Control-Allow-Origin", origin)
+        self.send_header("Vary", "Origin")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+
+    def _dispatch(self, *, post: bool) -> None:
+        server = self.server
+        if not isinstance(server, _QueryHTTPServer):
+            raise RuntimeError("query request handler needs a query server")
+        if not self._loopback_host_ok():
             self._write_json(403, {"error": "loopback host required"})
+            return
+        allowed, origin = self._resolve_cors_origin()
+        if not allowed:
+            self._write_json(403, {"error": "loopback origin required"})
             return
         try:
             url = urlsplit(self.path)
             params = parse_qs(url.query, keep_blank_values=True, max_num_fields=16)
         except ValueError:
-            self._write_json(400, {"error": "malformed request"})
+            self._write_json(400, {"error": "malformed request"}, cors_origin=origin)
             return
         body = None
         if post:
             try:
                 body = self._read_body()
             except (ValueError, TimeoutError, RecursionError) as error:
-                self._write_json(400, {"error": str(error)})
+                self._write_json(400, {"error": str(error)}, cors_origin=origin)
                 return
         try:
             status, response = server.service.handle(url.path, params, body)
         except Exception as error:
             self.log_error("query failed: %s", error)
             status, response = 500, {"error": "query failed"}
-        self._write_json(status, response)
+        self._write_json(status, response, cors_origin=origin)
 
     def _read_body(self) -> dict[str, object]:
         empty_lengths: list[str] = []
@@ -79,11 +122,15 @@ class _Handler(BaseHTTPRequestHandler):
             raise ValueError("body must be a JSON object")
         return body
 
-    def _write_json(self, status: int, body: Mapping[str, object]) -> None:
+    def _write_json(
+        self, status: int, body: Mapping[str, object], *, cors_origin: str | None = None
+    ) -> None:
         data = encode_response(dict(body))
         self.send_response(status)
         self.send_header("Content-Type", "application/json")
         self.send_header("Cache-Control", "no-store")
+        if cors_origin is not None:
+            self._send_cors_headers(cors_origin)
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
         self.wfile.write(data)

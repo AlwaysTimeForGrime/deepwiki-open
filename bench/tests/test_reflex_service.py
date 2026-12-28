@@ -523,3 +523,35 @@ def test_cypher_engine_fault_returns_500(tmp_path: Path) -> None:
     assert service.handle("/cypher", {"artifact": [ref.artifact_id]}, {"query": "RETURN 1"}) == (
         500, {"error": "query failed"},
     )
+
+
+def test_loopback_cors_headers_and_options_preflight() -> None:
+    with _QueryHTTPServer(0, QueryService(_reader(), ARTIFACT)) as server:
+        worker = Thread(target=server.serve_forever)
+        worker.start()
+        try:
+            conn = HTTPConnection("127.0.0.1", server.server_port, timeout=5)
+            try:
+                conn.request("OPTIONS", "/cypher", headers={"Origin": "http://127.0.0.1:5199"})
+                preflight = conn.getresponse()
+                preflight.read()
+                assert preflight.status == 204
+                assert preflight.getheader("Access-Control-Allow-Origin") == "http://127.0.0.1:5199"
+                assert preflight.getheader("Access-Control-Allow-Headers") == "Content-Type"
+
+                conn.request("GET", "/health", headers={"Origin": "http://localhost:5199"})
+                health = conn.getresponse()
+                health.read()
+                assert health.status == 200
+                assert health.getheader("Access-Control-Allow-Origin") == "http://localhost:5199"
+
+                conn.request("GET", "/health", headers={"Origin": "https://evil.example"})
+                blocked = conn.getresponse()
+                blocked.read()
+                assert blocked.status == 403
+                assert blocked.getheader("Access-Control-Allow-Origin") is None
+            finally:
+                conn.close()
+        finally:
+            server.shutdown()
+            worker.join(timeout=5)

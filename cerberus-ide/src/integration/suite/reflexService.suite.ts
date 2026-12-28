@@ -100,9 +100,18 @@ suite("Cerberus IDE Reflex Service Lifecycle", () => {
 
     try {
       assert.match(started.serviceUrl, /^http:\/\/127\.0\.0\.1:\d+$/);
+      const viewer = new URL(started.viewerUrl);
+      assert.equal(viewer.searchParams.get("ideBridge"), bridgeUrl);
+      assert.equal(viewer.searchParams.get("svc"), started.serviceUrl);
+
+      const preflight = await fetch(`${started.serviceUrl}/cypher`, {
+        method: "OPTIONS",
+        headers: { Origin: "http://127.0.0.1:5199" },
+      });
+      assert.equal(preflight.status, 204);
       assert.equal(
-        new URL(started.viewerUrl).searchParams.get("ideBridge"),
-        bridgeUrl,
+        preflight.headers.get("access-control-allow-origin"),
+        "http://127.0.0.1:5199",
       );
 
       const activeStatus =
@@ -116,7 +125,14 @@ suite("Cerberus IDE Reflex Service Lifecycle", () => {
         `$(pulse) Reflex :${started.port}`,
       );
 
-      const health = await fetch(`${started.serviceUrl}/health`);
+      const health = await fetch(`${started.serviceUrl}/health`, {
+        headers: { Origin: "http://127.0.0.1:5199" },
+      });
+      assert.equal(health.status, 200);
+      assert.equal(
+        health.headers.get("access-control-allow-origin"),
+        "http://127.0.0.1:5199",
+      );
       assert.equal(health.status, 200);
       const healthBody = (await health.json()) as {
         ok: boolean;

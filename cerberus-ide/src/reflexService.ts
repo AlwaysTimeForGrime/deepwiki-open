@@ -26,6 +26,7 @@ export interface BenchRuntimePaths {
 export interface BuildViewerUrlOptions {
   readonly viewerBaseUrl?: string | undefined;
   readonly ideBridgeUrl?: string | undefined;
+  readonly serviceUrl?: string | undefined;
 }
 
 export interface StartReflexServiceOptions {
@@ -93,6 +94,9 @@ export function buildViewerUrl(options: BuildViewerUrlOptions = {}): string {
   const parsed = new URL(rawBase);
   if (options.ideBridgeUrl?.trim()) {
     parsed.searchParams.set("ideBridge", options.ideBridgeUrl.trim());
+  }
+  if (options.serviceUrl?.trim()) {
+    parsed.searchParams.set("svc", options.serviceUrl.trim());
   }
   return parsed.toString();
 }

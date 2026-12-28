@@ -9,13 +9,41 @@
 import type { z } from 'zod'
 
 import { setSvcInfo, type SvcState } from '../core/state'
+import { type LoopbackStorage, normalizeLoopbackUrl, resolveLoopbackUrl } from './loopbackUrl'
 import { healthSchema, serviceErrorSchema } from './schemas'
 
 export const SVC = '/svc'
+const SVC_STORAGE_KEY = 'cerberus:svc'
+const DEFAULT_SVC_PORT_LABEL = ':5300'
 const SVC_TIMEOUT_MS = 2500
 
 export let svcState: SvcState = 'checking'
 export let svcErr = ''
+let activeTargetLabel = DEFAULT_SVC_PORT_LABEL
+
+export type ServiceStorage = LoopbackStorage
+
+export function normalizeServiceUrl(raw: string | null | undefined): string | null {
+  return normalizeLoopbackUrl(raw)
+}
+
+export function resolveServiceBaseUrl(search?: string, storage?: ServiceStorage | null): string {
+  return (
+    resolveLoopbackUrl({
+      paramName: 'svc',
+      storageKey: SVC_STORAGE_KEY,
+      search,
+      storage,
+    }) ?? SVC
+  )
+}
+
+function targetLabelFor(baseUrl: string): string {
+  const normalized = normalizeLoopbackUrl(baseUrl)
+  if (!normalized) return DEFAULT_SVC_PORT_LABEL
+  const port = new URL(normalized).port
+  return port ? `:${port}` : DEFAULT_SVC_PORT_LABEL
+}
 
 export function describeErr(e: unknown): string {
   if (e instanceof DOMException && e.name === 'TimeoutError') return 'timeout'
@@ -25,8 +53,8 @@ export function describeErr(e: unknown): string {
 
 export function svcText(): string {
   if (svcState === 'ok') return 'Graph service connected'
-  if (svcState === 'checking') return 'svc :5300 probing…'
-  return `svc :5300 offline (${svcErr}) — client-side, click to retry`
+  if (svcState === 'checking') return `svc ${activeTargetLabel} probing…`
+  return `svc ${activeTargetLabel} offline (${svcErr}) — client-side, click to retry`
 }
 
 // Every service call is time-boxed; a transport failure/timeout marks the
@@ -57,6 +85,8 @@ export interface ServiceDeps {
   graphReady: () => string | null
   /** Called when the service latches 'down' — clears expansion caches. */
   onFail: () => void
+  /** Optional explicit service base URL (defaults to ?svc= loopback override or `/svc`). */
+  baseUrl?: string | (() => string)
 }
 
 export interface QueryServiceClient {
@@ -72,6 +102,13 @@ export interface QueryServiceClient {
 }
 
 export function createQueryService(deps: ServiceDeps): QueryServiceClient {
+  function resolveBase(): string {
+    const raw = typeof deps.baseUrl === 'function' ? deps.baseUrl() : deps.baseUrl
+    const resolved = raw ? (normalizeServiceUrl(raw) ?? raw) : resolveServiceBaseUrl()
+    activeTargetLabel = targetLabelFor(resolved)
+    return resolved
+  }
+
   function setState(state: SvcState, err = '') {
     svcState = state
     svcErr = err
@@ -79,11 +116,12 @@ export function createQueryService(deps: ServiceDeps): QueryServiceClient {
   }
 
   async function probe() {
+    const base = resolveBase()
     setState('checking')
     try {
       const notReady = deps.graphReady()
       if (notReady) throw new Error(notReady)
-      const r = await fetch(`${SVC}/health`, {
+      const r = await fetch(`${base}/health`, {
         signal: AbortSignal.timeout(2000),
       })
       if (!r.ok) throw new Error(`HTTP ${r.status}`)
@@ -100,10 +138,11 @@ export function createQueryService(deps: ServiceDeps): QueryServiceClient {
     path: string,
     params: URLSearchParams,
   ): Promise<z.infer<S>> {
+    const base = resolveBase()
     const artifactId = deps.artifactId()
     if (!artifactId) throw new Error('missing snapshot artifact ID')
     params.set('artifact', artifactId)
-    const r = await fetch(`${SVC}${path}?${params}`, {
+    const r = await fetch(`${base}${path}?${params}`, {
       signal: AbortSignal.timeout(SVC_TIMEOUT_MS),
     })
     if (!r.ok) throw new ServiceStatusError(r.status)
@@ -116,9 +155,10 @@ export function createQueryService(deps: ServiceDeps): QueryServiceClient {
     body: object,
     timeoutMs = 12000,
   ): Promise<z.infer<S>> {
+    const base = resolveBase()
     const artifactId = deps.artifactId()
     if (!artifactId) throw new Error('missing snapshot artifact ID')
-    const r = await fetch(`${SVC}${path}?artifact=${encodeURIComponent(artifactId)}`, {
+    const r = await fetch(`${base}${path}?artifact=${encodeURIComponent(artifactId)}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),

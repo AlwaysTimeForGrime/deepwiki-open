@@ -44,8 +44,13 @@ describe("reflexService helpers", () => {
       benchRoot: "C:\\repo\\bench",
     });
 
-    expect(buildViewerUrl({ ideBridgeUrl: "http://127.0.0.1:54321" })).toBe(
-      "http://127.0.0.1:5199/?ideBridge=http%3A%2F%2F127.0.0.1%3A54321",
+    expect(
+      buildViewerUrl({
+        ideBridgeUrl: "http://127.0.0.1:54321",
+        serviceUrl: "http://127.0.0.1:55123",
+      }),
+    ).toBe(
+      "http://127.0.0.1:5199/?ideBridge=http%3A%2F%2F127.0.0.1%3A54321&svc=http%3A%2F%2F127.0.0.1%3A55123",
     );
   });
 

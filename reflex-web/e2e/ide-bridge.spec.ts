@@ -95,3 +95,52 @@ test('Editor link in NodeInfo POSTs /open to the loopback IDE bridge without nav
     await new Promise<void>((resolve) => server.close(() => resolve()))
   }
 })
+
+test('Viewer boots with ?svc= loopback URL, probes cross-origin /health, and connects #svcrow', async ({
+  page,
+}) => {
+  const healthOrigins: string[] = []
+  const svcServer = http.createServer((req, res) => {
+    const origin = req.headers.origin
+    if (origin) {
+      res.setHeader('Access-Control-Allow-Origin', origin)
+      res.setHeader('Vary', 'Origin')
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type')
+    }
+    if (req.method === 'OPTIONS') {
+      res.statusCode = 204
+      res.end()
+      return
+    }
+    if (req.method === 'GET' && req.url?.startsWith('/health')) {
+      if (origin) healthOrigins.push(origin)
+      res.statusCode = 200
+      res.setHeader('Content-Type', 'application/json')
+      res.end(JSON.stringify({ artifactId: graphJson.meta.artifactId }))
+      return
+    }
+    res.statusCode = 404
+    res.end()
+  })
+
+  await new Promise<void>((resolve) => svcServer.listen(0, '127.0.0.1', () => resolve()))
+  const address = svcServer.address()
+  if (typeof address !== 'object' || address === null) {
+    svcServer.close()
+    throw new Error('expected bound loopback svc port')
+  }
+  const svcUrl = `http://127.0.0.1:${address.port}`
+
+  try {
+    await page.goto(`/?svc=${encodeURIComponent(svcUrl)}`)
+    await page.locator('#svcrow').waitFor({ timeout: 30_000 })
+    await expect(page.locator('#svcrow')).toHaveText('Graph service connected', {
+      timeout: 10_000,
+    })
+    expect(healthOrigins.length).toBeGreaterThanOrEqual(1)
+  } finally {
+    svcServer.closeAllConnections()
+    await new Promise<void>((resolve) => svcServer.close(() => resolve()))
+  }
+})
