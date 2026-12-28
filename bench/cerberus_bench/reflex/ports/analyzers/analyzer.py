@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
-from pathlib import Path, PurePosixPath
+from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Protocol, TypedDict
 
 from ...model.evidence.contracts import (
@@ -86,9 +86,17 @@ class SourceSnapshot:
             posix_text = raw_relative.replace("\\", "/")
             if not posix_text:
                 raise ValueError(f"relative path must be non-empty: {raw_relative!r}")
+            win = PureWindowsPath(raw_relative)
             rel = PurePosixPath(posix_text)
             name = rel.as_posix()
-            if rel.is_absolute() or ".." in rel.parts or not name or name == ".":
+            if (
+                win.is_absolute()
+                or bool(win.drive)
+                or rel.is_absolute()
+                or ".." in rel.parts
+                or not name
+                or name == "."
+            ):
                 raise ValueError(f"invalid relative path: {raw_relative!r}")
             if name in seen:
                 raise ValueError(f"duplicate normalized relative path: {name!r}")

@@ -35,7 +35,7 @@ def test_from_paths_normalizes_validates_and_derives_include_tests(tmp_path: Pat
     )
     assert explicit_false.include_tests is False
 
-    for bad in ("", "/abs.py", "../escape.py", "a/../escape.py"):
+    for bad in ("", ".", "/abs.py", "C:\\abs.py", "C:/abs.py", "C:rel.py", "../escape.py", "a/../escape.py"):
         with pytest.raises(ValueError, match="relative"):
             SourceSnapshot.from_paths("proj", [(bad, mod)])
 
@@ -61,6 +61,44 @@ def test_from_root_skips_excluded_dirs_and_matches_manifest_entries(tmp_path: Pa
     assert snap.source_fingerprint == manifest_fingerprint(snap.manifest)
 
 
+def _is_rel_model_evidence(mod: str | None) -> bool:
+    return mod == "model.evidence" or (mod is not None and mod.startswith("model.evidence."))
+
+
+def _is_abs_model_evidence(mod: str) -> bool:
+    return mod == "cerberus_bench.reflex.model.evidence" or mod.startswith(
+        "cerberus_bench.reflex.model.evidence."
+    )
+
+
+def _port_import_violations(source: str, *, filename: str = "<source>") -> list[str]:
+    provider_prefixes = ("treeloom", "relate", "neo4j")
+    violations: list[str] = []
+    tree = ast.parse(source)
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            modules = [alias.name for alias in node.names]
+        elif isinstance(node, ast.ImportFrom):
+            if node.level > 0:
+                if node.level == 1:
+                    continue
+                if node.level == 3 and _is_rel_model_evidence(node.module):
+                    continue
+                violations.append(
+                    f"{filename} crosses layer via level={node.level} relative import: {node.module!r}"
+                )
+                continue
+            modules = [node.module] if node.module else []
+        else:
+            continue
+        for mod in modules:
+            if any(mod == prefix or mod.startswith(prefix + ".") for prefix in provider_prefixes):
+                violations.append(f"{filename} imports forbidden provider module {mod!r}")
+            elif (mod == "cerberus_bench" or mod.startswith("cerberus_bench.")) and not _is_abs_model_evidence(mod):
+                violations.append(f"{filename} imports forbidden internal module {mod!r}")
+    return violations
+
+
 def test_ports_analyzers_imports_only_model_evidence_and_stdlib() -> None:
     port_dir = (
         Path(__file__).resolve().parents[1]
@@ -69,29 +107,23 @@ def test_ports_analyzers_imports_only_model_evidence_and_stdlib() -> None:
         / "ports"
         / "analyzers"
     )
-    forbidden = (
-        "cerberus_bench.reflex.ports.graph",
-        "cerberus_bench.reflex.helpers",
-        "cerberus_bench.reflex.app",
-        "cerberus_bench.reflex.adapters",
-        "treeloom",
-    )
     for path in sorted(port_dir.glob("*.py")):
-        tree = ast.parse(path.read_text(encoding="utf-8-sig"))
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Import):
-                modules = [alias.name for alias in node.names]
-            elif isinstance(node, ast.ImportFrom):
-                if node.level > 0:
-                    if node.level >= 3 and node.module and not node.module.startswith("model.evidence"):
-                        raise AssertionError(f"{path.name} crosses layer via relative import: {node.module!r}")
-                    continue
-                modules = [node.module] if node.module else []
-            else:
-                continue
-            for mod in modules:
-                if any(mod == prefix or mod.startswith(prefix + ".") for prefix in forbidden):
-                    raise AssertionError(f"{path.name} imports forbidden module {mod!r}")
+        violations = _port_import_violations(
+            path.read_text(encoding="utf-8-sig"),
+            filename=path.name,
+        )
+        assert not violations, "; ".join(violations)
+
+
+def test_port_import_guard_rejects_bypass_patterns() -> None:
+    for snippet in (
+        "from ..graph.reader import GraphReader\n",
+        "from ... import app\n",
+        "from ...model.evidence_extra import Thing\n",
+        "from cerberus_bench.reflex.ports.cypher import CypherDriver\n",
+        "import cerberus_bench.reflex.model.graph as g\n",
+    ):
+        assert _port_import_violations(snippet), f"expected violation for {snippet!r}"
 
 
 def test_offline_replay_with_treeloom_blocked_and_capture_raises_import_error() -> None:

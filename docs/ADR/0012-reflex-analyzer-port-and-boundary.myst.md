@@ -15,7 +15,7 @@ label: adr-0012
 
 # Reflex static analyzer port, layer separation, and boundary hardening
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Decision owner:** Reflex / Evaluation Bench (`bench/cerberus_bench/reflex`)
 - **Consulted:** Project Owner (Sol)
 - **Supersedes:** none
@@ -30,7 +30,7 @@ In [DESIGN.md](../../bench/cerberus_bench/reflex/DESIGN.md) (Slice 18), value co
 1. **Inverted and tangled module boundaries:** `treeloom_adapter.py` sits at the flat `reflex/` root, imports third-party `treeloom` directly outside `adapters/`, and imports `SourceSnapshot` and `AnalyzerRequest` from `analyzers.py`—which in turn imports `app.evidence`, `app.pipeline.working_graph.GraphView`, and `helpers.sources`. An adapter thus transitively depends on `app/`.
 2. **Missing port contract:** `ports/analyzers/` does not exist. There is no `Protocol` defining what a static analyzer implements (`capture`, `normalize`), so future analyzers have no formal port to target.
 3. **Cross-layer `SourceSnapshot.from_indexed_view`:** `SourceSnapshot` lives alongside binding logic and couples its `from_indexed_view(view: GraphView)` classmethod directly to `app.pipeline.working_graph` and `app.evidence.indexed_python_files`, even though `ports/analyzers/` under `DESIGN.md` may import only `model/` (and not `app/` or `ports/graph/`).
-4. **Name collision in `app/evidence/`:** `app/evidence/capture.py` already exports `apply_evidence(...)` for runtime trace/signature/proposal envelopes, while `analyzers.py` exports a differently typed `apply_evidence(view, revision, bound)` for analyzer batches.
+4. **Name ambiguity with `app/evidence/`:** `app/evidence/capture.py` already exports `apply_evidence(...)` (re-exported via `app/evidence/__init__.py`) for runtime trace/signature/proposal envelopes, while flat `analyzers.py` exports a differently typed `apply_evidence(view, revision, bound)` for analyzer batches. Moving analyzer binding/materialization into `app/evidence/analyzers.py` would collide directly with `app.evidence.apply_evidence` unless renamed.
 5. **Unhardened `Any` boundaries:** `model/evidence/contracts.py`, `analyzers.py`, and `treeloom_adapter.py` were not included in the recent `a403413` object-boundary hardening commits and still accept or return `Any` across manifest maps, `producer_config`, raw Treeloom JSON payloads, and helper signatures.
 
 How should Reflex finish separating static analyzers into clean `ports/`, `adapters/`, and `app/` layers—following `DESIGN.md`, GoF adapter/strategy boundaries, and strict Python 3.14 typing—while preserving deterministic replay and digest compatibility for existing artifacts?
@@ -69,7 +69,7 @@ Chosen option: **Option 1 — Full Layer Split (`ports/analyzers/` + `adapters/a
 
 1. **Layer dependency firewall:**
    - `model/evidence/` imports only `model/` and stdlib.
-   - `ports/analyzers/` imports only `model/evidence/` and stdlib; it never imports `ports/graph/`, `app/`, `helpers/`, `adapters/`, or `treeloom`.
+   - `ports/analyzers/` imports only `model/evidence/` and stdlib; it never imports `ports/graph/`, `app/`, `helpers/`, `adapters/`, or `treeloom`. *Deliberate exception for filesystem reads:* unlike I/O-free `ports/scip/` and `ports/cypher/`, `SourceSnapshot.from_root()` and `SourceSnapshot.from_paths()` read local Python source bytes directly via stdlib `pathlib` because `SourceSnapshot` is the canonical manifest-capture constructor shared across analyzers and tests (abstracting local file reads behind a separate filesystem port is an explicit non-goal of this ADR).
    - `adapters/analyzers/` imports only `ports/analyzers/`, `model/evidence/`, and stdlib/provider packages (`treeloom`). `treeloom` (`CPGBuilder`, `to_json`) may be imported **only** inside `TreeloomAdapter.capture()` in `adapters/analyzers/treeloom.py`—never at module load.
    - `app/evidence/analyzers.py` imports only `ports/analyzers/`, `ports/graph/` (`GraphReader`), `model/`, `helpers/`, sibling `app/evidence/` modules, and `app/pipeline/working_graph.py` (`GraphView` explicitly allowed for materialization in `apply_analyzer_evidence`)—never `adapters/` or `treeloom`. Read-only `bind_analyzer_evidence` and `indexed_source_snapshot` continue taking `GraphReader`.
 2. **Offline replay without `treeloom` installed or imported:** Importing `adapters.analyzers.treeloom.TreeloomAdapter` and calling `StaticAnalyzer.normalize(artifact, snapshot)` must succeed in a fresh Python process with `treeloom` absent/blocked (`sys.modules["treeloom"] = None`); `treeloom` is imported lazily only inside `capture()`.
@@ -87,7 +87,7 @@ Chosen option: **Option 1 — Full Layer Split (`ports/analyzers/` + `adapters/a
   - Removing `from_indexed_view` from `SourceSnapshot` keeps `ports/analyzers/` completely independent of `ports/graph/` and `app/pipeline/working_graph.py`.
   - Resolving the `apply_evidence` name collision makes `app.evidence` imports unambiguous.
 - **Negative:**
-  - **Intentional Python import break:** Retiring flat `analyzers.py` and `treeloom_adapter.py` removes `cerberus_bench.reflex.analyzers` and `cerberus_bench.reflex.treeloom_adapter` from `test_reflex_public_exports.py`'s compatibility table. Five test files (`test_reflex_treeloom.py`, `test_reflex_working_graph.py`, `test_reflex_evidence_hardening.py`, `test_reflex_newtypes.py`, `test_reflex_public_exports.py`) must update their imports (and `from_indexed_view` callers move to `indexed_source_snapshot`).
+  - **Intentional Python import break and symbol renames:** Retiring flat `analyzers.py` and `treeloom_adapter.py` removes `cerberus_bench.reflex.analyzers` and `cerberus_bench.reflex.treeloom_adapter` from `test_reflex_public_exports.py`'s compatibility table, and renames `bind_evidence` -> `bind_analyzer_evidence`, `apply_evidence` -> `apply_analyzer_evidence`, `SourceSnapshot.from_indexed_view` -> `indexed_source_snapshot`, and `_path_matches` -> `path_matches`. Five test files (`test_reflex_treeloom.py`, `test_reflex_working_graph.py`, `test_reflex_evidence_hardening.py`, `test_reflex_newtypes.py`, `test_reflex_public_exports.py`) must update both their import paths (including the `CPGBuilder` monkeypatch target) and call-site symbol names.
   - Tightening `model/evidence/contracts.py` (`Any -> object` / `JsonValue`) requires careful compatibility checking with existing dict literals in tests (`test_reflex_treeloom.py`, `test_reflex_evidence_hardening.py`, `test_reflex_working_graph.py`) under Pyrefly `strict`.
 - **Neutral:**
   - Wiring static analyzers into `cli/capture.py` (`reflex.evidence`) and implementing additional analyzer adapters (`pycg`, `pyan3`) remain clean follow-on decisions built atop `ports/analyzers/`.
@@ -99,7 +99,7 @@ Compliance with this ADR is verified across four gates:
 1. **Layer & Public Export Guards (`bench/tests/test_reflex_public_exports.py`):**
    - Every `__init__.py` under `ports/analyzers/`, `adapters/analyzers/`, and `app/evidence/` declares `__all__`.
    - Importing public facades (`model.evidence`, `ports.analyzers`, `app.evidence`) in a fresh subprocess loads neither `adapters.analyzers` nor `treeloom`.
-   - Importing `cerberus_bench.reflex.adapters.analyzers.treeloom` and normalizing a saved artifact in a fresh subprocess succeeds with `treeloom` blocked (`sys.modules["treeloom"] = None`)—confirming deferred provider import in `capture()` rather than merely mocking `CPGBuilder` post-import.
+   - Importing `cerberus_bench.reflex.adapters.analyzers.treeloom` and normalizing a saved artifact in a fresh subprocess succeeds with `treeloom` blocked (`sys.modules["treeloom"] = None`)—confirming deferred provider import in `capture()` rather than merely mocking `CPGBuilder` post-import—and calling `TreeloomAdapter().capture(request)` under that same blocked state fails with a clear `ImportError`.
    - Explicit boundary check confirms `treeloom` is imported only inside `adapters/analyzers/treeloom.py`, and zero imports of deleted `cerberus_bench.reflex.analyzers` or `cerberus_bench.reflex.treeloom_adapter` remain.
 2. **Static Typing & Object-Boundary Probes (`bench/pyrefly.toml` strict + `test_reflex_static_seams.py` + `test_reflex_object_boundaries.py` + `test_reflex_newtypes.py`):**
    - `uv run --project bench --locked --dev pyrefly check --config bench/pyrefly.toml` passes with 0 errors on all touched `model/evidence/`, `ports/analyzers/`, `adapters/analyzers/`, `app/evidence/`, and test files.
@@ -107,10 +107,11 @@ Compliance with this ADR is verified across four gates:
    - `test_reflex_object_boundaries.py` and `test_reflex_newtypes.py` pair positive controls and rejected lines for `SourceSnapshot`, `AnalyzerRequest`, `bind_analyzer_evidence` (`GraphReader`), `apply_analyzer_evidence` (`GraphView`), `indexed_source_snapshot` (`GraphReader`), and `path_matches` (requiring `RelPosixPath`, rejecting `AbsPosixPath`).
 3. **Frozen Digest Parity & Behavioral Suite (`test_reflex_treeloom.py`, `test_reflex_evidence_hardening.py`, `test_reflex_working_graph.py`):**
    - Capture a golden fixture from the **pre-refactor** code (`tests/fixtures/reflex_analyzer/`) pinning `source_fingerprint`, `artifact_id`, sorted `claim.id` tuple, sorted `materialized_claim_id` tuple, and canonical `ReflexEvidence` + `EVIDENCE_ENDPOINT` subgraph; assert post-split `TreeloomAdapter.normalize()`, `bind_analyzer_evidence()`, and `apply_analyzer_evidence()` reproduce that frozen fixture byte-for-byte.
-   - Verify `SourceSnapshot.from_paths()` path normalization, invalid/duplicate path rejection, and `indexed_source_snapshot()` exact file set, `include_tests` derivation, and `indexed-python-files` policy.
+   - Verify `SourceSnapshot.from_paths()` path normalization, invalid/duplicate path rejection, and `indexed_source_snapshot()` parity via an explicit test (`test_from_paths_and_indexed_source_snapshot_preserve_include_tests_and_policy`) asserting identical file sets, `include_tests` derivation (`any(test_*.py)` when `include_tests=None`, vs. explicit override), `file_selection_policy="indexed-python-files"`, and `root_diagnostic=None`.
    - Existing endpoint binding (`matched` / `ambiguous` / `unresolved` exhaustive dispatch), `ReflexRevision` / `source_fingerprint` mismatch rejection, idempotent `apply_analyzer_evidence`, and `RelateStore` publish/reopen parity all pass.
-4. **Full Scoped Suite:**
+4. **Full Scoped Suite & Documentation Hygiene:**
    - `uv run --project bench --locked --extra test python -B -m pytest -o addopts= -p no:cacheprovider -k 'reflex or scip_relate' -q` passes cleanly.
+   - Regenerate generated docs (`python scripts/generate_llms_txt.py`) and verify `bench/tests/test_docs_hygiene.py` passes (covering ADR 0011 and ADR 0012).
 
 ### Proposed Solution Outline
 
@@ -140,6 +141,7 @@ adapters/analyzers/treeloom.py         app/evidence/analyzers.py
   - Promote `manifest_fingerprint(entries: Sequence[Mapping[str, object]]) -> str` from `app/evidence/capture.py` (with `app/evidence/capture.py` re-exporting it so existing `app.evidence` callers remain unbroken).
   - Replace `Any` in `stable_json(value: object) -> str`, `stable_digest(value: object) -> str`, and untyped `Mapping[str, Any]` fields (`raw_payload`, `coverage`, `diagnostics`, `attributes`, `measurements`) with concrete `Mapping[str, object]` / `dict[str, object]` boundaries where compatible with callers, narrowing `from_dict` inputs explicitly.
 - **`ports/analyzers/analyzer.py` (`__init__.py` re-exporting via `__all__`):**
+  - Preserve `_SKIP_DIRS = {".venv", "__pycache__", "_build", "data"}` alongside `SourceSnapshot.from_root()` for deterministic directory exclusion.
   - `class SourceSnapshot`:
     - `from_root(cls, root: Path, *, project: str, include_tests: bool = False, file_selection_policy: str = "root-relative-python") -> SourceSnapshot`
     - `from_paths(cls, project: str, paths: Iterable[tuple[str, Path]], *, include_tests: bool | None = None, file_selection_policy: str = "root-relative-python", root_diagnostic: str | None = None) -> SourceSnapshot`: normalizes `\` -> `/`, rejects empty, absolute, `".."`, and duplicate relative paths with `ValueError`, and derives `include_tests` from `test_*.py` filenames when `include_tests is None`. Used by `from_root`, `indexed_source_snapshot`, and direct callers under identical manifest rules.
