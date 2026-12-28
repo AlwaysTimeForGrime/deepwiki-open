@@ -8,6 +8,7 @@ import {
   startBridgeServer,
 } from "./bridgeServer.js";
 import { type ResolvedSourceLocation } from "./location.js";
+import { type NotebookCellContext } from "./notebookContext.js";
 
 describe("startBridgeServer", () => {
   const handles: BridgeServerHandle[] = [];
@@ -89,5 +90,50 @@ describe("startBridgeServer", () => {
       body: JSON.stringify({ path: "../../outside.py", line: 1 }),
     });
     expect(escapeAttempt.status).toBe(400);
+  });
+
+  it("serves active and inactive notebook context over GET /notebook", async () => {
+    let activeCell: NotebookCellContext | undefined;
+
+    const bridge = await startBridgeServer({
+      extensionId: "cerberus.cerberus-ide",
+      hostVersion: "1.143.17232",
+      getWorkspaceRoots: () => [path.resolve("C:/Projects/Cerberus")],
+      onOpenLocation: async (location) => location,
+      onGetNotebookContext: () => activeCell,
+    });
+    handles.push(bridge);
+
+    const idle = await fetch(`${bridge.url}/notebook`, {
+      headers: { Origin: "http://127.0.0.1:5199" },
+    });
+    expect(idle.status).toBe(200);
+    expect(idle.headers.get("access-control-allow-origin")).toBe(
+      "http://127.0.0.1:5199",
+    );
+    expect(await idle.json()).toEqual({
+      ok: true,
+      active: false,
+      context: null,
+    });
+
+    activeCell = {
+      notebookUri: "file:///train.ipynb",
+      cellUri: "vscode-notebook-cell:///train.ipynb#W1sZmlsZQ==",
+      cellIndex: 1,
+      kind: "code",
+      languageId: "python",
+      source: "loss = model(x)\n",
+      error: { name: "RuntimeError", message: "CUDA OOM", stack: ["line 1"] },
+      textOutputs: ["step 1"],
+    };
+
+    const busy = await fetch(`${bridge.url}/notebook`);
+    expect(busy.status).toBe(200);
+    expect(await busy.json()).toEqual({
+      ok: true,
+      active: true,
+      context: activeCell,
+    });
   });
 });

@@ -6,6 +6,7 @@ import {
   type ResolvedSourceLocation,
   resolveSourceLocation,
 } from "./location.js";
+import { type NotebookCellContext } from "./notebookContext.js";
 
 export const GET_BRIDGE_URL_COMMAND_ID = "cerberus.getBridgeUrl";
 
@@ -19,6 +20,8 @@ export interface BridgeServerOptions {
   readonly onOpenLocation: (
     location: ResolvedSourceLocation,
   ) => Promise<ResolvedSourceLocation>;
+  readonly onGetNotebookContext?: () =>
+    Promise<NotebookCellContext | undefined> | NotebookCellContext | undefined;
 }
 
 export interface BridgeServerHandle {
@@ -132,6 +135,16 @@ export async function startBridgeServer(
           extensionId: options.extensionId,
           hostVersion: options.hostVersion,
           port: boundPort,
+        });
+        return;
+      }
+
+      if (req.method === "GET" && route === "/notebook") {
+        const context = (await options.onGetNotebookContext?.()) ?? null;
+        writeJson(res, 200, {
+          ok: true,
+          active: context !== null,
+          context,
         });
         return;
       }

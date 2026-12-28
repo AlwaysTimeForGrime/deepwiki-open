@@ -4,6 +4,7 @@ import * as path from "node:path";
 
 import * as vscode from "vscode";
 
+import { GET_BRIDGE_URL_COMMAND_ID } from "../../bridgeServer.js";
 import {
   CAPTURE_ACTIVE_CELL_COMMAND_ID,
   type NotebookCellContext,
@@ -22,6 +23,17 @@ suite("Cerberus IDE Notebook Capture", () => {
       NotebookCellContext | undefined
     >(CAPTURE_ACTIVE_CELL_COMMAND_ID);
     assert.equal(emptyCapture, undefined);
+
+    const bridgeUrl = await vscode.commands.executeCommand<string>(
+      GET_BRIDGE_URL_COMMAND_ID,
+    );
+    const idleBridge = await fetch(`${bridgeUrl}/notebook`);
+    assert.equal(idleBridge.status, 200);
+    assert.deepEqual(await idleBridge.json(), {
+      ok: true,
+      active: false,
+      context: null,
+    });
 
     const workspaceFolder = vscode.workspace.workspaceFolders?.[0];
     assert.ok(workspaceFolder, "expected isolated test workspace folder");
@@ -90,5 +102,22 @@ suite("Cerberus IDE Notebook Capture", () => {
     assert.ok(
       captured.error.stack.some((line) => line.includes("Cell In[2], line 1")),
     );
+
+    const activeBridge = await fetch(`${bridgeUrl}/notebook`, {
+      headers: { Origin: "http://127.0.0.1:5199" },
+    });
+    assert.equal(activeBridge.status, 200);
+    assert.equal(
+      activeBridge.headers.get("access-control-allow-origin"),
+      "http://127.0.0.1:5199",
+    );
+    const activePayload = (await activeBridge.json()) as {
+      ok: boolean;
+      active: boolean;
+      context: NotebookCellContext;
+    };
+    assert.equal(activePayload.ok, true);
+    assert.equal(activePayload.active, true);
+    assert.deepEqual(activePayload.context, captured);
   });
 });

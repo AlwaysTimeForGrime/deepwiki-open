@@ -146,6 +146,29 @@ export function createCerberusUriHandler(): vscode.UriHandler {
   };
 }
 
+function captureActiveNotebookContext(): NotebookCellContext | undefined {
+  const editor = vscode.window.activeNotebookEditor;
+  if (!editor) {
+    return undefined;
+  }
+  const selection = editor.selections[0];
+  if (!selection) {
+    return undefined;
+  }
+  const cell = editor.notebook.cellAt(selection.start);
+  return extractNotebookCellContext({
+    uri: cell.document.uri.toString(),
+    notebookUri: editor.notebook.uri.toString(),
+    index: cell.index,
+    kind: cell.kind === vscode.NotebookCellKind.Code ? "code" : "markup",
+    languageId: cell.document.languageId,
+    source: cell.document.getText(),
+    outputs: cell.outputs.flatMap((output) =>
+      output.items.map((item) => ({ mime: item.mime, data: item.data })),
+    ),
+  });
+}
+
 export async function activate(
   context: vscode.ExtensionContext,
 ): Promise<void> {
@@ -164,28 +187,7 @@ export async function activate(
   );
   const captureActiveCell = vscode.commands.registerCommand(
     CAPTURE_ACTIVE_CELL_COMMAND_ID,
-    (): NotebookCellContext | undefined => {
-      const editor = vscode.window.activeNotebookEditor;
-      if (!editor) {
-        return undefined;
-      }
-      const selection = editor.selections[0];
-      if (!selection) {
-        return undefined;
-      }
-      const cell = editor.notebook.cellAt(selection.start);
-      return extractNotebookCellContext({
-        uri: cell.document.uri.toString(),
-        notebookUri: editor.notebook.uri.toString(),
-        index: cell.index,
-        kind: cell.kind === vscode.NotebookCellKind.Code ? "code" : "markup",
-        languageId: cell.document.languageId,
-        source: cell.document.getText(),
-        outputs: cell.outputs.flatMap((output) =>
-          output.items.map((item) => ({ mime: item.mime, data: item.data })),
-        ),
-      });
-    },
+    captureActiveNotebookContext,
   );
   const openLocation = vscode.commands.registerCommand(
     OPEN_LOCATION_COMMAND_ID,
@@ -202,6 +204,7 @@ export async function activate(
     hostVersion: vscode.version,
     getWorkspaceRoots: workspaceFolderRoots,
     onOpenLocation: openResolvedLocation,
+    onGetNotebookContext: captureActiveNotebookContext,
   });
   const getBridgeUrl = vscode.commands.registerCommand(
     GET_BRIDGE_URL_COMMAND_ID,
