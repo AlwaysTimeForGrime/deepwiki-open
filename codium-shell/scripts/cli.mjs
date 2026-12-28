@@ -21,10 +21,16 @@ const REPO_ROOT = path.resolve(PROJECT_ROOT, "..");
 
 function parseArgs(argv) {
   const [command, ...rest] = argv;
-  const flags = { dryRun: false, force: false, target: undefined };
+  const flags = {
+    cliOnly: false,
+    dryRun: false,
+    force: false,
+    target: undefined,
+  };
   for (let i = 0; i < rest.length; i += 1) {
     const arg = rest[i];
     if (arg === "--dry-run") flags.dryRun = true;
+    else if (arg === "--cli-only") flags.cliOnly = true;
     else if (arg === "--force") flags.force = true;
     else if (arg === "--target" && rest[i + 1]) {
       flags.target = rest[i + 1];
@@ -118,6 +124,7 @@ function collectDoctorChecks(vscodiumDir) {
     "C:\\Program Files\\Git\\bin",
     python311 ? path.dirname(python311) : undefined,
     cargoExe ? path.dirname(cargoExe) : undefined,
+    rustupExe ? path.dirname(rustupExe) : undefined,
     jqExe ? path.dirname(jqExe) : undefined,
     fs.existsSync(sevenZipExe) ? path.dirname(sevenZipExe) : undefined,
     "C:\\WINDOWS\\system32",
@@ -269,6 +276,26 @@ async function runBootstrap(flags) {
   }
 }
 
+function findPythonExe() {
+  return findWhere("python.exe") ?? findPython311();
+}
+
+function runRebrandScript(vscodiumDir, { dryRun = false } = {}) {
+  const pythonExe = findPythonExe();
+  if (!pythonExe) {
+    throw new Error("Python executable not found for rebrand_cerberus.py");
+  }
+  const scriptPath = path.join(THIS_DIR, "rebrand_cerberus.py");
+  const args = [scriptPath, "--vscodium-dir", vscodiumDir];
+  if (dryRun) args.push("--dry-run");
+  const res = spawnSync(pythonExe, args, { stdio: "inherit" });
+  if (res.status !== 0) {
+    throw new Error(
+      `rebrand_cerberus.py failed with exit code ${String(res.status)}`,
+    );
+  }
+}
+
 function runSync(flags) {
   const vscodiumDir = resolveVscodiumDir({ repoRoot: REPO_ROOT });
   if (!fs.existsSync(path.join(vscodiumDir, "build.sh"))) {
@@ -276,6 +303,8 @@ function runSync(flags) {
       `VSCodium source tree not found at ${vscodiumDir}. Run 'moon run codium-shell:bootstrap' first.`,
     );
   }
+
+  runRebrandScript(vscodiumDir, { dryRun: flags.dryRun });
 
   const srcProps = path.join(PROJECT_ROOT, "overlays", "no_spectre.props");
   const destProps = path.join(vscodiumDir, "build", "windows", "no_spectre.props");
@@ -316,15 +345,19 @@ function runBuild(flags) {
   }
   runSync(flags);
 
+  const bashCmd = flags.cliOnly
+    ? 'set -e; . version.sh; export VSCODE_ARCH="${VSCODE_ARCH:-x64}"; export OS_NAME="windows"; export APP_NAME="Cerberus"; cd vscode; . ../build_cli.sh'
+    : "./dev/build.sh -s";
+
   if (flags.dryRun) {
-    console.log(`[codium-shell:build] (dry-run) ./dev/build.sh -s in ${vscodiumDir}`);
+    console.log(`[codium-shell:build] (dry-run) ${bashCmd} in ${vscodiumDir}`);
     return;
   }
 
   const tempNpmrc = path.join(os.tmpdir(), "cerberus-vscodium-empty.npmrc");
   fs.writeFileSync(tempNpmrc, "", "utf-8");
   try {
-    const res = spawnSync(report.gitBash, ["-c", "./dev/build.sh -s"], {
+    const res = spawnSync(report.gitBash, ["-c", bashCmd], {
       cwd: vscodiumDir,
       stdio: "inherit",
       env: {
@@ -342,6 +375,13 @@ function runBuild(flags) {
     }
   } finally {
     fs.rmSync(tempNpmrc, { force: true });
+  }
+
+  const appRoot = path.join(vscodiumDir, "VSCode-win32-x64");
+  if (syncExtensionPayload({ repoRoot: REPO_ROOT, appRoot })) {
+    console.log(
+      `[codium-shell:build] Updated bundled cerberus-ide inside ${appRoot}`,
+    );
   }
 }
 

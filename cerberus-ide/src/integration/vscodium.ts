@@ -9,8 +9,8 @@ export interface ResolveVSCodiumOptions {
 }
 
 /**
- * Locate the real Electron executable for VSCodium so `@vscode/test-electron`
- * launches directly without passing through `bin/codium.cmd` CLI shims.
+ * Locate the real Electron executable for Cerberus / VSCodium so
+ * `@vscode/test-electron` launches directly without passing through CLI shims.
  */
 export function findVSCodiumExecutable(
   options: ResolveVSCodiumOptions = {},
@@ -19,38 +19,46 @@ export function findVSCodiumExecutable(
   const platform = options.platform ?? process.platform;
   const exists = options.exists ?? fs.existsSync;
 
-  const override = env["VSCODIUM_EXECUTABLE_PATH"]?.trim();
-  if (override && exists(override)) {
-    return override;
+  for (const key of ["CERBERUS_EXECUTABLE_PATH", "VSCODIUM_EXECUTABLE_PATH"]) {
+    const override = env[key]?.trim();
+    if (override && exists(override)) {
+      return override;
+    }
   }
+
+  const winBrands: readonly [string, string][] = [
+    ["Cerberus.exe", "cerberus.cmd"],
+    ["VSCodium.exe", "codium.cmd"],
+  ];
+  const posixBins = ["cerberus", "codium"] as const;
 
   const pathOps = platform === "win32" ? path.win32 : path.posix;
   for (const root of options.preferredRoots ?? []) {
-    const localCandidates =
+    const buildRoots =
       platform === "win32"
         ? [
-            pathOps.join(root, ".vscodium", "VSCode-win32-x64", "VSCodium.exe"),
-            pathOps.resolve(
-              root,
-              "..",
-              "vscodium",
-              "VSCode-win32-x64",
-              "VSCodium.exe",
-            ),
+            pathOps.join(root, ".vscodium", "VSCode-win32-x64"),
+            pathOps.resolve(root, "..", "vscodium", "VSCode-win32-x64"),
           ]
         : [
-            pathOps.join(root, ".vscodium", "VSCode-linux-x64", "codium"),
-            pathOps.resolve(
-              root,
-              "..",
-              "vscodium",
-              "VSCode-linux-x64",
-              "codium",
-            ),
+            pathOps.join(root, ".vscodium", "VSCode-linux-x64"),
+            pathOps.resolve(root, "..", "vscodium", "VSCode-linux-x64"),
           ];
-    for (const candidate of localCandidates) {
-      if (exists(candidate)) {
-        return candidate;
+    for (const buildRoot of buildRoots) {
+      if (platform === "win32") {
+        for (const [exeName] of winBrands) {
+          const candidate = pathOps.join(buildRoot, exeName);
+          if (exists(candidate)) {
+            return candidate;
+          }
+        }
+      } else {
+        for (const binName of posixBins) {
+          const candidate = pathOps.join(buildRoot, binName);
+          if (exists(candidate)) {
+            return candidate;
+          }
+        }
       }
     }
   }
@@ -64,20 +72,24 @@ export function findVSCodiumExecutable(
       continue;
     }
     if (platform === "win32") {
-      const directExe = pathOps.join(dir, "VSCodium.exe");
-      if (exists(directExe)) {
-        return directExe;
-      }
-      if (exists(pathOps.join(dir, "codium.cmd"))) {
-        const parentExe = pathOps.resolve(dir, "..", "VSCodium.exe");
-        if (exists(parentExe)) {
-          return parentExe;
+      for (const [exeName, cmdName] of winBrands) {
+        const directExe = pathOps.join(dir, exeName);
+        if (exists(directExe)) {
+          return directExe;
+        }
+        if (exists(pathOps.join(dir, cmdName))) {
+          const parentExe = pathOps.resolve(dir, "..", exeName);
+          if (exists(parentExe)) {
+            return parentExe;
+          }
         }
       }
     } else {
-      const codiumBin = pathOps.join(dir, "codium");
-      if (exists(codiumBin)) {
-        return codiumBin;
+      for (const binName of posixBins) {
+        const binPath = pathOps.join(dir, binName);
+        if (exists(binPath)) {
+          return binPath;
+        }
       }
     }
   }

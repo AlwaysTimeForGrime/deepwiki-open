@@ -99,3 +99,7 @@ _build
 /tests/unit/test_all_embedders.py
 /tests/unit/test_chat.py
 /tests/unit/test_google_embedder.py
+
+# Track VSCodium overlay brand assets nested under workbench browser/parts/
+!codium-shell/overlays/brand/src/vs/workbench/browser/parts/
+!codium-shell/overlays/brand/src/vs/workbench/browser/parts/**

@@ -135,7 +135,7 @@ export async function launchDevEnvironment(options: {
   });
   if (!vscodiumExe) {
     throw new Error(
-      "Could not locate VSCodium executable (set VSCODIUM_EXECUTABLE_PATH or add VSCodium to PATH).",
+      "Could not locate Cerberus/VSCodium executable (set CERBERUS_EXECUTABLE_PATH or build .vscodium).",
     );
   }
 
@@ -174,7 +174,7 @@ export async function launchDevEnvironment(options: {
   }
 
   console.log(
-    `[cerberus-ide:dev] Launching VSCodium (${vscodiumExe}) on ${cfg.workspacePath}...`,
+    `[cerberus-ide:dev] Launching Cerberus (${vscodiumExe}) on ${cfg.workspacePath}...`,
   );
   const ideChild = spawn(vscodiumExe, [...cfg.vscodiumArgs], {
     stdio: "inherit",

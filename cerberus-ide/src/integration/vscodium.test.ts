@@ -42,6 +42,30 @@ describe("findVSCodiumExecutable", () => {
     expect(found).toBe(localExe);
   });
 
+  it("prefers Cerberus.exe over VSCodium.exe in .vscodium and respects CERBERUS_EXECUTABLE_PATH", () => {
+    const envFound = findVSCodiumExecutable({
+      env: {
+        CERBERUS_EXECUTABLE_PATH: "C:\\Custom\\Cerberus.exe",
+        VSCODIUM_EXECUTABLE_PATH: "C:\\Custom\\VSCodium.exe",
+      },
+      platform: "win32",
+      exists: () => true,
+    });
+    expect(envFound).toBe("C:\\Custom\\Cerberus.exe");
+
+    const repoRoot = "C:\\Projects\\Cerberus";
+    const cerberusExe = `${repoRoot}\\.vscodium\\VSCode-win32-x64\\Cerberus.exe`;
+    const vscodiumExe = `${repoRoot}\\.vscodium\\VSCode-win32-x64\\VSCodium.exe`;
+    const found = findVSCodiumExecutable({
+      env: { PATH: "" },
+      platform: "win32",
+      preferredRoots: [repoRoot],
+      exists: (candidate) =>
+        candidate === cerberusExe || candidate === vscodiumExe,
+    });
+    expect(found).toBe(cerberusExe);
+  });
+
   it("returns undefined when no VSCodium installation is found", () => {
     const found = findVSCodiumExecutable({
       env: { PATH: "/usr/bin:/bin" },
