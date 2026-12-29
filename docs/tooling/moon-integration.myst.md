@@ -38,7 +38,7 @@ The `.moon/workspace.yml` file defines the workspace:
 | `cerberus-ide:tests` | IDE unit (`vitest`) and Extension Host E2E (`Cerberus.exe`) suites | Yes | No |
 | `cerberus-ide:dev` | Build extensions, sync `.extensions/private/`, start `reflex-web`, and launch `Cerberus.exe` | No | No |
 | `cerberus-ide:launch` | Fast launch (`reflex-web` + `Cerberus.exe`) skipping extension rebuilds | No | No |
-| `codium-shell:tests` | Desktop overlay/rebrand tests (plus `doctor`, `bootstrap`, `rebrand`, `sync`, `build`) | No | Partial |
+| `codium-shell:tests` | Desktop overlay/rebrand tests (plus `doctor`, `bootstrap`, `rebrand`, `sync`, `pack-client`, `build`) | No | Partial |
 | `ide-extensions:tests` | Fork/VSIX manager tests (plus `doctor`, `bootstrap`, `build`, `sync`) | No | Partial |
 | `root:tests` | Aggregation of `bench:tests` + `reflex:tests` + `guardian:tests` + `cerberus-ide:tests` + `reflex-web:tests` | Yes | No |
 | `root:local-checks` | Aggregation of tests + docs + deptry + typos | No | No |
