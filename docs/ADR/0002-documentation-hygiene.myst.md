@@ -18,8 +18,10 @@ label: adr-0002
 ```{note} Retirement
 ADR 0005 retired the bench-results hierarchy and its generated catalog.
 References in this record to `deepwiki-bench results index --check` and
-`docs/bench-results/` are historical; the active documentation contract now
-covers the llms corpus and the MyST site only.
+`docs/bench-results/` are historical; `docs/llms.txt` and `docs/llms-full.txt`
+were later retired from Git commits as well (enforced by
+`scripts/check_generated_docs.py`), leaving `docs/index.myst.md` and the MyST
+site as the committed generated outputs.
 ```
 
 ## Context and Problem Statement

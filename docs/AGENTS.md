@@ -48,5 +48,4 @@ None currently active.
 
 ## Generated documentation
 
-- [docs/llms.txt](llms.txt) — generated short documentation index.
-- [docs/llms-full.txt](llms-full.txt) — generated full documentation corpus.
+- [docs/index.myst.md](index.myst.md) — generated documentation site map (compiled by `scripts/generate_llms_txt.py`; `llms.txt` and `llms-full.txt` are retired from Git commits).

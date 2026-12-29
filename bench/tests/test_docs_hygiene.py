@@ -84,32 +84,62 @@ def expected_docs_pages(docs_dir: Path) -> list[str]:
     return sorted(pages)
 
 
+def test_llms_files_are_not_tracked_in_git() -> None:
+    """Retired llms*.txt files must not be tracked in git, and checkers enforce this."""
+    listed = subprocess.run(
+        ["git", "ls-files", "-z", "--", "*llms*.txt"],
+        cwd=REPO_ROOT,
+        check=True,
+        capture_output=True,
+    ).stdout
+    tracked = [item for item in listed.decode("utf-8", "surrogateescape").split("\0") if item]
+    assert tracked == [], f"Retired *llms*.txt file(s) are tracked in git: {tracked}"
+
+
+def test_checker_rejects_tracked_llms_files(tmp_path: Path) -> None:
+    """generate_llms_txt --check and check_generated_docs must reject tracked llms*.txt."""
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "config", "user.name", "Test"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "config", "user.email", "t@local"], cwd=tmp_path, check=True)
+    docs_dir = tmp_path / "docs"
+    docs_dir.mkdir()
+    (docs_dir / "guide.md").write_text("# Guide\n", encoding="utf-8")
+    (docs_dir / "llms-full.txt").write_text("should not be tracked\n", encoding="utf-8")
+    subprocess.run(["git", "add", "docs/guide.md", "docs/llms-full.txt"], cwd=tmp_path, check=True)
+
+    generator = load_script("generate_llms_txt")
+    assert generator.main(["--repo", str(tmp_path)]) == 0
+    assert not (docs_dir / "llms.txt").exists()
+    assert generator.main(["--check", "--repo", str(tmp_path)]) == 1
+
+    checker = load_script("check_generated_docs")
+    assert checker.main(["--repo", str(tmp_path)]) == 1
+
+
 def test_every_docs_page_is_indexed() -> None:
-    """Every eligible docs page must appear in llms.txt."""
+    """Every eligible docs page must appear in docs/index.myst.md."""
     docs_dir = REPO_ROOT / "docs"
-    llms_txt = (docs_dir / "llms.txt").read_text(encoding="utf-8")
+    index_md = (docs_dir / "index.myst.md").read_text(encoding="utf-8")
 
     for rel in expected_docs_pages(docs_dir):
-        assert f"]({rel})" in llms_txt, f"{rel} is missing from docs/llms.txt"
+        assert f"]({rel})" in index_md, f"{rel} is missing from docs/index.myst.md"
 
     required_page = "ADR/0002-documentation-hygiene.myst.md"
     assert (docs_dir / required_page).is_file()
-    assert required_page in llms_txt, f"Required page {required_page} is missing from docs/llms.txt"
+    assert required_page in index_md, f"Required page {required_page} is missing from docs/index.myst.md"
     template = "ADR/adr-template-full.myst.md"
-    assert f"]({template})" not in llms_txt
-    llms_full = (docs_dir / "llms-full.txt").read_text(encoding="utf-8")
-    assert f"<!-- source: docs/{template} -->" not in llms_full
+    assert f"]({template})" not in index_md
 
 
 def test_every_indexed_link_resolves() -> None:
-    """Every link in llms.txt must point to a real file in docs/."""
+    """Every link in docs/index.myst.md must point to a real file in docs/."""
     docs_dir = REPO_ROOT / "docs"
-    llms_txt = (docs_dir / "llms.txt").read_text(encoding="utf-8")
+    index_md = (docs_dir / "index.myst.md").read_text(encoding="utf-8")
 
     link_pattern = re.compile(r"\[.*?\]\((.*?)\)")
-    for target in link_pattern.findall(llms_txt):
+    for target in link_pattern.findall(index_md):
         target_path = docs_dir / target
-        assert target_path.exists(), f"Target {target} in llms.txt does not exist on disk"
+        assert target_path.exists(), f"Target {target} in docs/index.myst.md does not exist on disk"
 
 
 def test_archive_and_scratchpad_are_excluded(tmp_path: Path) -> None:
@@ -123,19 +153,23 @@ def test_archive_and_scratchpad_are_excluded(tmp_path: Path) -> None:
     (scratchpad / "draft.md").write_text("# Scratchpad page\n", encoding="utf-8")
     (docs_dir / "current.md").write_text("# Current page\n", encoding="utf-8")
 
-    assert generator.main(["--repo", str(tmp_path)]) == 0
+    assert generator.main(["--with-llms", "--repo", str(tmp_path)]) == 0
+    sitemap = (docs_dir / "index.myst.md").read_text(encoding="utf-8")
     index = (docs_dir / "llms.txt").read_text(encoding="utf-8")
     full = (docs_dir / "llms-full.txt").read_text(encoding="utf-8")
+    assert "](current.md)" in sitemap
     assert "](current.md)" in index
     assert "<!-- source: docs/current.md -->" in full
+    assert "](archive/nested/old.md)" not in sitemap
     assert "](archive/nested/old.md)" not in index
     assert "<!-- source: docs/archive/nested/old.md -->" not in full
+    assert "](scratchpad/nested/draft.md)" not in sitemap
     assert "](scratchpad/nested/draft.md)" not in index
     assert "<!-- source: docs/scratchpad/nested/draft.md -->" not in full
 
 
 def test_superseded_pages_are_excluded(tmp_path: Path) -> None:
-    """Superseded, deprecated, and llms-opted-out pages stay out of both files."""
+    """Superseded, deprecated, and llms-opted-out pages stay out of all outputs."""
     generator = load_script("generate_llms_txt")
     docs_dir = tmp_path / "docs"
     adr_dir = docs_dir / "ADR"
@@ -157,10 +191,12 @@ def test_superseded_pages_are_excluded(tmp_path: Path) -> None:
         "---\nstatus: Stale\n---\n\n# Stale page\n", encoding="utf-8"
     )
 
-    assert generator.main(["--repo", str(tmp_path)]) == 0
+    assert generator.main(["--with-llms", "--repo", str(tmp_path)]) == 0
+    sitemap = (docs_dir / "index.myst.md").read_text(encoding="utf-8")
     index = (docs_dir / "llms.txt").read_text(encoding="utf-8")
     full = (docs_dir / "llms-full.txt").read_text(encoding="utf-8")
 
+    assert "](current.md)" in sitemap
     assert "](current.md)" in index
     for rel in (
         "ADR/frontmatter.myst.md",
@@ -169,6 +205,7 @@ def test_superseded_pages_are_excluded(tmp_path: Path) -> None:
         "ADR/deprecated.myst.md",
         "ADR/stale.myst.md",
     ):
+        assert f"]({rel})" not in sitemap
         assert f"]({rel})" not in index
         assert f"<!-- source: docs/{rel} -->" not in full
 
@@ -185,17 +222,22 @@ def test_iter_docs_uses_platform_independent_path_order(tmp_path: Path) -> None:
     assert [page.rel_path for page in pages] == ["B.md", "a.md"]
 
 
-def test_llms_full_contains_every_page() -> None:
-    """Each full-reference source marker must be followed by that page's body."""
-    docs_dir = REPO_ROOT / "docs"
+def test_with_llms_emitter_includes_every_page(tmp_path: Path) -> None:
+    """Opt-in --with-llms emitter includes each eligible page body after its source marker."""
+    generator = load_script("generate_llms_txt")
+    docs_dir = tmp_path / "docs"
+    docs_dir.mkdir()
+    (docs_dir / "alpha.md").write_text("# Alpha\n\nAlpha body.\n", encoding="utf-8")
+    (docs_dir / "beta.md").write_text("# Beta\n\nBeta body.\n", encoding="utf-8")
+
+    assert generator.main(["--with-llms", "--repo", str(tmp_path)]) == 0
     llms_full = (docs_dir / "llms-full.txt").read_text(encoding="utf-8")
     _, *sections = re.split(r"^<!-- source: docs/(.+?) -->$", llms_full, flags=re.MULTILINE)
     bodies = dict(zip(sections[::2], sections[1::2], strict=True))
 
-    for rel in expected_docs_pages(docs_dir):
-        assert rel in bodies, f"Source marker for {rel} missing from docs/llms-full.txt"
-        expected = (docs_dir / rel).read_text(encoding="utf-8-sig").strip()
-        assert bodies[rel].strip() == expected, f"Body for {rel} differs in docs/llms-full.txt"
+    for rel in ("alpha.md", "beta.md"):
+        assert rel in bodies
+        assert bodies[rel].strip() == (docs_dir / rel).read_text(encoding="utf-8").strip()
 
 
 def test_agents_root_and_chain_caps() -> None:

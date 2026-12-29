@@ -132,8 +132,8 @@ before relying on offline mode.
 ## Source spellcheck (typos)
 
 `typos` runs in `prek` and `moon run root:typos`. The `_typos.toml` config
-excludes generated files (`docs/CHANGELOG.myst.md`, `docs/llms-full.txt`, and
-`openwiki/**`) and accepts the code tokens `ba` and `unparseable`.
+excludes generated and local-only trees (`docs/CHANGELOG.myst.md`,
+`.vscodium/**`, `.extensions/**`, `guardian/*.jsonl`, and `openwiki/**`) and accepts the code tokens `ba` and `unparseable`.
 
 ## Dependency hygiene (Deptry)
 

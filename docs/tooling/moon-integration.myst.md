@@ -18,7 +18,7 @@ This repository uses [moonrepo](https://moonrepo.dev/) as its task runner and mo
 
 The `.moon/workspace.yml` file defines the workspace:
 
-- **Projects**: `root`, `docs`, `api`, and `bench`
+- **Projects**: `root`, `docs`, `bench`, `inference`, `guardian`, `reflex-web`, `cerberus-ide`, `codium-shell`, and `ide-extensions` (`api/` is not currently registered)
 - **Experiments**: `asyncGraphBuilding` and `asyncAffectedTracking` for faster task graph construction and affected detection
 - **VCS**: `defaultBranch: main`; hooks are registered in Git config by `moon run root:install-hooks` (no `vcs.hooks`)
 
@@ -29,9 +29,15 @@ The `.moon/workspace.yml` file defines the workspace:
 | Task | Description | CI? | Cache? |
 | ------ | ------------- | ----- | -------- |
 | `root:docs` | Documentation contracts (router size, generated docs, MyST build/link) | Yes | No |
-| `api:test-unit` | API unit test suite (pytest, `api/`) | Yes | Yes (7 days) |
 | `bench:test-unit` | Benchmark unit test suite (pytest, `bench/`) | Yes | Yes (7 days) |
-| `root:tests` | Aggregation of `api:tests` + `bench:tests` | Yes | No |
+| `guardian:test-unit` | Guardian unit test suite (pytest, `guardian/`) | Yes | Yes (7 days) |
+| `reflex-web:tests` | Graph viewer unit (`vitest`) and E2E (`playwright`) suites | Yes | No |
+| `cerberus-ide:tests` | IDE unit (`vitest`) and Extension Host E2E (`Cerberus.exe`) suites | Yes | No |
+| `cerberus-ide:dev` | Build extensions, sync `.extensions/private/`, start `reflex-web`, and launch `Cerberus.exe` | No | No |
+| `cerberus-ide:launch` | Fast launch (`reflex-web` + `Cerberus.exe`) skipping extension rebuilds | No | No |
+| `codium-shell:tests` | Desktop overlay/rebrand tests (plus `doctor`, `bootstrap`, `rebrand`, `sync`, `build`) | No | Partial |
+| `ide-extensions:tests` | Fork/VSIX manager tests (plus `doctor`, `bootstrap`, `build`, `sync`) | No | Partial |
+| `root:tests` | Aggregation of `bench:tests` + `guardian:tests` + `cerberus-ide:tests` + `reflex-web:tests` | Yes | No |
 | `root:local-checks` | Aggregation of tests + docs + deptry + typos | No | No |
 | `root:typos` | Source spellcheck | No (skip) | No |
 | `root:deptry` | Dependency hygiene | No (skip) | No |
@@ -40,15 +46,15 @@ The `.moon/workspace.yml` file defines the workspace:
 | `root:ado-pr` | Azure DevOps PR create/status/complete | No | No |
 | `root:audit-*` | Various audits (vulture, zizmor, git-sizer, rumdl, yamllint) | No | No |
 
-`test-unit` is the fast offline suite; `test-integration` is a reserved no-op tier until integration tests exist; each project's `tests` task aggregates both. `pre-commit` runs affected `test-unit` on staged files, `pre-push` runs the cached `test-unit` tier, and `test-integration` runs manually or in CI.
+`test-unit` is the fast offline suite; `test-integration` runs browser/Extension Host/E2E suites where implemented; each project's `tests` task aggregates them. `pre-commit` runs affected `test-unit` on staged files, and `pre-push` runs the cached `test-unit` tier.
 
 ### Docs project (`docs/moon.yml`)
 
 | Task | Description | CI? | Cache? |
 | ------ | ------------- | ----- | -------- |
-| `docs:generate-llms` | Generate `llms.txt` / `llms-full.txt` | Yes | No |
+| `docs:generate-llms` | Regenerate `docs/index.myst.md` site map (`-- --with-llms` for local gitignored `llms*.txt`) | Yes | No |
 | `docs:check-agents-size` | AGENTS.md size and chain caps | Yes | No |
-| `docs:check-generated` | Generated docs freshness | Yes | No |
+| `docs:check-generated` | Site map freshness and zero tracked `llms*.txt` policy check | Yes | No |
 | `docs:build` | MyST site build (`myst build`) | Yes | No |
 | `docs:test-hygiene` | Documentation hygiene tests | Yes | No |
 | `docs:validate-links` | Link checking | Yes | No |

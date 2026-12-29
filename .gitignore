@@ -70,6 +70,9 @@ docs/bench-results/.artifacts/
 # MyST build outputs
 _build
 
+# Retired from git commits: generated locally on demand via generate_llms_txt.py --with-llms
+/docs/llms*.txt
+
 # Moonrepo local cache and generated Docker support files
 /.moon/cache/
 /.moon/docker/

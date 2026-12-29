@@ -4,7 +4,6 @@ extend-exclude = [
   ".vscodium/**",
   ".extensions/**",
   "docs/CHANGELOG.myst.md",
-  "docs/llms-full.txt",
   "guardian/*.jsonl",
   "guardian/**/*.jsonl",
   "openwiki/**",

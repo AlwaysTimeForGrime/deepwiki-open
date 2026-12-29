@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Add `reflex-web/` code-graph viewer with Treeloom/Sigma rendering, Workbox snapshot caching, and loopback `POST /open` editor jumps
+- Add `cerberus-ide/` host extension with active `.ipynb` cell capture (`GET /notebook`), Reflex service lifecycle commands, `dev`/`launch` Moon tasks, and `@vscode/test-electron` Extension Host tests
+- Add `codium-shell/` desktop build, non-Spectre Windows overrides, and `rebrand_cerberus.py` Cerberus branding assets (`Cerberus.exe`, `cerberus-tunnel.exe`)
+- Add `ide-extensions/` fork/Cargo (`pet.exe`) build pipeline and gitignored `.extensions/private/*.vsix` unpacking harness
+- Add Neo4j Cypher adapter, logical snapshot export, and layered Reflex evaluation ports under Pyrefly strict mode
 - Move scheduled updater to ADO
 - Publish traceable pipeline evidence
 - Add read-only MCP reader
@@ -38,6 +43,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Retire `docs/llms.txt` and `docs/llms-full.txt` from Git commits and enforce non-tracking in `scripts/check_generated_docs.py`
 - Consolidate on the full Azure DevOps profile
 - Retire results hierarchy and legacy commands
 - Drop observability exporter
@@ -46,6 +52,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Documentation
 
+- Refresh `README.md`, root `AGENTS.md`, `docs/tooling/moon-integration.myst.md`, and docs hygiene guides for `reflex-web`, `cerberus-ide`, `codium-shell`, `ide-extensions`, and retired `llms*.txt`
 - Explain no-commit bump behavior
 - Explain Git HTTP warning
 - Refresh pages and claims for ADO

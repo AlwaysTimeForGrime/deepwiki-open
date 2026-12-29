@@ -1,17 +1,16 @@
 #!/usr/bin/env python3
-"""Generate llms.txt and llms-full.txt from docs/.
+"""Generate the documentation site map (and optional gitignored llms*.txt) from docs/.
 
 Outputs:
-  docs/llms.txt       — Sectioned index of documentation (conforms to llmstxt.org)
-  docs/llms-full.txt  — Concatenated full text of all included docs with source markers
-  docs/index.myst.md  — Human-readable documentation site map
+  docs/index.myst.md  — Human-readable documentation site map (tracked in Git)
+  docs/llms.txt       — Retired from Git commits; emitted locally only with --with-llms
+  docs/llms-full.txt  — Retired from Git commits; emitted locally only with --with-llms
 
 Rules:
   - iter_docs() is the single source of truth for docs membership.
   - Excludes docs/archive/**, docs/scratchpad/**, docs/bench-results/**,
     superseded or deprecated pages, and generated/internal artifacts.
-  - SECTIONS curates order and grouping; ABSORB puts uncurated pages into a fallback section.
-  - --check exits 1 if disk output is stale compared to rendered output.
+  - --check exits 1 if docs/index.myst.md is stale OR any *llms*.txt file is tracked in Git.
   - Stdlib-only: zero external dependencies.
 """
 
@@ -162,11 +161,10 @@ def iter_docs(docs_dir: Path) -> list[DocPage]:
         rel = PurePosixPath(p.relative_to(docs_dir)).as_posix()
         # Match the site and active-docs plan: neither archive nor scratchpad
         # content belongs in the published LLM corpus.
-        if (
-            rel.startswith("archive/")
-            or rel.startswith("scratchpad/")
-            or rel.startswith("bench-results/")
-            or rel in ("llms.txt", "llms-full.txt", "ADR/adr-template-full.myst.md")
+        if rel.startswith(("archive/", "scratchpad/", "bench-results/")) or rel in (
+            "llms.txt",
+            "llms-full.txt",
+            "ADR/adr-template-full.myst.md",
         ):
             continue
 
@@ -285,9 +283,32 @@ def write_or_check(path: Path, new_content: str, check: bool) -> bool:
     return True
 
 
+def find_tracked_llms_files(repo: Path) -> list[str]:
+    """Return any *llms*.txt files currently tracked in the Git index."""
+    if not (repo / ".git").exists():
+        return []
+    try:
+        listed = subprocess.run(
+            ["git", "ls-files", "-z", "--", "*llms*.txt"],
+            cwd=repo,
+            check=True,
+            capture_output=True,
+        ).stdout
+    except (OSError, subprocess.CalledProcessError):
+        return []
+    return sorted(
+        item.decode("utf-8", "surrogateescape")
+        for item in listed.split(b"\0")
+        if item
+    )
+
+
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Generate docs/llms.txt and docs/llms-full.txt")
-    parser.add_argument("--check", action="store_true", help="Fail if generated files are stale")
+    parser = argparse.ArgumentParser(
+        description="Generate docs/index.myst.md (and optionally gitignored llms*.txt)"
+    )
+    parser.add_argument("--check", action="store_true", help="Fail if generated files are stale or llms*.txt is tracked")
+    parser.add_argument("--with-llms", action="store_true", help="Also write local gitignored docs/llms.txt and docs/llms-full.txt")
     parser.add_argument("--repo", type=Path, default=None, help="Repository root path")
     args = parser.parse_args(argv)
 
@@ -295,23 +316,33 @@ def main(argv: list[str] | None = None) -> int:
     docs_dir = repo / "docs"
 
     pages = iter_docs(docs_dir)
-    llms_txt = emit_index(pages)
-    llms_full_txt = emit_full(pages)
     sitemap_txt = emit_sitemap(pages)
-
-    llms_path = docs_dir / "llms.txt"
-    llms_full_path = docs_dir / "llms-full.txt"
     sitemap_path = docs_dir / "index.myst.md"
 
     stale_files: list[Path] = []
-    if write_or_check(llms_path, llms_txt, args.check):
-        stale_files.append(llms_path)
-    if write_or_check(llms_full_path, llms_full_txt, args.check):
-        stale_files.append(llms_full_path)
     if write_or_check(sitemap_path, sitemap_txt, args.check):
         stale_files.append(sitemap_path)
 
+    written_files = [sitemap_path]
+    if args.with_llms:
+        llms_path = docs_dir / "llms.txt"
+        llms_full_path = docs_dir / "llms-full.txt"
+        if write_or_check(llms_path, emit_index(pages), args.check):
+            stale_files.append(llms_path)
+        if write_or_check(llms_full_path, emit_full(pages), args.check):
+            stale_files.append(llms_full_path)
+        written_files.extend([llms_path, llms_full_path])
+
     if args.check:
+        tracked_llms = find_tracked_llms_files(repo)
+        if tracked_llms:
+            for rel in tracked_llms:
+                print(f"TRACKED RETIRED FILE: {rel}", file=sys.stderr)
+            print(
+                "Remedy: Remove retired llms*.txt from git ('git rm --cached <file>') and keep it gitignored.",
+                file=sys.stderr,
+            )
+            return 1
         if stale_files:
             for s in stale_files:
                 print(f"STALE: {s}", file=sys.stderr)
@@ -320,7 +351,7 @@ def main(argv: list[str] | None = None) -> int:
         print("Generated documentation is up to date.")
         return 0
 
-    print(f"Generated {llms_path}, {llms_full_path}, and {sitemap_path}")
+    print(f"Generated {', '.join(str(p) for p in written_files)}")
     return 0
 
 

@@ -113,9 +113,9 @@ Or use the VS Code tasks defined in `cerberus.code-workspace`:
 
 ### moonrepo
 
-Moonrepo is configured in `.moon/workspace.yml` and tracks all projects: `root`, `docs`, `bench`, `inference`, `guardian`, `reflex-web`, and `cerberus-ide`. (`api/` is not currently a moon project.)
+Moonrepo is configured in `.moon/workspace.yml` and tracks all projects: `root`, `docs`, `bench`, `inference`, `guardian`, `reflex-web`, `cerberus-ide`, `codium-shell`, and `ide-extensions`. (`api/` is not currently a moon project.)
 
-`reflex-web/` and `cerberus-ide/` are the npm/TypeScript exceptions to the uv-project rule: each has its own `package.json`/`package-lock.json` and `moon.yml` (`language: typescript`). `reflex-web`'s tasks wrap its npm scripts — `moon run reflex-web:tests` runs vitest then Playwright (serialized; parallel runs starve the e2e dev-server pair), `moon run reflex-web:dev` for the Vite server, `moon run reflex-web:build` for `tsc -b && vite build`. See `reflex-web/AGENTS.md` and `reflex-web/README.md`. `cerberus-ide` bundles the VSCodium extension (`esbuild`) and runs vitest + real `VSCodium.exe` Extension Host tests via `@vscode/test-electron` (`moon run cerberus-ide:tests`); see `cerberus-ide/AGENTS.md`.
+`reflex-web/` and `cerberus-ide/` are the npm/TypeScript exceptions to the uv-project rule: each has its own `package.json`/`package-lock.json` and `moon.yml` (`language: typescript`). `reflex-web`'s tasks wrap its npm scripts — `moon run reflex-web:tests` runs vitest then Playwright (serialized; parallel runs starve the e2e dev-server pair), `moon run reflex-web:dev` for the Vite server, `moon run reflex-web:build` for `tsc -b && vite build`. See `reflex-web/AGENTS.md` and `reflex-web/README.md`. `cerberus-ide` bundles the IDE host extension (`esbuild`) and runs vitest + real Extension Host tests via `@vscode/test-electron` (`moon run cerberus-ide:tests`), with `moon run cerberus-ide:dev` (full extension build/sync + launch) and `moon run cerberus-ide:launch` (fast launch); see `cerberus-ide/AGENTS.md`. `codium-shell/` builds and rebrands `.vscodium` (`Cerberus.exe` + `cerberus-tunnel.exe`), and `ide-extensions/` builds forked Python/PET extensions alongside gitignored `.extensions/private/*.vsix` payloads.
 
 Run moon tasks from the repo root:
 

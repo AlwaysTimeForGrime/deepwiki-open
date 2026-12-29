@@ -44,7 +44,7 @@ Use Codemap when it answers a concrete repository-navigation question; it is not
 
 The root `AGENTS.md` remains plain Markdown and is excluded from the MyST site. Its standard heading-fragment links trigger MyST's advisory about implicit targets; adding MyST-only `(label)=` anchors would make those markers visible to CommonMark readers. Use explicit labels for headings in authored `.myst.md` pages.
 
-Generated documentation is rendered from the files present in the working tree. The LLM indexer excludes `docs/scratchpad/**`; an untracked or unrelated Markdown file under another included `docs/` path can still enter `llms.txt` and `llms-full.txt` even when it is outside the commit, so CI may see a different source set. Generate after establishing the intended source set, and validate against a clean committed tree when unrelated documentation is present.
+Generated documentation (`docs/index.myst.md`) is rendered from the committed documentation tree via `git ls-files`, excluding `docs/archive/**`, `docs/scratchpad/**`, and `docs/bench-results/**`. `llms.txt` and `llms-full.txt` are retired from Git commits (optional local gitignored emission via `--with-llms`), and `scripts/check_generated_docs.py` verifies both sitemap freshness and that zero `*llms*.txt` files are tracked in Git.
 
 ## 3. Verify the affected behavior
 
