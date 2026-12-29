@@ -1,4 +1,4 @@
-/** CLI entrypoints for codium-shell Moon tasks: doctor, bootstrap, sync, build. */
+/** CLI entrypoints for codium-shell Moon tasks: doctor, bootstrap, sync, build, rebuild-native, stage-e46. */
 
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -9,12 +9,24 @@ import { fileURLToPath } from "node:url";
 import {
   applyBuildSpectreHook,
   applyCliBuildOverrides,
+  assertCommandSucceeded,
   buildCompactWindowsPath,
+  buildNativeRebuildArgs,
+  buildNativeRebuildEnv,
   buildVscodiumArchiveUrl,
+  checkBundledNodeGypVersion,
+  cleanBootstrapTarget,
+  collectRootNativeAddons,
   computeClientFingerprint,
+  findNativeAddonDirs,
   readBuildEnvFile,
+  readElectronManifest,
   resolveVscodiumDir,
+  shouldSkipOptionalNativeAddon,
+  syncElectronOverlays,
   syncExtensionPayload,
+  verifyNativeAddonsWithElectron,
+  verifyPackagedArtifacts,
 } from "./lib.mjs";
 
 const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -27,6 +39,8 @@ function parseArgs(argv) {
     cliOnly: false,
     dryRun: false,
     force: false,
+    skipVerify: false,
+    root: undefined,
     stage: undefined,
     target: undefined,
   };
@@ -35,8 +49,14 @@ function parseArgs(argv) {
     if (arg === "--dry-run") flags.dryRun = true;
     else if (arg === "--cli-only") flags.cliOnly = true;
     else if (arg === "--force") flags.force = true;
-    else if (arg === "--target" && rest[i + 1]) {
+    else if (arg === "--skip-verify") flags.skipVerify = true;
+    else if (arg === "--target") {
+      if (!rest[i + 1]) throw new Error("--target requires a path argument");
       flags.target = rest[i + 1];
+      i += 1;
+    } else if (arg === "--root") {
+      if (!rest[i + 1]) throw new Error("--root requires a path argument");
+      flags.root = rest[i + 1];
       i += 1;
     } else if (!arg.startsWith("-") && !flags.stage) {
       flags.stage = arg;
@@ -204,25 +224,7 @@ function runDoctor() {
   return report;
 }
 
-async function runBootstrap(flags) {
-  const upstream = JSON.parse(
-    fs.readFileSync(path.join(PROJECT_ROOT, "upstream.json"), "utf-8"),
-  );
-  const url = buildVscodiumArchiveUrl(upstream);
-  const targetDir = flags.target
-    ? path.resolve(flags.target)
-    : resolveVscodiumDir({ repoRoot: REPO_ROOT });
-
-  if (!flags.force && fs.existsSync(path.join(targetDir, "dev", "build.sh"))) {
-    console.log(`[codium-shell:bootstrap] Already present at ${targetDir}`);
-    return;
-  }
-
-  console.log(`[codium-shell:bootstrap] ${url} -> ${targetDir}`);
-  if (flags.dryRun) {
-    return;
-  }
-
+async function extractVscodiumArchive(url, targetDir) {
   fs.mkdirSync(targetDir, { recursive: true });
   await new Promise((resolve, reject) => {
     const curl = spawn("curl.exe", ["-fsSL", url], {
@@ -262,11 +264,48 @@ async function runBootstrap(flags) {
       maybeDone();
     });
   });
+}
+
+async function runBootstrap(flags) {
+  const upstream = JSON.parse(
+    fs.readFileSync(path.join(PROJECT_ROOT, "upstream.json"), "utf-8"),
+  );
+  const url = buildVscodiumArchiveUrl(upstream);
+  const targetDir = flags.target
+    ? path.resolve(flags.target)
+    : resolveVscodiumDir({ repoRoot: REPO_ROOT });
+
+  if (!flags.force && fs.existsSync(path.join(targetDir, "dev", "build.sh"))) {
+    console.log(`[codium-shell:bootstrap] Already present at ${targetDir}`);
+    return;
+  }
+
+  console.log(`[codium-shell:bootstrap] ${url} -> ${targetDir}`);
+  if (flags.dryRun) {
+    if (flags.force && fs.existsSync(targetDir)) {
+      console.log(
+        `[codium-shell:bootstrap] (dry-run) Would clean non-preserved entries in ${targetDir} while preserving VSCode-win32-x64-e43-backup, VSCode-win32-x64-e46, VSCode-win32-x64, stage-e46, .git, and .gitignore`,
+      );
+    }
+    return;
+  }
+
+  if (flags.force && fs.existsSync(targetDir)) {
+    const removed = cleanBootstrapTarget(targetDir);
+    console.log(
+      `[codium-shell:bootstrap] Cleaned ${removed.length} non-preserved entries in ${targetDir}`,
+    );
+  }
+
+  await extractVscodiumArchive(url, targetDir);
 
   if (!fs.existsSync(path.join(targetDir, ".git"))) {
     const gitOpts = { cwd: targetDir, stdio: "inherit" };
     const init = spawnSync("git", ["init", "-q"], gitOpts);
     if (init.status !== 0) throw new Error("git init failed in vscodium dir");
+    const excludePath = path.join(targetDir, ".git", "info", "exclude");
+    fs.mkdirSync(path.dirname(excludePath), { recursive: true });
+    fs.appendFileSync(excludePath, "\nstage-e46/\nVSCode-*\n", "utf-8");
     spawnSync("git", ["config", "user.name", "Cerberus"], gitOpts);
     spawnSync("git", ["config", "user.email", "cerberus@local"], gitOpts);
     spawnSync("git", ["add", "-A"], gitOpts);
@@ -285,13 +324,14 @@ function findPythonExe() {
   return findWhere("python.exe") ?? findPython311();
 }
 
-function runRebrandScript(vscodiumDir, { dryRun = false } = {}) {
+function runRebrandScript(vscodiumDir, { dryRun = false, appDir = undefined } = {}) {
   const pythonExe = findPythonExe();
   if (!pythonExe) {
     throw new Error("Python executable not found for rebrand_cerberus.py");
   }
   const scriptPath = path.join(THIS_DIR, "rebrand_cerberus.py");
   const args = [scriptPath, "--vscodium-dir", vscodiumDir];
+  if (appDir) args.push("--app-dir", appDir);
   if (dryRun) args.push("--dry-run");
   const res = spawnSync(pythonExe, args, { stdio: "inherit" });
   if (res.status !== 0) {
@@ -301,23 +341,14 @@ function runRebrandScript(vscodiumDir, { dryRun = false } = {}) {
   }
 }
 
-function runSync(flags) {
-  const vscodiumDir = resolveVscodiumDir({ repoRoot: REPO_ROOT });
-  if (!fs.existsSync(path.join(vscodiumDir, "build.sh"))) {
-    throw new Error(
-      `VSCodium source tree not found at ${vscodiumDir}. Run 'moon run codium-shell:bootstrap' first.`,
-    );
-  }
-
-  runRebrandScript(vscodiumDir, { dryRun: flags.dryRun });
-
+function syncVscodiumShellOverlays(vscodiumDir, { dryRun = false } = {}) {
   const srcProps = path.join(PROJECT_ROOT, "overlays", "no_spectre.props");
   const destProps = path.join(vscodiumDir, "build", "windows", "no_spectre.props");
   const cliScriptPath = path.join(vscodiumDir, "build_cli.sh");
   const buildScriptPath = path.join(vscodiumDir, "build.sh");
 
   console.log(`[codium-shell:sync] Syncing overlays into ${vscodiumDir}`);
-  if (flags.dryRun) {
+  if (dryRun) {
     return;
   }
 
@@ -333,6 +364,50 @@ function runSync(flags) {
     fs.readFileSync(buildScriptPath, "utf-8"),
   );
   fs.writeFileSync(buildScriptPath, nextBuild, "utf-8");
+}
+
+function runSync(flags) {
+  const vscodiumDir = resolveVscodiumDir({ repoRoot: REPO_ROOT });
+  if (!fs.existsSync(path.join(vscodiumDir, "build.sh"))) {
+    throw new Error(
+      `VSCodium source tree not found at ${vscodiumDir}. Run 'moon run codium-shell:bootstrap' first.`,
+    );
+  }
+
+  runRebrandScript(vscodiumDir, { dryRun: flags.dryRun });
+  syncVscodiumShellOverlays(vscodiumDir, { dryRun: flags.dryRun });
+
+  // Ordering invariant: apply user patches (including 02-electron-46.patch) BEFORE
+  // syncElectronOverlays so git apply never conflicts on .npmrc or build/checksums/electron.txt.
+  const vscodeDir = path.join(vscodiumDir, "vscode");
+  if (fs.existsSync(path.join(vscodeDir, ".git"))) {
+    syncUserPatchesInPlace(
+      vscodeDir,
+      path.join(PROJECT_ROOT, "overlays", "patches"),
+      { dryRun: flags.dryRun },
+    );
+    const manifest = readElectronManifest(PROJECT_ROOT);
+    if (flags.dryRun) {
+      console.log(
+        `[codium-shell:sync] (dry-run) Would sync Electron ${manifest.version} overlays into ${vscodeDir}`,
+      );
+    } else {
+      const overlayRes = syncElectronOverlays({
+        projectRoot: PROJECT_ROOT,
+        vscodeDir,
+        manifest,
+      });
+      if (overlayRes.changed) {
+        console.log(
+          `[codium-shell:sync] Synced Electron ${manifest.version} overlays (npmrc=${overlayRes.npmrcUpdated}, checksums=${overlayRes.checksumsUpdated})`,
+        );
+      }
+    }
+  }
+
+  if (flags.dryRun) {
+    return;
+  }
 
   const appRoot = path.join(vscodiumDir, "VSCode-win32-x64");
   if (syncExtensionPayload({ repoRoot: REPO_ROOT, appRoot })) {
@@ -397,14 +472,18 @@ function readExpectedNodeVersion(vscodiumDir) {
     : "24.18.0";
 }
 
-function runGulpTask(vscodeDir, gulpTask, { report, vscodiumDir, dryRun = false }) {
+function resolveExpectedNodeExe(vscodiumDir) {
   const nodeExe = path.join(
     findNvmNodeDir(readExpectedNodeVersion(vscodiumDir)) ?? "",
     process.platform === "win32" ? "node.exe" : "node",
   );
-  const resolvedNode = fs.existsSync(nodeExe) ? nodeExe : process.execPath;
+  return fs.existsSync(nodeExe) ? nodeExe : process.execPath;
+}
+
+function runGulpTask(vscodeDir, gulpTask, { report, vscodiumDir, dryRun = false }) {
+  const resolvedNode = resolveExpectedNodeExe(vscodiumDir);
   const gulpBin = path.join(vscodeDir, "node_modules", "gulp", "bin", "gulp.js");
-  if (!fs.existsSync(gulpBin)) {
+  if (!dryRun && !fs.existsSync(gulpBin)) {
     throw new Error(
       `VS Code gulp binary not found at ${gulpBin}. Run 'moon run codium-shell:build' first.`,
     );
@@ -519,11 +598,6 @@ function runPackClient(flags) {
     assertTargetNotLocked(appRoot);
   }
   runSync(flags);
-  syncUserPatchesInPlace(
-    vscodeDir,
-    path.join(PROJECT_ROOT, "overlays", "patches"),
-    { dryRun: flags.dryRun },
-  );
 
   if (!fs.existsSync(path.join(vscodeDir, ".build", "extensions"))) {
     runGulpTask(vscodeDir, "vscode-min-prepack", {
@@ -580,6 +654,399 @@ function runPackClient(flags) {
   }
 }
 
+function runRebuildNative(flags) {
+  if (flags.skipVerify && !flags.dryRun) {
+    throw new Error(
+      "--skip-verify is only allowed with --dry-run (native ABI verification cannot be bypassed in real runs)",
+    );
+  }
+  const vscodiumDir = resolveVscodiumDir({ repoRoot: REPO_ROOT });
+  const vscodeDir = flags.root
+    ? path.resolve(flags.root)
+    : path.join(vscodiumDir, "vscode");
+  if (!fs.existsSync(vscodeDir)) {
+    throw new Error(`VS Code source tree not found at ${vscodeDir}`);
+  }
+
+  const manifest = readElectronManifest(PROJECT_ROOT);
+  const report = collectDoctorChecks(vscodiumDir);
+  const resolvedNode = resolveExpectedNodeExe(path.dirname(vscodeDir));
+
+  let gypCheck = checkBundledNodeGypVersion({
+    vscodeDir,
+    expectedVersion: manifest.nodeGypVersion,
+  });
+  if (!gypCheck.ok) {
+    if (flags.dryRun) {
+      throw new Error(
+        `Bundled node-gyp version mismatch in ${gypCheck.gypDir}: expected ${manifest.nodeGypVersion}, got ${gypCheck.installedVersion ?? "missing"} (cannot bootstrap in --dry-run mode)`,
+      );
+    }
+    console.log(
+      `[codium-shell:rebuild-native] Bootstrapping bundled node-gyp@${manifest.nodeGypVersion} in ${gypCheck.gypDir} (found ${gypCheck.installedVersion ?? "missing"})`,
+    );
+    const npmCmd = process.platform === "win32" ? "npm.cmd" : "npm";
+    const bootstrapRes = spawnSync(npmCmd, ["ci"], {
+      cwd: gypCheck.gypDir,
+      stdio: "inherit",
+      shell: process.platform === "win32",
+      env: {
+        ...process.env,
+        Path: report.compactPath,
+        PATH: report.compactPath,
+      },
+    });
+    assertCommandSucceeded(bootstrapRes, "bootstrap bundled node-gyp");
+    gypCheck = checkBundledNodeGypVersion({
+      vscodeDir,
+      expectedVersion: manifest.nodeGypVersion,
+    });
+    if (!gypCheck.ok) {
+      throw new Error(
+        `Bundled node-gyp version mismatch after bootstrap in ${gypCheck.gypDir}: expected ${manifest.nodeGypVersion}, got ${gypCheck.installedVersion ?? "missing"}`,
+      );
+    }
+  }
+
+  const candidateProps = [
+    path.join(path.dirname(vscodeDir), "build", "windows", "no_spectre.props"),
+    path.join(PROJECT_ROOT, "overlays", "no_spectre.props"),
+  ];
+  const propsPath = candidateProps.find((p) => fs.existsSync(p));
+  if (process.platform === "win32" && !propsPath) {
+    throw new Error(
+      `Missing no_spectre.props (checked ${candidateProps.join(", ")})`,
+    );
+  }
+
+  const addonDirs = findNativeAddonDirs(vscodeDir);
+  if (addonDirs.length === 0) {
+    throw new Error(
+      `No root native addon directories (binding.gyp) found under ${path.join(vscodeDir, "node_modules")}`,
+    );
+  }
+
+  let lockPackages = null;
+  const lockPath = path.join(vscodeDir, "package-lock.json");
+  if (fs.existsSync(lockPath)) {
+    try {
+      lockPackages = JSON.parse(fs.readFileSync(lockPath, "utf-8")).packages ?? null;
+    } catch {
+      lockPackages = null;
+    }
+  }
+
+  const rebuildArgs = buildNativeRebuildArgs({
+    manifest,
+    nodeGypBin: gypCheck.nodeGypBin,
+  });
+  const rebuildEnv = buildNativeRebuildEnv({
+    baseEnv: process.env,
+    propsPath,
+    compactPath: report.compactPath,
+    pythonExe: report.python311,
+    manifest,
+  });
+
+  const prefix = flags.dryRun
+    ? "[codium-shell:rebuild-native] (dry-run)"
+    : "[codium-shell:rebuild-native]";
+  console.log(
+    `${prefix} Target Electron ${manifest.version} (${manifest.arch}, ABI ${manifest.nodeAbi}), node-gyp@${gypCheck.installedVersion}, ForceImportBeforeCppProps=${propsPath ?? "none"}`,
+  );
+
+  for (const addonDir of addonDirs) {
+    const relName = path.relative(path.join(vscodeDir, "node_modules"), addonDir);
+    if (shouldSkipOptionalNativeAddon({ vscodeDir, addonDir, lockPackages })) {
+      console.log(`${prefix} Skipping unbuilt optional native addon: ${relName}`);
+      continue;
+    }
+    console.log(`${prefix} ${relName}: ${resolvedNode} ${rebuildArgs.join(" ")}`);
+    if (!flags.dryRun) {
+      const res = spawnSync(resolvedNode, rebuildArgs, {
+        cwd: addonDir,
+        stdio: "inherit",
+        env: rebuildEnv,
+      });
+      assertCommandSucceeded(res, `node-gyp rebuild (${relName})`);
+    }
+  }
+
+  const postInstallPath = path.join(
+    vscodeDir,
+    "node_modules",
+    "node-pty",
+    "scripts",
+    "post-install.js",
+  );
+  if (fs.existsSync(postInstallPath)) {
+    console.log(`${prefix} Running node-pty post-install: ${resolvedNode} ${postInstallPath}`);
+    if (!flags.dryRun) {
+      const res = spawnSync(resolvedNode, [postInstallPath], {
+        cwd: path.join(vscodeDir, "node_modules", "node-pty"),
+        stdio: "inherit",
+        env: rebuildEnv,
+      });
+      assertCommandSucceeded(res, "node-pty post-install.js");
+    }
+  }
+
+  const electronExe = path.join(vscodeDir, ".build", "electron", "Cerberus.exe");
+  if (!flags.skipVerify && fs.existsSync(electronExe)) {
+    const nodeFiles = collectRootNativeAddons(vscodeDir);
+    console.log(
+      `${prefix} Verifying ${nodeFiles.length} root .node addons via ${electronExe} (ABI ${manifest.nodeAbi})`,
+    );
+    if (!flags.dryRun) {
+      const verified = verifyNativeAddonsWithElectron({
+        electronExe,
+        nodeFiles,
+        expectedAbi: manifest.nodeAbi,
+      });
+      console.log(
+        `[codium-shell:rebuild-native] Verified ${verified.loadedCount} root .node addons cleanly (ABI ${verified.abi})`,
+      );
+    }
+  } else if (flags.skipVerify) {
+    console.log(`${prefix} Skipping root .node ABI verification (--skip-verify)`);
+  } else {
+    console.log(
+      `${prefix} Electron binary not present at ${electronExe}; skipping root .node load check`,
+    );
+  }
+}
+
+async function runStageE46(flags) {
+  const vscodiumDir = resolveVscodiumDir({ repoRoot: REPO_ROOT });
+  const stageDir = path.join(vscodiumDir, "stage-e46");
+  const stageVscodeDir = path.join(stageDir, "vscode");
+  const stageBuildOutput = path.join(stageDir, "VSCode-win32-x64");
+  const stagedAppRoot = path.join(vscodiumDir, "VSCode-win32-x64-e46");
+
+  if (
+    path.basename(stageDir) !== "stage-e46" ||
+    path.basename(stagedAppRoot) !== "VSCode-win32-x64-e46"
+  ) {
+    throw new Error("Refusing stage-e46 cleanup outside isolated stage-e46 / VSCode-win32-x64-e46 paths");
+  }
+
+  const manifest = readElectronManifest(PROJECT_ROOT);
+  const upstream = JSON.parse(
+    fs.readFileSync(path.join(PROJECT_ROOT, "upstream.json"), "utf-8"),
+  );
+  const archiveUrl = buildVscodiumArchiveUrl(upstream);
+  const report = collectDoctorChecks(vscodiumDir);
+  if (report.items.some((item) => !item.ok)) {
+    throw new Error("codium-shell:doctor failed prerequisites");
+  }
+
+  const prefix = flags.dryRun
+    ? "[codium-shell:stage-e46] (dry-run)"
+    : "[codium-shell:stage-e46]";
+  console.log(
+    `${prefix} Isolated Electron ${manifest.version} (Chromium ${manifest.chromeVersion}, Node ${manifest.nodeVersion}, ABI ${manifest.nodeAbi}) stage build`,
+  );
+  console.log(
+    `${prefix} Stage workspace: ${stageDir} -> ${stagedAppRoot} (daily-driver vscode, VSCode-win32-x64, and VSCode-win32-x64-e43-backup untouched)`,
+  );
+
+  if (!flags.dryRun) {
+    assertTargetNotLocked(stagedAppRoot);
+  }
+
+  // 1. Strictly scoped wipe of ONLY stage-e46 and VSCode-win32-x64-e46
+  console.log(`${prefix} [1/11] Cleaning ONLY ${stageDir} and ${stagedAppRoot}`);
+  if (!flags.dryRun) {
+    fs.rmSync(stageDir, { recursive: true, force: true });
+    fs.rmSync(stagedAppRoot, { recursive: true, force: true });
+  }
+
+  // 2. Clean VSCodium tarball extraction into stage-e46/
+  console.log(`${prefix} [2/11] Extracting ${archiveUrl} -> ${stageDir}`);
+  if (!flags.dryRun) {
+    await extractVscodiumArchive(archiveUrl, stageDir);
+  }
+
+  // 3. Apply Cerberus overlays & rebrand to stage-e46/
+  console.log(`${prefix} [3/11] Applying Cerberus rebrand and overlays in ${stageDir}`);
+  if (!flags.dryRun) {
+    runRebrandScript(stageDir, { dryRun: false });
+    syncVscodiumShellOverlays(stageDir, { dryRun: false });
+  }
+
+  // 4. Run clean get_repo.sh + version.sh + prepare_vscode.sh (applies 01 & 02-electron-46.patch, installs node-gyp@13.2.0, runs npm ci)
+  const prepareBashCmd = [
+    "set -ex",
+    'export APP_NAME="Cerberus"',
+    'export ASSETS_REPOSITORY="cerberus/cerberus"',
+    'export BINARY_NAME="cerberus"',
+    'export CI_BUILD="no"',
+    'export GH_REPO_PATH="cerberus/cerberus"',
+    'export ORG_NAME="Cerberus"',
+    'export DISABLE_UPDATE="yes"',
+    'export OS_NAME="windows"',
+    `export VSCODE_ARCH="${manifest.arch}"`,
+    'export VSCODE_QUALITY="stable"',
+    'export VSCODE_LATEST="no"',
+    'export VSCODE_SKIP_NODE_VERSION_CHECK="yes"',
+    'export MAX_OLD_SPACE_SIZE="8192"',
+    'export NODE_OPTIONS="--max-old-space-size=8192"',
+    ". get_repo.sh",
+    ". version.sh",
+    'echo "MS_TAG=\\"${MS_TAG}\\"" > dev/build.env',
+    'echo "MS_COMMIT=\\"${MS_COMMIT}\\"" >> dev/build.env',
+    'echo "RELEASE_VERSION=\\"${RELEASE_VERSION}\\"" >> dev/build.env',
+    'echo "BUILD_SOURCEVERSION=\\"${BUILD_SOURCEVERSION}\\"" >> dev/build.env',
+    ". prepare_vscode.sh",
+  ].join("; ");
+  console.log(`${prefix} [4/11] Running get_repo.sh + version.sh + prepare_vscode.sh in ${stageDir}`);
+  if (!flags.dryRun) {
+    const tempNpmrc = path.join(os.tmpdir(), "cerberus-stage-e46-empty.npmrc");
+    fs.writeFileSync(tempNpmrc, "", "utf-8");
+    try {
+      const res = spawnSync(report.gitBash, ["-c", prepareBashCmd], {
+        cwd: stageDir,
+        stdio: "inherit",
+        env: {
+          ...process.env,
+          Path: report.compactPath,
+          PATH: report.compactPath,
+          SHOULD_BUILD_REH: "no",
+          SHOULD_BUILD_REH_WEB: "no",
+          NPM_CONFIG_USERCONFIG: tempNpmrc,
+          NODE_GYP_FORCE_PYTHON: report.python311,
+        },
+      });
+      assertCommandSucceeded(res, "stage-e46 get_repo.sh + prepare_vscode.sh");
+    } finally {
+      fs.rmSync(tempNpmrc, { force: true });
+    }
+  }
+
+  // 5. Verify/sync Electron overlays (.npmrc & build/checksums/electron.txt) AFTER patches
+  console.log(`${prefix} [5/11] Syncing Electron ${manifest.version} overlays into ${stageVscodeDir}`);
+  if (!flags.dryRun) {
+    syncElectronOverlays({
+      projectRoot: PROJECT_ROOT,
+      vscodeDir: stageVscodeDir,
+      manifest,
+    });
+  }
+
+  // 6. Download Electron 46.0.0-beta.8 into stage-e46/vscode/.build/electron/
+  const resolvedNode = resolveExpectedNodeExe(vscodiumDir);
+  console.log(
+    `${prefix} [6/11] Downloading Electron ${manifest.version} (${resolvedNode} build/lib/electron.ts ${manifest.arch})`,
+  );
+  if (!flags.dryRun) {
+    const electronEnv = {
+      ...process.env,
+      Path: report.compactPath,
+      PATH: report.compactPath,
+      VSCODE_SKIP_NODE_VERSION_CHECK: "yes",
+    };
+    delete electronEnv.ELECTRON_SKIP_BINARY_DOWNLOAD;
+    const electronRes = spawnSync(
+      resolvedNode,
+      ["build/lib/electron.ts", manifest.arch],
+      {
+        cwd: stageVscodeDir,
+        stdio: "inherit",
+        env: electronEnv,
+      },
+    );
+    assertCommandSucceeded(electronRes, "stage-e46 electron download");
+  }
+
+  // 7. Rebuild native addons against Electron 46 headers & verify ABI 154 load
+  console.log(`${prefix} [7/11] Running rebuild-native --root ${stageVscodeDir}`);
+  if (!flags.dryRun) {
+    runRebuildNative({
+      ...flags,
+      root: stageVscodeDir,
+      skipVerify: false,
+      dryRun: false,
+    });
+  }
+
+  // 8. Execute production Gulp (core-ci + vscode-win32-x64-min)
+  console.log(`${prefix} [8/11] Running gulp core-ci + vscode-win32-x64-min in ${stageVscodeDir}`);
+  runGulpTask(stageVscodeDir, "core-ci", {
+    report,
+    vscodiumDir: stageDir,
+    dryRun: flags.dryRun,
+  });
+  runGulpTask(stageVscodeDir, "vscode-win32-x64-min", {
+    report,
+    vscodiumDir: stageDir,
+    dryRun: flags.dryRun,
+  });
+
+  // 9. Move <stage-e46>/VSCode-win32-x64 -> <vscodiumDir>/VSCode-win32-x64-e46
+  console.log(`${prefix} [9/11] Moving ${stageBuildOutput} -> ${stagedAppRoot}`);
+  if (!flags.dryRun) {
+    if (!fs.existsSync(stageBuildOutput)) {
+      throw new Error(
+        `Expected staged Gulp output not found at ${stageBuildOutput}`,
+      );
+    }
+    fs.renameSync(stageBuildOutput, stagedAppRoot);
+  }
+
+  // 10. Apply rebrand_cerberus.py branding & sync cerberus-ide + ide-extensions into VSCode-win32-x64-e46
+  console.log(
+    `${prefix} [10/11] Applying rebrand branding and syncing cerberus-ide + ide-extensions into ${stagedAppRoot}`,
+  );
+  if (!flags.dryRun) {
+    runRebrandScript(stageDir, { dryRun: false, appDir: stagedAppRoot });
+    const extSynced = syncExtensionPayload({
+      repoRoot: REPO_ROOT,
+      appRoot: stagedAppRoot,
+    });
+    if (!extSynced) {
+      throw new Error(
+        `Failed to sync cerberus-ide extension payload into ${stagedAppRoot}`,
+      );
+    }
+
+    const extCli = path.join(
+      REPO_ROOT,
+      "ide-extensions",
+      "scripts",
+      "extensions_cli.py",
+    );
+    if (fs.existsSync(extCli) && fs.existsSync(path.join(REPO_ROOT, ".extensions"))) {
+      const pyExe = findPythonExe() ?? report.python311;
+      if (!pyExe) {
+        throw new Error("Python executable not found for ide-extensions sync");
+      }
+      const syncRes = spawnSync(
+        pyExe,
+        [extCli, "sync", "--app-dir", stagedAppRoot],
+        {
+          cwd: path.join(REPO_ROOT, "ide-extensions"),
+          stdio: "inherit",
+        },
+      );
+      assertCommandSucceeded(syncRes, "ide-extensions sync (stage-e46)");
+    }
+  }
+
+  // 11. Fail-closed verification of packaged artifacts, ABI 154, and native addons
+  console.log(
+    `${prefix} [11/11] Verifying packaged Electron ${manifest.version} artifacts in ${stagedAppRoot}`,
+  );
+  if (!flags.dryRun) {
+    const verified = verifyPackagedArtifacts({
+      appRoot: stagedAppRoot,
+      expectedVersions: manifest,
+    });
+    console.log(
+      `[codium-shell:stage-e46] Verified ${stagedAppRoot}: electron=${verified.versions.electron}, chrome=${verified.versions.chrome}, node=${verified.versions.node}, abi=${verified.versions.modules}, nativeAddons=${verified.nativeModulesCount}`,
+    );
+  }
+}
+
 function runFingerprint(flags) {
   const stage = flags.stage;
   if (stage !== "pack-client") {
@@ -615,9 +1082,15 @@ switch (command) {
   case "build":
     runBuild(flags);
     break;
+  case "rebuild-native":
+    runRebuildNative(flags);
+    break;
+  case "stage-e46":
+    await runStageE46(flags);
+    break;
   default:
     console.error(
-      "Usage: node scripts/cli.mjs <doctor|bootstrap|sync|pack-client|fingerprint|build>",
+      "Usage: node scripts/cli.mjs <doctor|bootstrap|sync|pack-client|fingerprint|build|rebuild-native|stage-e46>",
     );
     process.exit(2);
 }

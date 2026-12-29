@@ -14,6 +14,7 @@ from rebrand_cerberus import (
     apply_rebrand,
     clear_extension_control_url,
     rebrand_build_cli_sh,
+    rebrand_dev_build,
     rebrand_dev_build_sh,
     rebrand_linux_appdata,
     rebrand_linux_desktop,
@@ -90,6 +91,43 @@ export BINARY_NAME="codium"
 export CI_BUILD="no"
 export GH_REPO_PATH="VSCodium/vscodium"
 export ORG_NAME="VSCodium"
+
+if [[ "${SKIP_SOURCE}" == "no" ]]; then
+  rm -rf vscode* VSCode*
+else
+  if [[ "${SKIP_ASSETS}" != "no" ]]; then
+    rm -rf vscode-* VSCode-*
+  fi
+fi
+"""
+
+SAMPLE_PREPARE_VSCODE_INSTALL = """#!/usr/bin/env bash
+cd vscode || exit 1
+
+# {{{ install dependencies
+export ELECTRON_SKIP_BINARY_DOWNLOAD=1
+export PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
+
+node build/npm/preinstall.ts
+
+for i in {1..5}; do # try 5 times
+  if [[ "${CI_BUILD}" != "no" && "${OS_NAME}" == "osx" ]]; then
+    CXX=clang++ npm ci && break
+  else
+    npm ci && break
+  fi
+
+  if [[ $i == 5 ]]; then
+    echo "Npm install failed too many times" >&2
+    exit 1
+  fi
+  echo "Npm install failed $i, trying again..."
+
+  sleep $(( 15 * (i + 1)))
+done
+# }}}
+
+cd ..
 """
 
 SAMPLE_UTILS_SH = """#!/usr/bin/env bash
@@ -215,6 +253,39 @@ class RebrandTransformsTest(unittest.TestCase):
         self.assertIn("<name>Cerberus</name>", appdata)
         self.assertIn("https://cerberus.local", appdata)
 
+    def test_rebrand_dev_build_scopes_cleanup_and_is_idempotent(self) -> None:
+        once = rebrand_dev_build(SAMPLE_DEV_BUILD_SH)
+        twice = rebrand_dev_build(once)
+        self.assertEqual(once, twice)
+        self.assertNotIn("rm -rf vscode-* VSCode-*", once)
+        self.assertNotIn("rm -rf vscode* VSCode*", once)
+        self.assertNotIn("VSCode-*", once)
+        self.assertNotIn("VSCode*", once)
+        self.assertIn(
+            'rm -rf "vscode-${VSCODE_QUALITY}" "vscode-${VSCODE_QUALITY}-min" vscode-insiders*',
+            once,
+        )
+        self.assertIn(
+            'rm -rf vscode "vscode-${VSCODE_QUALITY}" "vscode-${VSCODE_QUALITY}-min" vscode-insiders*',
+            once,
+        )
+
+    def test_rebrand_prepare_vscode_injects_spectre_props_and_node_pty_postinstall_idempotently(self) -> None:
+        once = rebrand_prepare_vscode(SAMPLE_PREPARE_VSCODE_INSTALL)
+        twice = rebrand_prepare_vscode(once)
+        self.assertEqual(once, twice)
+
+        self.assertIn("ForceImportBeforeCppProps", once)
+        self.assertIn("build/windows/no_spectre.props", once)
+        self.assertIn("node_modules/node-pty/scripts/post-install.js", once)
+
+        props_idx = once.index("ForceImportBeforeCppProps")
+        preinstall_idx = once.index("node build/npm/preinstall.ts")
+        done_idx = once.index("\ndone")
+        postinstall_idx = once.index("node_modules/node-pty/scripts/post-install.js")
+        self.assertLess(props_idx, preinstall_idx)
+        self.assertLess(done_idx, postinstall_idx)
+
     def test_apply_rebrand_respects_dry_run_and_syncs_brand_tree(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -227,6 +298,25 @@ class RebrandTransformsTest(unittest.TestCase):
             patches_dir = root / "patches" / "user"
             patches_dir.mkdir(parents=True)
             (patches_dir / "01-demo.patch").write_text("diff --git a/a b/a\n", encoding="utf-8")
+            (root / "no_spectre.props").write_text("<Project/>\n", encoding="utf-8")
+
+            # Create both default app dir and custom staged app dir with controlUrl set
+            default_product = vsc_dir / "VSCode-win32-x64" / "resources" / "app" / "product.json"
+            staged_app_dir = root / "VSCode-win32-x64-e46"
+            staged_product = staged_app_dir / "resources" / "app" / "product.json"
+            product_payload = json.dumps(
+                {
+                    "nameShort": "Cerberus",
+                    "extensionsGallery": {
+                        "serviceUrl": "https://open-vsx.org/vscode/gallery",
+                        "controlUrl": "https://example.invalid/control.json",
+                    },
+                },
+                indent=2,
+            ) + "\n"
+            for p in (default_product, staged_product):
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_text(product_payload, encoding="utf-8")
 
             (vsc_dir / "prepare_vscode.sh").write_text(SAMPLE_PREPARE_VSCODE, encoding="utf-8")
             (vsc_dir / "dev" / "build.sh").write_text(SAMPLE_DEV_BUILD_SH, encoding="utf-8")
@@ -245,13 +335,16 @@ class RebrandTransformsTest(unittest.TestCase):
             self.assertFalse(
                 (vsc_dir / "src" / "stable" / "resources" / "win32" / "code.ico").exists()
             )
+            self.assertFalse(
+                (vsc_dir / "build" / "windows" / "no_spectre.props").exists()
+            )
             self.assertEqual(
                 (vsc_dir / "dev" / "build.sh").read_text(encoding="utf-8"),
                 SAMPLE_DEV_BUILD_SH,
             )
 
-            report = apply_rebrand(vsc_dir, brand_dir, dry_run=False)
-            self.assertGreaterEqual(report["copied_assets"], 1)
+            report = apply_rebrand(vsc_dir, brand_dir, dry_run=False, app_dir=staged_app_dir)
+            self.assertGreaterEqual(report["copied_assets"], 3)
             self.assertEqual(
                 (vsc_dir / "src" / "stable" / "resources" / "win32" / "code.ico").read_bytes(),
                 b"ICONDATA",
@@ -261,16 +354,33 @@ class RebrandTransformsTest(unittest.TestCase):
                 "diff --git a/a b/a\n",
             )
             self.assertEqual(
+                (vsc_dir / "build" / "windows" / "no_spectre.props").read_text(encoding="utf-8"),
+                "<Project/>\n",
+            )
+            self.assertEqual(
                 (vsc_dir / "announcements-extra.json").read_text(encoding="utf-8").strip(),
                 "[]",
             )
+            dev_build_text = (vsc_dir / "dev" / "build.sh").read_text(encoding="utf-8")
+            self.assertIn('export APP_NAME="Cerberus"', dev_build_text)
+            self.assertNotIn("rm -rf vscode-* VSCode-*", dev_build_text)
+            self.assertNotIn("rm -rf vscode* VSCode*", dev_build_text)
             self.assertIn(
-                'export APP_NAME="Cerberus"',
-                (vsc_dir / "dev" / "build.sh").read_text(encoding="utf-8"),
+                'rm -rf "vscode-${VSCODE_QUALITY}" "vscode-${VSCODE_QUALITY}-min" vscode-insiders*',
+                dev_build_text,
             )
             self.assertNotIn(
                 b"\r\n",
                 (vsc_dir / "dev" / "build.sh").read_bytes(),
+            )
+            # Only staged app product.json cleared; default app untouched when app_dir specified
+            self.assertEqual(
+                json.loads(staged_product.read_text(encoding="utf-8"))["extensionsGallery"]["controlUrl"],
+                "",
+            )
+            self.assertEqual(
+                json.loads(default_product.read_text(encoding="utf-8"))["extensionsGallery"]["controlUrl"],
+                "https://example.invalid/control.json",
             )
 
     def test_reset_vscode_checkout_preserves_node_modules(self) -> None:

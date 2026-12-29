@@ -5,6 +5,33 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
+export const BOOTSTRAP_PRESERVED_ENTRIES = Object.freeze([
+  ".git",
+  ".gitignore",
+  "VSCode-win32-x64",
+  "VSCode-win32-x64-e43-backup",
+  "VSCode-win32-x64-e46",
+  "stage-e46",
+]);
+
+export function isBootstrapPreservedEntry(entryName) {
+  if (!entryName || typeof entryName !== "string") return false;
+  if (BOOTSTRAP_PRESERVED_ENTRIES.includes(entryName)) return true;
+  if (entryName.startsWith("VSCode-")) return true;
+  return false;
+}
+
+export function cleanBootstrapTarget(targetDir) {
+  if (!fs.existsSync(targetDir)) return [];
+  const removed = [];
+  for (const entry of fs.readdirSync(targetDir)) {
+    if (isBootstrapPreservedEntry(entry)) continue;
+    fs.rmSync(path.join(targetDir, entry), { recursive: true, force: true });
+    removed.push(entry);
+  }
+  return removed;
+}
+
 export function buildVscodiumArchiveUrl(upstream) {
   const repo = upstream?.repo?.trim();
   const commit = upstream?.commit?.trim();
@@ -632,6 +659,219 @@ export function verifyPackagedArtifacts({
       node: versions.node,
       modules: versions.modules,
     },
+  };
+}
+
+export function buildNativeRebuildArgs({ manifest, nodeGypBin }) {
+  const version =
+    typeof manifest?.version === "string" ? manifest.version.trim() : "";
+  const arch = typeof manifest?.arch === "string" ? manifest.arch.trim() : "";
+  const bin = typeof nodeGypBin === "string" ? nodeGypBin.trim() : "";
+  if (!version) {
+    throw new Error("buildNativeRebuildArgs requires non-empty manifest.version");
+  }
+  if (!arch) {
+    throw new Error("buildNativeRebuildArgs requires non-empty manifest.arch");
+  }
+  if (!bin) {
+    throw new Error("buildNativeRebuildArgs requires non-empty nodeGypBin");
+  }
+  return [
+    bin,
+    "rebuild",
+    `--target=${version}`,
+    `--arch=${arch}`,
+    `--dist-url=${ELECTRON_HEADERS_DISTURL}`,
+  ];
+}
+
+export function buildNativeRebuildEnv({
+  baseEnv = process.env,
+  propsPath,
+  compactPath,
+  pythonExe,
+  manifest,
+}) {
+  const env = {
+    ...baseEnv,
+    npm_config_runtime: "electron",
+    npm_config_disturl: ELECTRON_HEADERS_DISTURL,
+  };
+  if (manifest?.version) {
+    env.npm_config_target = manifest.version;
+  }
+  if (manifest?.arch) {
+    env.npm_config_arch = manifest.arch;
+  }
+  if (propsPath) {
+    env.ForceImportBeforeCppProps = propsPath;
+  }
+  if (compactPath) {
+    env.Path = compactPath;
+    env.PATH = compactPath;
+  }
+  if (pythonExe) {
+    env.NODE_GYP_FORCE_PYTHON = pythonExe;
+  }
+  return env;
+}
+
+export function assertCommandSucceeded(res, label) {
+  if (res?.error) {
+    throw new Error(`${label} failed to launch: ${res.error.message}`);
+  }
+  if (res?.signal) {
+    throw new Error(`${label} terminated by signal ${res.signal}`);
+  }
+  if (res?.status !== 0) {
+    throw new Error(`${label} failed with exit code ${String(res?.status)}`);
+  }
+}
+
+export function checkBundledNodeGypVersion({ vscodeDir, expectedVersion }) {
+  const gypDir = path.join(vscodeDir, "build", "npm", "gyp");
+  const pkgPath = path.join(
+    gypDir,
+    "node_modules",
+    "node-gyp",
+    "package.json",
+  );
+  const nodeGypBin = path.join(
+    gypDir,
+    "node_modules",
+    "node-gyp",
+    "bin",
+    "node-gyp.js",
+  );
+  let installedVersion = null;
+  if (fs.existsSync(pkgPath)) {
+    try {
+      const pkg = JSON.parse(fs.readFileSync(pkgPath, "utf-8"));
+      if (typeof pkg?.version === "string") {
+        installedVersion = pkg.version.trim();
+      }
+    } catch {
+      installedVersion = null;
+    }
+  }
+  const ok =
+    Boolean(expectedVersion) &&
+    installedVersion === expectedVersion &&
+    fs.existsSync(nodeGypBin);
+  return {
+    ok,
+    installedVersion,
+    gypDir,
+    pkgPath,
+    nodeGypBin,
+  };
+}
+
+export function shouldSkipOptionalNativeAddon({
+  vscodeDir,
+  addonDir,
+  lockPackages,
+}) {
+  if (!lockPackages || typeof lockPackages !== "object") return false;
+  const relKey = path.relative(vscodeDir, addonDir).replace(/\\/g, "/");
+  const entry = lockPackages[relKey];
+  if (!entry || entry.optional !== true) return false;
+  const hasBuildRelease = fs.existsSync(path.join(addonDir, "build", "Release"));
+  const needsBuildcheck =
+    fs.existsSync(path.join(addonDir, "buildcheck.js")) &&
+    !fs.existsSync(path.join(addonDir, "buildcheck.gypi"));
+  return !hasBuildRelease && needsBuildcheck;
+}
+
+export function collectRootNativeAddons(vscodeDir) {
+  const found = new Set();
+  for (const addonDir of findNativeAddonDirs(vscodeDir)) {
+    const releaseDir = path.join(addonDir, "build", "Release");
+    for (const filePath of listFilesSorted(releaseDir)) {
+      if (filePath.toLowerCase().endsWith(".node")) {
+        found.add(path.resolve(filePath));
+      }
+    }
+  }
+  return Array.from(found).sort();
+}
+
+export function verifyNativeAddonsWithElectron({
+  electronExe,
+  nodeFiles,
+  expectedAbi,
+  spawnFn = spawnSync,
+}) {
+  if (!electronExe || !fs.existsSync(electronExe)) {
+    throw new Error(`Missing Electron executable for native verification: ${electronExe}`);
+  }
+  if (!expectedAbi || typeof expectedAbi !== "string") {
+    throw new Error("verifyNativeAddonsWithElectron requires expectedAbi");
+  }
+  if (!Array.isArray(nodeFiles) || nodeFiles.length === 0) {
+    throw new Error("No rebuilt root native .node addons found to verify");
+  }
+
+  const resolvedExe = path.resolve(electronExe);
+  const resolvedFiles = nodeFiles.map((f) => path.resolve(f));
+  const res = spawnFn(
+    resolvedExe,
+    ["-e", NATIVE_ADDON_PROBE_SCRIPT, "--", ...resolvedFiles],
+    {
+      encoding: "utf-8",
+      timeout: 60_000,
+      env: {
+        ...process.env,
+        ELECTRON_RUN_AS_NODE: "1",
+      },
+    },
+  );
+  if (res?.error) {
+    throw new Error(`Failed to execute ${resolvedExe}: ${res.error.message}`);
+  }
+  if (res?.status !== 0 || res?.signal) {
+    const detail = (res?.stderr || res?.stdout || "").trim();
+    const reason = res?.signal
+      ? `signal ${res.signal}`
+      : `exit ${String(res?.status)}`;
+    throw new Error(
+      `Root native addon verification failed (${reason}): ${detail}`,
+    );
+  }
+
+  const stdoutLines = String(res.stdout ?? "")
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  if (stdoutLines.length === 0) {
+    throw new Error(`Native addon verification produced no stdout from ${resolvedExe}`);
+  }
+
+  let parsed;
+  try {
+    parsed = JSON.parse(stdoutLines[stdoutLines.length - 1]);
+  } catch (err) {
+    throw new Error(
+      `Failed to parse native addon verification JSON from ${resolvedExe}: ${err.message}`,
+    );
+  }
+
+  const actualAbi = parsed?.versions?.modules;
+  if (actualAbi !== expectedAbi) {
+    throw new Error(
+      `Root Electron ABI mismatch: expected "${expectedAbi}", got "${String(actualAbi)}"`,
+    );
+  }
+  if (parsed.loadedCount !== resolvedFiles.length) {
+    throw new Error(
+      `Root native addon load count mismatch: expected ${resolvedFiles.length}, loaded ${String(parsed.loadedCount)}`,
+    );
+  }
+
+  return {
+    ok: true,
+    loadedCount: parsed.loadedCount,
+    abi: actualAbi,
   };
 }
 

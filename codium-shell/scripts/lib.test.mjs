@@ -5,17 +5,27 @@ import path from "node:path";
 import test from "node:test";
 
 import {
+  BOOTSTRAP_PRESERVED_ENTRIES,
   applyBuildSpectreHook,
   applyCliBuildOverrides,
+  assertCommandSucceeded,
   buildCompactWindowsPath,
+  buildNativeRebuildArgs,
+  buildNativeRebuildEnv,
   buildVscodiumArchiveUrl,
+  checkBundledNodeGypVersion,
+  cleanBootstrapTarget,
+  collectRootNativeAddons,
   computeClientFingerprint,
   findNativeAddonDirs,
+  isBootstrapPreservedEntry,
   readBuildEnvFile,
   readElectronManifest,
   resolveVscodiumDir,
+  shouldSkipOptionalNativeAddon,
   syncElectronOverlays,
   syncExtensionPayload,
+  verifyNativeAddonsWithElectron,
   verifyPackagedArtifacts,
 } from "./lib.mjs";
 
@@ -906,6 +916,273 @@ test("verifyPackagedArtifacts validates all packaged outputs, ABI, and native ad
         /load count/i,
       );
     }
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("bootstrap preserved entries protect E43 backup, E46 staged, and VSCode-* siblings", () => {
+  assert.ok(BOOTSTRAP_PRESERVED_ENTRIES.includes("VSCode-win32-x64-e43-backup"));
+  assert.ok(BOOTSTRAP_PRESERVED_ENTRIES.includes("VSCode-win32-x64-e46"));
+  assert.ok(BOOTSTRAP_PRESERVED_ENTRIES.includes("VSCode-win32-x64"));
+  assert.ok(BOOTSTRAP_PRESERVED_ENTRIES.includes("stage-e46"));
+  assert.ok(BOOTSTRAP_PRESERVED_ENTRIES.includes(".git"));
+  assert.ok(BOOTSTRAP_PRESERVED_ENTRIES.includes(".gitignore"));
+
+  assert.equal(isBootstrapPreservedEntry("VSCode-win32-x64-e43-backup"), true);
+  assert.equal(isBootstrapPreservedEntry("VSCode-win32-x64-e46"), true);
+  assert.equal(isBootstrapPreservedEntry("VSCode-custom-snapshot"), true);
+  assert.equal(isBootstrapPreservedEntry("stage-e46"), true);
+  assert.equal(isBootstrapPreservedEntry(".git"), true);
+  assert.equal(isBootstrapPreservedEntry("dev"), false);
+  assert.equal(isBootstrapPreservedEntry("build.sh"), false);
+
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "cerberus-bootstrap-clean-"));
+  try {
+    for (const dir of [
+      "VSCode-win32-x64-e43-backup",
+      "VSCode-win32-x64-e46",
+      "VSCode-win32-x64",
+      "stage-e46",
+      ".git",
+      "dev",
+    ]) {
+      fs.mkdirSync(path.join(tmp, dir), { recursive: true });
+    }
+    fs.writeFileSync(path.join(tmp, ".gitignore"), "VSCode*\n");
+    fs.writeFileSync(path.join(tmp, "build.sh"), "#!/bin/bash\n");
+    fs.writeFileSync(
+      path.join(tmp, "VSCode-win32-x64-e43-backup", "Cerberus.exe"),
+      "backup",
+    );
+
+    const removed = cleanBootstrapTarget(tmp);
+    assert.deepEqual(removed.sort(), ["build.sh", "dev"]);
+    assert.equal(fs.existsSync(path.join(tmp, "build.sh")), false);
+    assert.equal(fs.existsSync(path.join(tmp, "dev")), false);
+    assert.equal(
+      fs.existsSync(
+        path.join(tmp, "VSCode-win32-x64-e43-backup", "Cerberus.exe"),
+      ),
+      true,
+    );
+    assert.equal(fs.existsSync(path.join(tmp, "VSCode-win32-x64-e46")), true);
+    assert.equal(fs.existsSync(path.join(tmp, "VSCode-win32-x64")), true);
+    assert.equal(fs.existsSync(path.join(tmp, "stage-e46")), true);
+    assert.equal(fs.existsSync(path.join(tmp, ".git")), true);
+    assert.equal(fs.existsSync(path.join(tmp, ".gitignore")), true);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("buildNativeRebuildArgs, buildNativeRebuildEnv, and assertCommandSucceeded enforce Electron 46 rebuild flags", () => {
+  const manifest = {
+    version: "46.0.0-beta.8",
+    arch: "x64",
+    nodeAbi: "154",
+    nodeGypVersion: "13.2.0",
+  };
+  const nodeGypBin = "C:\\repo\\.vscodium\\vscode\\build\\npm\\gyp\\node_modules\\node-gyp\\bin\\node-gyp.js";
+  const args = buildNativeRebuildArgs({ manifest, nodeGypBin });
+  assert.deepEqual(args, [
+    nodeGypBin,
+    "rebuild",
+    "--target=46.0.0-beta.8",
+    "--arch=x64",
+    "--dist-url=https://electronjs.org/headers",
+  ]);
+
+  assert.throws(
+    () => buildNativeRebuildArgs({ manifest: { ...manifest, version: "" }, nodeGypBin }),
+    /version/i,
+  );
+  assert.throws(
+    () => buildNativeRebuildArgs({ manifest: { ...manifest, arch: "" }, nodeGypBin }),
+    /arch/i,
+  );
+  assert.throws(
+    () => buildNativeRebuildArgs({ manifest, nodeGypBin: "" }),
+    /nodeGypBin/i,
+  );
+
+  const env = buildNativeRebuildEnv({
+    baseEnv: { EXISTING: "1" },
+    propsPath: "C:\\repo\\.vscodium\\build\\windows\\no_spectre.props",
+    compactPath: "C:\\node;C:\\git\\bin",
+    pythonExe: "C:\\python311\\python.exe",
+    manifest,
+  });
+  assert.equal(env.EXISTING, "1");
+  assert.equal(
+    env.ForceImportBeforeCppProps,
+    "C:\\repo\\.vscodium\\build\\windows\\no_spectre.props",
+  );
+  assert.equal(env.npm_config_runtime, "electron");
+  assert.equal(env.npm_config_target, "46.0.0-beta.8");
+  assert.equal(env.npm_config_arch, "x64");
+  assert.equal(env.npm_config_disturl, "https://electronjs.org/headers");
+  assert.equal(env.NODE_GYP_FORCE_PYTHON, "C:\\python311\\python.exe");
+  assert.equal(env.PATH, "C:\\node;C:\\git\\bin");
+  assert.equal(env.Path, "C:\\node;C:\\git\\bin");
+
+  assert.doesNotThrow(() => assertCommandSucceeded({ status: 0 }, "rebuild"));
+  assert.throws(
+    () => assertCommandSucceeded({ status: 1 }, "node-gyp rebuild (node-pty)"),
+    /node-gyp rebuild \(node-pty\).*1/i,
+  );
+  assert.throws(
+    () => assertCommandSucceeded({ status: null, signal: "SIGKILL" }, "rebuild"),
+    /SIGKILL/i,
+  );
+  assert.throws(
+    () => assertCommandSucceeded({ error: new Error("ENOENT") }, "rebuild"),
+    /ENOENT/i,
+  );
+});
+
+test("checkBundledNodeGypVersion, collectRootNativeAddons, shouldSkipOptionalNativeAddon, and verifyNativeAddonsWithElectron", () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "cerberus-rebuild-helpers-"));
+  try {
+    const gypPkgDir = path.join(
+      tmp,
+      "build",
+      "npm",
+      "gyp",
+      "node_modules",
+      "node-gyp",
+    );
+    assert.equal(
+      checkBundledNodeGypVersion({ vscodeDir: tmp, expectedVersion: "13.2.0" }).ok,
+      false,
+    );
+
+    fs.mkdirSync(path.join(gypPkgDir, "bin"), { recursive: true });
+    fs.writeFileSync(
+      path.join(gypPkgDir, "package.json"),
+      JSON.stringify({ name: "node-gyp", version: "11.2.0" }),
+    );
+    fs.writeFileSync(path.join(gypPkgDir, "bin", "node-gyp.js"), "");
+    const mismatch = checkBundledNodeGypVersion({
+      vscodeDir: tmp,
+      expectedVersion: "13.2.0",
+    });
+    assert.equal(mismatch.ok, false);
+    assert.equal(mismatch.installedVersion, "11.2.0");
+
+    fs.writeFileSync(
+      path.join(gypPkgDir, "package.json"),
+      JSON.stringify({ name: "node-gyp", version: "13.2.0" }),
+    );
+    const matched = checkBundledNodeGypVersion({
+      vscodeDir: tmp,
+      expectedVersion: "13.2.0",
+    });
+    assert.equal(matched.ok, true);
+    assert.equal(matched.installedVersion, "13.2.0");
+
+    // Root native addon discovery + prebuilds exclusion + optional cpu-features skip
+    const nodePtyDir = path.join(tmp, "node_modules", "node-pty");
+    const bufferutilDir = path.join(tmp, "node_modules", "bufferutil");
+    const cpuFeaturesDir = path.join(tmp, "node_modules", "cpu-features");
+    fs.mkdirSync(path.join(nodePtyDir, "build", "Release"), { recursive: true });
+    fs.mkdirSync(path.join(bufferutilDir, "build", "Release"), { recursive: true });
+    fs.mkdirSync(path.join(bufferutilDir, "prebuilds", "darwin-arm64"), { recursive: true });
+    fs.mkdirSync(cpuFeaturesDir, { recursive: true });
+
+    fs.writeFileSync(path.join(nodePtyDir, "binding.gyp"), "{}");
+    fs.writeFileSync(path.join(nodePtyDir, "build", "Release", "conpty.node"), "");
+    fs.writeFileSync(path.join(bufferutilDir, "binding.gyp"), "{}");
+    fs.writeFileSync(path.join(bufferutilDir, "build", "Release", "bufferutil.node"), "");
+    fs.writeFileSync(
+      path.join(bufferutilDir, "prebuilds", "darwin-arm64", "bufferutil.node"),
+      "",
+    );
+    fs.writeFileSync(path.join(cpuFeaturesDir, "binding.gyp"), "{}");
+    fs.writeFileSync(path.join(cpuFeaturesDir, "buildcheck.js"), "");
+
+    const rootNodes = collectRootNativeAddons(tmp);
+    assert.deepEqual(
+      rootNodes,
+      [
+        path.join(bufferutilDir, "build", "Release", "bufferutil.node"),
+        path.join(nodePtyDir, "build", "Release", "conpty.node"),
+      ].sort(),
+    );
+
+    const lockPackages = {
+      "node_modules/cpu-features": { optional: true },
+      "node_modules/node-pty": { optional: false },
+    };
+    assert.equal(
+      shouldSkipOptionalNativeAddon({
+        vscodeDir: tmp,
+        addonDir: cpuFeaturesDir,
+        lockPackages,
+      }),
+      true,
+    );
+    assert.equal(
+      shouldSkipOptionalNativeAddon({
+        vscodeDir: tmp,
+        addonDir: nodePtyDir,
+        lockPackages,
+      }),
+      false,
+    );
+
+    const electronExe = path.join(tmp, ".build", "electron", "Cerberus.exe");
+    fs.mkdirSync(path.dirname(electronExe), { recursive: true });
+    fs.writeFileSync(electronExe, "");
+
+    const verified = verifyNativeAddonsWithElectron({
+      electronExe,
+      nodeFiles: rootNodes,
+      expectedAbi: "154",
+      spawnFn: () => ({
+        status: 0,
+        stdout: JSON.stringify({
+          versions: { modules: "154", electron: "46.0.0-beta.8" },
+          loadedCount: 2,
+        }),
+        stderr: "",
+      }),
+    });
+    assert.equal(verified.ok, true);
+    assert.equal(verified.loadedCount, 2);
+
+    assert.throws(
+      () =>
+        verifyNativeAddonsWithElectron({
+          electronExe,
+          nodeFiles: rootNodes,
+          expectedAbi: "154",
+          spawnFn: () => ({
+            status: 0,
+            stdout: JSON.stringify({
+              versions: { modules: "148" },
+              loadedCount: 2,
+            }),
+            stderr: "",
+          }),
+        }),
+      /154.*148|ABI/i,
+    );
+
+    assert.throws(
+      () =>
+        verifyNativeAddonsWithElectron({
+          electronExe,
+          nodeFiles: rootNodes,
+          expectedAbi: "154",
+          spawnFn: () => ({
+            status: 1,
+            stdout: "",
+            stderr: "conpty.node failed",
+          }),
+        }),
+      /conpty\.node failed/i,
+    );
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }

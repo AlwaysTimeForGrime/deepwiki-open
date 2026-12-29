@@ -117,11 +117,59 @@ def rebrand_prepare_vscode(text: str) -> str:
     for old, new in replacements:
         next_text = next_text.replace(old, new)
 
+    if "ForceImportBeforeCppProps" not in next_text:
+        preinstall_re = re.compile(r"^([ \t]*)(node build/npm/preinstall\.ts\b.*)$", re.MULTILINE)
+        if preinstall_re.search(next_text):
+            next_text = preinstall_re.sub(
+                lambda m: (
+                    f'{m.group(1)}if [[ "${{OS_NAME}}" == "windows" && -f "../build/windows/no_spectre.props" ]]; then\n'
+                    f'{m.group(1)}  export ForceImportBeforeCppProps="$( cygpath -w "$( cd .. && pwd )/build/windows/no_spectre.props" )"\n'
+                    f"{m.group(1)}fi\n\n"
+                    f"{m.group(1)}{m.group(2)}"
+                ),
+                next_text,
+                count=1,
+            )
+
+    if "node_modules/node-pty/scripts/post-install.js" not in next_text:
+        npm_ci_loop_re = re.compile(
+            r"(^[ \t]*for i in \{1\.\.5\}; do\b.*?npm ci.*?^[ \t]*done)([ \t]*$)",
+            re.DOTALL | re.MULTILINE,
+        )
+        if npm_ci_loop_re.search(next_text):
+            next_text = npm_ci_loop_re.sub(
+                lambda m: (
+                    f"{m.group(1)}{m.group(2)}\n\n"
+                    'if [[ "${OS_NAME}" == "windows" && -f "node_modules/node-pty/scripts/post-install.js" ]]; then\n'
+                    '  npm_config_arch="${VSCODE_ARCH:-x64}" node node_modules/node-pty/scripts/post-install.js\n'
+                    "fi"
+                ),
+                next_text,
+                count=1,
+            )
+
+    return next_text
+
+
+def rebrand_dev_build(text: str) -> str:
+    """Replace broad rm -rf cleanup globs in dev/build.sh with build-root-scoped cleanup."""
+    next_text = re.sub(
+        r"^([ \t]*)rm -rf vscode-\* VSCode-\*[ \t]*$",
+        r'\1rm -rf "vscode-${VSCODE_QUALITY}" "vscode-${VSCODE_QUALITY}-min" vscode-insiders*',
+        text,
+        flags=re.MULTILINE,
+    )
+    next_text = re.sub(
+        r"^([ \t]*)rm -rf vscode\* VSCode\*[ \t]*$",
+        r'\1rm -rf vscode "vscode-${VSCODE_QUALITY}" "vscode-${VSCODE_QUALITY}-min" vscode-insiders*',
+        next_text,
+        flags=re.MULTILINE,
+    )
     return next_text
 
 
 def rebrand_dev_build_sh(text: str) -> str:
-    """Update default environment variables in dev/build.sh for Cerberus."""
+    """Update default environment variables and scoped cleanup in dev/build.sh for Cerberus."""
     next_text = text
     next_text = re.sub(
         r'^export APP_NAME=".*"$', 'export APP_NAME="Cerberus"', next_text, flags=re.MULTILINE
@@ -155,7 +203,7 @@ def rebrand_dev_build_sh(text: str) -> str:
             count=1,
             flags=re.MULTILINE,
         )
-    return next_text
+    return rebrand_dev_build(next_text)
 
 
 def rebrand_utils_sh(text: str) -> str:
@@ -287,6 +335,7 @@ def apply_rebrand(
     *,
     dry_run: bool = False,
     reset_vscode: bool = False,
+    app_dir: Path | None = None,
 ) -> dict[str, Any]:
     """Apply all Cerberus rebranding transforms and asset overlays to vscodium_dir."""
     prepare_path = vscodium_dir / "prepare_vscode.sh"
@@ -294,6 +343,8 @@ def apply_rebrand(
         raise FileNotFoundError(f"VSCodium prepare_vscode.sh not found at {vscodium_dir}")
     if not brand_dir.is_dir():
         raise FileNotFoundError(f"Cerberus brand asset directory not found: {brand_dir}")
+
+    target_app_dir = app_dir if app_dir is not None else (vscodium_dir / "VSCode-win32-x64")
 
     transforms: list[tuple[Path, Any]] = [
         (prepare_path, rebrand_prepare_vscode),
@@ -318,7 +369,7 @@ def apply_rebrand(
             rebrand_linux_appdata,
         ),
         (
-            vscodium_dir / "VSCode-win32-x64" / "resources" / "app" / "product.json",
+            target_app_dir / "resources" / "app" / "product.json",
             clear_extension_control_url,
         ),
     ]
@@ -350,6 +401,14 @@ def apply_rebrand(
                 shutil.copy2(patch_file, dest)
             copied_assets += 1
 
+    no_spectre_src = brand_dir.parent / "no_spectre.props"
+    if no_spectre_src.is_file():
+        no_spectre_dest = vscodium_dir / "build" / "windows" / "no_spectre.props"
+        if not dry_run:
+            no_spectre_dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(no_spectre_src, no_spectre_dest)
+        copied_assets += 1
+
     reset_done = False
     if reset_vscode:
         reset_done = reset_vscode_checkout(vscodium_dir / "vscode", dry_run=dry_run)
@@ -377,6 +436,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Rebrand VSCodium build tree to Cerberus")
     parser.add_argument("--vscodium-dir", type=Path, default=_default_vscodium_dir(repo_root))
     parser.add_argument("--brand-dir", type=Path, default=project_root / "overlays" / "brand")
+    parser.add_argument("--app-dir", type=Path, default=None, help="Override packaged app directory for product.json branding")
     parser.add_argument("--reset-vscode", action="store_true", help="Reset .vscodium/vscode to clean HEAD")
     parser.add_argument("--dry-run", action="store_true", help="Report actions without modifying files")
     args = parser.parse_args(argv)
@@ -386,6 +446,7 @@ def main(argv: list[str] | None = None) -> int:
         args.brand_dir.resolve(),
         dry_run=args.dry_run,
         reset_vscode=args.reset_vscode,
+        app_dir=args.app_dir.resolve() if args.app_dir is not None else None,
     )
     prefix = "[codium-shell:rebrand] (dry-run)" if args.dry_run else "[codium-shell:rebrand]"
     print(

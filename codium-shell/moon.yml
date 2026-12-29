@@ -17,6 +17,7 @@ fileGroups:
   sources:
     - "scripts/**/*"
     - "overlays/**/*"
+    - "electron.json"
     - "upstream.json"
     - "moon.yml"
 
@@ -97,6 +98,26 @@ tasks:
     options:
       cache: true
       cacheLifetime: "7 days"
+      runInCI: false
+      outputStyle: "stream"
+
+  rebuild-native:
+    description: "Rebuild root native Node addons against pinned Electron headers and verify ABI loading"
+    command: "node"
+    args: ["scripts/cli.mjs", "rebuild-native"]
+    options:
+      cache: false
+      runInCI: false
+      outputStyle: "stream"
+
+  stage-e46:
+    description: "Cleanly build and verify isolated Electron 46 staged app under .vscodium/VSCode-win32-x64-e46"
+    command: "node"
+    args: ["scripts/cli.mjs", "stage-e46"]
+    deps:
+      - "cerberus-ide:build"
+    options:
+      cache: false
       runInCI: false
       outputStyle: "stream"
 

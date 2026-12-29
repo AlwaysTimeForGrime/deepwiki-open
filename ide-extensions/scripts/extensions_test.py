@@ -330,5 +330,34 @@ class IdeExtensionsTests(unittest.TestCase):
                     os.environ["CERBERUS_VSCODIUM_DIR"] = old_env
 
 
+    def test_run_sync_respects_app_dir_override_without_touching_default_app(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            priv_vsix = root / ".extensions" / "private" / "priv.vsix"
+            _write_synthetic_vsix(priv_vsix, publisher="ms-python", name="vscode-pylance", version="1.0.0")
+
+            default_app = root / ".vscodium" / "VSCode-win32-x64"
+            staged_app = root / ".vscodium" / "VSCode-win32-x64-e46"
+            (default_app / "resources" / "app" / "extensions").mkdir(parents=True)
+            (staged_app / "resources" / "app" / "extensions").mkdir(parents=True)
+
+            old_env = os.environ.get("CERBERUS_VSCODIUM_DIR")
+            os.environ["CERBERUS_VSCODIUM_DIR"] = str(root / ".vscodium")
+            try:
+                rc = run_sync(root, include_private=True, dry_run=False, app_dir=staged_app)
+                self.assertEqual(rc, 0)
+                self.assertTrue(
+                    (staged_app / "resources" / "app" / "extensions" / "ms-python.vscode-pylance" / "package.json").is_file()
+                )
+                self.assertFalse(
+                    (default_app / "resources" / "app" / "extensions" / "ms-python.vscode-pylance").exists()
+                )
+            finally:
+                if old_env is None:
+                    os.environ.pop("CERBERUS_VSCODIUM_DIR", None)
+                else:
+                    os.environ["CERBERUS_VSCODIUM_DIR"] = old_env
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -719,11 +719,21 @@ def compute_stage_fingerprint(
     raise ValueError(f"Unknown fingerprint stage: {stage}")
 
 
-def run_sync(repo_root: Path, *, include_private: bool, dry_run: bool) -> int:
+def run_sync(
+    repo_root: Path,
+    *,
+    include_private: bool,
+    dry_run: bool,
+    app_dir: Path | None = None,
+) -> int:
     ext_root = repo_root / ".extensions"
     dist_dir = ext_root / "dist"
     private_dir = ext_root / "private"
-    app_ext_dir = _default_app_extensions_dir(repo_root)
+    app_ext_dir = (
+        app_dir.resolve() / "resources" / "app" / "extensions"
+        if app_dir is not None
+        else _default_app_extensions_dir(repo_root)
+    )
     if not dry_run:
         private_dir.mkdir(parents=True, exist_ok=True)
     result = sync_extensions(
@@ -749,6 +759,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--force", action="store_true")
     parser.add_argument("--no-private", action="store_true", help="Exclude .extensions/private/*.vsix during sync")
+    parser.add_argument(
+        "--app-dir",
+        type=Path,
+        default=None,
+        help="Override target packaged app directory for sync (default: <vscodium>/VSCode-win32-x64)",
+    )
     args = parser.parse_args(argv)
 
     skip_priv = args.no_private or os.environ.get("CERBERUS_SKIP_PRIVATE_VSIX", "").strip() == "1"
@@ -769,7 +785,12 @@ def main(argv: list[str] | None = None) -> int:
         )
         print(json.dumps(payload, sort_keys=True))
         return 0
-    return run_sync(repo_root, include_private=not skip_priv, dry_run=args.dry_run)
+    return run_sync(
+        repo_root,
+        include_private=not skip_priv,
+        dry_run=args.dry_run,
+        app_dir=args.app_dir,
+    )
 
 
 if __name__ == "__main__":
