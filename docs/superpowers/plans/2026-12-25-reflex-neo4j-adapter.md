@@ -250,7 +250,7 @@ In `bench/tests/test_reflex_neo4j_acceptance.py`, mark with `@pytest.mark.integr
 
 1. Open `driver = Neo4jDriver.from_env()` and arrange for it to close even if an assertion fails.
 2. On the configured database, assert that `CYPHER 5 RETURN 1 AS probe` returns `1` and record the probe result. Explicitly prefix each acceptance query below with `CYPHER 5` at execution. Record the database default language if available, and use the existing adapter API for the snapshot export.
-3. Run these query bodies from the [saved Aura benchmark](../../../bench/cerberus_bench/reflex/AURA-gds-bench-results.md) via `driver.read_transact(...)`. Materialize the results inside each callback. Assert each query returns at least one row, each row has exactly the projected columns, and each cell is a portable scalar or `None`. Report the observed row count for each query.
+3. Run these query bodies from the [saved Aura benchmark](../../../reflex/AURA-gds-bench-results.md) via `driver.read_transact(...)`. Materialize the results inside each callback. Assert each query returns at least one row, each row has exactly the projected columns, and each cell is a portable scalar or `None`. Report the observed row count for each query.
 
    **Annotation inventory**
 

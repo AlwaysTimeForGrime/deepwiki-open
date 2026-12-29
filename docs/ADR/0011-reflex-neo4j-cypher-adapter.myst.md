@@ -19,7 +19,7 @@ label: adr-0011
 - **Decision owner:** Reflex / Evaluation Bench (`bench/cerberus_bench/reflex`)
 - **Consulted:** Project Owner (Sol)
 - **Supersedes:** none
-- **Related:** [Neo4j Adapter Design](../superpowers/specs/2026-12-25-neo4j-adapter-design.md), [Reflex Architecture & Migration Plan](../../bench/cerberus_bench/reflex/DESIGN.md), [ADR 0008](0008-apiv2-precomputed-symbol-snapshot.myst.md)
+- **Related:** [Neo4j Adapter Design](../superpowers/specs/2026-12-25-neo4j-adapter-design.md), [Reflex Architecture & Migration Plan](../../reflex/DESIGN.md), [ADR 0008](0008-apiv2-precomputed-symbol-snapshot.myst.md)
 
 ## Context and Problem Statement
 
@@ -206,6 +206,6 @@ Key typing and interface contracts (conforming to [typing.python.org/en/latest/s
   - [Python Typing Specification](https://typing.python.org/en/latest/spec/)
 - **Repository artifacts:**
   - [Neo4j Adapter Design Spec](../superpowers/specs/2026-12-25-neo4j-adapter-design.md)
-  - [Reflex DESIGN.md](../../bench/cerberus_bench/reflex/DESIGN.md)
+  - [Reflex DESIGN.md](../../reflex/DESIGN.md)
   - [Bench Pyrefly Config](../../bench/pyrefly.toml)
 - **Follow-on & execution status:** Tasks 1–4 of the [implementation plan](../superpowers/plans/2026-12-25-reflex-neo4j-adapter.md) were implemented on `reflex-analyzers` (`50fc47c`..`33aa0a2`) with serverless tests, Pyrefly `strict` checks, and the opt-in live Neo4j Aura restore acceptance run passing; any future `CYPHER5` compiler emitter or `neo4j-rust-ext` dependency pinning remains a separate decision.

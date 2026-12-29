@@ -50,7 +50,8 @@ The project makes room for original ideas and methods drawn from published work.
 
 ## Repository map
 
-- `bench/` — benchmark package, graph construction, retrieval experiments, and evaluations.
+- `bench/` — benchmark package, retrieval experiments, and evaluations.
+- `reflex/` — closed-loop code graph enrichment, RelateDB/Neo4j snapshots, and graph query service.
 - `api/` — API and retrieval components.
 - `inference/` — inference service client and benchmarking tools.
 - `guardian/` — Guardian tool-authorization evaluation harness.
@@ -63,12 +64,12 @@ The project makes room for original ideas and methods drawn from published work.
 
 ## Development
 
-Moonrepo provides the repository task graph and affected-based CI selection. The configured projects in `.moon/workspace.yml` are the repository root, `docs/`, `bench/`, `inference/`, `guardian/`, `reflex-web/`, `cerberus-ide/`, `codium-shell/`, and `ide-extensions/`. (`api/` is not currently a moon project; Python subprojects run in their own `uv` environments.)
+Moonrepo provides the repository task graph and affected-based CI selection. The configured projects in `.moon/workspace.yml` are the repository root, `docs/`, `bench/`, `reflex/`, `inference/`, `guardian/`, `reflex-web/`, `cerberus-ide/`, `codium-shell/`, and `ide-extensions/`. (`api/` is not currently a moon project; Python subprojects run in their own `uv` environments.)
 
 - `npm ci` installs the pinned Moon CLI and MyST toolchain; add `node_modules/.bin` to `PATH` or use a globally installed `moon`.
-- `moon run bench:tests`, `moon run guardian:tests`, `moon run reflex-web:tests`, and `moon run cerberus-ide:tests` run each subproject's suite (and `codium-shell:tests` / `ide-extensions:tests` cover the desktop shell and extension tooling).
+- `moon run bench:tests`, `moon run reflex:tests`, `moon run guardian:tests`, `moon run reflex-web:tests`, and `moon run cerberus-ide:tests` run each subproject's suite (and `codium-shell:tests` / `ide-extensions:tests` cover the desktop shell and extension tooling).
 - `moon run cerberus-ide:dev` compiles and packs extensions, syncs private `.extensions/private/*.vsix`, starts `reflex-web`, and launches `Cerberus.exe`; `moon run cerberus-ide:launch` boots immediately without rebuilding extensions.
-- `moon run root:tests` runs `bench:tests`, `guardian:tests`, `cerberus-ide:tests`, and `reflex-web:tests`.
+- `moon run root:tests` runs `bench:tests`, `reflex:tests`, `guardian:tests`, `cerberus-ide:tests`, and `reflex-web:tests`.
 - `moon run root:local-checks` adds documentation contracts to those tests.
 - `moon run root:docs` runs documentation checks.
 - `moon run docs:generate-llms` regenerates `docs/index.myst.md` after source changes (use `-- --with-llms` locally for gitignored `llms*.txt`).

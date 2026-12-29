@@ -18,7 +18,7 @@ label: adr-0014
 - **Decision owner:** Reflex / Evaluation Bench (`bench/cerberus_bench/reflex`)
 - **Consulted:** Project Owner (Sol)
 - **Supersedes:** none
-- **Related:** [Reflex DESIGN.md](../../bench/cerberus_bench/reflex/DESIGN.md), [ADR 0010](0010-moonrepo-test-runner-modernization.myst.md), [ADR 0011](0011-reflex-neo4j-cypher-adapter.myst.md), [ADR 0012](0012-reflex-analyzer-port-and-boundary.myst.md), [ADR 0013](0013-reflex-evaluation-port-and-boundary.myst.md)
+- **Related:** [Reflex DESIGN.md](../../reflex/DESIGN.md), [ADR 0010](0010-moonrepo-test-runner-modernization.myst.md), [ADR 0011](0011-reflex-neo4j-cypher-adapter.myst.md), [ADR 0012](0012-reflex-analyzer-port-and-boundary.myst.md), [ADR 0013](0013-reflex-evaluation-port-and-boundary.myst.md) *(Note: Reflex was subsequently extracted from `bench/` into standalone top-level `reflex/`, moving these targets to `reflex/moon.yml`, `reflex:tests`, and `reflex:typecheck`.)*
 
 ## Context and Problem Statement
 
@@ -109,7 +109,7 @@ Compliance with this ADR is verified when:
 
 ## More Information
 
-- [bench/moon.yml](../../bench/moon.yml)
-- [bench/tests/test_reflex_cli.py](../../bench/tests/test_reflex_cli.py)
-- [bench/tests/test_reflex_service.py](../../bench/tests/test_reflex_service.py)
-- [bench/tests/test_reflex_evaluation_port.py](../../bench/tests/test_reflex_evaluation_port.py)
+- [bench/moon.yml](../../bench/moon.yml) ([reflex/moon.yml](../../reflex/moon.yml) post-extraction)
+- [test_reflex_cli.py](../../reflex/tests/test_reflex_cli.py)
+- [test_reflex_service.py](../../reflex/tests/test_reflex_service.py)
+- [test_reflex_evaluation_port.py](../../reflex/tests/test_reflex_evaluation_port.py)

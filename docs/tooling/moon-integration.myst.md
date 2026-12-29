@@ -18,7 +18,7 @@ This repository uses [moonrepo](https://moonrepo.dev/) as its task runner and mo
 
 The `.moon/workspace.yml` file defines the workspace:
 
-- **Projects**: `root`, `docs`, `bench`, `inference`, `guardian`, `reflex-web`, `cerberus-ide`, `codium-shell`, and `ide-extensions` (`api/` is not currently registered)
+- **Projects**: `root`, `docs`, `bench`, `reflex`, `inference`, `guardian`, `reflex-web`, `cerberus-ide`, `codium-shell`, and `ide-extensions` (`api/` is not currently registered)
 - **Experiments**: `asyncGraphBuilding` and `asyncAffectedTracking` for faster task graph construction and affected detection
 - **VCS**: `defaultBranch: main`; hooks are registered in Git config by `moon run root:install-hooks` (no `vcs.hooks`)
 
@@ -30,6 +30,9 @@ The `.moon/workspace.yml` file defines the workspace:
 | ------ | ------------- | ----- | -------- |
 | `root:docs` | Documentation contracts (router size, generated docs, MyST build/link) | Yes | No |
 | `bench:test-unit` | Benchmark unit test suite (pytest, `bench/`) | Yes | Yes (7 days) |
+| `reflex:test-unit` | Reflex unit test suite (pytest `-m "not slow"`, `reflex/`) | Yes | Yes (7 days) |
+| `reflex:test-integration` | Reflex local E2E/integration test suite (pytest `-m "slow"`, `reflex/`) | Yes | Yes (7 days) |
+| `reflex:typecheck` | Strict `pyrefly` typecheck across `reflex/` and strict Reflex test suites | Yes | Yes (7 days) |
 | `guardian:test-unit` | Guardian unit test suite (pytest, `guardian/`) | Yes | Yes (7 days) |
 | `reflex-web:tests` | Graph viewer unit (`vitest`) and E2E (`playwright`) suites | Yes | No |
 | `cerberus-ide:tests` | IDE unit (`vitest`) and Extension Host E2E (`Cerberus.exe`) suites | Yes | No |
@@ -37,7 +40,7 @@ The `.moon/workspace.yml` file defines the workspace:
 | `cerberus-ide:launch` | Fast launch (`reflex-web` + `Cerberus.exe`) skipping extension rebuilds | No | No |
 | `codium-shell:tests` | Desktop overlay/rebrand tests (plus `doctor`, `bootstrap`, `rebrand`, `sync`, `build`) | No | Partial |
 | `ide-extensions:tests` | Fork/VSIX manager tests (plus `doctor`, `bootstrap`, `build`, `sync`) | No | Partial |
-| `root:tests` | Aggregation of `bench:tests` + `guardian:tests` + `cerberus-ide:tests` + `reflex-web:tests` | Yes | No |
+| `root:tests` | Aggregation of `bench:tests` + `reflex:tests` + `guardian:tests` + `cerberus-ide:tests` + `reflex-web:tests` | Yes | No |
 | `root:local-checks` | Aggregation of tests + docs + deptry + typos | No | No |
 | `root:typos` | Source spellcheck | No (skip) | No |
 | `root:deptry` | Dependency hygiene | No (skip) | No |
@@ -67,7 +70,7 @@ The pipeline currently invokes `moon ci :test :lint`, which selects no tasks (kn
 
 - Only tasks whose `inputs` intersect changed files are executed
 - Dependencies and dependents of affected tasks are also run
-- Test tasks (`api:test-unit`, `bench:test-unit`) declare explicit `inputs` (source files + lockfiles), so changing only docs skips the test suite
+- Test tasks (`api:test-unit`, `bench:test-unit`, `reflex:test-unit`) declare explicit `inputs` (source files + lockfiles), so changing only docs skips the test suite
 - Cache hits restore outputs without re-running (`cacheLifetime: 7 days`)
 
 ### CI pipeline (`azure-pipelines.yml`)

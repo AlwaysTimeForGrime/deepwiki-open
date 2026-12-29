@@ -23,6 +23,7 @@ This guide covers the normal path from a local change to a validated pull reques
 
 - API and retrieval commands belong in `api/.venv`.
 - Benchmark and evaluation commands belong in `bench/.venv`, or use the explicit `uv run --project bench ...` form used by CI.
+- Reflex graph pipeline, snapshot, and query-service commands belong in `reflex/.venv` (`uv run --project reflex ...`).
 - Read the relevant project manifest before adding or changing dependencies. Keep lockfiles and tool versions consistent with existing workflow configuration.
 
 ## 3. Make and verify the change

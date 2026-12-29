@@ -38,7 +38,7 @@ Use Codemap when it answers a concrete repository-navigation question; it is not
 ## 2. Make a scoped change
 
 - Change the root cause and directly affected callers. Keep unrelated cleanup out of the task.
-- Use the environment named by the relevant instructions: `api/.venv` for API/retrieval work and `bench/.venv` for evaluation work. Prefer the repository's existing `uv` commands; do not globally install project dependencies.
+- Use the environment named by the relevant instructions: `api/.venv` for API/retrieval work, `bench/.venv` for evaluation work, and `reflex/.venv` for Reflex graph/service work. Prefer the repository's existing `uv` commands; do not globally install project dependencies.
 - For active authored documentation, use `*.myst.md` and follow [the migration plan](../research/documentation-compiler-spike-plan.myst.md). Keep agent-router `AGENTS.md` files as plain Markdown. The migration scope excludes `docs/scratchpad/`.
 - When documentation changes affect generated indexes, run `moon run docs:generate-llms`; do not hand-edit generated output.
 

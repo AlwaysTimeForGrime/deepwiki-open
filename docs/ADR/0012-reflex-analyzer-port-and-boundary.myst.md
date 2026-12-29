@@ -19,13 +19,13 @@ label: adr-0012
 - **Decision owner:** Reflex / Evaluation Bench (`bench/cerberus_bench/reflex`)
 - **Consulted:** Project Owner (Sol)
 - **Supersedes:** none
-- **Related:** [Reflex DESIGN.md](../../bench/cerberus_bench/reflex/DESIGN.md), [ADR 0011](0011-reflex-neo4j-cypher-adapter.myst.md), [Bench Pyrefly Config](../../bench/pyrefly.toml)
+- **Related:** [Reflex DESIGN.md](../../reflex/DESIGN.md), [ADR 0011](0011-reflex-neo4j-cypher-adapter.myst.md), [Bench Pyrefly Config](../../bench/pyrefly.toml)
 
 ## Context and Problem Statement
 
 Reflex's optional static-analyzer pipeline lets external code-analysis tools (such as `treeloom`, and potentially `pycg` or `pyan3` declared in `bench/pyproject.toml`) capture raw analysis artifacts against a deterministic `SourceSnapshot`, normalize them offline into portable `EvidenceClaim`s, bind endpoints to a stamped `GraphReader` without altering compiler-derived structure, and materialize append-only `ReflexEvidence` nodes and `EVIDENCE_ENDPOINT` edges.
 
-In [DESIGN.md](../../bench/cerberus_bench/reflex/DESIGN.md) (Slice 18), value contracts (`AnalyzerArtifact`, `EvidenceBatch`, `EvidenceClaim`, `EndpointRef`, `EndpointBinding`, `BoundEvidence`, `SourceFile`, `SourceSpan`) moved into `model/evidence/contracts.py`, `apply_evidence` revalidation was hardened in Slice 16, and `EndpointBinding.status` dispatch was made exhaustive in Slice 28. However, the rest of the Slice 18 layer split was left unfinished:
+In [DESIGN.md](../../reflex/DESIGN.md) (Slice 18), value contracts (`AnalyzerArtifact`, `EvidenceBatch`, `EvidenceClaim`, `EndpointRef`, `EndpointBinding`, `BoundEvidence`, `SourceFile`, `SourceSpan`) moved into `model/evidence/contracts.py`, `apply_evidence` revalidation was hardened in Slice 16, and `EndpointBinding.status` dispatch was made exhaustive in Slice 28. However, the rest of the Slice 18 layer split was left unfinished:
 
 1. **Inverted and tangled module boundaries:** `treeloom_adapter.py` sits at the flat `reflex/` root, imports third-party `treeloom` directly outside `adapters/`, and imports `SourceSnapshot` and `AnalyzerRequest` from `analyzers.py`—which in turn imports `app.evidence`, `app.pipeline.working_graph.GraphView`, and `helpers.sources`. An adapter thus transitively depends on `app/`.
 2. **Missing port contract:** `ports/analyzers/` does not exist. There is no `Protocol` defining what a static analyzer implements (`capture`, `normalize`), so future analyzers have no formal port to target.
@@ -192,8 +192,8 @@ adapters/analyzers/treeloom.py         app/evidence/analyzers.py
 - **Official references consulted:**
   - [Python Typing Specification](https://typing.python.org/en/latest/spec/)
 - **Repository artifacts:**
-  - [Reflex DESIGN.md](../../bench/cerberus_bench/reflex/DESIGN.md) (Slice 16, Slice 18, Slice 28, Public Python exports)
+  - [Reflex DESIGN.md](../../reflex/DESIGN.md) (Slice 16, Slice 18, Slice 28, Public Python exports)
   - [Bench Pyrefly Config](../../bench/pyrefly.toml)
-  - [Existing Treeloom Tests](../../bench/tests/test_reflex_treeloom.py)
-  - [Existing Evidence Hardening Tests](../../bench/tests/test_reflex_evidence_hardening.py)
+  - [Existing Treeloom Tests](../../reflex/tests/test_reflex_treeloom.py)
+  - [Existing Evidence Hardening Tests](../../reflex/tests/test_reflex_evidence_hardening.py)
 - **Follow-on planning:** Once Sol approves this ADR, write a detailed task-by-task implementation plan under `docs/superpowers/plans/` before SWE-agent executes; CLI integration (`evidence capture --analyzer ...`) and additional analyzer adapters (`pycg`, `pyan3`) will be scoped as separate follow-on ADRs/specs.
