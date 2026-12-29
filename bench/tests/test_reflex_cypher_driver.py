@@ -16,7 +16,7 @@ from cerberus_bench.reflex.adapters.relate.store import RelateStore
 from cerberus_bench.reflex.adapters.scip.decode import PyreflyScipDecoder
 from cerberus_bench.reflex.app.pipeline.stages import DeriveVerify
 from cerberus_bench.reflex.app.pipeline.working_graph import GraphView
-from cerberus_bench.reflex.lsp_script import ScriptedLsp
+from cerberus_bench.reflex.adapters.lsp import ScriptedLsp
 from cerberus_bench.reflex.model.pipeline.stage import StageContext, StageResult
 from cerberus_bench.reflex.ports.cypher.errors import CypherDriverError
 from cerberus_bench.reflex.ports.cypher.record import CypherRecord

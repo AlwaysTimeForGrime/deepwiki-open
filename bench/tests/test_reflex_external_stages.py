@@ -8,8 +8,8 @@ from typing import Any
 
 import pytest
 
-from cerberus_bench.reflex import external_scip as external_scip_mod
-from cerberus_bench.reflex import pipeline, publish, stubresolve as stubresolve_mod
+from cerberus_bench.reflex import pipeline
+from cerberus_bench.reflex.adapters.relate import publish
 from cerberus_bench.reflex.adapters.relate.store import RelateStore
 from cerberus_bench.reflex.adapters.scip.decode import PyreflyScipDecoder
 from cerberus_bench.reflex.app.pipeline.runner import SEED_ARTIFACTS, run_sequential
@@ -28,7 +28,6 @@ from cerberus_bench.reflex.model.scip.index import (
     ScipMetadata,
     ScipOccurrence,
 )
-from support.relate_legacy import connect_legacy_relate
 from support.scip import write_index
 from test_reflex_pilot_local import FIXTURE, make_index
 
@@ -255,47 +254,18 @@ def _run_native(
     )
 
 
-def _run_legacy(
-    view: GraphView, root: Path, index: ScipIndex, site: Path, typeshed: Path
-) -> GraphView:
-    with connect_legacy_relate(":memory:") as driver:
-        publish.write_view(view, driver)
-        status = external_scip_mod.main(
-            ["--root", str(root), "--write"],
-            graph_driver=driver,
-            scip_index=index,
-        )
-        assert status == 0
-        status = stubresolve_mod.main(
-            [
-                "--root",
-                str(root),
-                "--write",
-                "--site-packages",
-                str(site),
-                "--typeshed",
-                str(typeshed),
-            ],
-            graph_driver=driver,
-            scip_index=index,
-        )
-        assert status == 0
-        return publish.read_view(driver)
-
-
 def _edges_of(view: GraphView, kind: str) -> list[Edge]:
     return [e for e in view.edges().values() if e.type == kind]
 
 
-def test_both_stages_match_legacy_writers(tmp_path: Path) -> None:
+def test_both_stages_match_expected_graph(tmp_path: Path) -> None:
     root, site, typeshed, index = _fixture(tmp_path)
+    del typeshed
     view = _pre_stage_view(root)
 
-    legacy_view = _run_legacy(view, root, index, site, typeshed)
     result, timings = _run_native(view, root, index, site)
 
     assert "external_scip" in timings and "stubresolve" in timings
-    assert publish.normalize_view(result) == publish.normalize_view(legacy_view)
 
     # Meta reports carry the legacy counters.
     scip_meta = result.meta["external_scip"]

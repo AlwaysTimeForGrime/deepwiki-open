@@ -15,7 +15,7 @@ from functools import cache
 from pathlib import Path
 from typing import Any
 
-from ..paths import REPO
+from .paths import REPO
 from .sources import DefNode, FnNode, is_def_node, is_fn_node
 
 

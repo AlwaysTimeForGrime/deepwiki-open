@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from typing import override
 
-from cerberus_bench.reflex import imports as imports_mod
+from cerberus_bench.reflex.helpers import imports as imports_mod
+from cerberus_bench.reflex.helpers.sources import iter_python_files
 from cerberus_bench.reflex.model.graph.changes import DeleteEdges, Op, UpsertEdge
 from cerberus_bench.reflex.model.graph.records import file_key
 from cerberus_bench.reflex.model.pipeline.stage import (
@@ -28,7 +29,7 @@ class ResolveImports(Stage):
     @override
     def run(self, graph: GraphReadProtocol, context: StageContext) -> StageResult:
         prefix = context.root.as_posix().rstrip("/") + "/"
-        files = imports_mod.iter_python_files(context.root)
+        files = iter_python_files(context.root)
         rows = imports_mod.find_import_edges(context.root, files)
 
         nodes = graph.nodes()

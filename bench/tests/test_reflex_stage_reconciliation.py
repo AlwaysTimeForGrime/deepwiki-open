@@ -34,9 +34,8 @@ from typing import Any, override
 
 import pytest
 
-from cerberus_bench.reflex import enrich as enrich_mod
 from cerberus_bench.reflex import pipeline
-from cerberus_bench.reflex import publish
+from cerberus_bench.reflex.adapters.relate import publish
 from cerberus_bench.reflex.helpers.stubresolve import default_roots
 from cerberus_bench.reflex.helpers.verify import imported_modules, package_of
 from cerberus_bench.reflex.adapters.scip.decode import PyreflyScipDecoder
@@ -57,7 +56,7 @@ from cerberus_bench.reflex.app.pipeline.stages import (
     EnrichInheritance,
 )
 from cerberus_bench.reflex.app.pipeline.working_graph import GraphView
-from cerberus_bench.reflex.lsp_script import ScriptedLsp
+from cerberus_bench.reflex.adapters.lsp import ScriptedLsp
 from cerberus_bench.reflex.model.graph.canonical import portable_normalized_view
 from cerberus_bench.reflex.model.graph.changes import Op, UpsertEdge, UpsertNode
 from cerberus_bench.reflex.model.graph.records import NodeKey, symbol_key
@@ -75,7 +74,7 @@ from cerberus_bench.reflex.model.scip.index import (
     ScipOccurrence,
 )
 from cerberus_bench.reflex.adapters.relate.driver import RelateDriver
-from cerberus_bench.reflex.paths import REPO
+from cerberus_bench.reflex.helpers.paths import REPO
 from support.scip import write_index
 from test_reflex_pilot_local import FIXTURE, make_index
 
@@ -195,44 +194,6 @@ def test_enrich_stage_reconciles_with_zero_rows(tmp_path: Path) -> None:
     assert has_edge("INHERITS", cls_a, cls_b, "structure")
     assert has_edge("INSTANTIATES", peer_func, peer_cls, "scip-enrich")
     assert has_edge("INHERITS", peer_cls, cls_a, "scip-enrich")
-
-
-def test_legacy_enrich_reconciles_with_zero_rows(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """The legacy writer must delete unconditionally like the stage."""
-    root = (tmp_path / "proj").resolve()
-    root.mkdir()
-    view = _enrich_view(root)
-    database = tmp_path / "enrich.rl"
-    scip_path = tmp_path / "index.scip"
-    write_index(scip_path, _empty_index(root))
-    with RelateDriver.connect(database) as driver:
-        publish.write_view(view, driver)
-
-    monkeypatch.setattr(
-        sys,
-        "argv",
-        [
-            "enrich",
-            "--root", str(root),
-            "--scip", str(scip_path),
-            "--write",
-            "--db", str(database),
-        ],
-    )
-    assert enrich_mod.main() == 0
-
-    with RelateDriver.connect(database) as driver:
-        legacy = publish.read_view(driver)
-
-    # Stage and legacy agree on the reconciled graph.
-    result, _ = run_sequential(
-        view,
-        [EnrichInheritance()],
-        StageContext(root=root, scip=_empty_index(root)),
-    )
-    assert publish.normalize_view(result) == publish.normalize_view(legacy)
 
 
 def test_package_of_top_level_module(tmp_path: Path) -> None:
@@ -593,70 +554,6 @@ def test_enrich_replacement_preserves_foreign_edge_provenance() -> None:
         "ast-cpg",
         "scip-enrich",
     ]
-
-
-def test_legacy_enrich_replacement_preserves_foreign_provenance(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """The legacy ``MERGE`` must scope to ``scip-enrich`` like the stage."""
-    root = FIXTURE.resolve()
-    view, child, parent, func = _pilot_enrich_view(root)
-    view = view.apply(
-        _foreign_edge("INHERITS", child, parent),
-        _foreign_edge("INSTANTIATES", func, parent),
-    )
-    index = make_index(root)
-    database = tmp_path / "enrich.rl"
-    scip_path = tmp_path / "index.scip"
-    write_index(scip_path, index)
-    with RelateDriver.connect(database) as driver:
-        publish.write_view(view, driver)
-
-    monkeypatch.setattr(
-        sys,
-        "argv",
-        [
-            "enrich",
-            "--root",
-            str(root),
-            "--scip",
-            str(scip_path),
-            "--write",
-            "--db",
-            str(database),
-        ],
-    )
-    assert enrich_mod.main() == 0
-
-    with RelateDriver.connect(database) as driver:
-        legacy = publish.read_view(driver)
-
-    inherits = [
-        e
-        for e in legacy.edges().values()
-        if e.type == "INHERITS" and e.start == child and e.end == parent
-    ]
-    instantiates = [
-        e
-        for e in legacy.edges().values()
-        if e.type == "INSTANTIATES" and e.start == func and e.end == parent
-    ]
-    assert sorted(str(e.props.get("source")) for e in inherits) == [
-        "ast-cpg",
-        "scip-enrich",
-    ]
-    assert sorted(str(e.props.get("source")) for e in instantiates) == [
-        "ast-cpg",
-        "scip-enrich",
-    ]
-
-    # Stage and legacy agree on the reconciled graph.
-    result, _ = run_sequential(
-        view,
-        [EnrichInheritance()],
-        StageContext(root=root, scip=index),
-    )
-    assert publish.normalize_view(result) == publish.normalize_view(legacy)
 
 
 def test_runner_drops_scip_index_when_context_has_no_index(

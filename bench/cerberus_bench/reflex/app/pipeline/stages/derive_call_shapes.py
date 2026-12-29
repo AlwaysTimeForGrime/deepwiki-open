@@ -13,7 +13,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import override
 
-from cerberus_bench.reflex import callshape as callshape_mod
+from cerberus_bench.reflex.helpers import callshape as callshape_mod
 from cerberus_bench.reflex.model.graph.changes import Op, UpsertEdge
 from cerberus_bench.reflex.model.graph.records import Edge, EdgeKey, NodeKey
 from cerberus_bench.reflex.model.pipeline.stage import (

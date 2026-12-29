@@ -10,7 +10,8 @@ from typing import Any
 
 import pytest
 
-from cerberus_bench.reflex import pipeline, publish
+from cerberus_bench.reflex import pipeline
+from cerberus_bench.reflex.adapters.relate import publish
 from cerberus_bench.reflex.adapters.evaluation import DefaultWorkspaceFactory
 from cerberus_bench.reflex.app.evaluation import (
     EDGE_LOOKUP_FAMILY,
@@ -19,7 +20,7 @@ from cerberus_bench.reflex.app.evaluation import (
     reflex_read_query_families,
 )
 from cerberus_bench.reflex.model.graph.canonical import canonical_rows
-from cerberus_bench.reflex.lsp_script import ScriptedLsp
+from cerberus_bench.reflex.adapters.lsp import ScriptedLsp
 from cerberus_bench.reflex.app.pipeline.working_graph import GraphView
 from cerberus_bench.reflex.model.graph.changes import UpsertEdge, UpsertNode
 from cerberus_bench.reflex.model.graph.records import NodeKey

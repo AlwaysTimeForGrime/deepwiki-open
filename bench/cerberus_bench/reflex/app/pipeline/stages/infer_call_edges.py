@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import override
 
-from cerberus_bench.reflex import calls as calls_mod
+from cerberus_bench.reflex.helpers import calls as calls_mod
 from cerberus_bench.reflex.model.graph.changes import DeleteEdges, Op, UpsertEdge
 from cerberus_bench.reflex.model.pipeline.stage import (
     StageContext,

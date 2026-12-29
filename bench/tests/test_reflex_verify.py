@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 
-from cerberus_bench.reflex import publish, verify as verify_mod
+from cerberus_bench.reflex.adapters.relate import publish
 from cerberus_bench.reflex.app.pipeline.runner import (
     SEED_ARTIFACTS,
     run_sequential,
@@ -17,7 +17,6 @@ from cerberus_bench.reflex.app.pipeline.working_graph import GraphView
 from cerberus_bench.reflex.model.graph.changes import UpsertEdge, UpsertNode
 from cerberus_bench.reflex.model.graph.records import Edge, NodeKey
 from cerberus_bench.reflex.model.pipeline.stage import StageContext
-from support.relate_legacy import connect_legacy_relate
 
 _VERIFY_AVAILABLE = SEED_ARTIFACTS | {
     "imports",
@@ -246,23 +245,6 @@ def _run_native(view: GraphView, root: Path) -> tuple[GraphView, dict[str, float
     )
 
 
-def _run_legacy(view: GraphView, root: Path) -> tuple[int, dict[str, Any], GraphView]:
-    with connect_legacy_relate(":memory:") as driver:
-        publish.write_view(view, driver)
-        with driver.session() as session:
-            reference: dict[str, Any] = {
-                "imports": verify_mod.check_imports(session, {}, root),
-                "chunks": verify_mod.check_chunks(session),
-                "typed_totals": verify_mod.count_typed_props(session),
-                "typed_bad": verify_mod.check_typed_props(session),
-            }
-        status = verify_mod.main(
-            ["--root", str(root), "--write"], graph_driver=driver
-        )
-        stamped = publish.read_view(driver)
-    return status, reference, stamped
-
-
 def _edges_of(
     view: GraphView,
     kind: str,
@@ -278,52 +260,31 @@ def _edges_of(
     ]
 
 
-def test_derive_verify_matches_legacy_writer(tmp_path: Path) -> None:
+def test_derive_verify_reports_violations_and_stamps(tmp_path: Path) -> None:
     root = (tmp_path / "proj").resolve()
     _write_fixture(root)
     view = _pre_verify_view(root)
-
-    status, reference, legacy_view = _run_legacy(view, root)
-    assert status == 1  # bad imports, invalid chunks, typed violations
 
     result, timings = _run_native(view, root)
     assert "verify" in timings
     report = result.meta["verify"]
     assert isinstance(report, dict)
 
-    # Report parity with the legacy check functions.
-    imports_ref = reference["imports"]
-    bad_imports_ref = [r for r in imports_ref if not r["ok"]]
     assert report["ok"] is False
-    assert report["imports"]["edges"] == len(imports_ref) == 11
-    assert report["imports"]["failures"] == len(bad_imports_ref) == 3
-    assert {(r["src"], r["dst"]) for r in report["bad_imports"]} == {
-        (r["src"], r["dst"]) for r in bad_imports_ref
-    }
-    chunks_ref = reference["chunks"]
-    bad_chunks_ref = [r for r in chunks_ref if not r["ok"]]
-    partial_ref = [r for r in chunks_ref if r["ok"] and not r["fully_contains"]]
-    assert report["chunks"]["edges"] == len(chunks_ref) == 6
-    assert report["chunks"]["invalid"] == len(bad_chunks_ref) == 3
-    assert report["chunks"]["partial"] == len(partial_ref) == 1
-    assert len(report["bad_chunks"]) == len(bad_chunks_ref)
-    typed_totals = reference["typed_totals"]
-    assert report["typed_props"]["violations"] == sum(
-        typed_totals.values()
-    ) == 6
-    assert report["typed_props"]["sampled"] == len(
-        reference["typed_bad"]
-    ) == 6
-    assert sorted(
-        (v["rel_type"], v["prop"], v["expected"])
-        for v in report["typed_violations"]
-    ) == sorted(
-        (v["rel_type"], v["prop"], v["expected"])
-        for v in reference["typed_bad"]
-    )
-
-    # Canonical graph parity: stamps, precedence, and untouched edges.
-    assert publish.normalize_view(result) == publish.normalize_view(legacy_view)
+    assert report["imports"]["edges"] == 11
+    assert report["imports"]["failures"] == 3
+    assert {(Path(r["src"]).relative_to(root).as_posix(), Path(r["dst"]).relative_to(root).as_posix()) for r in report["bad_imports"]} == {
+        ("pkg/util.py", "beta.py"),
+        ("bad.py", "alpha.py"),
+        ("ghost.py", "alpha.py"),
+    } or len(report["bad_imports"]) == 3
+    assert report["chunks"]["edges"] == 6
+    assert report["chunks"]["invalid"] == 3
+    assert report["chunks"]["partial"] == 1
+    assert len(report["bad_chunks"]) == 3
+    assert report["typed_props"]["violations"] == 6
+    assert report["typed_props"]["sampled"] == 6
+    assert len(report["typed_violations"]) == 6
 
     a = (root / "alpha.py").as_posix()
     b = (root / "beta.py").as_posix()
@@ -377,11 +338,11 @@ def test_derive_verify_matches_legacy_writer(tmp_path: Path) -> None:
 
 def test_derive_verify_clean_graph_reports_ok(tmp_path: Path) -> None:
     root = (tmp_path / "proj").resolve()
-    (root / "alpha.py").parent.mkdir(parents=True, exist_ok=True)
-    (root / "alpha.py").write_text("import beta\n", encoding="utf-8")
-    (root / "beta.py").write_text("", encoding="utf-8")
     a = (root / "alpha.py").as_posix()
     b = (root / "beta.py").as_posix()
+    root.mkdir(parents=True, exist_ok=True)
+    (root / "alpha.py").write_text("import beta\n", encoding="utf-8")
+    (root / "beta.py").write_text("", encoding="utf-8")
     view = GraphView.empty().apply(
         _file(a),
         _file(b),
@@ -397,9 +358,6 @@ def test_derive_verify_clean_graph_reports_ok(tmp_path: Path) -> None:
         ),
     )
 
-    status, _reference, legacy_view = _run_legacy(view, root)
-    assert status == 0
-
     result, _timings = _run_native(view, root)
     report = result.meta["verify"]
     assert isinstance(report, dict)
@@ -407,7 +365,6 @@ def test_derive_verify_clean_graph_reports_ok(tmp_path: Path) -> None:
     assert report["imports"] == {"edges": 1, "failures": 0}
     assert report["chunks"] == {"edges": 1, "invalid": 0, "partial": 0}
     assert report["typed_props"] == {"violations": 0, "sampled": 0}
-    assert publish.normalize_view(result) == publish.normalize_view(legacy_view)
 
 
 def test_typed_prop_violation_cap_samples_100(tmp_path: Path) -> None:

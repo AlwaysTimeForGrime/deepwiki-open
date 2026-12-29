@@ -13,8 +13,8 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
-from ..calls import enclosing, ranges, scip_call_sites
-from ..indexcheck import canonical_symbol
+from .calls import enclosing, ranges, scip_call_sites
+from .indexcheck import canonical_symbol
 
 
 PARAM_REF = re.compile(r"\.\(\$?[^)]*\)$")

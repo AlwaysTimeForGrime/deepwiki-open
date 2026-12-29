@@ -7,7 +7,8 @@ from typing import Any, cast
 
 import pytest
 
-from cerberus_bench.reflex import pipeline, publish, references as references_mod
+from cerberus_bench.reflex import pipeline
+from cerberus_bench.reflex.adapters.relate import publish
 from cerberus_bench.reflex.app.pipeline.runner import SEED_ARTIFACTS, run_sequential
 from cerberus_bench.reflex.app.pipeline.stages import DeriveReferences
 from cerberus_bench.reflex.app.pipeline.working_graph import GraphView
@@ -21,7 +22,6 @@ from cerberus_bench.reflex.model.scip.index import (
     ScipMetadata,
     ScipOccurrence,
 )
-from support.relate_legacy import connect_legacy_relate
 
 _AVAILABLE = SEED_ARTIFACTS | {"external", "external_scip", "stubresolve"}
 
@@ -258,32 +258,18 @@ def _run_native(view: GraphView, root: Path, index: ScipIndex):
     )
 
 
-def _run_legacy(view: GraphView, root: Path, index: ScipIndex):
-    with connect_legacy_relate(":memory:") as driver:
-        publish.write_view(view, driver)
-        status = references_mod.main(
-            ["--root", str(root), "--write"],
-            graph_driver=driver,
-            scip_index=index,
-        )
-        assert status == 0
-        return publish.read_view(driver)
-
-
 def _edges_of(view: GraphView, kind: str) -> list[Edge]:
     return [e for e in view.edges().values() if e.type == kind]
 
 
-def test_references_stage_matches_legacy_writer(tmp_path: Path) -> None:
+def test_references_stage_emits_expected_edges(tmp_path: Path) -> None:
     root, index = _fixture(tmp_path)
     peer_path = (tmp_path / "peer.py").resolve()
     view = _pre_stage_view(root, peer_path)
 
-    legacy_view = _run_legacy(view, root, index)
     result, timings = _run_native(view, root, index)
 
     assert "references" in timings
-    assert publish.normalize_view(result) == publish.normalize_view(legacy_view)
 
     meta = cast(dict[str, object], result.meta["references"])
     # 9 internal rows (4 alpha + 5 beta), 2 external rows; nowhere/nominal

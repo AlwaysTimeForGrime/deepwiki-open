@@ -1,8 +1,4 @@
-"""Compatibility publication helpers over the Relate snapshot adapter.
-
-New code should use ``ports.graph.GraphStore`` and ``adapters.relate.RelateStore``.
-These helpers keep path-based callers working until they migrate.
-"""
+"""Relate snapshot publication and canonical DB comparison helpers."""
 
 from __future__ import annotations
 
@@ -14,17 +10,17 @@ from typing import Any, Protocol
 
 import relate
 
-from .adapters.relate.snapshot import read_snapshot, write_snapshot
-from .model.graph.canonical import (
+from ...app.pipeline.working_graph import GraphView
+from ...model.graph.canonical import (
     Normalized,
     _canonical_props,
     normalize_view,
     portable_normalized_view,
 )
-from .model.graph.records import node_key_of
-from .model.graph.revision import _GraphRecordsSource
-from .model.graph.snapshot import GraphSnapshot
-from .app.pipeline.working_graph import GraphView
+from ...model.graph.records import node_key_of
+from ...model.graph.revision import _GraphRecordsSource
+from ...model.graph.snapshot import GraphSnapshot
+from .snapshot import read_snapshot, write_snapshot
 
 __all__ = [
     "Normalized",
@@ -64,7 +60,7 @@ def write_view(view: _GraphRecordsSource, db: _RelateDb) -> None:
 
 
 def publish_view(view: _GraphRecordsSource, target: Path | str) -> Path:
-    """Compatibility publication to a fresh ``.rl`` artifact."""
+    """Publish a graph view or snapshot to a fresh ``.rl`` artifact."""
     target = Path(target)
     if target.suffix != ".rl":
         raise ValueError("publication requires a .rl target")
@@ -87,13 +83,13 @@ def publish_view(view: _GraphRecordsSource, target: Path | str) -> Path:
 
 
 def read_view(db: _RelateDb) -> GraphView:
-    """Compatibility snapshot read returning the working graph value."""
+    """Read a Relate database into a working ``GraphView``."""
     snapshot = read_snapshot(db)
     return GraphView.from_records(snapshot.nodes, snapshot.edges)
 
 
 def normalize_db(db: _RelateDb) -> Normalized:
-    """Canonical (nodes, edges) tuples from a relate database handle."""
+    """Canonical (nodes, edges) tuples from a Relate database handle."""
     n_out = []
     for row in db.execute(
         "MATCH (n) RETURN labels(n) AS labels, properties(n) AS props"

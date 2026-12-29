@@ -269,6 +269,34 @@ def _classify_row(row: _ArityRow) -> Verdict:
     return _classify_legacy(row)
 
 
+def classify(row: PropMap) -> Verdict:
+    """Classify one joined call/callee property row into an arity verdict."""
+    normalized: _ArityRow = {
+        "star_args": row.get("star_args"),
+        "arg_count": row.get("arg_count"),
+        "kw_names": row.get("kw_names"),
+        "r_arity": row.get("r_arity"),
+        "r_params": row.get("r_params"),
+        "r_n_defaults": row.get("r_n_defaults"),
+        "r_kwonly": row.get("r_kwonly"),
+        "r_kwonly_required": row.get("r_kwonly_required"),
+        "r_vararg": row.get("r_vararg"),
+        "r_varkw": row.get("r_varkw"),
+        "r_posonly": row.get("r_posonly"),
+        "r_sig_spec": row.get("r_sig_spec"),
+        "arity": row.get("arity"),
+        "n_defaults": row.get("n_defaults"),
+        "vararg": row.get("vararg"),
+        "varkw": row.get("varkw"),
+        "params": row.get("params"),
+        "kwonly": row.get("kwonly"),
+        "kwonly_required": row.get("kwonly_required"),
+        "posonly": row.get("posonly"),
+        "sig_spec": row.get("sig_spec"),
+    }
+    return _classify_row(normalized)
+
+
 def _arity_row(edge_props: PropMap, callee: PropMap) -> _ArityRow:
     return {
         "star_args": edge_props.get("star_args"),
@@ -376,4 +404,4 @@ def apply_signatures[R](
     return stamped if result is None else result
 
 
-__all__ = ["apply_signatures", "audit_arity"]
+__all__ = ["apply_signatures", "audit_arity", "classify"]

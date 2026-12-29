@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import override
 
-from cerberus_bench.reflex import external as external_mod
+from cerberus_bench.reflex.helpers import external as external_mod
 from cerberus_bench.reflex.model.graph.changes import DeleteEdges, Op, UpsertEdge, UpsertNode
 from cerberus_bench.reflex.model.graph.records import external_key
 from cerberus_bench.reflex.model.pipeline.stage import (

@@ -7,7 +7,8 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from cerberus_bench.reflex import build, pipeline, publish
+from cerberus_bench.reflex import build, pipeline
+from cerberus_bench.reflex.adapters.relate import publish
 from cerberus_bench.reflex.app.evidence import (
     apply_proposal,
     apply_signatures,
@@ -19,7 +20,7 @@ from cerberus_bench.reflex.cli import capture as evidence_cli
 from cerberus_bench.reflex.cli import retrieve as retrieval_cli
 from cerberus_bench.reflex.adapters.relate.driver import RelateDriver
 from cerberus_bench.reflex.adapters.scip.decode import PyreflyScipDecoder
-from cerberus_bench.reflex.lsp_script import ScriptedLsp
+from cerberus_bench.reflex.adapters.lsp import ScriptedLsp
 from cerberus_bench.reflex.app.pipeline.working_graph import GraphView
 from cerberus_bench.reflex.model.graph.changes import UpsertEdge, UpsertNode
 from cerberus_bench.reflex.model.graph.records import NodeKey

@@ -8,22 +8,24 @@ from typing import Any
 
 import pytest
 
-from cerberus_bench.reflex import external_scip, references, stubresolve
+from cerberus_bench.reflex.adapters.lsp import ScriptedLsp
+from cerberus_bench.reflex.adapters.relate.publish import read_view, write_view
 from cerberus_bench.reflex.adapters.scip.decode import PyreflyScipDecoder
 from cerberus_bench.reflex.adapters.relate.driver import RelateDriver
 from cerberus_bench.reflex.app.pipeline.runner import run_sequential
 from cerberus_bench.reflex.app.pipeline.stages import (
+    DeriveExternalScip,
+    DeriveReferences,
     DeriveSpans,
+    DeriveStubResolve,
     EnrichInheritance,
     ExtractParams,
     InferCallEdges,
     ResolveExternalCalls,
     ResolveImports,
 )
+from cerberus_bench.reflex.helpers.callshape import shape_rows
 from cerberus_bench.reflex.model.pipeline.stage import StageContext
-from cerberus_bench.reflex.callshape import CALLSHAPE_UPDATE, shape_rows
-from cerberus_bench.reflex.lsp_script import ScriptedLsp
-from cerberus_bench.reflex.publish import read_view, write_view
 from support.relate_legacy import connect_legacy_relate
 from cerberus_bench.reflex.adapters.evaluation import (
     DefaultWorkspaceFactory,
@@ -39,6 +41,19 @@ from cerberus_bench.reflex.model.graph.records import NodeKey
 from cerberus_bench.reflex.model.graph.snapshot import GraphSnapshot
 from support.scip import write_index
 from test_reflex_pilot_local import FIXTURE, make_index
+
+
+_CALLSHAPE_UPDATE = """
+UNWIND $rows AS row
+MATCH (f:Function {path: row.path, line_number: row.caller_line})
+MATCH (f)-[r]->()
+WHERE type(r) IN ['CALLS', 'CALLS_EXTERNAL']
+    AND r.line_number = row.call_line AND r.call_col = row.call_col
+SET r.arg_count = row.arg_count, r.kw_count = row.kw_count,
+    r.kw_names = row.kw_names,
+    r.star_args = row.star_args, r.receiver_kind = row.receiver_kind
+RETURN count(r) AS n
+"""
 
 
 def _no_isolated_metrics(_payload: object, **_kwargs: object) -> dict[str, object]:
@@ -74,17 +89,13 @@ def pre_callshape_view(tmp_path: Path) -> tuple[GraphView, Path]:
             ResolveImports(),
             ExtractParams(),
             ResolveExternalCalls(lsp_factory=_lsp_factory),
+            DeriveExternalScip(),
+            DeriveStubResolve(),
+            DeriveReferences(),
         ],
         ctx,
     )
-    root_args = ["--root", str(root)]
-    scip_args = ["--scip", str(scip)]
-    with connect_legacy_relate(":memory:") as driver:
-        write_view(view, driver)
-        for stage in (external_scip, stubresolve, references):
-            status = stage.main([*root_args, *scip_args, "--write"], graph_driver=driver)
-            assert status == 0
-        return read_view(driver), root
+    return view, root
 
 
 def test_callshape_write_segment_matches_relate_and_publishes_verified_graph(tmp_path: Path) -> None:
@@ -95,7 +106,7 @@ def test_callshape_write_segment_matches_relate_and_publishes_verified_graph(tmp
     report = evaluate_write_segment(
         view,
         "callshape",
-        CALLSHAPE_UPDATE,
+        _CALLSHAPE_UPDATE,
         {"rows": rows},
         directory=tmp_path / "published",
         factory=DefaultWorkspaceFactory(),
@@ -186,7 +197,7 @@ def test_snapshot_mismatch_prevents_publication(tmp_path: Path, monkeypatch: pyt
     report = evaluate_write_segment(
         view,
         "callshape",
-        CALLSHAPE_UPDATE,
+        _CALLSHAPE_UPDATE,
         {"rows": rows},
         directory=target,
         factory=DefaultWorkspaceFactory(),
@@ -222,7 +233,7 @@ def test_post_publish_mismatch_is_not_finalized(tmp_path: Path, monkeypatch: pyt
     report = evaluate_write_segment(
         view,
         "callshape",
-        CALLSHAPE_UPDATE,
+        _CALLSHAPE_UPDATE,
         {"rows": rows},
         directory=target,
         factory=DefaultWorkspaceFactory(),
@@ -291,7 +302,7 @@ def test_unmatched_callshape_respects_shared_callers_and_null_columns(
     report = evaluate_write_segment(
         view,
         "callshape",
-        CALLSHAPE_UPDATE,
+        _CALLSHAPE_UPDATE,
         {"rows": rows},
         factory=DefaultWorkspaceFactory(),
     )

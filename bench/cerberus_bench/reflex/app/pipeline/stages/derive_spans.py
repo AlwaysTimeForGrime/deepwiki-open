@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import override
 
-from cerberus_bench.reflex import spans as spans_mod
+from cerberus_bench.reflex.helpers import spans as spans_mod
 from cerberus_bench.reflex.model.graph.changes import Op, SetProp
 from cerberus_bench.reflex.model.graph.records import NodeKey, prop_int
 from cerberus_bench.reflex.model.pipeline.stage import (

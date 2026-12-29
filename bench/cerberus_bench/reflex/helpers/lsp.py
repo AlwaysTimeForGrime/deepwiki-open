@@ -1,33 +1,12 @@
-"""Recorded LSP call-hierarchy sessions for the graph-view pilot.
-
-``ScriptedLsp`` replays a JSON capture so tests and repeat runs need no
-``pyrefly lsp`` subprocess; ``RecordingLsp`` wraps a live client and dumps
-the same shape. Script format::
-
-    {
-      "functions": {
-        "<abs path>:<def line, 1-based>": {
-          "prepare": [ <prepareCallHierarchy items> ],
-          "calls":   { "<item name>": [ <outgoingCalls results> ] },
-          "outgoing_errors": { "<item name>": "<message>" },
-          "error":   "<message>"            // optional: raise on prepare
-        }
-      }
-    }
-
-``calls`` may also be a bare list, applied to every prepared item.
-"""
+"""Provider-free scripted and recording LSP client helpers."""
 
 from __future__ import annotations
 
 import json
-import os
-from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 from .external import uri_to_path
-from .ports.lsp import LspClient, LspConnector
 
 
 def _fn_key(uri: str, position: dict[str, Any]) -> str:
@@ -122,50 +101,4 @@ class RecordingLsp:
         return {"functions": self.functions}
 
 
-def _initialize_params(root: Path) -> dict[str, Any]:
-    uri = root.as_uri()
-    return {
-        "processId": os.getpid(),
-        "rootUri": uri,
-        "capabilities": {
-            "textDocument": {"callHierarchy": {"dynamicRegistration": False}}
-        },
-        "workspaceFolders": [{"uri": uri, "name": root.name}],
-    }
-
-
-def build_lsp_factory(
-    root: Path,
-    script_path: Path | str | None = None,
-    *,
-    connect: LspConnector | None = None,
-) -> Callable[[], LspClient]:
-    """Return a factory producing a fresh initialized LSP client per call.
-
-    ``script_path`` replays a recorded session; otherwise a live
-    ``pyrefly lsp`` client is connected (injectable via ``connect``) and
-    initialized with the call-hierarchy handshake. A failed handshake
-    closes the client before propagating.
-    """
-
-    def factory() -> LspClient:
-        if script_path is not None:
-            return ScriptedLsp(script_path)
-        opener = connect
-        if opener is None:
-            from .external import Lsp
-
-            opener = Lsp
-        lsp = opener(root)
-        try:
-            lsp.request("initialize", _initialize_params(root))
-            lsp.notify("initialized", {})
-        except Exception:
-            lsp.close()
-            raise
-        return lsp
-
-    return factory
-
-
-__all__ = ["RecordingLsp", "ScriptedLsp", "build_lsp_factory"]
+__all__ = ["RecordingLsp", "ScriptedLsp"]

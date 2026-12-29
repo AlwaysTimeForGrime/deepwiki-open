@@ -289,7 +289,20 @@ COMPATIBILITY_EXPORTS = {
     "cerberus_bench.reflex.evidence": {"main"},
     "cerberus_bench.reflex.retrieval": {"main"},
     "cerberus_bench.reflex.inspect": {"main"},
-    "cerberus_bench.reflex.publish": {
+    "cerberus_bench.reflex.pipeline": {
+        "main",
+        "rebuild",
+        "stamp_revision",
+    },
+    "cerberus_bench.reflex.build": {"main"},
+}
+
+SUPPORTED_IMPORTS = {
+    "cerberus_bench.reflex.helpers.lsp": {
+        "RecordingLsp",
+        "ScriptedLsp",
+    },
+    "cerberus_bench.reflex.adapters.relate.publish": {
         "Normalized",
         "normalize_db",
         "normalize_view",
@@ -298,26 +311,13 @@ COMPATIBILITY_EXPORTS = {
         "read_view",
         "write_view",
     },
-    "cerberus_bench.reflex.scipgen": {
-        "main",
-        "pyrefly_binary",
+    "cerberus_bench.reflex.adapters.scip.decode": {
+        "PyreflyScipDecoder",
+        "decode_bytes",
+        "decode_index_file",
         "validate_index",
     },
-    "cerberus_bench.reflex.pipeline": {
-        "main",
-        "rebuild",
-        "stamp_revision",
-    },
-    "cerberus_bench.reflex.build": {"STEPS", "main", "run_gds", "run_module"},
-    "cerberus_bench.reflex.lsp_script": {
-        "RecordingLsp",
-        "ScriptedLsp",
-        "build_lsp_factory",
-    },
-    "cerberus_bench.reflex.paths": {"BENCH", "PACKAGE", "REPO", "module_of"},
-}
-
-SUPPORTED_IMPORTS = {
+    "cerberus_bench.reflex.helpers.paths": {"BENCH", "PACKAGE", "REPO", "module_of"},
     "cerberus_bench.reflex.adapters.analyzers.treeloom": {"TreeloomAdapter"},
     "cerberus_bench.reflex.adapters.neo4j.driver": {"Neo4jDriver"},
     "cerberus_bench.reflex.adapters.neo4j.record": {"Neo4jRecord"},
@@ -362,13 +362,13 @@ SUPPORTED_IMPORTS = {
     },
     "cerberus_bench.reflex.app.pipeline.seed": {"seed_view"},
     "cerberus_bench.reflex.app.pipeline.working_graph": {"GraphView"},
-    "cerberus_bench.reflex.arityaudit": {"classify"},
-    "cerberus_bench.reflex.calls": {"call_sites", "enclosing"},
-    "cerberus_bench.reflex.callshape": {"CALLSHAPE_UPDATE", "shape_rows"},
-    "cerberus_bench.reflex.chunks": {"score_coverage", "union_lines"},
-    "cerberus_bench.reflex.indexcheck": {"require_consistent"},
-    "cerberus_bench.reflex.params": {"method_flags", "positional_params"},
-    "cerberus_bench.reflex.positions": {"callee_token_pos"},
+    "cerberus_bench.reflex.app.evidence.signatures": {"classify"},
+    "cerberus_bench.reflex.helpers.calls": {"call_sites", "enclosing"},
+    "cerberus_bench.reflex.helpers.callshape": {"shape_rows"},
+    "cerberus_bench.reflex.helpers.chunks": {"score_coverage", "union_lines"},
+    "cerberus_bench.reflex.helpers.indexcheck": {"require_consistent"},
+    "cerberus_bench.reflex.helpers.params": {"method_flags", "positional_params"},
+    "cerberus_bench.reflex.helpers.positions": {"callee_token_pos"},
     "cerberus_bench.reflex.ports.cypher.capabilities": {
         "CALL_SUBQUERY",
         "CAPABILITY_NAMES",
@@ -436,8 +436,7 @@ SUPPORTED_IMPORTS = {
         "RelateSession",
         "connect_relate",
     },
-    "cerberus_bench.reflex.structure": {"class_literal", "subclass_registry"},
-    "cerberus_bench.reflex.verify": {"check_chunks"},
+    "cerberus_bench.reflex.helpers.structure": {"class_literal", "subclass_registry"},
 }
 
 
@@ -481,11 +480,7 @@ def test_supported_repository_import_paths(module_name: str, names: set[str]) ->
 
 
 def test_neo4j_imports_stay_in_adapter_and_legacy_modules() -> None:
-    legacy = {
-        "annotate", "arityaudit", "audit", "build", "context", "cpg", "enrich",
-        "external", "external_norm", "external_scip", "nodes", "references",
-        "runtime_sig", "structure", "stubresolve", "trace",
-    }
+    legacy: set[str] = set()
     unexpected = []
     for path in REFLEX.rglob("*.py"):
         relative = path.relative_to(REFLEX)
@@ -531,6 +526,20 @@ def test_treeloom_imports_stay_in_analyzer_adapter_and_flat_modules_retired() ->
     assert not (REFLEX / "workspace_write.py").exists()
     assert not (REFLEX / "memory_probe.py").exists()
     assert not (REFLEX / "comparison.py").exists()
+    allowed_root = {
+        "__init__",
+        "build",
+        "evidence",
+        "inspect",
+        "layout",
+        "pipeline",
+        "retrieval",
+        "service",
+    }
+    stray = sorted(
+        path.name for path in REFLEX.glob("*.py") if path.stem not in allowed_root
+    )
+    assert not stray, f"retired/unmigrated flat-root modules found: {stray}"
 
 
 def test_every_package_initializer_declares_exports() -> None:

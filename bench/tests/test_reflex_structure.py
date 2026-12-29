@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 
-from cerberus_bench.reflex import publish, structure as structure_mod
+from cerberus_bench.reflex.adapters.relate import publish
 from cerberus_bench.reflex.app.pipeline.runner import (
     SEED_ARTIFACTS,
     run_sequential,
@@ -24,8 +24,6 @@ from cerberus_bench.reflex.model.scip.index import (
     ScipMetadata,
     ScipOccurrence,
 )
-from cerberus_bench.reflex.publish import read_view, write_view
-from support.relate_legacy import connect_legacy_relate
 
 P = "scip-python python . . "
 VALUE_ERROR = "scip-python python python-stdlib 3.14 builtins/ValueError#"
@@ -323,18 +321,6 @@ def _pre_structure_view(root: Path) -> GraphView:
     return GraphView.empty().apply(*ops)
 
 
-def _run_legacy(view: GraphView, root: Path, index: ScipIndex) -> GraphView:
-    with connect_legacy_relate(":memory:") as driver:
-        write_view(view, driver)
-        status = structure_mod.main(
-            ["--root", str(root), "--write"],
-            graph_driver=driver,
-            scip_index=index,
-        )
-        assert status == 0
-        return read_view(driver)
-
-
 def _run_native(view: GraphView, root: Path, index: ScipIndex) -> GraphView:
     result, _timings = run_sequential(
         view,
@@ -345,16 +331,13 @@ def _run_native(view: GraphView, root: Path, index: ScipIndex) -> GraphView:
     return result
 
 
-def test_derive_structure_matches_legacy_writer(tmp_path: Path) -> None:
+def test_derive_structure_emits_expected_graph(tmp_path: Path) -> None:
     root = (tmp_path / "proj").resolve()
     _write_fixture(root)
     index = _index(root)
     view = _pre_structure_view(root)
 
-    reference = _run_legacy(view, root, index)
     result = _run_native(view, root, index)
-
-    assert publish.normalize_view(result) == publish.normalize_view(reference)
 
     nodes = result.nodes()
     modules = {

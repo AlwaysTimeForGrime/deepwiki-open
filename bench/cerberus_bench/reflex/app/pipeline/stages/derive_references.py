@@ -27,7 +27,7 @@ from __future__ import annotations
 from typing import Any, override
 
 from cerberus_bench.reflex.helpers.references import reference_rows
-from cerberus_bench.reflex.indexcheck import require_consistent
+from cerberus_bench.reflex.helpers.indexcheck import require_consistent
 from cerberus_bench.reflex.model.graph.changes import (
     DeleteEdges,
     Op,

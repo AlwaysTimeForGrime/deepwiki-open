@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import ReadOnly, TypedDict, TypeGuard
 
-from ...lsp_script import ScriptedLsp
+from ...helpers.lsp import ScriptedLsp
 from ...model.graph.canonical import (
     canonical_rows,
     normalize_view,
@@ -20,7 +20,7 @@ from ...model.graph.canonical import (
 from ...model.graph.revision import GraphRecordsSource, _graph_records
 from ...model.graph.snapshot import GraphSnapshot, SnapshotTarget
 from ...model.scip.index import ScipIndex
-from ...pipeline import rebuild, stamp_revision
+from ..pipeline.build import rebuild, stamp_revision
 from ...ports.graph.store import GraphStore
 from ...ports.lsp import LspClient
 from ...ports.scip.ingestion import ScipDecoder

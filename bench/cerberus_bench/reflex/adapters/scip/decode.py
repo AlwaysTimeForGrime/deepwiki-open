@@ -158,4 +158,15 @@ class PyreflyScipDecoder(ScipDecoder):
         )
 
 
-__all__ = ["PyreflyScipDecoder", "decode_bytes", "decode_index_file"]
+def validate_index(
+    out: Path,
+    root: Path,
+    exit_code: int | None = None,
+) -> ScipIndex:
+    """Decode and validate a SCIP file against the expected project root."""
+    return PyreflyScipDecoder().decode_with_context(
+        Path(out), expected_root=Path(root), exit_code=exit_code
+    )
+
+
+__all__ = ["PyreflyScipDecoder", "decode_bytes", "decode_index_file", "validate_index"]

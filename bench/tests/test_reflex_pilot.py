@@ -27,8 +27,10 @@ from typing import Any, override
 import pytest
 import relate
 
-from cerberus_bench.reflex import external as external_mod
-from cerberus_bench.reflex import publish, spans as spans_mod
+from cerberus_bench.reflex.adapters.lsp import ScriptedLsp
+from cerberus_bench.reflex.adapters.relate import publish
+from cerberus_bench.reflex.helpers import external as external_mod
+from cerberus_bench.reflex.helpers import spans as spans_mod
 from cerberus_bench.reflex.app.pipeline import runner as app_runner
 from cerberus_bench.reflex.app.pipeline.seed import seed_view as _seed_view
 from cerberus_bench.reflex.app.pipeline.stages import (
@@ -40,7 +42,6 @@ from cerberus_bench.reflex.app.pipeline.stages._support import (
     function_rows as _function_rows,
 )
 from cerberus_bench.reflex.app.pipeline.working_graph import GraphView
-from cerberus_bench.reflex.lsp_script import ScriptedLsp
 from cerberus_bench.reflex.model.graph.changes import SetProp, UpsertEdge, UpsertNode
 from cerberus_bench.reflex.model.graph.records import (
     Edge,
@@ -205,50 +206,19 @@ def function_rows(view: GraphView) -> list[dict[str, object]]:
     return _function_rows(view, FIXTURE)
 
 
-def apply_harvest_relate(db: Any, result: external_mod.Harvest) -> None:
-    """The reference write path: production Cypher on embedded Relate."""
-    db.execute(external_mod.DELETE_LSP_EDGES, {"rows": result.queried}).consume()
-    if result.external:
-        db.execute(
-            external_mod.UPSERT_EXTERNAL_NODES,
-            {"rows": list(result.external.values())},
-        ).consume()
-    if result.edges:
-        db.execute(external_mod.LSP_CALL_MERGE, {"rows": result.edges}).consume()
-
-
-def reference_graph(
-    view: GraphView, script_path: Path, target: Path
-) -> tuple[object, external_mod.Harvest]:
-    """Seed -> legacy spans Cypher -> legacy external writes on Relate."""
-    publish.publish_view(view, target)
-    db = relate.connect(str(target))
-    db.execute(spans_mod.SPAN_UPDATE, {"rows": spans_mod.span_rows(FIXTURE)}).consume()
-    lsp = ScriptedLsp(script_path)
-    result = external_mod.harvest(lsp, function_rows(view), FIXTURE)
-    apply_harvest_relate(db, result)
-    norm = publish.normalize_db(db)
-    db.close()
-    return norm, result
-
-
 # --- task 1: repeatable reference -------------------------------------------
 
 
-def test_reference_and_pilot_produce_identical_graphs(tmp_path: Path) -> None:
+def test_pilot_stages_derive_spans_and_external_calls(tmp_path: Path) -> None:
     script = lsp_script(tmp_path)
     view = preseed_legacy_edges(seed_view())
 
-    ref_norm, harvest_result = reference_graph(
-        view, script, tmp_path / "ref.rl"
-    )
     out, _ = app_runner.run_sequential(view, _stages_for(script), ctx_for())
-    pilot_norm = publish.normalize_view(out)
-
-    assert pilot_norm == ref_norm
 
     # Sanity on what the graph actually contains.
     nodes, edges = out.materialize()
+    multiline = nodes[function_key(out, "multiline")]
+    assert prop_int(multiline, "end_line") > prop_int(multiline, "line_number")
     ext_nodes = [n for n in nodes.values() if "ExternalFunction" in n.labels]
     assert {str(n.props.get("qualified_name")) for n in ext_nodes} == {
         "legacy.helper",

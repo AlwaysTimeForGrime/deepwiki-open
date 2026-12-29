@@ -21,8 +21,9 @@ from cerberus_bench.reflex.app.evaluation import (
 from cerberus_bench.reflex.adapters.relate.driver import RelateDriver
 from cerberus_bench.reflex.adapters.relate.store import RelateStore
 from cerberus_bench.reflex.adapters.scip.decode import PyreflyScipDecoder
-from cerberus_bench.reflex.lsp_script import ScriptedLsp
-from cerberus_bench.reflex import pipeline, publish
+from cerberus_bench.reflex import pipeline
+from cerberus_bench.reflex.adapters.lsp import ScriptedLsp
+from cerberus_bench.reflex.adapters.relate import publish
 from support.scip import encode_index, write_index
 from test_reflex_pilot_local import FIXTURE, make_index
 

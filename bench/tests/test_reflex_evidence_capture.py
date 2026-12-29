@@ -21,7 +21,7 @@ evidence_cli = capture_cli
 from cerberus_bench.reflex.adapters.relate.store import RelateStore
 from cerberus_bench.reflex.adapters.scip.decode import PyreflyScipDecoder
 from cerberus_bench.reflex.app.evaluation import pinned_comparison_inputs
-from cerberus_bench.reflex.lsp_script import ScriptedLsp
+from cerberus_bench.reflex.adapters.lsp import ScriptedLsp
 from cerberus_bench.reflex.model.graph.snapshot import GraphSnapshot, SnapshotRef, SnapshotTarget
 from test_reflex_pilot_local import FIXTURE
 

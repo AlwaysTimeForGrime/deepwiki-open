@@ -16,7 +16,7 @@ from ...model.graph.records import (
     symbol_key,
 )
 from ...model.scip.index import ScipIndex
-from ... import nodes as nodes_mod
+from ...helpers import nodes as nodes_mod
 from .working_graph import GraphView
 
 

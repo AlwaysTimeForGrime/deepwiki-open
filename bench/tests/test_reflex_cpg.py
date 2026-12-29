@@ -9,8 +9,8 @@ from typing import Any, NamedTuple, cast
 
 import pytest
 
-from cerberus_bench.reflex import cpg as cpg_mod
-from cerberus_bench.reflex import pipeline, publish
+from cerberus_bench.reflex import pipeline
+from cerberus_bench.reflex.adapters.relate import publish
 from cerberus_bench.reflex.adapters.relate.store import RelateStore
 from cerberus_bench.reflex.adapters.scip.decode import PyreflyScipDecoder
 from cerberus_bench.reflex.app.pipeline.runner import (
@@ -43,8 +43,6 @@ from cerberus_bench.reflex.model.graph.records import (
     symbol_key,
 )
 from cerberus_bench.reflex.model.pipeline.stage import StageContext, StageResult
-from cerberus_bench.reflex.publish import read_view, write_view
-from support.relate_legacy import connect_legacy_relate
 from support.scip import write_index
 from test_reflex_pilot_local import FIXTURE, make_index
 
@@ -435,14 +433,6 @@ def _pre_cpg_view(root: Path) -> GraphView:
     return GraphView.empty().apply(*ops)
 
 
-def _run_legacy(view: GraphView, root: Path) -> GraphView:
-    with connect_legacy_relate(":memory:") as driver:
-        write_view(view, driver)
-        status = cpg_mod.main(["--root", str(root), "--write"], graph_driver=driver)
-        assert status == 0
-        return read_view(driver)
-
-
 def _run_native(view: GraphView, root: Path) -> GraphView:
     result, _timings = run_sequential(
         view,
@@ -583,32 +573,6 @@ def test_cpg_contains_write_order_matches_native_stage(tmp_path: Path) -> None:
     ]
     assert native_pairs == expected_keys
 
-    driver = _RecordingCpgDriver([path])
-    assert cpg_mod.main(["--root", str(root), "--write"], graph_driver=driver) == 0
-    legacy_rows: list[ContainRow] = [
-        cast(ContainRow, call.params)
-        for call in driver.calls
-        if "MERGE (p)-[e:CONTAINS]" in call.query
-    ]
-    assert legacy_rows == [
-        {
-            "ppath": path, "pline": 1, "plabel": "Class",
-            "cpath": path, "cline": 2, "clabel": "Function",
-        },
-        {
-            "ppath": path, "pline": 2, "plabel": "Function",
-            "cpath": path, "cline": 3, "clabel": "Function",
-        },
-        {
-            "ppath": path, "pline": 1, "plabel": "Class",
-            "cpath": path, "cline": 5, "clabel": "Class",
-        },
-        {
-            "ppath": path, "pline": 5, "plabel": "Class",
-            "cpath": path, "cline": 6, "clabel": "Function",
-        },
-    ]
-
 
 def test_cpg_helpers_tolerate_synthesized_defs_without_lineno(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -649,7 +613,6 @@ def test_cpg_helpers_tolerate_synthesized_defs_without_lineno(
     def synthesized_tree(_path: Path) -> ast.Module:
         return tree
 
-    monkeypatch.setattr(cpg_mod, "parse_python_ast", synthesized_tree)
     monkeypatch.setattr(derive_cpg_mod, "parse_python_ast", synthesized_tree)
 
     result = DeriveCpg().run(
@@ -661,25 +624,6 @@ def test_cpg_helpers_tolerate_synthesized_defs_without_lineno(
         for op in result.ops
         if isinstance(op, UpsertEdge) and op.type == "CONTAINS"
     ]
-
-    driver = _RecordingCpgDriver([path])
-    assert cpg_mod.main(["--root", str(root), "--write"], graph_driver=driver) == 0
-    assert not [
-        call
-        for call in driver.calls
-        if "MERGE (p)-[e:CONTAINS]" in call.query
-    ]
-
-
-def test_derive_cpg_matches_legacy_writer(tmp_path: Path) -> None:
-    root = (tmp_path / "proj").resolve()
-    _write_fixture(root)
-    view = _pre_cpg_view(root)
-
-    reference = _run_legacy(view, root)
-    result = _run_native(view, root)
-
-    assert publish.normalize_view(result) == publish.normalize_view(reference)
 
 
 def test_derive_cpg_writes_expected_edges(tmp_path: Path) -> None:

@@ -8,8 +8,8 @@ from typing import Any
 
 import pytest
 
-from cerberus_bench.reflex import context as context_mod
-from cerberus_bench.reflex import pipeline, publish
+from cerberus_bench.reflex import pipeline
+from cerberus_bench.reflex.adapters.relate import publish
 from cerberus_bench.reflex.adapters.relate.store import RelateStore
 from cerberus_bench.reflex.adapters.scip.decode import PyreflyScipDecoder
 from cerberus_bench.reflex.app.pipeline.runner import (
@@ -21,8 +21,6 @@ from cerberus_bench.reflex.app.pipeline.working_graph import GraphView
 from cerberus_bench.reflex.model.graph.changes import UpsertEdge, UpsertNode
 from cerberus_bench.reflex.model.graph.records import NodeKey
 from cerberus_bench.reflex.model.pipeline.stage import StageContext
-from cerberus_bench.reflex.publish import read_view, write_view
-from support.relate_legacy import connect_legacy_relate
 from support.scip import write_index
 from test_reflex_pilot_local import FIXTURE, make_index
 
@@ -300,17 +298,6 @@ def _pre_context_view(root: Path) -> GraphView:
     return GraphView.empty().apply(*ops)
 
 
-def _run_legacy(view: GraphView, root: Path, siblings: int) -> GraphView:
-    with connect_legacy_relate(":memory:") as driver:
-        write_view(view, driver)
-        status = context_mod.main(
-            ["--root", str(root), "--siblings", str(siblings), "--write"],
-            graph_driver=driver,
-        )
-        assert status == 0
-        return read_view(driver)
-
-
 def _run_native(view: GraphView, root: Path, siblings: int) -> GraphView:
     result, _timings = run_sequential(
         view,
@@ -319,20 +306,6 @@ def _run_native(view: GraphView, root: Path, siblings: int) -> GraphView:
         available=_CONTEXT_AVAILABLE,
     )
     return result
-
-
-@pytest.mark.parametrize("siblings", [0, 1, 2])
-def test_derive_context_matches_legacy_writer(
-    tmp_path: Path, siblings: int
-) -> None:
-    root = (tmp_path / "proj").resolve()
-    _write_fixture(root)
-    view = _pre_context_view(root)
-
-    reference = _run_legacy(view, root, siblings)
-    result = _run_native(view, root, siblings)
-
-    assert publish.normalize_view(result) == publish.normalize_view(reference)
 
 
 def test_derive_context_writes_expected_properties(tmp_path: Path) -> None:

@@ -1,4 +1,4 @@
-"""Shared Neo4j driver lifecycle and result helpers for legacy writers."""
+"""Neo4j driver lifecycle and result extraction helpers."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from contextlib import contextmanager
 from typing import TYPE_CHECKING, Any, Protocol
 
 if TYPE_CHECKING:
-    from .ports.cypher.session import GraphDriver
+    from ...ports.cypher.session import GraphDriver
 
 
 @contextmanager
@@ -16,7 +16,7 @@ def open_driver(graph_driver: GraphDriver | None = None) -> Generator[GraphDrive
     if graph_driver is not None:
         yield graph_driver
         return
-    from .adapters.neo4j.session import connect_neo4j
+    from .session import connect_neo4j
 
     with connect_neo4j() as driver:
         yield driver

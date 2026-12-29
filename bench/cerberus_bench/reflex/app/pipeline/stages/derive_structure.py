@@ -12,14 +12,14 @@ import ast
 from types import MappingProxyType
 from typing import Any, override
 
-from cerberus_bench.reflex import structure as structure_mod
+from cerberus_bench.reflex.helpers import structure as structure_mod
 from cerberus_bench.reflex.helpers.sources import (
     is_def_node,
     is_fn_node,
     iter_python_files,
     parse_python_ast,
 )
-from cerberus_bench.reflex.indexcheck import require_consistent
+from cerberus_bench.reflex.helpers.indexcheck import require_consistent
 from cerberus_bench.reflex.model.graph.changes import (
     DeleteEdges,
     Op,
@@ -38,7 +38,7 @@ from cerberus_bench.reflex.model.pipeline.stage import (
     StageResult,
     WriteClaim,
 )
-from cerberus_bench.reflex.paths import module_of
+from cerberus_bench.reflex.helpers.paths import module_of
 from cerberus_bench.reflex.ports.pipeline.stage import GraphReadProtocol, Stage
 
 _MODULE = "Module"

@@ -11,7 +11,6 @@ from typing import Any, cast, override
 
 import pytest
 
-from cerberus_bench.reflex import annotate, runtime_sig
 from cerberus_bench.reflex.adapters.runtime import worker as worker_module
 from cerberus_bench.reflex.adapters.runtime import resolve_signatures
 from cerberus_bench.reflex.adapters.runtime.probe import RuntimeProbeAdapter
@@ -424,17 +423,6 @@ def test_signature_worker_rejects_protocol_violations(monkeypatch: pytest.Monkey
             resolve_signatures("python", qns)
 
 
-def test_runtime_sig_worker_resolve_delegates_to_shared_implementation(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    assert runtime_sig._worker_resolve is resolve_signatures
-    qns = ["pkg.a", "pkg.b"]
-    one = '{"qn": "pkg.a", "runtime_status": "ok"}\n'
-    _patch_worker(monkeypatch, _completed(one, returncode=0))
-    with pytest.raises(RuntimeError, match="incomplete"):
-        runtime_sig.worker_resolve("python", qns)
-
-
 def test_capture_fails_when_signature_worker_response_is_incomplete(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -602,30 +590,6 @@ def test_apply_evidence_revalidates_bound_analyzer_result() -> None:
         EndpointBinding(cast(EndpointBindingStatus, "invalid"))
 
 
-# -- annotation caller mapping ---------------------------
-
-
-def test_annotate_edges_reports_caller_names_not_callee_names() -> None:
-    class _Session:
-        def run(self, query: str, prefix: str | None = None, **params: object) -> list[dict[str, object]]:
-            if "CALLS_EXTERNAL" in query:
-                return []
-            return [
-                {
-                    "ap": "/r/alpha.py",
-                    "al": 1,
-                    "an": "caller_one",
-                    "bn": "helper",
-                    "bp": "/r/beta.py",
-                    "bl": 4,
-                }
-            ]
-
-    calls, callers, _external = annotate.edges(_Session(), "/r/")
-    assert calls == {("/r/alpha.py", 1): ["helper"]}
-    assert callers == {("/r/beta.py", 4): ["caller_one"]}
-
-
 # -- review regressions -----------------------------------------------------
 
 
@@ -682,36 +646,6 @@ def test_posonly_keyword_absorbed_by_varkw_classifies_ok(tmp_path: Path) -> None
     plain = apply_signatures(edge_view, _varkw_posonly_artifact(varkw=False))
     edge = next(e for e in plain.edges().values() if e.type == "CALLS_EXTERNAL")
     assert edge.props["arity_check"] == "KEYWORD"
-
-
-def test_legacy_arity_fallback_posonly_keyword_absorbed_by_varkw() -> None:
-    from cerberus_bench.reflex import arityaudit
-
-    row: dict[str, object] = {
-        "star_args": False,
-        "arg_count": 2,
-        "kw_names": ["a"],
-        "r_arity": 2,
-        "r_sig_spec": None,
-        "sig_spec": None,
-        "r_posonly": 2,
-        "posonly": 0,
-        "r_n_defaults": 0,
-        "n_defaults": 0,
-        "r_vararg": False,
-        "vararg": False,
-        "r_varkw": True,
-        "varkw": False,
-        "r_params": ["a", "b"],
-        "params": [],
-        "r_kwonly": [],
-        "kwonly": [],
-        "r_kwonly_required": [],
-        "kwonly_required": [],
-    }
-    assert arityaudit.classify(row) == "OK"
-    row["r_varkw"] = False
-    assert arityaudit.classify(row) == "KEYWORD"
 
 
 def test_signature_worker_partial_still_rejects_unrequested_results(

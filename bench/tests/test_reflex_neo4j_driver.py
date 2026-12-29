@@ -9,7 +9,7 @@ from neo4j.spatial import CartesianPoint
 from neo4j.time import Date
 from neo4j.vector import Vector
 
-from cerberus_bench.reflex._neo4j import open_driver
+from cerberus_bench.reflex.adapters.neo4j.helpers import open_driver
 from cerberus_bench.reflex.adapters.neo4j import (
     Neo4jDriver, Neo4jGraphDriver, Neo4jRecord, Neo4jResult,
 )

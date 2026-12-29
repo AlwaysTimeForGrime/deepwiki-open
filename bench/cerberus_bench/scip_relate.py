@@ -24,10 +24,10 @@ from urllib.parse import unquote, urlparse
 from urllib.request import url2pathname
 
 from .reflex.adapters.scip.decode import PyreflyScipDecoder
-from .reflex.imports import find_import_edges
-from .reflex.indexcheck import require_consistent
+from .reflex.helpers.imports import find_import_edges
+from .reflex.helpers.indexcheck import require_consistent
+from .reflex.helpers.nodes import extract_nodes, occ_range
 from .reflex.model.scip.index import ScipIndex
-from .reflex.nodes import extract_nodes, occ_range
 
 CHUNK = 500
 

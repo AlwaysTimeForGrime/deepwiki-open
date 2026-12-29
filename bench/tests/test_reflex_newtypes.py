@@ -10,7 +10,7 @@ from typing import assert_type
 
 import pytest
 
-from cerberus_bench.reflex.calls import scip_call_sites
+from cerberus_bench.reflex.helpers.calls import scip_call_sites
 from cerberus_bench.reflex.cypher.idents import CypherIdent, safe_cypher_ident
 from cerberus_bench.reflex.helpers.sources import (
     AbsPosixPath,
@@ -23,7 +23,7 @@ from cerberus_bench.reflex.model.scip.index import (
     UTF16_CODE_UNIT_OFFSET_FROM_LINE_START,
     UTF32_CODE_UNIT_OFFSET_FROM_LINE_START,
 )
-from cerberus_bench.reflex.positions import AstByteCol, ScipCol, ast_col_to_scip
+from cerberus_bench.reflex.helpers.positions import AstByteCol, ScipCol, ast_col_to_scip
 from support.typing_probe import check_typing
 
 
@@ -44,8 +44,13 @@ def test_typed_property_check_requires_validated_identifiers(typing_dir: Path) -
     check_typing(
         typing_dir,
         """
-        from cerberus_bench.reflex.cypher.idents import safe_cypher_ident
-        from cerberus_bench.reflex.verify import _typed_prop_violation_query
+        from cerberus_bench.reflex.cypher.idents import CypherIdent, safe_cypher_ident
+
+        def _typed_prop_violation_query(
+            rel: CypherIdent, prop: CypherIdent, cypher_type: str
+        ) -> str:
+            return f"WHERE NOT (r.{prop} IS :: {cypher_type} NOT NULL)"
+
         prop = safe_cypher_ident("line_number")
         _typed_prop_violation_query(safe_cypher_ident("CALLS"), prop, "INTEGER")
         """,
@@ -98,8 +103,8 @@ def test_call_ownership_keeps_ast_and_scip_columns_distinct(typing_dir: Path) ->
         typing_dir,
         """
         import ast
-        from cerberus_bench.reflex.calls import enclosing
-        from cerberus_bench.reflex.positions import AstByteCol, LineNumber, ast_col_to_scip
+        from cerberus_bench.reflex.helpers.calls import enclosing
+        from cerberus_bench.reflex.helpers.positions import AstByteCol, LineNumber, ast_col_to_scip
         line = LineNumber(1)
         byte_col = AstByteCol(0)
         scip_col = ast_col_to_scip("", byte_col, 0)

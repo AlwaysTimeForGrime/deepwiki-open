@@ -16,11 +16,11 @@ import time
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from .. import pipeline
-from ..indexcheck import InconsistentIndexError
-from ..lsp_script import build_lsp_factory
+from ..adapters.lsp import build_lsp_factory
+from ..adapters.relate.publish import publish_view
+from ..app.pipeline import build as pipeline
+from ..helpers.indexcheck import InconsistentIndexError
 from ..model.graph.snapshot import GraphSnapshot, SnapshotTarget
-from ..publish import publish_view
 
 if TYPE_CHECKING:
     from ..ports.graph.store import GraphStore

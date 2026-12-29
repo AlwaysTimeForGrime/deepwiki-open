@@ -20,8 +20,8 @@ from typing import Any, override
 
 from cerberus_bench.chunking import CastChunker
 from cerberus_bench.models import SourceFile
-from cerberus_bench.reflex import chunks as chunks_mod
-from cerberus_bench.reflex.chunks import (
+from cerberus_bench.reflex.helpers import chunks as chunks_mod
+from cerberus_bench.reflex.helpers.chunks import (
     ChunkEdgeRow,
     ChunkScoreRow,
     ChunkSpanRow,

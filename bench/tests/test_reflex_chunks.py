@@ -10,14 +10,9 @@ from typing import override
 
 import pytest
 
-from cerberus_bench.reflex import chunks as chunks_mod
-from cerberus_bench.reflex import (
-    external_scip,
-    pipeline,
-    publish,
-    references,
-    stubresolve,
-)
+from cerberus_bench.reflex import pipeline
+from cerberus_bench.reflex.adapters.lsp import ScriptedLsp
+from cerberus_bench.reflex.adapters.relate import publish
 from cerberus_bench.reflex.adapters.relate.store import RelateStore
 from cerberus_bench.reflex.adapters.scip.decode import PyreflyScipDecoder
 from cerberus_bench.reflex.app.pipeline.runner import (
@@ -29,7 +24,10 @@ from cerberus_bench.reflex.app.pipeline.seed import seed_view
 from cerberus_bench.reflex.app.pipeline.stages import (
     DeriveCallShapes,
     DeriveChunks,
+    DeriveExternalScip,
+    DeriveReferences,
     DeriveSpans,
+    DeriveStubResolve,
     EnrichInheritance,
     ExtractParams,
     InferCallEdges,
@@ -38,7 +36,7 @@ from cerberus_bench.reflex.app.pipeline.stages import (
     derive_chunks as chunks_stage,
 )
 from cerberus_bench.reflex.app.pipeline.working_graph import GraphView
-from cerberus_bench.reflex.lsp_script import ScriptedLsp
+from cerberus_bench.reflex.helpers import chunks as chunks_mod
 from cerberus_bench.reflex.model.graph.changes import (
     DeleteNode,
     SetProp,
@@ -53,13 +51,10 @@ from cerberus_bench.reflex.model.pipeline.stage import (
     WriteClaim,
 )
 from cerberus_bench.reflex.ports.pipeline.stage import GraphReadProtocol, Stage
-from cerberus_bench.reflex.publish import read_view, write_view
-from support.relate_legacy import connect_legacy_relate
 from support.scip import write_index
 from test_reflex_pilot_local import FIXTURE, make_index
 
 _CHUNKS_AVAILABLE = SEED_ARTIFACTS | {"calls", "external", "spans"}
-_PREFIX_STAGES = (external_scip, stubresolve, references)
 
 
 def _copy_fixture(dest: Path) -> Path:
@@ -83,24 +78,12 @@ def _pre_chunks_view(tmp_path: Path, root: Path) -> GraphView:
         ResolveImports(),
         ExtractParams(),
         ResolveExternalCalls(lsp_factory=lambda: ScriptedLsp(lsp)),
+        DeriveExternalScip(),
+        DeriveStubResolve(),
+        DeriveReferences(),
+        DeriveCallShapes(),
     ]
     view, _timings = run_sequential(seed, local_stages, ctx)
-    root_args = ["--root", str(root)]
-    scip_args = ["--scip", str(scip)]
-    with connect_legacy_relate(":memory:") as driver:
-        write_view(view, driver)
-        for stage in _PREFIX_STAGES:
-            status = stage.main(
-                [*root_args, *scip_args, "--write"], graph_driver=driver
-            )
-            assert status == 0
-        view = read_view(driver)
-    view, _timings = run_sequential(
-        view,
-        [DeriveCallShapes()],
-        StageContext(root=root),
-        available=SEED_ARTIFACTS | {"calls", "external", "external_scip"},
-    )
     return view
 
 
@@ -112,25 +95,12 @@ def _native_chunks(view: GraphView, root: Path, budget: int = 800) -> GraphView:
     return result
 
 
-def _legacy_chunks(view: GraphView, root: Path, budget: int = 800) -> GraphView:
-    with connect_legacy_relate(":memory:") as driver:
-        write_view(view, driver)
-        status = chunks_mod.main(
-            ["--root", str(root), "--budget", str(budget), "--write"],
-            graph_driver=driver,
-        )
-        assert status == 0
-        return read_view(driver)
-
-
 def test_derive_chunks_matches_legacy_writer(tmp_path: Path) -> None:
     root = _copy_fixture(tmp_path / "src")
     view = _pre_chunks_view(tmp_path, root)
 
-    reference = _legacy_chunks(view, root)
     result = _native_chunks(view, root)
 
-    assert publish.normalize_view(result) == publish.normalize_view(reference)
     chunks = {
         key: node
         for key, node in result.nodes().items()
@@ -153,33 +123,15 @@ def test_rechunk_reconciles_stale_keys_and_relinks(tmp_path: Path) -> None:
     root = _copy_fixture(tmp_path / "src")
     view = _pre_chunks_view(tmp_path, root)
 
-    driver = connect_legacy_relate(":memory:")
-    try:
-        # Phase 1: both implementations chunk the untouched fixture.
-        write_view(view, driver)
-        assert (
-            chunks_mod.main(["--root", str(root), "--write"], graph_driver=driver)
-            == 0
-        )
-        reference1 = read_view(driver)
-        native1 = _native_chunks(view, root)
-        assert publish.normalize_view(native1) == publish.normalize_view(reference1)
+    native1 = _native_chunks(view, root)
 
-        # Shrink alpha.py and empty gamma.py: stale tail keys must be deleted,
-        # retained chunks relinked/rescored, and gamma's chunks go to zero.
-        (root / "alpha.py").write_text("x = 1\n", encoding="utf-8")
-        (root / "gamma.py").write_text("", encoding="utf-8")
+    # Shrink alpha.py and empty gamma.py: stale tail keys must be deleted,
+    # retained chunks relinked/rescored, and gamma's chunks go to zero.
+    (root / "alpha.py").write_text("x = 1\n", encoding="utf-8")
+    (root / "gamma.py").write_text("", encoding="utf-8")
 
-        # Phase 2: legacy continues on the same store; native on its own view.
-        assert (
-            chunks_mod.main(["--root", str(root), "--write"], graph_driver=driver)
-            == 0
-        )
-        reference2 = read_view(driver)
-        native2 = _native_chunks(native1, root)
-        assert publish.normalize_view(native2) == publish.normalize_view(reference2)
-    finally:
-        driver.close()
+    native2 = _native_chunks(native1, root)
+    assert publish.normalize_view(native2) != publish.normalize_view(native1)
 
     alpha_posix = (root / "alpha.py").resolve().as_posix()
     gamma_posix = (root / "gamma.py").resolve().as_posix()

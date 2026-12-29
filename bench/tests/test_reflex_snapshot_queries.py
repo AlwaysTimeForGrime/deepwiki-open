@@ -10,7 +10,8 @@ from typing import Any, override
 
 import pytest
 
-from cerberus_bench.reflex import pipeline, publish
+from cerberus_bench.reflex import pipeline
+from cerberus_bench.reflex.adapters.relate import publish
 from cerberus_bench.reflex.adapters.relate.store import (
     RelateStore,
     reference_for_path,
@@ -27,7 +28,7 @@ from cerberus_bench.reflex.app.exploration.traversal import (
 from cerberus_bench.reflex.app.pipeline.working_graph import GraphView
 from cerberus_bench.reflex.cli import inspect as inspect_cli
 from cerberus_bench.reflex.app.evaluation import pinned_comparison_inputs
-from cerberus_bench.reflex.lsp_script import ScriptedLsp
+from cerberus_bench.reflex.adapters.lsp import ScriptedLsp
 from cerberus_bench.reflex.model.graph.changes import UpsertNode
 from cerberus_bench.reflex.model.graph.records import (
     Edge,

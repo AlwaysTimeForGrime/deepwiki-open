@@ -20,7 +20,7 @@ from cerberus_bench.reflex.app.evidence.analyzers import (
     materialized_claim_id,
 )
 from cerberus_bench.reflex.app.pipeline.working_graph import GraphView
-from cerberus_bench.reflex.lsp_script import ScriptedLsp
+from cerberus_bench.reflex.adapters.lsp import ScriptedLsp
 from cerberus_bench.reflex.model.evidence import (
     AnalyzerArtifact,
     EvidenceBatch,
@@ -30,7 +30,7 @@ from cerberus_bench.reflex.model.graph.changes import UpsertEdge, UpsertNode
 from cerberus_bench.reflex.model.graph.records import Node, NodeKey, file_key, repo_key, symbol_key
 from cerberus_bench.reflex.model.scip.index import ScipDocument
 from cerberus_bench.reflex.ports.analyzers import AnalyzerRequest, SourceSnapshot
-from cerberus_bench.reflex.publish import normalize_view, publish_view
+from cerberus_bench.reflex.adapters.relate.publish import normalize_view, publish_view
 from support.scip import write_index
 from test_reflex_pilot_local import FIXTURE as PILOT_FIXTURE, make_index
 

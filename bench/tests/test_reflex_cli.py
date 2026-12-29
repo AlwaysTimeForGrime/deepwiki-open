@@ -10,7 +10,8 @@ from typing import override
 
 import pytest
 
-from cerberus_bench.reflex import build, gate, pipeline, publish
+from cerberus_bench.reflex import build, pipeline
+from cerberus_bench.reflex.adapters.relate import publish
 from cerberus_bench.reflex.adapters.relate.store import RelateStore
 from cerberus_bench.reflex.adapters.scip.decode import PyreflyScipDecoder
 from cerberus_bench.reflex.app.pipeline.working_graph import GraphView
@@ -22,7 +23,7 @@ from cerberus_bench.reflex.model.graph.snapshot import (
     SnapshotRef,
     SnapshotTarget,
 )
-from cerberus_bench.reflex.indexcheck import InconsistentIndexError
+from cerberus_bench.reflex.helpers.indexcheck import InconsistentIndexError
 from cerberus_bench.reflex.model.scip.index import ScipIndex
 from cerberus_bench.reflex.pipeline import stamp_revision
 from cerberus_bench.reflex.ports.graph.reader import GraphReader
@@ -180,7 +181,9 @@ def test_pipeline_main_translates_inconsistent_index_error(
     def failing_rebuild(*args: object, **kwargs: object) -> object:
         raise InconsistentIndexError("conflicting project identities")
 
-    monkeypatch.setattr(pipeline, "rebuild", failing_rebuild)
+    from cerberus_bench.reflex.app.pipeline import build as pipeline_build
+
+    monkeypatch.setattr(pipeline_build, "rebuild", failing_rebuild)
     scip = tmp_path / "index.scip"
     scip.write_bytes(b"")
     target = tmp_path / "out.rl"
@@ -338,29 +341,6 @@ def test_publish_rejects_missing_target_directory(tmp_path: Path) -> None:
     ref = RelateStore().publish(snapshot, SnapshotTarget(target))
     assert target.is_file()
     assert RelateStore().open(ref).base_revision() is not None
-
-
-def test_gate_write_requires_context_before_creating_provider(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    created: list[object] = []
-
-    def provider_spy(*args: object, **kwargs: object) -> None:
-        created.append(args)
-        raise AssertionError("provider must not be created for invalid args")
-
-    monkeypatch.setattr(gate, "build_embedding_provider", provider_spy)
-    for argv in (
-        ["gate", "--questions", "missing.json", "--decider", "--write"],
-        ["gate", "--questions", "missing.json", "--write"],
-        ["gate", "--questions", "missing.json", "--decider", "--write", "--context", ""],
-        ["gate", "--questions", "missing.json", "--decider", "--context", ""],
-    ):
-        monkeypatch.setattr(sys, "argv", argv)
-        with pytest.raises(SystemExit) as exc:
-            gate.main()
-        assert exc.value.code == 2
-    assert created == []
 
 
 def test_pipeline_and_cli_build_module_commands() -> None:

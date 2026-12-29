@@ -7,8 +7,8 @@ from pathlib import Path
 
 import pytest
 
-from cerberus_bench.reflex import callshape as callshape_mod
-from cerberus_bench.reflex import pipeline, publish
+from cerberus_bench.reflex import pipeline
+from cerberus_bench.reflex.adapters.relate import publish
 from cerberus_bench.reflex.adapters.relate.store import RelateStore
 from cerberus_bench.reflex.adapters.scip.decode import PyreflyScipDecoder
 from cerberus_bench.reflex.app.pipeline.runner import (
@@ -22,14 +22,15 @@ from cerberus_bench.reflex.app.pipeline.stages import (
     DeriveVerify,
 )
 from cerberus_bench.reflex.app.pipeline.working_graph import GraphView
-from cerberus_bench.reflex.callshape import CALLSHAPE_UPDATE, ShapeRow, shape_rows
+from cerberus_bench.reflex.helpers import callshape as callshape_mod
+from cerberus_bench.reflex.helpers.callshape import ShapeRow, shape_rows
 from cerberus_bench.reflex.model.graph.changes import UpsertEdge, UpsertNode
 from cerberus_bench.reflex.model.pipeline.stage import StageContext, StageResult
 from cerberus_bench.reflex.adapters.evaluation import RelateWorkspace
 from cerberus_bench.reflex.model.graph.snapshot import GraphSnapshot
 from support.scip import write_index
 from test_reflex_pilot_local import FIXTURE, make_index
-from test_reflex_workspace_write import pre_callshape_view
+from test_reflex_workspace_write import _CALLSHAPE_UPDATE, pre_callshape_view
 
 _CALLSHAPE_AVAILABLE = SEED_ARTIFACTS | {"calls", "external", "external_scip"}
 
@@ -42,7 +43,7 @@ def _cypher_reference(
     workspace = RelateWorkspace()
     try:
         workspace.seed(view)
-        outcome = workspace.execute(CALLSHAPE_UPDATE, {"rows": rows}, access="write")
+        outcome = workspace.execute(_CALLSHAPE_UPDATE, {"rows": rows}, access="write")
         assert outcome.diagnostic is None
         written = sum(
             val for row in outcome.rows if isinstance((val := row.get("n")), int)

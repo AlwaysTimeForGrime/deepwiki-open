@@ -50,7 +50,7 @@ def test_scip_boundaries_reject_unnarrowed_objects(typing_dir: Path) -> None:
             ScipIndex,
             ScipOccurrence,
         )
-        from cerberus_bench.reflex.nodes import extract_nodes, occ_range
+        from cerberus_bench.reflex.helpers.nodes import extract_nodes, occ_range
 
         occ = ScipOccurrence("sym().", symbol_roles=1, range=(0, 1, 2))
         line, col, end = occ_range(occ)
@@ -72,7 +72,10 @@ def test_query_session_boundaries(typing_dir: Path) -> None:
         from pathlib import Path
         from typing import Any
 
-        from cerberus_bench.reflex.structure import derive_dispatch
+        from cerberus_bench.reflex.ports.cypher.session import QuerySession
+
+        def derive_dispatch(session: QuerySession, root: Path) -> tuple[int, int]:
+            return (0, 0)
 
         class FakeSession:
             def run(self, query: str, **params: Any) -> Any: ...
@@ -94,7 +97,7 @@ def test_publish_boundaries_reject_unnarrowed_objects(typing_dir: Path) -> None:
         from typing import Any
 
         from cerberus_bench.reflex.app.pipeline.working_graph import GraphView
-        from cerberus_bench.reflex.publish import (
+        from cerberus_bench.reflex.adapters.relate.publish import (
             normalize_db,
             publish_view,
             read_view,
@@ -150,7 +153,7 @@ def test_relate_exec_and_single_result_boundaries(typing_dir: Path) -> None:
         """
         from typing import Any
 
-        from cerberus_bench.reflex._neo4j import single_int, single_record
+        from cerberus_bench.reflex.adapters.neo4j.helpers import single_int, single_record
         from cerberus_bench.reflex.adapters.relate.snapshot import (
             read_snapshot,
             write_snapshot,
@@ -235,14 +238,16 @@ def test_graph_driver_boundary_rejects_unnarrowed_objects(typing_dir: Path) -> N
     check_typing(
         typing_dir,
         """
-        from cerberus_bench.reflex.structure import main as structure_main
-        from cerberus_bench.reflex.stubresolve import main as stubresolve_main
-        from cerberus_bench.reflex.references import main as references_main
+        from cerberus_bench.reflex.adapters.neo4j.helpers import open_driver
+        from cerberus_bench.reflex.ports.cypher.session import GraphDriver
+
+        def use_driver(driver: GraphDriver | None = None) -> None:
+            with open_driver(driver):
+                pass
         """,
         (
-            ("structure_main(graph_driver=object())", "bad-argument-type"),
-            ("stubresolve_main(graph_driver=object())", "bad-argument-type"),
-            ("references_main(graph_driver=object())", "bad-argument-type"),
+            ("open_driver(object())", "bad-argument-type"),
+            ("use_driver(object())", "bad-argument-type"),
         ),
     )
 

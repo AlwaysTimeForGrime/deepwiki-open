@@ -19,15 +19,15 @@ import pytest
 from cerberus_bench.reflex.adapters.relate.store import RelateStore
 from support.relate_legacy import RelateLegacyDriver
 
-from cerberus_bench.reflex.arityaudit import classify
-from cerberus_bench.reflex.chunks import (
+from cerberus_bench.reflex.adapters.scip.decode import validate_index
+from cerberus_bench.reflex.app.evidence.signatures import classify
+from cerberus_bench.reflex.helpers.chunks import (
     ChunkEdgeRow,
     ChunkSpanRow,
     score_coverage,
     union_lines,
 )
-from cerberus_bench.reflex.positions import callee_token_pos
-from cerberus_bench.reflex.scipgen import validate_index
+from cerberus_bench.reflex.helpers.positions import callee_token_pos
 from cerberus_bench.reflex.adapters.scip.pb2 import scip_pb2
 from support.scip import decode_wire
 
@@ -230,7 +230,7 @@ def test_call_sites_skip_tokenless_callable() -> None:
     # `handlers` is a reference to the variable, not a call target. Registering
     # it as a site makes references.py drop the REFERENCES row while calls.py
     # proposes a CALLS row the Function-only write query cannot store.
-    from cerberus_bench.reflex.calls import call_sites
+    from cerberus_bench.reflex.helpers.calls import call_sites
 
     src = "def f():\n    handlers = [helper]\n    handlers[0]()\n    return handlers[0]\n"
     sites = call_sites(ast.parse(src))
@@ -244,8 +244,8 @@ def test_call_sites_skip_tokenless_callable() -> None:
 def test_enclosing_owner_body_only_and_lambda_shadow() -> None:
     # Defaults/annotations evaluate in the enclosing scope; a lambda body is
     # not the enclosing function's call and has no node of its own.
-    from cerberus_bench.reflex.calls import enclosing
-    from cerberus_bench.reflex.positions import LineNumber, ScipCol
+    from cerberus_bench.reflex.helpers.calls import enclosing
+    from cerberus_bench.reflex.helpers.positions import LineNumber, ScipCol
 
     src = (
         "def helper():\n"          # 1
@@ -283,10 +283,10 @@ def relate_db() -> Any:
 def test_lsp_failure_replays_and_preserves_existing_edges(
     tmp_path: Path, failed_method: str
 ) -> None:
-    from cerberus_bench.reflex import external
+    from cerberus_bench.reflex.helpers import external
     from cerberus_bench.reflex.app.pipeline import runner as app_runner
     from cerberus_bench.reflex.app.pipeline.stages import ResolveExternalCalls
-    from cerberus_bench.reflex.lsp_script import RecordingLsp, ScriptedLsp
+    from cerberus_bench.reflex.adapters.lsp import RecordingLsp, ScriptedLsp
     from cerberus_bench.reflex.app.pipeline.working_graph import GraphView
     from cerberus_bench.reflex.model.graph.changes import UpsertEdge, UpsertNode
     from cerberus_bench.reflex.model.graph.records import EdgeKey, NodeKey
@@ -348,7 +348,7 @@ def test_lsp_failure_replays_and_preserves_existing_edges(
 def test_scip_consistency_distinguishes_external_refs_from_conflicting_identity(
     tmp_path: Path,
 ) -> None:
-    from cerberus_bench.reflex.indexcheck import (
+    from cerberus_bench.reflex.helpers.indexcheck import (
         InconsistentIndexError,
         require_consistent,
     )
@@ -370,47 +370,61 @@ def test_scip_consistency_distinguishes_external_refs_from_conflicting_identity(
 def test_reference_resolves_only_the_named_symbol_on_a_shared_line(
     tmp_path: Path,
 ) -> None:
-    from cerberus_bench.reflex import references
-    from cerberus_bench.reflex.publish import write_view
-    from support.relate_legacy import connect_legacy_relate
-    from cerberus_bench.reflex.app.pipeline.working_graph import GraphView
+    from cerberus_bench.reflex.app.pipeline.runner import SEED_ARTIFACTS, run_sequential
     from cerberus_bench.reflex.app.pipeline.seed import seed_view
+    from cerberus_bench.reflex.app.pipeline.stages import DeriveReferences
+    from cerberus_bench.reflex.model.pipeline.stage import StageContext
 
     source = tmp_path / "probe.py"
     source.write_text("a = 1; b = 2\ndef use():\n    return a\n", encoding="utf-8")
     index = scip_pb2.Index()
+    index.metadata.project_root = tmp_path.as_uri()
     doc = index.documents.add(relative_path=source.name)
     for name, span, role in (
         ("a.", [0, 0, 1], 1), ("b.", [0, 7, 8], 1),
         ("use().", [1, 4, 7], 1), ("a.", [2, 11, 12], 0),
     ):
         doc.occurrences.add(symbol=f"scip-python python . . probe/{name}", range=span, symbol_roles=role)
-    scip = tmp_path / "index.scip"
-    scip.write_bytes(index.SerializeToString())
-    with connect_legacy_relate(":memory:") as db:
-        write_view(seed_view(decode_wire(index.SerializeToString()), tmp_path), db)
-        assert references.main(["--root", str(tmp_path), "--scip", str(scip), "--write"], graph_driver=db) == 0
-        rows = db.execute("MATCH (a)-[:REFERENCES]->(b) RETURN a.name AS src, b.name AS dst")
-        assert [(row["src"], row["dst"]) for row in rows] == [("use", "a")]
+    decoded = decode_wire(index.SerializeToString())
+    seeded = seed_view(decoded, tmp_path)
+    derived, _ = run_sequential(
+        seeded,
+        [DeriveReferences()],
+        StageContext(root=tmp_path, scip=decoded),
+        available=SEED_ARTIFACTS | {"external", "external_scip", "stubresolve"},
+    )
+    refs = [e for e in derived.edges().values() if e.type == "REFERENCES"]
+    assert [(derived.nodes()[e.start].props["name"], derived.nodes()[e.end].props["name"]) for e in refs] == [("use", "a")]
 
 
 def test_chunk_verifier_checks_file_and_recorded_overlap() -> None:
-    from support.relate_legacy import connect_legacy_relate
-    from cerberus_bench.reflex.verify import check_chunks
+    from cerberus_bench.reflex.app.pipeline.runner import SEED_ARTIFACTS, run_sequential
+    from cerberus_bench.reflex.app.pipeline.stages import DeriveVerify
+    from cerberus_bench.reflex.app.pipeline.working_graph import GraphView
+    from cerberus_bench.reflex.model.graph.changes import UpsertEdge, UpsertNode
+    from cerberus_bench.reflex.model.graph.records import NodeKey
+    from cerberus_bench.reflex.model.pipeline.stage import StageContext
 
-    with connect_legacy_relate(":memory:") as db, db.session() as session:
-        session.run("""
-            CREATE (c:Chunk {path: 'a.py', start_line: 1, end_line: 3}),
-                   (f:Function {path: 'a.py', line_number: 1, end_line: 2}),
-                   (g:Function {path: 'b.py', line_number: 1, end_line: 2}),
-                   (c)-[:CHUNK_OF {overlap_lines: 2}]->(f),
-                   (c)-[:CHUNK_OF {overlap_lines: 99}]->(f),
-                   (c)-[:CHUNK_OF {overlap_lines: 2}]->(g)
-        """).consume()
-        rows = check_chunks(session)
-        assert sorted((row["ok"], row["fully_contains"]) for row in rows) == [
-            (False, False), (False, False), (True, True),
-        ]
+    chunk_key: NodeKey = ("Chunk", "a.py", 0)
+    f_ok: NodeKey = ("Function", "f", "a.py", 1, 0)
+    f_other: NodeKey = ("Function", "g", "b.py", 1, 0)
+    view = GraphView.empty().apply(
+        UpsertNode(chunk_key, frozenset({"Chunk"}), {"path": "a.py", "chunk_index": 0, "start_line": 1, "end_line": 3}),
+        UpsertNode(f_ok, frozenset({"Function"}), {"name": "f", "path": "a.py", "line_number": 1, "end_line": 2}),
+        UpsertNode(f_other, frozenset({"Function"}), {"name": "g", "path": "b.py", "line_number": 1, "end_line": 2}),
+        UpsertEdge(("CHUNK_OF", chunk_key, f_ok, 0), "CHUNK_OF", chunk_key, f_ok, {"overlap_lines": 2}),
+        UpsertEdge(("CHUNK_OF", chunk_key, f_ok, 1), "CHUNK_OF", chunk_key, f_ok, {"overlap_lines": 99}),
+        UpsertEdge(("CHUNK_OF", chunk_key, f_other, 0), "CHUNK_OF", chunk_key, f_other, {"overlap_lines": 2}),
+    )
+    verified, _ = run_sequential(
+        view,
+        [DeriveVerify()],
+        StageContext(root=Path(".")),
+        available=SEED_ARTIFACTS | {"imports", "chunks", "calls", "external", "external_scip", "references", "cpg"},
+    )
+    report = verified.meta["verify"]
+    assert isinstance(report, dict)
+    assert report["chunks"] == {"edges": 3, "invalid": 2, "partial": 0}
 
 
 def test_relate_execute_write_rolls_back_if_callback_fails() -> None:
@@ -460,87 +474,58 @@ def test_signature_worker_ignores_module_stdout_and_keeps_static_parameters(
         assert rows[prefix + name]["runtime_arity"] == 1
 
 
-def test_failed_trace_does_not_publish(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    from cerberus_bench.reflex import trace
-
-    def forbid_write(*args: object) -> None:
-        pytest.fail("failed trace reached the writer")
-
-    def _empty_capture(*_args: object) -> tuple[list[dict[str, object]], int]:
-        return ([], 2)
-
-    monkeypatch.setattr(sys, "argv", ["trace", "--root", str(tmp_path), "--write"])
-    monkeypatch.setattr(trace, "capture", _empty_capture)
-    monkeypatch.setattr(trace, "_write_edges", forbid_write)
-    assert trace.main() == 2
-
-
-_CALL_SITE: dict[str, object] = {
-    "path": "C:/x/f.py",
-    "line": 10,
-    "caller_name": "f",
-    "detail": "mod.fn",
-    "call_line": 55,
-    "call_col": 8,
-}
-
-
-def _edge_sources(db: RelateLegacyDriver) -> list[str]:
-    return sorted(
-        str(r["src"])
-        for r in db.execute(
-            "MATCH ()-[r:CALLS_EXTERNAL]->() RETURN r.source AS src"
-        )
-    )
-
-
-@pytest.mark.parametrize("first", ["scip", "lsp"])
+@pytest.mark.parametrize("scip_first", [True, False])
 def test_calls_external_provenance_survives_both_write_orders(
-    relate_db: Any, first: str
+    tmp_path: Path, scip_first: bool
 ) -> None:
-    """SCIP and LSP observe the same call site; each keeps its own edge.
-
-    Both writers MERGE on caller/call position *and* source, so writing in
-    either order yields two edges — and deleting one source's edges leaves
-    the other's observation intact.
-    """
-    from cerberus_bench.reflex import external, external_scip
-
-    relate_db.execute(
-        "CREATE (f:Function {name:'f', path:'C:/x/f.py', line_number:10})"
+    """SCIP and LSP observe the same call site; each keeps its own edge."""
+    from cerberus_bench.reflex.adapters.lsp import ScriptedLsp
+    from cerberus_bench.reflex.app.pipeline.runner import SEED_ARTIFACTS, run_sequential
+    from cerberus_bench.reflex.app.pipeline.seed import seed_view
+    from cerberus_bench.reflex.app.pipeline.stages import (
+        DeriveExternalScip,
+        ResolveExternalCalls,
     )
-    relate_db.execute(
-        "CREATE (e:ExternalFunction {qualified_name:'mod.fn'})"
+    from cerberus_bench.reflex.model.pipeline.stage import StageContext
+
+    root = tmp_path.resolve()
+    source = root / "f.py"
+    source.write_text("import mod\ndef f():\n    return mod.fn()\n", encoding="utf-8")
+    index = scip_pb2.Index()
+    index.metadata.project_root = root.as_uri()
+    doc = index.documents.add(relative_path="f.py", language="python")
+    doc.occurrences.add(symbol="scip-python python . . f/f().", symbol_roles=1, range=[1, 4, 5])
+    doc.occurrences.add(symbol="scip-python python mod 1.0 mod/fn().", symbol_roles=0, range=[2, 15, 17])
+    decoded = decode_wire(index.SerializeToString())
+    script = root / "lsp.json"
+    script.write_text(
+        json.dumps(
+            {
+                "functions": {
+                    f"{source}:2": {
+                        "prepare": [{"name": "f"}],
+                        "calls": {
+                            "f": [
+                                {
+                                    "to": {"name": "fn", "detail": "mod.fn", "uri": "file:///site/mod.py"},
+                                    "fromRanges": [{"start": {"line": 2, "character": 15}}],
+                                }
+                            ]
+                        },
+                    }
+                }
+            }
+        ),
+        encoding="utf-8",
     )
-    merges = [
-        ("scip", external_scip.EDGE_MERGE),
-        ("lsp", external.LSP_CALL_MERGE),
-    ]
-    def _first_key(item: tuple[str, str]) -> bool:
-        return item[0] != first
-
-    merges.sort(key=_first_key)
-    for _, query in merges:
-        relate_db.execute(query, {"rows": [_CALL_SITE]})
-
-    assert _edge_sources(relate_db) == [
-        "pyrefly-lsp-call-hierarchy",
-        "pyrefly-scip-external",
-    ]
-
-    # Removing the LSP observation leaves the SCIP edge.
-    relate_db.execute(
-        "MATCH ()-[r:CALLS_EXTERNAL]->() "
-        "WHERE r.source = 'pyrefly-lsp-call-hierarchy' DELETE r"
+    lsp_stage = ResolveExternalCalls(lsp_factory=lambda: ScriptedLsp(script))
+    scip_stage = DeriveExternalScip()
+    stages = [scip_stage, lsp_stage] if scip_first else [lsp_stage, scip_stage]
+    out, _ = run_sequential(
+        seed_view(decoded, root),
+        stages,
+        StageContext(root=root, scip=decoded),
+        available=SEED_ARTIFACTS,
     )
-    assert _edge_sources(relate_db) == ["pyrefly-scip-external"]
-
-    # Restore LSP, then removing the SCIP observation leaves the LSP edge.
-    relate_db.execute(external.LSP_CALL_MERGE, {"rows": [_CALL_SITE]})
-    relate_db.execute(
-        "MATCH ()-[r:CALLS_EXTERNAL]->() "
-        "WHERE r.source = 'pyrefly-scip-external' DELETE r"
-    )
-    assert _edge_sources(relate_db) == ["pyrefly-lsp-call-hierarchy"]
+    sources = sorted(str(e.props["source"]) for e in out.edges().values() if e.type == "CALLS_EXTERNAL")
+    assert sources == ["pyrefly-lsp-call-hierarchy", "pyrefly-scip-external"]

@@ -27,9 +27,9 @@ from cerberus_bench.reflex.app.pipeline.working_graph import GraphView
 from cerberus_bench.reflex.cli import build as build_cli
 from cerberus_bench.reflex.cli import capture as capture_cli
 from cerberus_bench.reflex.cli import inspect as inspect_cli
-from cerberus_bench.reflex.lsp_script import build_lsp_factory
+from cerberus_bench.reflex.adapters.lsp import build_lsp_factory
 from cerberus_bench.reflex.model.graph.snapshot import GraphSnapshot, SnapshotTarget
-from cerberus_bench.reflex.pipeline import rebuild, stamp_revision
+from cerberus_bench.reflex.app.pipeline.build import rebuild, stamp_revision
 from cerberus_bench.reflex.ports.analyzers import AnalyzerRequest
 
 _BANNER_RE = re.compile(r"Reflex service at (http://127\.0\.0\.1:\d+)")

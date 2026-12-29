@@ -29,7 +29,7 @@ from cerberus_bench.reflex.helpers.stubresolve import (
     default_roots,
     resolve_stub_nodes,
 )
-from cerberus_bench.reflex.indexcheck import require_consistent
+from cerberus_bench.reflex.helpers.indexcheck import require_consistent
 from cerberus_bench.reflex.model.graph.changes import (
     Op,
     RemoveProp,

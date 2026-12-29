@@ -6,10 +6,9 @@ import ast
 from pathlib import Path
 from typing import assert_type
 
-from cerberus_bench.reflex.callshape import ShapeRow, shape_rows
-from cerberus_bench.reflex.cpg import _type_match
+from cerberus_bench.reflex.helpers.callshape import ShapeRow, shape_rows
 from cerberus_bench.reflex.helpers.cpg import ContainRow, EvalRow, TypeRole, _type_refs
-from cerberus_bench.reflex.spans import SpanRow, span_rows
+from cerberus_bench.reflex.helpers.spans import SpanRow, span_rows
 
 from support.typing_probe import check_typing
 
@@ -44,8 +43,8 @@ def test_ast_row_views_reject_mutations(tmp_path: Path) -> None:
         tmp_path,
         """
         from pathlib import Path
-        from cerberus_bench.reflex.callshape import shape_rows
-        from cerberus_bench.reflex.spans import span_rows
+        from cerberus_bench.reflex.helpers.callshape import shape_rows
+        from cerberus_bench.reflex.helpers.spans import span_rows
         span = span_rows(Path("."))[0]
         shape = shape_rows(Path("."))[0]
         end: int = span["end"]
@@ -63,8 +62,7 @@ def test_arity_verdict_excludes_unknown_values(tmp_path: Path) -> None:
     check_typing(
         tmp_path,
         """
-        from cerberus_bench.reflex.app.evidence.signatures import Verdict
-        from cerberus_bench.reflex.arityaudit import classify
+        from cerberus_bench.reflex.app.evidence.signatures import Verdict, classify
         verdict: Verdict = classify({})
         """,
         (('verdict = "BAD"', "bad-assignment"),),
@@ -113,10 +111,6 @@ def test_cpg_eval_rows_preserve_source_name_presence() -> None:
     assert "sname" not in legacy
     assert native["sname"] is None
     assert external["sname"] == "f"
-    assert _type_match(legacy) == (
-        "MATCH (t:Class {name: $tname, path: $tpath, line_number: $tline})"
-    )
-    assert _type_match(external) == "MATCH (t:ExternalClass {name: $tname})"
 
 
 def test_cpg_containment_row_and_type_roles() -> None:

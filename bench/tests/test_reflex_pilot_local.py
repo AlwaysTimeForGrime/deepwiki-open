@@ -22,11 +22,8 @@ from typing import Any
 
 import relate
 
-from cerberus_bench.reflex import calls as calls_mod
-from cerberus_bench.reflex import enrich as enrich_mod
-from cerberus_bench.reflex import imports as imports_mod
-from cerberus_bench.reflex import params as params_mod
-from cerberus_bench.reflex import publish, spans as spans_mod
+from cerberus_bench.reflex.adapters.lsp import ScriptedLsp
+from cerberus_bench.reflex.adapters.relate import publish
 from cerberus_bench.reflex.app.pipeline.runner import run_parallel, run_sequential
 from cerberus_bench.reflex.app.pipeline.seed import seed_view
 from cerberus_bench.reflex.app.pipeline.stages import (
@@ -38,7 +35,6 @@ from cerberus_bench.reflex.app.pipeline.stages import (
     ResolveImports,
 )
 from cerberus_bench.reflex.app.pipeline.working_graph import GraphView
-from cerberus_bench.reflex.lsp_script import ScriptedLsp
 from cerberus_bench.reflex.model.graph.records import prop_int, prop_str
 from cerberus_bench.reflex.model.pipeline.stage import StageContext
 from cerberus_bench.reflex.model.scip.index import (
@@ -165,69 +161,6 @@ def seed_and_index() -> tuple[GraphView, ScipIndex]:
     return seed_view(index, FIXTURE), index
 
 
-def _chunks(rows: list[dict[str, Any]], n: int = 1000):
-    for i in range(0, len(rows), n):
-        yield rows[i : i + n]
-
-
-def reference_graph(
-    view: GraphView, index: ScipIndex, target: Path
-):
-    """Seed -> legacy spans/calls/enrich/imports/params writes on Relate."""
-    publish.publish_view(view, target)
-    db = relate.connect(str(target))
-    root_prefix = FIXTURE.as_posix() + "/"
-    db.execute(
-        spans_mod.SPAN_UPDATE, {"rows": spans_mod.span_rows(FIXTURE)}
-    ).consume()
-
-    rows, _ = calls_mod.call_rows(index, FIXTURE)
-    db.execute(calls_mod.CALLS_DELETE, {"root": root_prefix}).consume()
-    for chunk in _chunks(rows):
-        db.execute(calls_mod.CALLS_MERGE, {"rows": chunk}).consume()
-
-    classes = {
-        (r["path"], r["line"])
-        for r in db.execute(
-            "MATCH (k:Class) WHERE k.path STARTS WITH $prefix "
-            "RETURN k.path AS path, k.line_number AS line",
-            {"prefix": root_prefix},
-        )
-    }
-    irows, inherits, ext = enrich_mod.enrich_rows(index, FIXTURE, classes)
-    # Deletes run unconditionally under --write (slice 15), merges only
-    # when there are replacement rows.
-    db.execute(
-        enrich_mod.INSTANTIATES_DELETE, {"root": root_prefix}
-    ).consume()
-    db.execute(enrich_mod.INHERITS_DELETE, {"root": root_prefix}).consume()
-    if irows:
-        db.execute(enrich_mod.INSTANTIATES_MERGE, {"rows": irows}).consume()
-    if inherits:
-        db.execute(enrich_mod.INHERITS_MERGE, {"rows": inherits}).consume()
-    if ext:
-        db.execute(enrich_mod.EXTERNAL_BASES_MERGE, {"rows": ext}).consume()
-
-    skip = {".venv", "__pycache__", "_build", "data"}
-    files = [
-        p
-        for p in FIXTURE.rglob("*.py")
-        if not any(part in skip for part in p.parts)
-    ]
-    imps = imports_mod.find_import_edges(FIXTURE, files)
-    db.execute(imports_mod.IMPORTS_DELETE_SCIP, {"root": root_prefix}).consume()
-    db.execute(imports_mod.IMPORTS_DELETE_AST, {"root": root_prefix}).consume()
-    db.execute(imports_mod.IMPORTS_MERGE, {"rows": imps}).consume()
-
-    prows = params_mod.rows_for(FIXTURE)
-    for chunk in _chunks(prows):
-        db.execute(params_mod.PARAMS_UPDATE, {"rows": chunk}).consume()
-
-    norm = publish.normalize_db(db)
-    db.close()
-    return norm
-
-
 def stage_context(index: ScipIndex) -> StageContext:
     return StageContext(root=FIXTURE, scip=index)
 
@@ -240,13 +173,6 @@ def _local_stages() -> list[DeriveSpans | InferCallEdges | EnrichInheritance | R
         ResolveImports(),
         ExtractParams(),
     ]
-
-
-def test_local_stages_match_reference(tmp_path: Path) -> None:
-    view, index = seed_and_index()
-    ref = reference_graph(view, index, tmp_path / "ref.rl")
-    out, _ = run_sequential(view, _local_stages(), stage_context(index))
-    assert publish.normalize_view(out) == ref
 
 
 def test_local_batch_parallel_matches_sequential(tmp_path: Path) -> None:

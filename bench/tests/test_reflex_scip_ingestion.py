@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from cerberus_bench.reflex import calls as calls_mod
+from cerberus_bench.reflex.helpers import calls as calls_mod
 from cerberus_bench.reflex.adapters.scip.decode import PyreflyScipDecoder
 from cerberus_bench.reflex.adapters.scip.pb2 import scip_pb2
 from cerberus_bench.reflex.app.evaluation import (
@@ -16,7 +16,7 @@ from cerberus_bench.reflex.app.evaluation import (
     pinned_comparison_inputs,
     portable_normalized_view,
 )
-from cerberus_bench.reflex.lsp_script import ScriptedLsp
+from cerberus_bench.reflex.adapters.lsp import ScriptedLsp
 from cerberus_bench.reflex.model.scip.index import (
     UTF16_CODE_UNIT_OFFSET_FROM_LINE_START,
     ScipDocument,
