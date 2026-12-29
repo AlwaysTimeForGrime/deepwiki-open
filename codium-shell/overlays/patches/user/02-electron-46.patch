@@ -1409,6 +1409,267 @@ index 2fee8306..85c0e0c1 100644
    },
    "scripts": {}
  }
+diff --git a/src/vs/code/common/vscodeFileRequestPolicy.ts b/src/vs/code/common/vscodeFileRequestPolicy.ts
+new file mode 100644
+index 00000000..b3c5e9ac
+--- /dev/null
++++ b/src/vs/code/common/vscodeFileRequestPolicy.ts
+@@ -0,0 +1,75 @@
++/*---------------------------------------------------------------------------------------------
++ *  Copyright (c) Microsoft Corporation. All rights reserved.
++ *  Licensed under the MIT License. See License.txt in the project root for license information.
++ *--------------------------------------------------------------------------------------------*/
++
++import { Schemas, VSCODE_AUTHORITY } from '../../base/common/network.js';
++
++const ALLOWED_VSCODE_FILE_INITIATOR_ORIGIN = `${Schemas.vscodeFileResource}://${VSCODE_AUTHORITY}`;
++
++export interface IVsCodeFileRequestFrame {
++	readonly processId: number;
++	isDestroyed(): boolean;
++}
++
++export interface IVsCodeFileRequestWindow {
++	readonly webContents: {
++		readonly id: number;
++		readonly mainFrame: {
++			readonly processId: number;
++		};
++	};
++}
++
++export interface IVsCodeFileRequestDetails {
++	readonly frame?: IVsCodeFileRequestFrame | null;
++	readonly webContentsId?: number;
++	readonly initiatorOrigin?: string;
++}
++
++/**
++ * Authorizes `vscode-file:` requests for active application windows.
++ *
++ * When `details.frame` is present, authorization is bound strictly to `frame.processId`
++ * matching an active window's `mainFrame.processId` (destroyed or non-matching frames fail
++ * closed without falling back to `webContentsId`).
++ *
++ * When `details.frame` is `null` or `undefined` (as occurs for dedicated module web workers
++ * in Chromium 160 / Electron 46), authorization requires both an exact
++ * `vscode-file://vscode-app` initiator origin and a `webContentsId` matching an active window.
++ */
++export function isAllowedVsCodeFileRequest(
++	details: IVsCodeFileRequestDetails,
++	windows: readonly IVsCodeFileRequestWindow[] | undefined
++): boolean {
++	if (!windows) {
++		return false;
++	}
++
++	const frame = details.frame;
++	if (frame !== undefined && frame !== null) {
++		if (frame.isDestroyed()) {
++			return false;
++		}
++
++		for (const window of windows) {
++			if (frame.processId === window.webContents.mainFrame.processId) {
++				return true;
++			}
++		}
++
++		return false;
++	}
++
++	if (typeof details.webContentsId !== 'number' || details.initiatorOrigin !== ALLOWED_VSCODE_FILE_INITIATOR_ORIGIN) {
++		return false;
++	}
++
++	for (const window of windows) {
++		if (details.webContentsId === window.webContents.id) {
++			return true;
++		}
++	}
++
++	return false;
++}
+diff --git a/src/vs/code/electron-main/app.ts b/src/vs/code/electron-main/app.ts
+index 61bf3d9f..b64c39b0 100644
+--- a/src/vs/code/electron-main/app.ts
++++ b/src/vs/code/electron-main/app.ts
+@@ -156,6 +156,7 @@ import ErrorTelemetry from '../../platform/telemetry/electron-main/errorTelemetr
+ import { IProtocolMainService } from '../../platform/protocol/electron-main/protocol.js';
+ import { createRemoteResourceRequestHandler } from '../../platform/protocol/electron-main/remoteResourceProtocol.js';
+ import { logNodeCompileCacheStatus, markNodeCompileCacheReady, waitForNodeCompileCacheReady } from '../../base/node/nodeCompileCache.js';
++import { isAllowedVsCodeFileRequest as isAllowedVsCodeFileRequestPolicy } from '../common/vscodeFileRequestPolicy.js';
+ 
+ type OSProxyConfigEvent = {
+ 	readonly success: boolean;
+@@ -383,21 +384,9 @@ export class CodeApplication extends Disposable {
+ 			return details.resourceType === 'xhr' || isSafeFrame(details.frame);
+ 		};
+ 
+-		const isAllowedVsCodeFileRequest = (details: Electron.OnBeforeRequestListenerDetails) => {
+-			const frame = details.frame;
+-			if (!frame || frame.isDestroyed() || !this.windowsMainService) {
+-				return false;
+-			}
+-
++		const isAllowedVsCodeFileRequest = (details: Electron.OnBeforeRequestListenerDetails): boolean => {
+ 			// Check to see if the request comes from one of the main windows (or shared process) and not from embedded content
+-			const windows = getAllWindowsExcludingOffscreen();
+-			for (const window of windows) {
+-				if (frame.processId === window.webContents.mainFrame.processId) {
+-					return true;
+-				}
+-			}
+-
+-			return false;
++			return isAllowedVsCodeFileRequestPolicy(details, this.windowsMainService ? getAllWindowsExcludingOffscreen() : undefined);
+ 		};
+ 
+ 		const isAllowedWebviewRequest = (uri: URI, details: Electron.OnBeforeRequestListenerDetails): boolean => {
+diff --git a/src/vs/code/test/node/vscodeFileRequestPolicy.test.ts b/src/vs/code/test/node/vscodeFileRequestPolicy.test.ts
+new file mode 100644
+index 00000000..343645b6
+--- /dev/null
++++ b/src/vs/code/test/node/vscodeFileRequestPolicy.test.ts
+@@ -0,0 +1,138 @@
++/*---------------------------------------------------------------------------------------------
++ *  Copyright (c) Microsoft Corporation. All rights reserved.
++ *  Licensed under the MIT License. See License.txt in the project root for license information.
++ *--------------------------------------------------------------------------------------------*/
++
++import assert from 'assert';
++import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../base/test/common/utils.js';
++import { isAllowedVsCodeFileRequest, IVsCodeFileRequestWindow } from '../../common/vscodeFileRequestPolicy.js';
++
++suite('isAllowedVsCodeFileRequest', () => {
++
++	ensureNoDisposablesAreLeakedInTestSuite();
++
++	const windows: IVsCodeFileRequestWindow[] = [
++		{ webContents: { id: 10, mainFrame: { processId: 100 } } },
++		{ webContents: { id: 20, mainFrame: { processId: 200 } } },
++	];
++
++	test('allows requests when frame processId matches an active window mainFrame', () => {
++		assert.strictEqual(
++			isAllowedVsCodeFileRequest({
++				frame: { processId: 200, isDestroyed: () => false },
++				webContentsId: 999,
++				initiatorOrigin: 'https://example.com',
++			}, windows),
++			true
++		);
++	});
++
++	test('allows frameless worker requests with null frame when webContentsId matches and initiatorOrigin is vscode-file://vscode-app', () => {
++		assert.strictEqual(
++			isAllowedVsCodeFileRequest({
++				frame: null,
++				webContentsId: 10,
++				initiatorOrigin: 'vscode-file://vscode-app',
++			}, windows),
++			true
++		);
++	});
++
++	test('allows frameless worker requests with undefined frame when webContentsId matches and initiatorOrigin is vscode-file://vscode-app', () => {
++		assert.strictEqual(
++			isAllowedVsCodeFileRequest({
++				frame: undefined,
++				webContentsId: 20,
++				initiatorOrigin: 'vscode-file://vscode-app',
++			}, windows),
++			true
++		);
++	});
++
++	test('rejects frameless requests when initiatorOrigin is wrong, prefixed, opaque, empty, or missing', () => {
++		const invalidOrigins: Array<string | undefined> = [
++			'https://example.com',
++			'vscode-file://other',
++			'vscode-file://vscode-app/extra',
++			'null',
++			undefined,
++			'',
++		];
++
++		for (const initiatorOrigin of invalidOrigins) {
++			assert.strictEqual(
++				isAllowedVsCodeFileRequest({
++					frame: null,
++					webContentsId: 10,
++					initiatorOrigin,
++				}, windows),
++				false,
++				`Expected initiatorOrigin=${String(initiatorOrigin)} to be rejected`
++			);
++		}
++	});
++
++	test('rejects frameless requests when webContentsId does not match any active window', () => {
++		assert.strictEqual(
++			isAllowedVsCodeFileRequest({
++				frame: null,
++				webContentsId: 999,
++				initiatorOrigin: 'vscode-file://vscode-app',
++			}, windows),
++			false
++		);
++	});
++
++	test('rejects frameless requests when webContentsId is missing', () => {
++		assert.strictEqual(
++			isAllowedVsCodeFileRequest({
++				frame: null,
++				webContentsId: undefined,
++				initiatorOrigin: 'vscode-file://vscode-app',
++			}, windows),
++			false
++		);
++	});
++
++	test('rejects requests when windows list is undefined', () => {
++		assert.strictEqual(
++			isAllowedVsCodeFileRequest({
++				frame: { processId: 100, isDestroyed: () => false },
++				webContentsId: 10,
++				initiatorOrigin: 'vscode-file://vscode-app',
++			}, undefined),
++			false
++		);
++
++		assert.strictEqual(
++			isAllowedVsCodeFileRequest({
++				frame: null,
++				webContentsId: 10,
++				initiatorOrigin: 'vscode-file://vscode-app',
++			}, undefined),
++			false
++		);
++	});
++
++	test('rejects requests when frame is destroyed without falling back to webContentsId', () => {
++		assert.strictEqual(
++			isAllowedVsCodeFileRequest({
++				frame: { processId: 100, isDestroyed: () => true },
++				webContentsId: 10,
++				initiatorOrigin: 'vscode-file://vscode-app',
++			}, windows),
++			false
++		);
++	});
++
++	test('rejects requests when frame processId does not match without falling back to webContentsId', () => {
++		assert.strictEqual(
++			isAllowedVsCodeFileRequest({
++				frame: { processId: 999, isDestroyed: () => false },
++				webContentsId: 10,
++				initiatorOrigin: 'vscode-file://vscode-app',
++			}, windows),
++			false
++		);
++	});
++});
 diff --git a/src/vs/platform/browserView/electron-main/browserViewMainService.ts b/src/vs/platform/browserView/electron-main/browserViewMainService.ts
 index 6071bc72..3e1a2d0d 100644
 --- a/src/vs/platform/browserView/electron-main/browserViewMainService.ts

@@ -11,6 +11,7 @@ import {
   PRIVATE_EXTENSIONS,
   assertGate4Parity,
   assertLogFilesCaptured,
+  assertNoBlockedVsCodeFileRequests,
   buildIsolatedElectronEnv,
   collectBundledExtensionIds,
   evaluateExtensionInventory,
@@ -357,7 +358,7 @@ test("scanLogsForMissingApiProposals catches our 5 extensions and ignores unrela
   }
 });
 
-test("formatVerificationSummary prints SKIPPED (never PASS) for absent private extensions in public-ci", () => {
+test("formatVerificationSummary prints SKIPPED (never PASS) for absent private extensions in public-ci and PASS for TypeScript LSP smoke", () => {
   const text = formatVerificationSummary({
     profile: "public-ci",
     exePath: "C:\\staged\\Cerberus.exe",
@@ -408,9 +409,11 @@ test("formatVerificationSummary prints SKIPPED (never PASS) for absent private e
           reason: "absent in public-ci",
         },
       },
-      pythonLsp: {
-        status: "SKIPPED",
-        reason: "ms-python.vscode-pylance missing in public-ci",
+      lspSmoke: {
+        status: "PASS",
+        symbol: "cerberusProbe",
+        languageId: "typescript",
+        elapsedMs: 1250,
       },
       apiProposalViolations: [],
     },
@@ -418,10 +421,64 @@ test("formatVerificationSummary prints SKIPPED (never PASS) for absent private e
 
   assert.match(text, /\[SKIPPED\].*ms-python\.vscode-pylance/);
   assert.match(text, /\[SKIPPED\].*TypeScriptTeam\.native-preview/);
-  assert.match(text, /\[SKIPPED\].*Python LSP smoke/);
+  assert.match(text, /\[PASS\].*LSP smoke.*typescript.*cerberusProbe/i);
   assert.doesNotMatch(text, /\[PASS\].*ms-python\.vscode-pylance/);
   assert.doesNotMatch(text, /\[PASS\].*TypeScriptTeam\.native-preview/);
-  assert.doesNotMatch(text, /\[PASS\].*Python LSP smoke/);
+});
+
+test("formatVerificationSummary prints PASS for all 5 extensions and TypeScript LSP smoke in release profile", () => {
+  const text = formatVerificationSummary({
+    profile: "release",
+    exePath: "C:\\staged\\Cerberus.exe",
+    e43ExePath: "C:\\e43\\Cerberus.exe",
+    gate1: {
+      status: "PASS",
+      nativeModulesCount: 5,
+      versions: {
+        electron: "46.0.0-beta.8",
+        chrome: "160.0.8195.45",
+        node: "26.15.1",
+        modules: "154",
+      },
+      inventory: {
+        passedIds: [...ALL_VERIFIED_EXTENSIONS],
+        skippedIds: [],
+        missingRequiredIds: [],
+      },
+    },
+    gate2: {
+      status: "PASS",
+      terminalPid: 54321,
+      webviewUserAgent: "Mozilla/5.0 Chrome/160.0.8195.45",
+    },
+    gate3: {
+      status: "PASS",
+      mode: "e43-to-e46-and-cold-restart",
+    },
+    gate4: {
+      status: "PASS",
+      extensions: {
+        "cerberus.cerberus-ide": { status: "PASS", version: "0.1.0" },
+        "ms-python.python": { status: "PASS", version: "2026.4.0" },
+        "ms-python.vscode-python-envs": { status: "PASS", version: "1.0.0" },
+        "ms-python.vscode-pylance": { status: "PASS", version: "2026.4.102" },
+        "TypeScriptTeam.native-preview": { status: "PASS", version: "0.2026.0" },
+      },
+      lspSmoke: {
+        status: "PASS",
+        symbol: "cerberusProbe",
+        languageId: "typescript",
+        elapsedMs: 900,
+      },
+      apiProposalViolations: [],
+    },
+  });
+
+  for (const id of ALL_VERIFIED_EXTENSIONS) {
+    assert.match(text, new RegExp(`\\[PASS\\].*${id.replace(/\./g, "\\.")}`));
+  }
+  assert.match(text, /\[PASS\].*LSP smoke.*typescript.*cerberusProbe/i);
+  assert.doesNotMatch(text, /\[SKIPPED\]/);
 });
 
 test("Gate 1 fail-closed integration: verifyPackagedArtifacts + evaluateExtensionInventory reject bad ABI, missing conpty, missing .node, or missing payload", () => {
@@ -572,8 +629,8 @@ test("buildIsolatedElectronEnv scrubs VS Code/Electron host leak vars while pres
   assert.equal(baseEnv.VSCODE_PORTABLE, "D:\\portable-code");
 });
 
-test("assertGate4Parity fails closed when bundled extensions or Pylance degrade to SKIPPED in Gate 4", () => {
-  // Clean pass when all Gate 1 passedIds match Gate 4 PASS (public-ci with absent privates)
+test("assertGate4Parity enforces bundled extension activation parity and lspSmoke PASS under both public-ci and release", () => {
+  // Clean pass when all Gate 1 passedIds match Gate 4 PASS and lspSmoke PASS (public-ci with absent privates)
   assert.doesNotThrow(() =>
     assertGate4Parity({
       inventory: {
@@ -596,12 +653,16 @@ test("assertGate4Parity fails closed when bundled extensions or Pylance degrade 
           "ms-python.vscode-pylance": { status: "SKIPPED" },
           "TypeScriptTeam.native-preview": { status: "SKIPPED" },
         },
-        pythonLsp: { status: "SKIPPED" },
+        lspSmoke: {
+          status: "PASS",
+          symbol: "cerberusProbe",
+          languageId: "typescript",
+        },
       },
     }),
   );
 
-  // Clean pass when all 5 bundled + Pylance LSP PASS
+  // Clean pass when all 5 bundled (Pylance activation-only) + lspSmoke PASS (release)
   assert.doesNotThrow(() =>
     assertGate4Parity({
       inventory: {
@@ -617,7 +678,11 @@ test("assertGate4Parity fails closed when bundled extensions or Pylance degrade 
           "ms-python.vscode-pylance": { status: "PASS" },
           "TypeScriptTeam.native-preview": { status: "PASS" },
         },
-        pythonLsp: { status: "PASS", symbol: "cerberus_probe" },
+        lspSmoke: {
+          status: "PASS",
+          symbol: "cerberusProbe",
+          languageId: "typescript",
+        },
       },
     }),
   );
@@ -644,24 +709,86 @@ test("assertGate4Parity fails closed when bundled extensions or Pylance degrade 
             "ms-python.vscode-pylance": { status: "SKIPPED" },
             "TypeScriptTeam.native-preview": { status: "SKIPPED" },
           },
-          pythonLsp: { status: "SKIPPED" },
+          lspSmoke: {
+            status: "PASS",
+            symbol: "cerberusProbe",
+            languageId: "typescript",
+          },
         },
       }),
     /TypeScriptTeam\.native-preview/i,
   );
 
-  // Pylance bundled in Gate 1, active in Gate 4, but Python LSP smoke degraded to SKIPPED -> must FAIL
+  // Bundled Pylance failed activation in release -> must FAIL
   assert.throws(
     () =>
       assertGate4Parity({
         inventory: {
-          passedIds: [
-            "cerberus.cerberus-ide",
-            "ms-python.python",
-            "ms-python.vscode-python-envs",
-            "ms-python.vscode-pylance",
-          ],
-          skippedIds: ["TypeScriptTeam.native-preview"],
+          passedIds: [...ALL_VERIFIED_EXTENSIONS],
+          skippedIds: [],
+          missingRequiredIds: [],
+        },
+        gate4: {
+          extensions: {
+            "cerberus.cerberus-ide": { status: "PASS" },
+            "ms-python.python": { status: "PASS" },
+            "ms-python.vscode-python-envs": { status: "PASS" },
+            "ms-python.vscode-pylance": { status: "FAIL" },
+            "TypeScriptTeam.native-preview": { status: "PASS" },
+          },
+          lspSmoke: {
+            status: "PASS",
+            symbol: "cerberusProbe",
+            languageId: "typescript",
+          },
+        },
+      }),
+    /ms-python\.vscode-pylance/i,
+  );
+
+  // Missing or non-PASS lspSmoke fails closed under public-ci
+  for (const badLspSmoke of [
+    undefined,
+    { status: "SKIPPED" },
+    { status: "FAIL", reason: "timeout" },
+  ]) {
+    assert.throws(
+      () =>
+        assertGate4Parity({
+          inventory: {
+            passedIds: [
+              "cerberus.cerberus-ide",
+              "ms-python.python",
+              "ms-python.vscode-python-envs",
+            ],
+            skippedIds: [
+              "ms-python.vscode-pylance",
+              "TypeScriptTeam.native-preview",
+            ],
+            missingRequiredIds: [],
+          },
+          gate4: {
+            extensions: {
+              "cerberus.cerberus-ide": { status: "PASS" },
+              "ms-python.python": { status: "PASS" },
+              "ms-python.vscode-python-envs": { status: "PASS" },
+              "ms-python.vscode-pylance": { status: "SKIPPED" },
+              "TypeScriptTeam.native-preview": { status: "SKIPPED" },
+            },
+            lspSmoke: badLspSmoke,
+          },
+        }),
+      /lspSmoke|LSP smoke/i,
+    );
+  }
+
+  // Missing or non-PASS lspSmoke fails closed under release
+  assert.throws(
+    () =>
+      assertGate4Parity({
+        inventory: {
+          passedIds: [...ALL_VERIFIED_EXTENSIONS],
+          skippedIds: [],
           missingRequiredIds: [],
         },
         gate4: {
@@ -670,13 +797,82 @@ test("assertGate4Parity fails closed when bundled extensions or Pylance degrade 
             "ms-python.python": { status: "PASS" },
             "ms-python.vscode-python-envs": { status: "PASS" },
             "ms-python.vscode-pylance": { status: "PASS" },
-            "TypeScriptTeam.native-preview": { status: "SKIPPED" },
+            "TypeScriptTeam.native-preview": { status: "PASS" },
           },
-          pythonLsp: { status: "SKIPPED" },
+          lspSmoke: { status: "FAIL" },
         },
       }),
-    /pythonLsp|Python LSP/i,
+    /lspSmoke|LSP smoke/i,
   );
+});
+
+test("assertNoBlockedVsCodeFileRequests passes on clean logs and fails closed on Chromium 160 worker regression signatures", () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "cerberus-worker-logs-"));
+  try {
+    const nested = path.join(tmp, "window1", "renderer");
+    fs.mkdirSync(nested, { recursive: true });
+    fs.writeFileSync(
+      path.join(nested, "renderer.log"),
+      "2026-12-29 [info] Editor worker initialized cleanly\n",
+    );
+    fs.writeFileSync(
+      path.join(tmp, "main.txt"),
+      "2026-12-29 [info] Main process ready\n",
+    );
+    // Non-log/txt files are ignored
+    fs.writeFileSync(
+      path.join(tmp, "ignored.json"),
+      JSON.stringify({ note: "Blocked vscode-file request" }),
+    );
+
+    assert.doesNotThrow(() =>
+      assertNoBlockedVsCodeFileRequests(tmp, "clean stdout\n"),
+    );
+
+    // Fails closed when extraText contains Blocked vscode-file request
+    assert.throws(
+      () =>
+        assertNoBlockedVsCodeFileRequests(
+          tmp,
+          "[error] Blocked vscode-file request vscode-file://vscode-app/out/vs/editor/common/services/editorWebWorkerMain.js",
+        ),
+      /Blocked vscode-file request/i,
+    );
+
+    // Fails closed when extraText contains Failed to fetch dynamically imported module
+    assert.throws(
+      () =>
+        assertNoBlockedVsCodeFileRequests(
+          tmp,
+          "TypeError: Failed to fetch dynamically imported module: vscode-file://vscode-app/out/vs/editor/common/services/editorWebWorkerMain.js",
+        ),
+      /Failed to fetch dynamically imported module/i,
+    );
+
+    // Fails closed when nested .log file contains Blocked vscode-file request
+    const blockedLogPath = path.join(nested, "main.log");
+    fs.writeFileSync(
+      blockedLogPath,
+      "2026-12-29 [error] Blocked vscode-file request vscode-file://vscode-app/out/vs/workbench/services/textMate/browser/backgroundTokenization/worker/textMateTokenizationWorker.workerMain.js\n",
+    );
+    assert.throws(
+      () => assertNoBlockedVsCodeFileRequests(tmp),
+      /Blocked vscode-file request.*main\.log/is,
+    );
+    fs.rmSync(blockedLogPath, { force: true });
+
+    // Fails closed when .txt file contains Failed to fetch dynamically imported module
+    fs.writeFileSync(
+      path.join(tmp, "worker-err.txt"),
+      "Error: Failed to fetch dynamically imported module: vscode-file://vscode-app/out/worker.js\n",
+    );
+    assert.throws(
+      () => assertNoBlockedVsCodeFileRequests(tmp),
+      /Failed to fetch dynamically imported module.*worker-err\.txt/is,
+    );
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
 });
 
 test("assertLogFilesCaptured fails closed when --logsPath contains zero log files", () => {

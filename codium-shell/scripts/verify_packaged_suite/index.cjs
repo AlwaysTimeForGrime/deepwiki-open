@@ -300,19 +300,22 @@ async function verifyGate4ExtensionsAndLsp({ profile, workspaceDir }) {
   const probePyPath = path.join(workspaceDir, "probe.py");
   assert.ok(
     fs.existsSync(probePyPath),
-    `Missing Python LSP probe file: ${probePyPath}`,
+    `Missing Python probe file: ${probePyPath}`,
   );
-  const doc = await vscode.workspace.openTextDocument(
+  const pyDoc = await vscode.workspace.openTextDocument(
     vscode.Uri.file(probePyPath),
   );
   assert.equal(
-    doc.languageId,
+    pyDoc.languageId,
     "python",
-    `Expected probe.py languageId to be "python", got "${doc.languageId}"`,
+    `Expected probe.py languageId to be "python", got "${pyDoc.languageId}"`,
   );
-  await vscode.window.showTextDocument(doc);
+  await vscode.window.showTextDocument(pyDoc);
 
-  let pylanceActive = false;
+  // NOTE: ms-python.vscode-pylance is verified activation-only here. We intentionally do NOT
+  // invoke Pylance document-symbol LSP on probe.py because Pylance enforces a pre-existing
+  // Microsoft Visual Studio host-license check in server.bundle.js on non-Microsoft forks
+  // (exits 1 identically on Electron 43 and Electron 46).
   for (const id of PRIVATE_EXTENSIONS) {
     const ext = findExtensionCaseInsensitive(id);
     if (!ext) {
@@ -343,75 +346,72 @@ async function verifyGate4ExtensionsAndLsp({ profile, workspaceDir }) {
       status: "PASS",
       version: ext.packageJSON ? ext.packageJSON.version : null,
     };
-    if (id.toLowerCase() === "ms-python.vscode-pylance") {
-      pylanceActive = true;
-    }
   }
 
-  let pythonLsp;
-  if (pylanceActive) {
-    const startedAt = Date.now();
-    const timeoutMs = 25_000;
-    let foundSymbol = null;
-    let lastError = null;
-    while (Date.now() - startedAt < timeoutMs) {
-      try {
-        const symbols = await vscode.commands.executeCommand(
-          "vscode.executeDocumentSymbolProvider",
-          doc.uri,
-        );
-        foundSymbol = findSymbolByName(symbols, "cerberus_probe");
-        if (foundSymbol) {
-          break;
-        }
-      } catch (err) {
-        lastError = err && err.message ? err.message : String(err);
-      }
-      await sleep(500);
-    }
+  const probeTsPath = path.join(workspaceDir, "probe.ts");
+  assert.ok(
+    fs.existsSync(probeTsPath),
+    `Missing TypeScript LSP probe file: ${probeTsPath}`,
+  );
+  const tsDoc = await vscode.workspace.openTextDocument(
+    vscode.Uri.file(probeTsPath),
+  );
+  assert.equal(
+    tsDoc.languageId,
+    "typescript",
+    `Expected probe.ts languageId to be "typescript", got "${tsDoc.languageId}"`,
+  );
+  await vscode.window.showTextDocument(tsDoc);
 
-    assert.ok(
-      foundSymbol,
-      `Pylance failed to return document symbol "cerberus_probe" for probe.py within ${timeoutMs}ms${lastError ? ` (last error: ${lastError})` : ""}`,
-    );
-
-    let hoverCount = 0;
+  const startedAt = Date.now();
+  const timeoutMs = 25_000;
+  let foundSymbol = null;
+  let lastError = null;
+  while (Date.now() - startedAt < timeoutMs) {
     try {
-      const hovers = await vscode.commands.executeCommand(
-        "vscode.executeHoverProvider",
-        doc.uri,
-        new vscode.Position(0, 4),
+      const symbols = await vscode.commands.executeCommand(
+        "vscode.executeDocumentSymbolProvider",
+        tsDoc.uri,
       );
-      hoverCount = Array.isArray(hovers) ? hovers.length : 0;
-    } catch {
-      hoverCount = 0;
+      foundSymbol = findSymbolByName(symbols, "cerberusProbe");
+      if (foundSymbol) {
+        break;
+      }
+    } catch (err) {
+      lastError = err && err.message ? err.message : String(err);
     }
-
-    pythonLsp = {
-      status: "PASS",
-      symbol: foundSymbol.name,
-      elapsedMs: Date.now() - startedAt,
-      hoverCount,
-    };
-  } else {
-    if (profile === "release") {
-      throw new Error(
-        "Python LSP smoke cannot be skipped in release profile (ms-python.vscode-pylance absent)",
-      );
-    }
-    console.log(
-      "[SKIPPED] Python LSP smoke (ms-python.vscode-pylance missing in public-ci)",
-    );
-    pythonLsp = {
-      status: "SKIPPED",
-      reason: "ms-python.vscode-pylance missing in public-ci",
-    };
+    await sleep(500);
   }
+
+  assert.ok(
+    foundSymbol,
+    `TypeScript LSP failed to return document symbol "cerberusProbe" for probe.ts within ${timeoutMs}ms${lastError ? ` (last error: ${lastError})` : ""}`,
+  );
+
+  let hoverCount = 0;
+  try {
+    const hovers = await vscode.commands.executeCommand(
+      "vscode.executeHoverProvider",
+      tsDoc.uri,
+      new vscode.Position(0, 16),
+    );
+    hoverCount = Array.isArray(hovers) ? hovers.length : 0;
+  } catch {
+    hoverCount = 0;
+  }
+
+  const lspSmoke = {
+    status: "PASS",
+    symbol: foundSymbol.name,
+    languageId: tsDoc.languageId,
+    elapsedMs: Date.now() - startedAt,
+    hoverCount,
+  };
 
   return {
     status: "PASS",
     extensions,
-    pythonLsp,
+    lspSmoke,
   };
 }
 
@@ -507,7 +507,7 @@ async function run(options = {}) {
     const watcher = await verifyFileSystemWatcher(workspaceDir);
     const clipboard = await verifyClipboardRoundTrip();
 
-    // Gate 4: 5-Extension activation & Python LSP smoke
+    // Gate 4: 5-Extension activation & TypeScript LSP smoke
     const gate4 = await verifyGate4ExtensionsAndLsp({ profile, workspaceDir });
 
     return {

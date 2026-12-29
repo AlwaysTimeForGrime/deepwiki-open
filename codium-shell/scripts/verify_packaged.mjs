@@ -5,11 +5,11 @@
  *   1. Fail-Closed ABI & Packaged Artifacts (native .node ABI 154, ConPTY binaries, extension inventory)
  *   2. Runtime Matrix (process.versions, Webview Chrome UA + postMessage, ConPTY terminal PID, watcher, clipboard)
  *   3. SecretStorage Continuity (Launch 1 write [optional --e43-exe] -> Launch 2 decrypt+write -> Launch 3 cold restart)
- *   4. 5-Extension Activation, Proposed API Log Audit & Python LSP (Pylance) Smoke
+ *   4. 5-Extension Activation, Proposed API Log Audit, Worker Request Audit & TypeScript LSP Smoke
  *
  * Profiles:
- *   --profile public-ci : Core 3 extensions required; missing private extensions & Pylance smoke marked [SKIPPED], never [PASS].
- *   --profile release   : All 5 extensions and Python LSP smoke strictly required (hard FAIL if absent).
+ *   --profile public-ci : Core 3 extensions & TypeScript LSP smoke required; missing private extensions marked [SKIPPED], never [PASS].
+ *   --profile release   : All 5 extensions (Pylance activation-only) and TypeScript LSP smoke strictly required (hard FAIL if absent).
  */
 
 import { spawnSync } from "node:child_process";
@@ -46,6 +46,17 @@ export const ALL_VERIFIED_EXTENSIONS = Object.freeze([
 
 const API_PROPOSAL_MISSING_RE =
   /extension\s+'([^']+)'\s+wants API proposal\s+'([^']+)'\s+but that proposal DOES NOT EXIST/i;
+
+const WORKER_REGRESSION_PATTERNS = Object.freeze([
+  {
+    name: "Blocked vscode-file request",
+    regex: /Blocked vscode-file request/i,
+  },
+  {
+    name: "Failed to fetch dynamically imported module",
+    regex: /Failed to fetch dynamically imported module/i,
+  },
+]);
 
 const SCRUBBED_ELECTRON_ENV_KEYS = Object.freeze([
   "ELECTRON_RUN_AS_NODE",
@@ -302,13 +313,11 @@ export function assertGate4Parity({ inventory, gate4 }) {
     }
   }
 
-  if (hasExtensionId(inventory.passedIds, "ms-python.vscode-pylance")) {
-    const lspStatus = gate4.pythonLsp?.status ?? "MISSING";
-    if (lspStatus !== "PASS") {
-      throw new Error(
-        `Gate 4 parity violation: ms-python.vscode-pylance was bundled in Gate 1 but Python LSP smoke reported status="${lspStatus}" in Gate 4`,
-      );
-    }
+  const lspStatus = gate4.lspSmoke?.status ?? "MISSING";
+  if (lspStatus !== "PASS") {
+    throw new Error(
+      `Gate 4 parity violation: unrestricted LSP smoke (gate4.lspSmoke) must report status="PASS", got status="${lspStatus}"`,
+    );
   }
 }
 
@@ -320,6 +329,60 @@ export function assertLogFilesCaptured(logsDir) {
     );
   }
   return files.length;
+}
+
+function scanTextForWorkerRegressions(text, sourceLabel, violations) {
+  if (!text) return;
+  const lines = String(text).split(/\r?\n/);
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i];
+    for (const pattern of WORKER_REGRESSION_PATTERNS) {
+      if (pattern.regex.test(line)) {
+        violations.push({
+          source: sourceLabel,
+          lineNumber: i + 1,
+          signature: pattern.name,
+          line: line.trim(),
+        });
+      }
+    }
+  }
+}
+
+export function assertNoBlockedVsCodeFileRequests(logsDir, extraText = "") {
+  const violations = [];
+
+  for (const filePath of listFilesRecursive(logsDir)) {
+    const ext = path.extname(filePath).toLowerCase();
+    if (ext !== ".log" && ext !== ".txt") {
+      continue;
+    }
+    let content;
+    try {
+      content = fs.readFileSync(filePath, "utf-8");
+    } catch {
+      continue;
+    }
+    const rel = path.relative(logsDir, filePath).replace(/\\/g, "/");
+    scanTextForWorkerRegressions(content, rel, violations);
+  }
+
+  if (extraText) {
+    scanTextForWorkerRegressions(extraText, "process-stdio", violations);
+  }
+
+  if (violations.length > 0) {
+    const detail = violations
+      .slice(0, 10)
+      .map(
+        (v) =>
+          `${v.signature} (${v.source}:${v.lineNumber}): ${v.line.slice(0, 200)}`,
+      )
+      .join("; ");
+    throw new Error(
+      `Gate 2/4 fail-closed: Chromium 160 worker regression(s) detected in logs (${violations.length}): ${detail}`,
+    );
+  }
 }
 
 export function scanLogsForMissingApiProposals(
@@ -503,7 +566,7 @@ export function formatVerificationSummary(summary) {
     `[${summary.gate3.status}] Gate 3: SecretStorage Continuity (${summary.gate3.mode})`,
   );
   lines.push(
-    `[${summary.gate4.status}] Gate 4: 5-Extension Parity, Proposed API Log Audit & Python LSP Smoke`,
+    `[${summary.gate4.status}] Gate 4: 5-Extension Parity, Proposed API Log Audit & LSP Smoke`,
   );
 
   for (const id of ALL_VERIFIED_EXTENSIONS) {
@@ -518,12 +581,15 @@ export function formatVerificationSummary(summary) {
     lines.push(`  [${extEntry.status}] Extension ${id} (${detail})`);
   }
 
-  const lsp = summary.gate4.pythonLsp;
+  const lsp = summary.gate4.lspSmoke || {
+    status: "FAIL",
+    reason: "not reported",
+  };
   const lspDetail =
     lsp.status === "PASS"
-      ? `symbol "${lsp.symbol}" in ${lsp.elapsedMs}ms`
+      ? `${lsp.languageId || "typescript"} symbol "${lsp.symbol}" in ${lsp.elapsedMs}ms`
       : lsp.reason || "failed";
-  lines.push(`  [${lsp.status}] Python LSP smoke (${lspDetail})`);
+  lines.push(`  [${lsp.status}] LSP smoke (${lspDetail})`);
 
   const violationCount = summary.gate4.apiProposalViolations.length;
   lines.push(
@@ -617,6 +683,12 @@ export async function runPackagedVerification({
       "utf-8",
     );
 
+    fs.writeFileSync(
+      path.join(workspaceDir, "probe.ts"),
+      "export function cerberusProbe(x: number): number { return x + 1; }\n",
+      "utf-8",
+    );
+
     const commonSecretEnv = {
       CERBERUS_VERIFY_SECRET_KEY1: secretKey1,
       CERBERUS_VERIFY_SECRET_NONCE1: secretNonce1,
@@ -685,8 +757,11 @@ export async function runPackagedVerification({
       gate4: launch2.result.data.gate4,
     });
 
-    // Gate 4 log audit: fail closed if --logsPath captured zero log files, then audit for missing API proposals
+    // Gate 2 / Gate 4 log audit: fail closed if --logsPath captured zero log files,
+    // audit for Chromium 160 blocked vscode-file / worker dynamic import regressions,
+    // and audit for missing API proposals
     assertLogFilesCaptured(logsDir2);
+    assertNoBlockedVsCodeFileRequests(logsDir2, launch2.combinedStdio);
     const apiProposalViolations = scanLogsForMissingApiProposals(
       logsDir2,
       ALL_VERIFIED_EXTENSIONS,
@@ -763,8 +838,8 @@ function printUsage() {
       "Options:",
       "  --exe <path>                  Path to packaged Electron 46 Cerberus.exe (required)",
       "  --profile <public-ci|release> Verification profile (required):",
-      "                                  public-ci: core 3 extensions required; absent private extensions & Pylance smoke marked [SKIPPED]",
-      "                                  release:   all 5 extensions and Python LSP smoke required (hard FAIL if absent)",
+      "                                  public-ci: core 3 extensions & TypeScript LSP smoke required; absent private extensions marked [SKIPPED]",
+      "                                  release:   all 5 extensions (Pylance activation-only) & TypeScript LSP smoke required (hard FAIL if absent)",
       "  --e43-exe <path>              Optional E43 baseline Cerberus.exe for cross-version E43 -> E46 SecretStorage continuity",
       "  --help, -h                    Show this help message",
     ].join("\n"),
