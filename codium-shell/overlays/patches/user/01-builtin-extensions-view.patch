@@ -1,0 +1,59 @@
+diff --git a/src/vs/workbench/contrib/extensions/browser/extensionsViewlet.ts b/src/vs/workbench/contrib/extensions/browser/extensionsViewlet.ts
+--- a/src/vs/workbench/contrib/extensions/browser/extensionsViewlet.ts
++++ b/src/vs/workbench/contrib/extensions/browser/extensionsViewlet.ts
+@@ -256,6 +256,19 @@ export class ExtensionsViewletViewsContribution extends Disposable implements IW
+ 			}));
+ 		}
+ 
++		/*
++		 * Default built-in extensions view
++		 */
++		viewDescriptors.push({
++			id: 'workbench.views.extensions.builtin',
++			name: localize2('builtinExtensions', "Built-in"),
++			ctorDescriptor: new SyncDescriptor(StaticQueryExtensionsView, [{ query: '@builtin', flexibleHeight: true }]),
++			when: ContextKeyExpr.and(DefaultViewsContext),
++			weight: 40,
++			order: 2,
++			canToggleVisibility: true
++		});
++
+ 		/*
+ 		 * Default popular extensions view
+ 		 * Separate view for popular extensions required as we need to show popular and recommended sections
+@@ -267,7 +280,7 @@ export class ExtensionsViewletViewsContribution extends Disposable implements IW
+ 			ctorDescriptor: new SyncDescriptor(DefaultPopularExtensionsView, [{ hideBadge: true }]),
+ 			when: ContextKeyExpr.and(DefaultViewsContext, ContextKeyExpr.not('hasInstalledExtensions'), CONTEXT_HAS_GALLERY),
+ 			weight: 60,
+-			order: 2,
++			order: 3,
+ 			canToggleVisibility: false
+ 		});
+ 
+@@ -282,7 +295,7 @@ export class ExtensionsViewletViewsContribution extends Disposable implements IW
+ 			ctorDescriptor: new SyncDescriptor(DefaultRecommendedExtensionsView, [{ flexibleHeight: true }]),
+ 			when: ContextKeyExpr.and(DefaultViewsContext, SortByUpdateDateContext.negate(), ContextKeyExpr.not('config.extensions.showRecommendationsOnlyOnDemand'), CONTEXT_HAS_GALLERY),
+ 			weight: 40,
+-			order: 3,
++			order: 4,
+ 			canToggleVisibility: true
+ 		});
+ 
+@@ -299,7 +312,7 @@ export class ExtensionsViewletViewsContribution extends Disposable implements IW
+ 				when: ContextKeyExpr.and(DefaultViewsContext, ContextKeyExpr.has('hasInstalledExtensions')),
+ 				hideByDefault: true,
+ 				weight: 40,
+-				order: 4,
++				order: 5,
+ 				canToggleVisibility: true
+ 			});
+ 
+@@ -314,7 +327,7 @@ export class ExtensionsViewletViewsContribution extends Disposable implements IW
+ 				when: ContextKeyExpr.and(DefaultViewsContext, ContextKeyExpr.has('hasInstalledExtensions')),
+ 				hideByDefault: true,
+ 				weight: 10,
+-				order: 5,
++				order: 6,
+ 				canToggleVisibility: true
+ 			});
+ 

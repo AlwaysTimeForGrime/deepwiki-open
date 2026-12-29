@@ -1,5 +1,7 @@
 /** Shared pure helpers for Cerberus custom VSCodium build tasks. */
 
+import { spawnSync } from "node:child_process";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -102,4 +104,145 @@ export function syncExtensionPayload({ repoRoot, appRoot }) {
   fs.copyFileSync(pkgPath, path.join(destRoot, "package.json"));
   fs.copyFileSync(bundlePath, path.join(destRoot, "dist", "extension.cjs"));
   return true;
+}
+
+export function readBuildEnvFile(envText) {
+  const result = {};
+  for (const rawLine of envText.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith("#")) continue;
+    const eq = line.indexOf("=");
+    if (eq <= 0) continue;
+    const key = line.slice(0, eq).trim();
+    let val = line.slice(eq + 1).trim();
+    if (
+      (val.startsWith('"') && val.endsWith('"')) ||
+      (val.startsWith("'") && val.endsWith("'"))
+    ) {
+      val = val.slice(1, -1);
+    }
+    result[key] = val;
+  }
+  return result;
+}
+
+function sha256File(filePath) {
+  const h = crypto.createHash("sha256");
+  h.update(fs.readFileSync(filePath));
+  return h.digest("hex");
+}
+
+function listFilesSorted(dirPath) {
+  if (!fs.existsSync(dirPath)) return [];
+  const results = [];
+  const walk = (current) => {
+    for (const entry of fs.readdirSync(current, { withFileTypes: true })) {
+      const full = path.join(current, entry.name);
+      if (entry.isDirectory()) {
+        walk(full);
+      } else if (entry.isFile()) {
+        results.push(full);
+      }
+    }
+  };
+  walk(dirPath);
+  results.sort();
+  return results;
+}
+
+function isRelevantVscodePath(relPath) {
+  const normalized = relPath.replace(/\\/g, "/");
+  if (
+    normalized.startsWith(".build/") ||
+    normalized.startsWith("out") ||
+    normalized.startsWith("cli/target/") ||
+    normalized.startsWith("cli/openssl/") ||
+    normalized.endsWith(".bak")
+  ) {
+    return false;
+  }
+  return (
+    normalized.startsWith("src/") ||
+    normalized.startsWith("build/") ||
+    normalized.startsWith("resources/") ||
+    normalized === "package.json" ||
+    normalized === "gulpfile.mjs"
+  );
+}
+
+export function fingerprintVscodeCheckout(vscodeDir) {
+  if (!fs.existsSync(path.join(vscodeDir, "package.json"))) {
+    return "missing";
+  }
+  const h = crypto.createHash("sha256");
+  const head = spawnSync("git", ["rev-parse", "HEAD"], {
+    cwd: vscodeDir,
+    encoding: "utf-8",
+  });
+  h.update(`head:${head.status === 0 ? head.stdout.trim() : "no-head"}\n`);
+
+  const status = spawnSync("git", ["status", "--porcelain=v1", "-z"], {
+    cwd: vscodeDir,
+  });
+  if (status.status === 0) {
+    const tokens = status.stdout.toString("latin1").split("\0");
+    const entries = [];
+    for (let i = 0; i < tokens.length; i += 1) {
+      const line = tokens[i];
+      if (!line) continue;
+      const code = line.slice(0, 2);
+      const rel = line.slice(3).replace(/\\/g, "/");
+      if ((code.startsWith("R") || code.startsWith("C")) && i + 1 < tokens.length) {
+        i += 1;
+      }
+      if (!isRelevantVscodePath(rel)) continue;
+      entries.push([code, rel]);
+    }
+    entries.sort((a, b) => (a[0] + a[1]).localeCompare(b[0] + b[1]));
+    for (const [code, rel] of entries) {
+      h.update(`status:${code}:${rel}\n`);
+      const target = path.join(vscodeDir, rel);
+      if (!code.includes("D") && fs.existsSync(target) && fs.statSync(target).isFile()) {
+        h.update(sha256File(target));
+      }
+    }
+  }
+  return h.digest("hex");
+}
+
+export function computeClientFingerprint({
+  stage,
+  vscodiumDir,
+  overlaysDir,
+  nodeVersion,
+}) {
+  const vscodeDir = path.join(vscodiumDir, "vscode");
+  const appRoot = path.join(vscodiumDir, "VSCode-win32-x64");
+  const overlays = listFilesSorted(overlaysDir).map((f) => ({
+    file: path.relative(overlaysDir, f).replace(/\\/g, "/"),
+    sha256: sha256File(f),
+  }));
+  const payload = {
+    stage,
+    nodeVersion: nodeVersion ?? "unknown",
+    vscodeSrc: fingerprintVscodeCheckout(vscodeDir),
+    overlays,
+  };
+  if (stage === "pack-client") {
+    payload.outputsPresent =
+      fs.existsSync(path.join(appRoot, "Cerberus.exe")) &&
+      fs.existsSync(
+        path.join(
+          appRoot,
+          "resources",
+          "app",
+          "out",
+          "vs",
+          "workbench",
+          "workbench.desktop.main.js",
+        ),
+      ) &&
+      fs.existsSync(path.join(appRoot, "bin", "cerberus-tunnel.exe"));
+  }
+  return payload;
 }

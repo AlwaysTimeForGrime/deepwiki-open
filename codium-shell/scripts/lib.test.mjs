@@ -9,6 +9,8 @@ import {
   applyCliBuildOverrides,
   buildCompactWindowsPath,
   buildVscodiumArchiveUrl,
+  computeClientFingerprint,
+  readBuildEnvFile,
   resolveVscodiumDir,
   syncExtensionPayload,
 } from "./lib.mjs";
@@ -128,6 +130,57 @@ test("syncExtensionPayload copies built cerberus-ide extension when app dir exis
       fs.readFileSync(path.join(destDir, "dist", "extension.cjs"), "utf-8"),
       "// bundle",
     );
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("readBuildEnvFile parses quoted build.env values and computeClientFingerprint checks outputsPresent", () => {
+  const parsed = readBuildEnvFile(
+    'MS_TAG="1.143.1"\nBUILD_SOURCEVERSION="63fd74d67bc"\n# comment\n',
+  );
+  assert.equal(parsed.MS_TAG, "1.143.1");
+  assert.equal(parsed.BUILD_SOURCEVERSION, "63fd74d67bc");
+
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "cerberus-fp-test-"));
+  try {
+    const vscDir = path.join(tmp, ".vscodium");
+    const overlaysDir = path.join(tmp, "overlays");
+    fs.mkdirSync(path.join(vscDir, "vscode"), { recursive: true });
+    fs.mkdirSync(overlaysDir, { recursive: true });
+    fs.writeFileSync(path.join(overlaysDir, "a.patch"), "diff\n");
+
+    const before = computeClientFingerprint({
+      stage: "pack-client",
+      vscodiumDir: vscDir,
+      overlaysDir,
+      nodeVersion: "24.18.0",
+    });
+    assert.equal(before.outputsPresent, false);
+
+    const appOut = path.join(
+      vscDir,
+      "VSCode-win32-x64",
+      "resources",
+      "app",
+      "out",
+      "vs",
+      "workbench",
+    );
+    fs.mkdirSync(appOut, { recursive: true });
+    fs.mkdirSync(path.join(vscDir, "VSCode-win32-x64", "bin"), { recursive: true });
+    fs.writeFileSync(path.join(vscDir, "VSCode-win32-x64", "Cerberus.exe"), "");
+    fs.writeFileSync(path.join(vscDir, "VSCode-win32-x64", "bin", "cerberus-tunnel.exe"), "");
+    fs.writeFileSync(path.join(appOut, "workbench.desktop.main.js"), "");
+
+    const after = computeClientFingerprint({
+      stage: "pack-client",
+      vscodiumDir: vscDir,
+      overlaysDir,
+      nodeVersion: "24.18.0",
+    });
+    assert.equal(after.outputsPresent, true);
+    assert.equal(after.overlays.length, 1);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }

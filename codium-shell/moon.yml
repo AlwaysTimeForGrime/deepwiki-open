@@ -81,6 +81,25 @@ tasks:
       runInCI: false
       outputStyle: "stream"
 
+  pack-client:
+    description: "Incrementally bundle and pack VSCode-win32-x64 via upstream gulp vscode-win32-x64-min-packing"
+    command: "node"
+    args: ["scripts/cli.mjs", "pack-client"]
+    deps:
+      - "cerberus-ide:build"
+      - "~:sync"
+    inputs:
+      - "@group(sources)"
+    checks:
+      - check: "fingerprint"
+        script: "node scripts/cli.mjs fingerprint pack-client"
+        hash: "stdout"
+    options:
+      cache: true
+      cacheLifetime: "7 days"
+      runInCI: false
+      outputStyle: "stream"
+
   tests:
     description: "Run codium-shell Node and Python unit tests"
     command: "noop"

@@ -11,6 +11,8 @@ import {
   applyCliBuildOverrides,
   buildCompactWindowsPath,
   buildVscodiumArchiveUrl,
+  computeClientFingerprint,
+  readBuildEnvFile,
   resolveVscodiumDir,
   syncExtensionPayload,
 } from "./lib.mjs";
@@ -25,6 +27,7 @@ function parseArgs(argv) {
     cliOnly: false,
     dryRun: false,
     force: false,
+    stage: undefined,
     target: undefined,
   };
   for (let i = 0; i < rest.length; i += 1) {
@@ -35,6 +38,8 @@ function parseArgs(argv) {
     else if (arg === "--target" && rest[i + 1]) {
       flags.target = rest[i + 1];
       i += 1;
+    } else if (!arg.startsWith("-") && !flags.stage) {
+      flags.stage = arg;
     }
   }
   return { command, flags };
@@ -385,6 +390,211 @@ function runBuild(flags) {
   }
 }
 
+function readExpectedNodeVersion(vscodiumDir) {
+  const nvmrcPath = path.join(vscodiumDir, ".nvmrc");
+  return fs.existsSync(nvmrcPath)
+    ? fs.readFileSync(nvmrcPath, "utf-8").trim()
+    : "24.18.0";
+}
+
+function runGulpTask(vscodeDir, gulpTask, { report, vscodiumDir, dryRun = false }) {
+  const nodeExe = path.join(
+    findNvmNodeDir(readExpectedNodeVersion(vscodiumDir)) ?? "",
+    process.platform === "win32" ? "node.exe" : "node",
+  );
+  const resolvedNode = fs.existsSync(nodeExe) ? nodeExe : process.execPath;
+  const gulpBin = path.join(vscodeDir, "node_modules", "gulp", "bin", "gulp.js");
+  if (!fs.existsSync(gulpBin)) {
+    throw new Error(
+      `VS Code gulp binary not found at ${gulpBin}. Run 'moon run codium-shell:build' first.`,
+    );
+  }
+  const buildEnvPath = path.join(vscodiumDir, "dev", "build.env");
+  const buildEnv = fs.existsSync(buildEnvPath)
+    ? readBuildEnvFile(fs.readFileSync(buildEnvPath, "utf-8"))
+    : {};
+  const propsPath = path.join(vscodiumDir, "build", "windows", "no_spectre.props");
+  const env = {
+    ...process.env,
+    Path: report.compactPath,
+    PATH: report.compactPath,
+    MAX_OLD_SPACE_SIZE: "8192",
+    NODE_OPTIONS: "--max-old-space-size=8192",
+    VSCODE_PUBLISH_COUNTER: "1",
+    VSCODE_SKIP_NODE_VERSION_CHECK: "yes",
+    ...(buildEnv.BUILD_SOURCEVERSION
+      ? { BUILD_SOURCEVERSION: buildEnv.BUILD_SOURCEVERSION }
+      : {}),
+    ...(process.platform === "win32" && fs.existsSync(propsPath)
+      ? { ForceImportBeforeCppProps: propsPath }
+      : {}),
+  };
+
+  const args = [
+    "--experimental-strip-types",
+    "--max-old-space-size=8192",
+    gulpBin,
+    gulpTask,
+  ];
+  console.log(`[codium-shell:${gulpTask}] ${resolvedNode} ${args.join(" ")}`);
+  if (dryRun) return;
+
+  const res = spawnSync(resolvedNode, args, {
+    cwd: vscodeDir,
+    stdio: "inherit",
+    env,
+  });
+  if (res.status !== 0) {
+    throw new Error(`gulp ${gulpTask} failed with exit code ${String(res.status)}`);
+  }
+}
+
+function syncUserPatchesInPlace(vscodeDir, patchesDir, { dryRun = false } = {}) {
+  const userDir = path.join(patchesDir, "user");
+  if (!fs.existsSync(userDir)) return;
+  const patches = fs
+    .readdirSync(userDir)
+    .filter((f) => f.endsWith(".patch"))
+    .sort()
+    .map((f) => path.join(userDir, f));
+
+  for (const patchPath of patches) {
+    const rev = spawnSync("git", ["apply", "--reverse", "--check", patchPath], {
+      cwd: vscodeDir,
+      stdio: "ignore",
+    });
+    if (rev.status === 0) continue;
+
+    const fwd = spawnSync("git", ["apply", "--check", patchPath], {
+      cwd: vscodeDir,
+      encoding: "utf-8",
+    });
+    if (fwd.status !== 0) {
+      throw new Error(
+        `User patch ${path.basename(patchPath)} cannot be applied cleanly to ${vscodeDir}; run 'python codium-shell/scripts/rebrand_cerberus.py --reset-vscode && moon run codium-shell:build'.\n${fwd.stderr ?? ""}`,
+      );
+    }
+    console.log(`[codium-shell:pack-client] Applying ${path.basename(patchPath)}`);
+    if (!dryRun) {
+      const applied = spawnSync("git", ["apply", patchPath], {
+        cwd: vscodeDir,
+        stdio: "inherit",
+      });
+      if (applied.status !== 0) {
+        throw new Error(`git apply failed for ${patchPath}`);
+      }
+    }
+  }
+}
+
+function assertTargetNotLocked(appRoot) {
+  if (process.platform !== "win32" || !fs.existsSync(appRoot)) {
+    return;
+  }
+  const escaped = appRoot.replace(/'/g, "''");
+  const ps = `Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith('${escaped}', [System.StringComparison]::OrdinalIgnoreCase) } | Select-Object -ExpandProperty ProcessName -Unique`;
+  const res = spawnSync("pwsh.exe", ["-NoProfile", "-Command", ps], {
+    encoding: "utf-8",
+  });
+  const procs = (res.stdout ?? "")
+    .split(/\r?\n/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (procs.length > 0) {
+    throw new Error(
+      `Cannot repack ${appRoot} while processes are running (${procs.join(", ")}). Close Cerberus IDE and retry.`,
+    );
+  }
+}
+
+function runPackClient(flags) {
+  const vscodiumDir = resolveVscodiumDir({ repoRoot: REPO_ROOT });
+  const vscodeDir = path.join(vscodiumDir, "vscode");
+  const appRoot = path.join(vscodiumDir, "VSCode-win32-x64");
+  const report = collectDoctorChecks(vscodiumDir);
+  if (report.items.some((item) => !item.ok)) {
+    throw new Error("codium-shell:doctor failed prerequisites");
+  }
+  if (!flags.dryRun) {
+    assertTargetNotLocked(appRoot);
+  }
+  runSync(flags);
+  syncUserPatchesInPlace(
+    vscodeDir,
+    path.join(PROJECT_ROOT, "overlays", "patches"),
+    { dryRun: flags.dryRun },
+  );
+
+  if (!fs.existsSync(path.join(vscodeDir, ".build", "extensions"))) {
+    runGulpTask(vscodeDir, "vscode-min-prepack", {
+      report,
+      vscodiumDir,
+      dryRun: flags.dryRun,
+    });
+  }
+  runGulpTask(vscodeDir, "vscode-win32-x64-min-packing", {
+    report,
+    vscodiumDir,
+    dryRun: flags.dryRun,
+  });
+
+  if (flags.dryRun) return;
+
+  const prebuiltCli = path.join(
+    vscodeDir,
+    "cli",
+    "target",
+    "x86_64-pc-windows-msvc",
+    "release",
+    "code.exe",
+  );
+  const tunnelDest = path.join(appRoot, "bin", "cerberus-tunnel.exe");
+  if (fs.existsSync(prebuiltCli)) {
+    fs.mkdirSync(path.dirname(tunnelDest), { recursive: true });
+    fs.copyFileSync(prebuiltCli, tunnelDest);
+    console.log(`[codium-shell:pack-client] Restored ${tunnelDest}`);
+  }
+
+  runRebrandScript(vscodiumDir, { dryRun: false });
+  if (syncExtensionPayload({ repoRoot: REPO_ROOT, appRoot })) {
+    console.log(
+      `[codium-shell:pack-client] Updated bundled cerberus-ide inside ${appRoot}`,
+    );
+  }
+
+  const extCli = path.join(
+    REPO_ROOT,
+    "ide-extensions",
+    "scripts",
+    "extensions_cli.py",
+  );
+  if (report.python311 && fs.existsSync(extCli) && fs.existsSync(path.join(REPO_ROOT, ".extensions"))) {
+    const pyExe = findPythonExe() ?? report.python311;
+    const syncRes = spawnSync(pyExe, [extCli, "sync"], {
+      cwd: path.join(REPO_ROOT, "ide-extensions"),
+      stdio: "inherit",
+    });
+    if (syncRes.status !== 0) {
+      throw new Error(`ide-extensions sync after pack-client failed (${String(syncRes.status)})`);
+    }
+  }
+}
+
+function runFingerprint(flags) {
+  const stage = flags.stage;
+  if (stage !== "pack-client") {
+    throw new Error("Usage: node scripts/cli.mjs fingerprint pack-client");
+  }
+  const vscodiumDir = resolveVscodiumDir({ repoRoot: REPO_ROOT });
+  const payload = computeClientFingerprint({
+    stage,
+    vscodiumDir,
+    overlaysDir: path.join(PROJECT_ROOT, "overlays"),
+    nodeVersion: readExpectedNodeVersion(vscodiumDir),
+  });
+  console.log(JSON.stringify(payload));
+}
+
 const { command, flags } = parseArgs(process.argv.slice(2));
 switch (command) {
   case "doctor":
@@ -396,10 +606,18 @@ switch (command) {
   case "sync":
     runSync(flags);
     break;
+  case "pack-client":
+    runPackClient(flags);
+    break;
+  case "fingerprint":
+    runFingerprint(flags);
+    break;
   case "build":
     runBuild(flags);
     break;
   default:
-    console.error("Usage: node scripts/cli.mjs <doctor|bootstrap|sync|build>");
+    console.error(
+      "Usage: node scripts/cli.mjs <doctor|bootstrap|sync|pack-client|fingerprint|build>",
+    );
     process.exit(2);
 }

@@ -340,6 +340,16 @@ def apply_rebrand(
             shutil.copy2(src_file, dest)
         copied_assets += 1
 
+    patches_dir = brand_dir.parent / "patches"
+    if patches_dir.is_dir():
+        for patch_file in sorted(p for p in patches_dir.rglob("*") if p.is_file()):
+            rel = patch_file.relative_to(patches_dir)
+            dest = vscodium_dir / "patches" / rel
+            if not dry_run:
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(patch_file, dest)
+            copied_assets += 1
+
     reset_done = False
     if reset_vscode:
         reset_done = reset_vscode_checkout(vscodium_dir / "vscode", dry_run=dry_run)

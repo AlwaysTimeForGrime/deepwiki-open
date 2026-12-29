@@ -224,6 +224,9 @@ class RebrandTransformsTest(unittest.TestCase):
             (vsc_dir / "src" / "stable" / "resources" / "win32").mkdir(parents=True)
             (vsc_dir / "src" / "stable" / "resources" / "linux").mkdir(parents=True)
             (brand_dir / "resources" / "win32").mkdir(parents=True)
+            patches_dir = root / "patches" / "user"
+            patches_dir.mkdir(parents=True)
+            (patches_dir / "01-demo.patch").write_text("diff --git a/a b/a\n", encoding="utf-8")
 
             (vsc_dir / "prepare_vscode.sh").write_text(SAMPLE_PREPARE_VSCODE, encoding="utf-8")
             (vsc_dir / "dev" / "build.sh").write_text(SAMPLE_DEV_BUILD_SH, encoding="utf-8")
@@ -252,6 +255,10 @@ class RebrandTransformsTest(unittest.TestCase):
             self.assertEqual(
                 (vsc_dir / "src" / "stable" / "resources" / "win32" / "code.ico").read_bytes(),
                 b"ICONDATA",
+            )
+            self.assertEqual(
+                (vsc_dir / "patches" / "user" / "01-demo.patch").read_text(encoding="utf-8"),
+                "diff --git a/a b/a\n",
             )
             self.assertEqual(
                 (vsc_dir / "announcements-extra.json").read_text(encoding="utf-8").strip(),
