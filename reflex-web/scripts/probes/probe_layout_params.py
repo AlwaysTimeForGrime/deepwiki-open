@@ -3,11 +3,11 @@
 Measures crowding (mean nearest-neighbor distance / layout span) and
 component bounding-box area for candidate repulsion/gravity settings, using
 the same per-component + shelf-pack strategy as
-cerberus_bench.reflex.layout.
+reflex.layout.
 
-Run with the bench venv (has relate + igraph):
+Run with the reflex venv (has relate + igraph):
 
-    ../bench/.venv/Scripts/python scripts/probes/probe_layout_params.py \
+    ../reflex/.venv/Scripts/python scripts/probes/probe_layout_params.py \
         --snapshot ../bench/data/relate/reflex-self-layout.rl
 """
 

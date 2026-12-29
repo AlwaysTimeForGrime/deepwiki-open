@@ -5,6 +5,10 @@
             "name": "bench"
         },
         {
+            "path": "reflex",
+            "name": "reflex"
+        },
+        {
             "path": "inference",
             "name": "inference"
         },

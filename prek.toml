@@ -58,12 +58,12 @@ hooks = [
     id = "ruff",
     name = "ruff (lint + autofix)",
     args = ["--fix"],
-    files = '^(bench|guardian|inference|scripts|tests)/.*\.py$'
+    files = '^(bench|guardian|inference|reflex|scripts|tests)/.*\.py$'
   },
   {
     id = "ruff-format",
     name = "ruff (format)",
-    files = '^(bench|guardian|inference|scripts|tests)/.*\.py$'
+    files = '^(bench|guardian|inference|reflex|scripts|tests)/.*\.py$'
   }
 ]
 

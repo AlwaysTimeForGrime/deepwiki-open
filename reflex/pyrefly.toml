@@ -1,0 +1,44 @@
+project-includes = ["**/*.py", "**/*.pyi"]
+
+disable-search-path-heuristics = true
+skip-lsp-config-indexing = true
+
+project-excludes = [
+  ".venv",
+  ".venv/**",
+  "**/.venv/**",
+  "**/__pycache__/**",
+  "**/.pytest_cache/**",
+  "**/.ruff_cache/**",
+  "**/build/**",
+  "**/dist/**",
+  "**/out/**",
+  "**/data/**",
+  "**/tests/fixtures/**",
+  "**/results/**",
+  "**/typings/**",
+  "**/uv/cache/**",
+  "**/AppData/Local/uv/**",
+]
+
+# Use the package parent (and tests root, matching pytest) so Pyrefly resolves the same module names as Python.
+search-path = ["../typings", ".", "tests"]
+recursion-overflow-handler = "break-with-placeholder"
+recursion-depth-limit = 25
+infer-param-types-from-docstring = true
+treat-all-caps-as-final = true
+infer-return-types = "checked"
+check-unannotated-defs = true
+infer-with-first-use = true
+skip-interpreter-query = true
+site-package-path = [".venv/Lib/site-packages"]
+python-version = "3.14"
+python-platform = "win32"
+preset = "strict"
+
+replace-imports-with-any = [
+  "google.*",
+]
+
+[errors]
+unused-ignore = false

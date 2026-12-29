@@ -46,7 +46,7 @@ describe("reflexBuild helpers", () => {
       }),
     ).toEqual([
       "-m",
-      "cerberus_bench.reflex.cli.build",
+      "reflex.cli.build",
       "--root",
       "C:\\repo",
       "--target",
@@ -65,7 +65,7 @@ describe("reflexBuild helpers", () => {
       }),
     ).toEqual([
       "-m",
-      "cerberus_bench.reflex.cli.layout",
+      "reflex.cli.layout",
       "--base",
       paths.baseSnapshotPath,
       "--target",

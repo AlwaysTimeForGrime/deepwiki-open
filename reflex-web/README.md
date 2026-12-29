@@ -1,6 +1,6 @@
 # reflex-web
 
-Thin WebGL viewer for the [reflex](../bench/cerberus_bench/reflex) graph service
+Thin WebGL viewer for the [reflex](../reflex) graph service
 — renders `.ggraph` artifacts on deck.gl via the vendored `vendor/gpu-graph`
 engine, with graph inspection, saved-view scenes, fielded search, and a Cypher
 query console.

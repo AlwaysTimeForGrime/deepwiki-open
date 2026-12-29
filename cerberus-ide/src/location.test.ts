@@ -15,13 +15,13 @@ describe("resolveSourceLocation and parseOpenLocationUri", () => {
     expect(OPEN_LOCATION_COMMAND_ID).toBe("cerberus.openLocation");
 
     const resolved = resolveSourceLocation(
-      { path: "bench/cerberus_bench/reflex/cli/build.py", line: 42, column: 9 },
+      { path: "reflex/reflex/cli/build.py", line: 42, column: 9 },
       [workspaceRoot],
     );
     expect(resolved).toEqual({
       filePath: path.resolve(
         workspaceRoot,
-        "bench/cerberus_bench/reflex/cli/build.py",
+        "reflex/reflex/cli/build.py",
       ),
       line: 42,
       column: 9,

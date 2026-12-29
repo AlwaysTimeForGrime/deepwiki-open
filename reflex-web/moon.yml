@@ -12,12 +12,12 @@ project:
     Thin deck.gl/gpu-graph WebGL viewer for the reflex graph service:
     graph inspection, saved-view scenes, fielded search, and a Cypher
     query console. Rendering/inspection only — data semantics are owned
-    by bench/cerberus_bench/reflex.
+    by reflex.
   owner: 'cerberus'
 
 dependsOn:
-  # export:graph / svc:graph shell into the bench uv project
-  - 'bench'
+  # export:graph / svc:graph shell into the reflex uv project
+  - 'reflex'
 
 fileGroups:
   sources:
@@ -204,13 +204,13 @@ tasks:
     args:
       - 'run'
       - '--project'
-      - '../bench'
+      - '../reflex'
       - '--locked'
       - '--extra'
       - 'test'
       - 'python'
       - '-m'
-      - 'cerberus_bench.reflex.build'
+      - 'reflex.build'
       - '--root'
       - 'bench'
       - '--target'
@@ -226,13 +226,13 @@ tasks:
     args:
       - 'run'
       - '--project'
-      - '../bench'
+      - '../reflex'
       - '--locked'
       - '--extra'
       - 'test'
       - 'python'
       - '-m'
-      - 'cerberus_bench.reflex.layout'
+      - 'reflex.layout'
       - '--base'
       - '../bench/data/relate/reflex-web-base.rl'
       - '--target'
@@ -250,7 +250,7 @@ tasks:
       runInCI: false
 
   svc-graph:
-    description: 'Local reflex graph service on :5300 (uv/bench)'
+    description: 'Local reflex graph service on :5300 (uv/reflex)'
     command: 'npm'
     args: ['run', 'svc:graph']
     preset: 'server'

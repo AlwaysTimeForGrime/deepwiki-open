@@ -1,0 +1,115 @@
+language: python
+
+fileGroups:
+  sources:
+    - 'reflex/**/*.py'
+    - 'tests/**/*.py'
+
+tasks:
+  test-unit:
+    command: uv
+    args:
+      - run
+      - --project
+      - reflex
+      - --preview-features
+      - lockfile-format-check
+      - --locked
+      - --extra
+      - test
+      - python
+      - -m
+      - pytest
+      - reflex/tests
+      - -m
+      - "not slow"
+      - -q
+    inputs:
+      - '@group(sources)'
+      - '/prek.toml'
+      - 'pyrefly.toml'
+      - 'pyproject.toml'
+      - 'uv.lock'
+    options:
+      cache: true
+      cacheLifetime: '7 days'
+      runInCI: true
+      runFromWorkspaceRoot: true
+    checks:
+      - check: fingerprint
+        script: 'python --version'
+        hash: stdout
+
+  test-integration:
+    command: uv
+    args:
+      - run
+      - --project
+      - reflex
+      - --preview-features
+      - lockfile-format-check
+      - --locked
+      - --extra
+      - test
+      - python
+      - -m
+      - pytest
+      - reflex/tests
+      - -m
+      - "slow"
+      - -q
+    inputs:
+      - '@group(sources)'
+      - '/prek.toml'
+      - 'pyrefly.toml'
+      - 'pyproject.toml'
+      - 'uv.lock'
+    options:
+      cache: true
+      cacheLifetime: '7 days'
+      runInCI: true
+      runFromWorkspaceRoot: true
+    checks:
+      - check: fingerprint
+        script: 'python --version'
+        hash: stdout
+
+  typecheck:
+    command: uv
+    args:
+      - run
+      - --project
+      - reflex
+      - --preview-features
+      - lockfile-format-check
+      - --locked
+      - --extra
+      - test
+      - pyrefly
+      - check
+      - --config
+      - reflex/pyrefly.toml
+      - reflex/reflex
+      - reflex/tests/test_reflex_object_boundaries.py
+      - reflex/tests/test_reflex_evaluation_port.py
+      - reflex/tests/test_reflex_public_exports.py
+      - reflex/tests/test_reflex_e2e_workflow.py
+    inputs:
+      - '@group(sources)'
+      - 'pyrefly.toml'
+      - 'pyproject.toml'
+      - 'uv.lock'
+    options:
+      cache: true
+      cacheLifetime: '7 days'
+      runInCI: true
+      runFromWorkspaceRoot: true
+
+  tests:
+    command: noop
+    deps:
+      - test-unit
+      - test-integration
+    options:
+      cache: false
+      runFromWorkspaceRoot: true

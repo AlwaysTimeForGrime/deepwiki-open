@@ -2,6 +2,7 @@ projects:
   root: .
   docs: docs
   bench: bench
+  reflex: reflex
   inference: inference
   guardian: guardian
   reflex-web: reflex-web

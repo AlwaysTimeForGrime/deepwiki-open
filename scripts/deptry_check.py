@@ -9,6 +9,7 @@ from pathlib import Path
 
 PROJECTS = (
     ("bench", "bench/pyproject.toml"),
+    ("reflex", "reflex/pyproject.toml"),
 )
 
 

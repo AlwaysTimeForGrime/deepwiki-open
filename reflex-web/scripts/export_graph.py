@@ -1,8 +1,8 @@
 """Export a laid-out Reflex .rl snapshot for the reflex-web viewer.
 
-Run from reflex-web with the bench environment:
+Run from reflex-web with the reflex environment:
 
-    uv run --project ../bench --locked --extra test python scripts/export_graph.py \
+    uv run --project ../reflex --locked --extra test python scripts/export_graph.py \
         --snapshot ../bench/data/relate/reflex-self-layout.rl --out public/graph.json
 """
 
@@ -14,9 +14,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import TypedDict
 
-from cerberus_bench.reflex.adapters.relate.store import RelateStore
-from cerberus_bench.reflex.model.graph.identity import encode_node_key
-from cerberus_bench.reflex.model.graph.layout import canonical_layout_json, stored_layout
+from reflex.adapters.relate.store import RelateStore
+from reflex.model.graph.identity import encode_node_key
+from reflex.model.graph.layout import canonical_layout_json, stored_layout
 
 LABEL_COLORS = {
     "Function": "#4e79a7", "Class": "#f28e2b", "Variable": "#e15759",

@@ -70,7 +70,7 @@ The following CLI tools are installed in this environment (note: repo-level conf
 
 ## Cerberus Monorepo
 
-Cerberus is a Python monorepo of four independent uv projects that share a repository but **cannot share dependencies** due to conflicting package requirements. Each project maintains its own virtual environment and lockfile.
+Cerberus is a Python monorepo of independent uv projects that share a repository but **cannot share dependencies** due to conflicting package requirements. Each project maintains its own virtual environment and lockfile.
 
 ### Project Structure
 
@@ -78,6 +78,7 @@ Cerberus is a Python monorepo of four independent uv projects that share a repos
 | --------- | ----------- | --------- | -------- |
 | `cerberus-api` | `api/` | Backend API - smart code analysis and AI-powered documentation generation | 3.14 |
 | `cerberus-bench` | `bench/` | Reusable evaluation bench for codebase intelligence research | 3.14 |
+| `reflex` | `reflex/` | Closed-loop code graph enrichment and snapshot retrieval | 3.14 |
 | `cerberus-inference` | `inference/` | Client for local inference endpoints (rerank, tokenize) | 3.11 (`<3.12`) |
 | `cerberus-guardian` | `guardian/` | Evaluation harness for the Guardian tool-authorization model | 3.14 |
 
@@ -93,12 +94,14 @@ Each subproject is a standalone uv project. Run uv commands with `--project`:
 # Sync all projects
 uv sync --project api
 uv sync --project bench
+uv sync --project reflex
 uv sync --project inference
 uv sync --project guardian
 
 # Run tests in a specific project
 uv run --project api -m pytest
 uv run --project bench -m pytest
+uv run --project reflex -m pytest
 uv run --project inference -m pytest
 uv run --project guardian -m pytest
 
@@ -113,7 +116,7 @@ Or use the VS Code tasks defined in `cerberus.code-workspace`:
 
 ### moonrepo
 
-Moonrepo is configured in `.moon/workspace.yml` and tracks all projects: `root`, `docs`, `bench`, `inference`, `guardian`, `reflex-web`, `cerberus-ide`, `codium-shell`, and `ide-extensions`. (`api/` is not currently a moon project.)
+Moonrepo is configured in `.moon/workspace.yml` and tracks all projects: `root`, `docs`, `bench`, `reflex`, `inference`, `guardian`, `reflex-web`, `cerberus-ide`, `codium-shell`, and `ide-extensions`. (`api/` is not currently a moon project.)
 
 `reflex-web/` and `cerberus-ide/` are the npm/TypeScript exceptions to the uv-project rule: each has its own `package.json`/`package-lock.json` and `moon.yml` (`language: typescript`). `reflex-web`'s tasks wrap its npm scripts — `moon run reflex-web:tests` runs vitest then Playwright (serialized; parallel runs starve the e2e dev-server pair), `moon run reflex-web:dev` for the Vite server, `moon run reflex-web:build` for `tsc -b && vite build`. See `reflex-web/AGENTS.md` and `reflex-web/README.md`. `cerberus-ide` bundles the IDE host extension (`esbuild`) and runs vitest + real Extension Host tests via `@vscode/test-electron` (`moon run cerberus-ide:tests`), with `moon run cerberus-ide:dev` (full extension build/sync + launch) and `moon run cerberus-ide:launch` (fast launch); see `cerberus-ide/AGENTS.md`. `codium-shell/` builds and rebrands `.vscodium` (`Cerberus.exe` + `cerberus-tunnel.exe`), and `ide-extensions/` builds forked Python/PET extensions alongside gitignored `.extensions/private/*.vsix` payloads.
 
@@ -122,9 +125,10 @@ Run moon tasks from the repo root:
 ```powershell
 moon run api:tests
 moon run bench:tests
+moon run reflex:tests
 moon run inference:tests
 moon run guardian:tests
 moon run reflex-web:tests
 moon run cerberus-ide:tests
-moon run root:tests   # runs bench:tests + guardian:tests + cerberus-ide:tests + reflex-web:tests
+moon run root:tests   # runs bench:tests + reflex:tests + guardian:tests + cerberus-ide:tests + reflex-web:tests
 ```

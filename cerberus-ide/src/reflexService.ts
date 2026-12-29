@@ -1,4 +1,4 @@
-/** Pure Node process supervisor & URL helpers for ``cerberus_bench.reflex.cli.service``. */
+/** Pure Node process supervisor & URL helpers for ``reflex.cli.service``. */
 
 import { type ChildProcess, spawn } from "node:child_process";
 import * as fs from "node:fs";
@@ -109,10 +109,14 @@ export function resolveBenchPython(
 
   const candidateBenchRoots: string[] = [];
   for (const root of workspaceRoots) {
+    candidateBenchRoots.push(pathOps.join(root, "reflex"));
     candidateBenchRoots.push(pathOps.join(root, "bench"));
     candidateBenchRoots.push(root);
   }
   if (options.extensionPath) {
+    candidateBenchRoots.push(
+      pathOps.resolve(options.extensionPath, "..", "reflex"),
+    );
     candidateBenchRoots.push(
       pathOps.resolve(options.extensionPath, "..", "bench"),
     );
@@ -170,7 +174,7 @@ export async function startReflexService(
     ? [...options.commandArgs]
     : [
         "-m",
-        "cerberus_bench.reflex.cli.service",
+        "reflex.cli.service",
         "--snapshot",
         options.snapshotPath,
         "--port",

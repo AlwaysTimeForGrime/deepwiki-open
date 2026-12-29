@@ -109,3 +109,6 @@ _build
 # Track VSCodium overlay brand assets nested under workbench browser/parts/
 !codium-shell/overlays/brand/src/vs/workbench/browser/parts/
 !codium-shell/overlays/brand/src/vs/workbench/browser/parts/**
+
+# Keep committed test fixture SCIP index tracked under *.scip ignore rule
+!reflex/tests/fixtures/reflex_comparison_workload/index.scip

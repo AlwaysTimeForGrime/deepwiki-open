@@ -31,7 +31,7 @@ const snapshot = join(benchRelate, meta.snapshot)
 if (!existsSync(snapshot)) {
   console.error(
     `svc:graph: snapshot ${meta.snapshot} not found at ${snapshot}\n` +
-      '  produce it with the bench pipeline (cerberus_bench.reflex.build) or point meta.snapshot at an existing .rl',
+      '  produce it with the reflex pipeline (reflex.build) or point meta.snapshot at an existing .rl',
   )
   process.exit(1)
 }
@@ -44,13 +44,13 @@ const r = spawnSync(
   [
     'run',
     '--project',
-    join('..', 'bench'),
+    join('..', 'reflex'),
     '--locked',
     '--extra',
     'test',
     'python',
     '-m',
-    'cerberus_bench.reflex.service',
+    'reflex.service',
     '--snapshot',
     snapshot,
     '--port',

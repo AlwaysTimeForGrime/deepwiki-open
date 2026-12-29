@@ -17,7 +17,11 @@ tasks:
       - bench/uv.lock
       - bench/cerberus_bench/**/*
       - bench/cerberus_bench_cli/**/*
-      - bench/tests/test_docs_hygiene.py
+      - reflex/AGENTS.md
+      - reflex/pyproject.toml
+      - reflex/uv.lock
+      - reflex/reflex/**/*
+      - reflex/tests/test_docs_hygiene.py
       - reflex-web/AGENTS.md
       - reflex-web/README.md
       - reflex-web/DESIGN.md
@@ -136,6 +140,7 @@ tasks:
     command: vulture
     args:
       - bench/cerberus_bench
+      - reflex/reflex
       - guardian
       - inference
       - scripts
@@ -202,10 +207,23 @@ tasks:
     options:
       cache: false
       runFromWorkspaceRoot: true
+  reflex-lock:
+    command: uv
+    args:
+      - lock
+      - --refresh
+      - --preview-features
+      - lockfile-format-check
+      - --project
+      - reflex
+    options:
+      cache: false
+      runFromWorkspaceRoot: true
   tests:
     command: noop
     deps:
       - bench:tests
+      - reflex:tests
       - guardian:tests
       - cerberus-ide:tests
       - reflex-web:tests

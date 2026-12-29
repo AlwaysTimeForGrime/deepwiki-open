@@ -1,4 +1,4 @@
-/** Pure Node runner for ``cerberus_bench.reflex.cli.{build,layout}`` snapshot pipelines. */
+/** Pure Node runner for ``reflex.cli.{build,layout}`` snapshot pipelines. */
 
 import { type ChildProcess, spawn } from "node:child_process";
 import * as fs from "node:fs";
@@ -52,7 +52,7 @@ export function buildGraphStageArgs(
   if (stage === "build") {
     const args = [
       "-m",
-      "cerberus_bench.reflex.cli.build",
+      "reflex.cli.build",
       "--root",
       options.workspaceRoot,
       "--target",
@@ -68,7 +68,7 @@ export function buildGraphStageArgs(
   }
   return [
     "-m",
-    "cerberus_bench.reflex.cli.layout",
+    "reflex.cli.layout",
     "--base",
     options.baseSnapshotPath,
     "--target",

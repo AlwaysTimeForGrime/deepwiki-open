@@ -89,10 +89,16 @@ steps:
   condition: eq(variables['Build.Reason'], 'PullRequest')
 
 - script: '"$(uvExe)" lock --check --preview-features lockfile-format-check --project bench'
-  displayName: Verify uv lock matches pyproject
+  displayName: Verify bench uv lock matches pyproject
+
+- script: '"$(uvExe)" lock --check --preview-features lockfile-format-check --project reflex'
+  displayName: Verify reflex uv lock matches pyproject
 
 - script: '"$(uvExe)" sync --project bench --locked --extra test --python 3.13'
-  displayName: Install locked documentation dependencies
+  displayName: Install locked documentation and bench dependencies
+
+- script: '"$(uvExe)" sync --project reflex --locked --extra test --python 3.13'
+  displayName: Install locked reflex dependencies
 
 - script: '"$(uvExe)" sync --project api --locked --extra dev --python 3.13'
   displayName: Install locked API test dependencies
