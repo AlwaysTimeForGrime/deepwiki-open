@@ -1,6 +1,7 @@
 """Unit tests for ide-extensions manifest, VSIX inspection, and sync lifecycle."""
 
 import json
+import os
 import sys
 import tempfile
 import unittest
@@ -10,12 +11,17 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from extensions_cli import (
+    BUILD_STAMPS_FILENAME,
     MANAGED_STATE_FILENAME,
     build_archive_url,
     build_cargo_tools,
+    compute_stage_fingerprint,
+    fingerprint_checkout,
     inspect_vsix_identity,
     is_checkout_present,
     resolve_extension_source,
+    run_build,
+    run_sync,
     sync_extensions,
 )
 
@@ -201,6 +207,127 @@ class IdeExtensionsTests(unittest.TestCase):
             self.assertEqual(len(copied), 2)
             self.assertEqual(ext_bin_a.read_bytes(), b"PETBIN")
             self.assertEqual(ext_bin_b.read_bytes(), b"PETBIN")
+
+    def test_fingerprint_checkout_detects_missing_and_source_changes(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp) / "ext"
+            self.assertEqual(fingerprint_checkout(src), "missing")
+
+            src.mkdir()
+            (src / "package.json").write_text('{"name":"demo"}', encoding="utf-8")
+            (src / "src").mkdir()
+            (src / "src" / "index.ts").write_text("export const x = 1;\n", encoding="utf-8")
+            # Build artifacts inside node_modules / dist / *.vsix must not affect source fingerprint
+            (src / "node_modules" / "pkg").mkdir(parents=True)
+            (src / "node_modules" / "pkg" / "a.js").write_text("1", encoding="utf-8")
+            (src / "demo.vsix").write_bytes(b"zip")
+
+            first = fingerprint_checkout(src)
+            (src / "node_modules" / "pkg" / "a.js").write_text("2", encoding="utf-8")
+            (src / "demo.vsix").write_bytes(b"zip2")
+            self.assertEqual(fingerprint_checkout(src), first)
+
+            (src / "src" / "index.ts").write_text("export const x = 2;\n", encoding="utf-8")
+            self.assertNotEqual(fingerprint_checkout(src), first)
+
+    def test_run_build_skips_unchanged_components_and_rebuilds_only_dirty_one(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            proj = root / "ide-extensions"
+            proj.mkdir()
+            ext_a = root / ".extensions" / "src" / "ext-a"
+            ext_b = root / ".extensions" / "src" / "ext-b"
+            for name, ext_dir in [("ext-a", ext_a), ("ext-b", ext_b)]:
+                ext_dir.mkdir(parents=True)
+                (ext_dir / "node_modules").mkdir()
+                (ext_dir / "package.json").write_text(
+                    json.dumps({"publisher": "test", "name": name, "version": "1.0.0"}),
+                    encoding="utf-8",
+                )
+                (ext_dir / "src.txt").write_text("v1", encoding="utf-8")
+
+            count_a = (root / "count-a.txt").as_posix()
+            count_b = (root / "count-b.txt").as_posix()
+            manifest = {
+                "tools": [],
+                "extensions": [
+                    {
+                        "id": "test.ext-a",
+                        "dir": "ext-a",
+                        "buildCommands": [
+                            f"python -c \"from pathlib import Path; p=Path('{count_a}'); p.write_text(str(int(p.read_text()) + 1) if p.exists() else '1'); Path('out.vsix').write_bytes(b'a')\""
+                        ],
+                        "vsixPattern": "*.vsix",
+                    },
+                    {
+                        "id": "test.ext-b",
+                        "dir": "ext-b",
+                        "buildCommands": [
+                            f"python -c \"from pathlib import Path; p=Path('{count_b}'); p.write_text(str(int(p.read_text()) + 1) if p.exists() else '1'); Path('out.vsix').write_bytes(b'b')\""
+                        ],
+                        "vsixPattern": "*.vsix",
+                    },
+                ],
+            }
+            (proj / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+            self.assertEqual(run_build(root, proj, dry_run=False), 0)
+            self.assertEqual(Path(count_a).read_text(), "1")
+            self.assertEqual(Path(count_b).read_text(), "1")
+            self.assertTrue((root / ".extensions" / "dist" / BUILD_STAMPS_FILENAME).is_file())
+
+            fp_after_first = compute_stage_fingerprint("build", repo_root=root, project_root=proj)
+
+            # Second build without edits skips both components
+            self.assertEqual(run_build(root, proj, dry_run=False), 0)
+            self.assertEqual(Path(count_a).read_text(), "1")
+            self.assertEqual(Path(count_b).read_text(), "1")
+            self.assertEqual(
+                compute_stage_fingerprint("build", repo_root=root, project_root=proj),
+                fp_after_first,
+            )
+
+            # Editing only ext-a invalidates fingerprint & rebuilds ONLY ext-a
+            (ext_a / "src.txt").write_text("v2", encoding="utf-8")
+            self.assertNotEqual(
+                compute_stage_fingerprint("build", repo_root=root, project_root=proj),
+                fp_after_first,
+            )
+            self.assertEqual(run_build(root, proj, dry_run=False), 0)
+            self.assertEqual(Path(count_a).read_text(), "2")
+            self.assertEqual(Path(count_b).read_text(), "1")
+
+    def test_sync_fingerprint_invalidates_only_when_vsix_inputs_or_target_change(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            proj = root / "ide-extensions"
+            proj.mkdir()
+            (proj / "manifest.json").write_text('{"tools":[],"extensions":[]}', encoding="utf-8")
+            priv_vsix = root / ".extensions" / "private" / "priv.vsix"
+            _write_synthetic_vsix(priv_vsix, publisher="ms-python", name="vscode-pylance", version="1.0.0")
+
+            old_env = os.environ.get("CERBERUS_VSCODIUM_DIR")
+            os.environ["CERBERUS_VSCODIUM_DIR"] = str(root / ".vscodium")
+            try:
+                before = compute_stage_fingerprint("sync", repo_root=root, project_root=proj)
+                self.assertFalse(before["installedOk"])
+                self.assertEqual(run_sync(root, include_private=True, dry_run=False), 0)
+                after = compute_stage_fingerprint("sync", repo_root=root, project_root=proj)
+                self.assertTrue(after["installedOk"])
+                self.assertEqual(
+                    compute_stage_fingerprint("sync", repo_root=root, project_root=proj),
+                    after,
+                )
+
+                # Updating private VSIX flips sync fingerprint
+                _write_synthetic_vsix(priv_vsix, publisher="ms-python", name="vscode-pylance", version="2.0.0")
+                updated = compute_stage_fingerprint("sync", repo_root=root, project_root=proj)
+                self.assertNotEqual(updated["sources"], after["sources"])
+            finally:
+                if old_env is None:
+                    os.environ.pop("CERBERUS_VSCODIUM_DIR", None)
+                else:
+                    os.environ["CERBERUS_VSCODIUM_DIR"] = old_env
 
 
 if __name__ == "__main__":

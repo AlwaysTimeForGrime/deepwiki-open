@@ -39,8 +39,15 @@ tasks:
     description: "Fetch pinned fork tarballs from manifest.json into .extensions/src/"
     command: "python"
     args: ["scripts/extensions_cli.py", "bootstrap"]
+    inputs:
+      - "@group(sources)"
+    checks:
+      - check: "fingerprint"
+        script: "python scripts/extensions_cli.py fingerprint bootstrap"
+        hash: "stdout"
     options:
-      cache: false
+      cache: true
+      cacheLifetime: "7 days"
       runInCI: false
 
   build:
@@ -49,8 +56,15 @@ tasks:
     args: ["scripts/extensions_cli.py", "build"]
     deps:
       - "~:bootstrap"
+    inputs:
+      - "@group(sources)"
+    checks:
+      - check: "fingerprint"
+        script: "python scripts/extensions_cli.py fingerprint build"
+        hash: "stdout"
     options:
-      cache: false
+      cache: true
+      cacheLifetime: "7 days"
       runInCI: false
       outputStyle: "stream"
 
@@ -60,8 +74,15 @@ tasks:
     args: ["scripts/extensions_cli.py", "sync"]
     deps:
       - "~:build"
+    inputs:
+      - "@group(sources)"
+    checks:
+      - check: "fingerprint"
+        script: "python scripts/extensions_cli.py fingerprint sync"
+        hash: "stdout"
     options:
-      cache: false
+      cache: true
+      cacheLifetime: "7 days"
       runInCI: false
 
   tests:
