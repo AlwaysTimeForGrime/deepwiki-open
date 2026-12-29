@@ -184,7 +184,7 @@ Commit: `git add codium-shell/ && git commit -m "feat(codium-shell): add scoped 
   1. **Gate 1 (Fail-Closed ABI & Artifacts):** calls `verifyPackagedArtifacts` (`electron.json` version `46.0.0-beta.8`, `chromeVersion: 160.0.8195.45`, `nodeAbi: 154`, all `.node` binaries in `resources/app/node_modules/`, `conpty.dll` + `OpenConsole.exe`, `cerberus-ide`).
   2. **Gate 2 (Runtime Matrix):** launches target `Cerberus.exe` against an isolated temp `--user-data-dir` (preserving `%APPDATA%\Cerberus`), asserts `navigator.userAgent` includes `Chrome/160.0.8195.45` + `acquireVsCodeApi` IPC, `node-pty` terminal spawns positive OS PID, `@parcel/watcher` fires `onDidCreate`, and clipboard write/read round-trips.
   3. **Gate 3 (`SecretStorage` Migration & Persistence):** if `--e43-exe` is provided, launches E43 first on shared disposable `--user-data-dir` to store a nonce -> exits -> launches E46 target on that profile to decrypt + verify persistence across a second E46 restart. Without `--e43-exe`, runs two-launch E46 write -> restart -> read verification.
-  4. **Gate 4 (5-Extension Parity & Python LSP Smoke):** activates `cerberus.cerberus-ide`, `ms-python.python`, `ms-python.vscode-python-envs`, and if installed/required by `--profile`: `ms-python.vscode-pylance` and `TypeScriptTeam.native-preview`; opens a sample `.py` file (`def cerberus_probe(x: int) -> int: return x + 1`), polls `vscode.executeDocumentSymbolProvider` / `vscode.executeCompletionItemProvider` until Pylance responds with symbol `cerberus_probe`, and checks logs for zero API-proposal errors. Under `--profile release`, any missing required extension fails closed (`exit 1`); under `--profile public-ci`, missing private extensions print `SKIPPED (public-ci profile)` explicitly without reporting `PASS`.
+  4. **Gate 4 (5-Extension Parity, Unrestricted LSP Smoke & Worker Log Audit):** activates `cerberus.cerberus-ide`, `ms-python.python`, `ms-python.vscode-python-envs`, and if installed/required by `--profile`: `ms-python.vscode-pylance` and `TypeScriptTeam.native-preview` (noting Pylance `2026.4.102`'s proprietary `server.bundle.js` exits `1` on non-Microsoft hosts identically on E43 and E46, so Gate 4 verifies clean activation + API proposals without bypassing Pylance's license check); opens `probe.py` (`languageId === "python"`) and `probe.ts` (`export function cerberusProbe(x: number): number { return x + 1; }`), polls `vscode.executeDocumentSymbolProvider` on `probe.ts` until `cerberusProbe` is returned by the unrestricted bundled TypeScript / `TypeScriptTeam.native-preview` LSP, and audits `--logsPath` for zero API-proposal errors across our 5 extensions **and zero `Blocked vscode-file request` / `Failed to fetch dynamically imported module` worker errors**. Under `--profile release`, any missing required extension fails closed (`exit 1`); under `--profile public-ci`, missing private extensions print `SKIPPED (public-ci profile)` explicitly without reporting `PASS`.
 
 - [ ] **Step 1: Write failing unit tests in `codium-shell/scripts/verify_packaged.test.mjs`**
 
@@ -206,26 +206,33 @@ Commit: `git add codium-shell/ && git commit -m "feat(codium-shell): add 4-gate 
 
 ---
 
-### Task 5: Execute Staged Clean Bootstrap & Run Gates 1–4 on `.vscodium/VSCode-win32-x64-e46/Cerberus.exe`
+### Task 5: Fix Chromium 160 Worker Request Authorization, Rebuild Staged `VSCode-win32-x64-e46`, Execute Gates 1–4, and Submit to Carbon Review
 
 **Files:**
 
+- Modify (on `.vscodium/vscode` branch `spike/electron-46` -> exported cleanly to `codium-shell/overlays/patches/user/02-electron-46.patch`):
+  - `.vscodium/vscode/src/vs/code/common/vscodeFileRequestPolicy.ts` (new pure helper)
+  - `.vscodium/vscode/src/vs/code/electron-main/app.ts` (`isAllowedVsCodeFileRequest` delegates to helper)
+  - `.vscodium/vscode/src/vs/code/test/node/vscodeFileRequestPolicy.test.ts` (positive + negative regression tests)
+- Modify:
+  - `codium-shell/scripts/verify_packaged.mjs` & `verify_packaged.test.mjs` (`assertNoBlockedVsCodeFileRequests` log audit + unit tests)
+  - `codium-shell/scripts/verify_packaged_suite/index.cjs` (revised Gate 4 contract: 5-extension activation + `probe.py` languageId + `probe.ts` `cerberusProbe` LSP symbol smoke)
 - Produces (gitignored staged tree): `.vscodium/stage-e46/` and `.vscodium/VSCode-win32-x64-e46/Cerberus.exe`
 - Daily-driver untouched: `.vscodium/VSCode-win32-x64/Cerberus.exe` + `.vscodium/VSCode-win32-x64-e43-backup/Cerberus.exe`
 
-- [ ] **Step 1: Ensure `ide-extensions` VSIX / `pet.exe` and `cerberus-ide:build` are ready**
+- [ ] **Step 1: Add TDD positive/negative tests (`vscodeFileRequestPolicy.test.ts`) and `assertNoBlockedVsCodeFileRequests` test (`verify_packaged.test.mjs`), observe RED failures, then implement the narrowly scoped worker authorization fix + revised Gate 4 harness (`02-electron-46.patch` regenerated cleanly)**
 
-Run: `moon run cerberus-ide:build ide-extensions:sync` (with daily driver backed up at `VSCode-win32-x64-e43-backup/`).
+- [ ] **Step 2: Run unit suites (`vscodeFileRequestPolicy.test.js` + `moon run --force codium-shell:tests` + `moon run cerberus-ide:build ide-extensions:build`) and inspect diff independently**
 
-- [ ] **Step 2: Execute clean isolated stage build `moon run codium-shell:stage-e46`**
+- [ ] **Step 3: Execute clean isolated stage build `moon run codium-shell:stage-e46`**
 
 Run: `moon run codium-shell:stage-e46`
-Expected: Exit code `0` — clean tarball bootstrap -> overlays + `02-electron-46.patch` -> `npm ci` -> `rebuild-native` -> minified `gulp core-ci` + `gulp vscode-win32-x64-min` -> `.vscodium/VSCode-win32-x64-e46/Cerberus.exe` + bundled `cerberus-ide` & `ide-extensions` (`pylance`, `python`, `python-envs`, `native-preview`, `pet.exe`), with `.vscodium/VSCode-win32-x64/` untouched.
+Expected: Exit code `0` — clean tarball bootstrap -> overlays + updated `02-electron-46.patch` -> `npm ci` -> `rebuild-native` -> minified `gulp core-ci` + `gulp vscode-win32-x64-min` -> `.vscodium/VSCode-win32-x64-e46/Cerberus.exe`, with `.vscodium/VSCode-win32-x64/` and `.vscodium/VSCode-win32-x64-e43-backup/` untouched (SHA-256 verified).
 
-- [ ] **Step 3: Run 4-gate release verification against `.vscodium/VSCode-win32-x64-e46/Cerberus.exe`**
+- [ ] **Step 4: Run 4-gate release verification against `.vscodium/VSCode-win32-x64-e46/Cerberus.exe` and submit full staged evidence to `Gemini Carbon (High)` review before Task 6 promotion**
 
 Run: `node codium-shell/scripts/verify_packaged.mjs --exe .vscodium/VSCode-win32-x64-e46/Cerberus.exe --e43-exe .vscodium/VSCode-win32-x64-e43-backup/Cerberus.exe --profile release`
-Expected: All 4 gates pass (`EXIT 0`): ABI `154`, all packaged `.node` + `conpty.dll`, `Chrome/160.0.8195.45` Webview IPC, `node-pty` terminal PID, `@parcel/watcher`, clipboard, `E43 -> E46 -> E46` `SecretStorage` continuity, 5-extension activation, and Pylance symbol LSP response.
+Expected: All 4 gates pass (`EXIT 0`): ABI `154`, all packaged `.node` + `conpty.dll`, `Chrome/160.0.8195.45` Webview IPC, `node-pty` terminal PID, `@parcel/watcher`, clipboard, full `E43 -> E46 -> E46` `SecretStorage` continuity, 5-extension activation + `cerberusProbe` LSP smoke, zero API-proposal errors, and zero `Blocked vscode-file request` worker errors; independent `Gemini Carbon (High)` review approves before Task 6 runs.
 
 ---
 
