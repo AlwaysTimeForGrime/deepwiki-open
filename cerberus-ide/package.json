@@ -10,7 +10,8 @@
     "vscode": "^1.100.0"
   },
   "categories": [
-    "Other"
+    "Other",
+    "Themes"
   ],
   "main": "./dist/extension.cjs",
   "activationEvents": [
@@ -69,11 +70,37 @@
           "description": "Optional path to the cerberus-bench Python executable (absolute or workspace-relative)."
         }
       }
+    },
+    "themes": [
+      {
+        "label": "Cerberus U-Boat Dark",
+        "uiTheme": "vs-dark",
+        "path": "./themes/uboat/uboat-dark-color-theme.json"
+      },
+      {
+        "label": "Cerberus U-Boat Light",
+        "uiTheme": "vs",
+        "path": "./themes/uboat/uboat-light-color-theme.json"
+      }
+    ],
+    "iconThemes": [
+      {
+        "id": "cerberus-uboat",
+        "label": "Cerberus U-Boat Icons",
+        "path": "./themes/uboat/uboat-icon-theme.json"
+      }
+    ],
+    "configurationDefaults": {
+      "workbench.colorTheme": "Cerberus U-Boat Dark",
+      "workbench.preferredDarkColorTheme": "Cerberus U-Boat Dark",
+      "workbench.preferredLightColorTheme": "Cerberus U-Boat Light",
+      "workbench.iconTheme": "cerberus-uboat"
     }
   },
   "scripts": {
     "build": "node esbuild.mjs",
     "build:tests": "node esbuild.integration.mjs",
+    "generate:themes": "node scripts/generateUboatIcons.mjs",
     "dev": "npm run build && node bin/dev.mjs",
     "typecheck": "tsc --noEmit",
     "lint": "oxlint --type-aware",

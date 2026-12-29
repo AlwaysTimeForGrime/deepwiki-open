@@ -103,6 +103,12 @@ export function syncExtensionPayload({ repoRoot, appRoot }) {
   fs.mkdirSync(path.join(destRoot, "dist"), { recursive: true });
   fs.copyFileSync(pkgPath, path.join(destRoot, "package.json"));
   fs.copyFileSync(bundlePath, path.join(destRoot, "dist", "extension.cjs"));
+  const themesSrc = path.join(srcRoot, "themes");
+  const themesDest = path.join(destRoot, "themes");
+  fs.rmSync(themesDest, { recursive: true, force: true });
+  if (fs.existsSync(themesSrc)) {
+    fs.cpSync(themesSrc, themesDest, { recursive: true });
+  }
   return true;
 }
 

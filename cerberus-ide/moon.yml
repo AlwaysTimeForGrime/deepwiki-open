@@ -17,6 +17,8 @@ fileGroups:
   sources:
     - "src/**/*"
     - "bin/**/*"
+    - "scripts/**/*"
+    - "themes/**/*"
     - "esbuild.mjs"
     - "esbuild.integration.mjs"
     - "tsconfig.json"

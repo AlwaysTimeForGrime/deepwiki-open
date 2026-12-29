@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none">
+  <path d="M2.5 1.5H10.5L13.5 4.5V14.5H2.5Z" fill="#1c2a30" stroke="#444f56" stroke-width="1"/>
+  <path d="M10.5 1.5V4.5H13.5" stroke="#444f56" stroke-width="1"/>
+  <rect x="2.5" y="12.5" width="11" height="2" fill="#82a4c2" opacity="0.9"/>
+  <rect x="4.2" y="5.5" width="1.1" height="1.1" fill="#82a4c2"/>
+  <rect x="5.3" y="5.5" width="1.1" height="1.1" fill="#82a4c2"/>
+  <rect x="4.2" y="6.6" width="1.1" height="1.1" fill="#82a4c2"/>
+  <rect x="6.4" y="6.6" width="1.1" height="1.1" fill="#82a4c2"/>
+  <rect x="4.2" y="7.7" width="1.1" height="1.1" fill="#82a4c2"/>
+  <rect x="6.4" y="7.7" width="1.1" height="1.1" fill="#82a4c2"/>
+  <rect x="4.2" y="8.8" width="1.1" height="1.1" fill="#82a4c2"/>
+  <rect x="6.4" y="8.8" width="1.1" height="1.1" fill="#82a4c2"/>
+  <rect x="4.2" y="9.9" width="1.1" height="1.1" fill="#82a4c2"/>
+  <rect x="5.3" y="9.9" width="1.1" height="1.1" fill="#82a4c2"/>
+  <rect x="8.4" y="5.5" width="1.1" height="1.1" fill="#82a4c2"/>
+  <rect x="10.6" y="5.5" width="1.1" height="1.1" fill="#82a4c2"/>
+  <rect x="8.4" y="6.6" width="1.1" height="1.1" fill="#82a4c2"/>
+  <rect x="10.6" y="6.6" width="1.1" height="1.1" fill="#82a4c2"/>
+  <rect x="8.4" y="7.7" width="1.1" height="1.1" fill="#82a4c2"/>
+  <rect x="9.5" y="7.7" width="1.1" height="1.1" fill="#82a4c2"/>
+  <rect x="8.4" y="8.8" width="1.1" height="1.1" fill="#82a4c2"/>
+  <rect x="10.6" y="8.8" width="1.1" height="1.1" fill="#82a4c2"/>
+  <rect x="8.4" y="9.9" width="1.1" height="1.1" fill="#82a4c2"/>
+  <rect x="10.6" y="9.9" width="1.1" height="1.1" fill="#82a4c2"/>
+</svg>

@@ -135,6 +135,66 @@ test("syncExtensionPayload copies built cerberus-ide extension when app dir exis
   }
 });
 
+test("syncExtensionPayload copies themes recursively and prunes stale files", () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "cerberus-theme-sync-"));
+  try {
+    const repoRoot = path.join(tmp, "repo");
+    const ideDir = path.join(repoRoot, "cerberus-ide");
+    fs.mkdirSync(path.join(ideDir, "dist"), { recursive: true });
+    fs.mkdirSync(path.join(ideDir, "themes", "uboat", "icons"), {
+      recursive: true,
+    });
+    fs.writeFileSync(
+      path.join(ideDir, "package.json"),
+      JSON.stringify({ name: "cerberus-ide", main: "./dist/extension.cjs" }),
+    );
+    fs.writeFileSync(path.join(ideDir, "dist", "extension.cjs"), "// bundle");
+    fs.writeFileSync(
+      path.join(ideDir, "themes", "uboat", "uboat-icon-theme.json"),
+      "{}",
+    );
+    fs.writeFileSync(
+      path.join(ideDir, "themes", "uboat", "icons", "cerberus.svg"),
+      "<svg/>",
+    );
+
+    const appRoot = path.join(tmp, "vscodium", "VSCode-win32-x64");
+    const destThemes = path.join(
+      appRoot,
+      "resources",
+      "app",
+      "extensions",
+      "cerberus-ide",
+      "themes",
+      "uboat",
+      "icons",
+    );
+    fs.mkdirSync(destThemes, { recursive: true });
+    fs.writeFileSync(path.join(destThemes, "stale.svg"), "<svg/>");
+
+    const synced = syncExtensionPayload({ repoRoot, appRoot });
+    assert.equal(synced, true);
+    assert.equal(
+      fs.existsSync(path.join(destThemes, "stale.svg")),
+      false,
+      "stale file inside destination themes/ should be pruned",
+    );
+    assert.equal(
+      fs.readFileSync(path.join(destThemes, "cerberus.svg"), "utf-8"),
+      "<svg/>",
+    );
+    assert.equal(
+      fs.readFileSync(
+        path.join(path.dirname(destThemes), "uboat-icon-theme.json"),
+        "utf-8",
+      ),
+      "{}",
+    );
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
 test("readBuildEnvFile parses quoted build.env values and computeClientFingerprint checks outputsPresent", () => {
   const parsed = readBuildEnvFile(
     'MS_TAG="1.143.1"\nBUILD_SOURCEVERSION="63fd74d67bc"\n# comment\n',

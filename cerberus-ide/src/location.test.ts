@@ -19,10 +19,7 @@ describe("resolveSourceLocation and parseOpenLocationUri", () => {
       [workspaceRoot],
     );
     expect(resolved).toEqual({
-      filePath: path.resolve(
-        workspaceRoot,
-        "reflex/reflex/cli/build.py",
-      ),
+      filePath: path.resolve(workspaceRoot, "reflex/reflex/cli/build.py"),
       line: 42,
       column: 9,
       zeroBasedLine: 41,
