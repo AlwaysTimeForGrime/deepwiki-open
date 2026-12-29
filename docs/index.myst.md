@@ -57,6 +57,7 @@ Archive material under `docs/archive/` and `docs/scratchpad/` is excluded.
 - [Guardian SageMaker Spot Training CLI Implementation Plan](superpowers/plans/2026-12-18-guardian-sagemaker-train.md) - **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 - [Pyrefly Monorepo Project Lifecycle & Live Sidebar Implementation Plan](superpowers/plans/2026-12-18-pyrefly-monorepo-project-sidebar.md) - **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 - [Reflex Neo4j Cypher Adapter & Logical Snapshot Implementation Plan](superpowers/plans/2026-12-25-reflex-neo4j-adapter.md) - **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+- [Cerberus U-Boat File Icon Theme and Light/Dark Color Themes Implementation Plan](superpowers/plans/2026-12-29-cerberus-uboat-theme.md) - **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 ## superpowers › specs
 

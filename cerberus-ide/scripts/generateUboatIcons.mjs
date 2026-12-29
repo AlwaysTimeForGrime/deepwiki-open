@@ -118,7 +118,7 @@ function folderSvg({ open = false, stripe = P.brass, emblem = "" }) {
   );
 }
 
-function buildSvgCatalog() {
+export function buildSvgCatalog() {
   return {
     "cerberus.svg": wrapSvg(
       [
@@ -277,7 +277,7 @@ function buildSvgCatalog() {
   };
 }
 
-function buildIconManifest(svgNames) {
+export function buildIconManifest(svgNames) {
   const iconDefinitions = {};
   for (const fileName of svgNames) {
     const key = `_${path.basename(fileName, ".svg")}`;

@@ -6,12 +6,12 @@
   "colors": {
     "focusBorder": "#d14d41",
     "foreground": "#e8e3de",
-    "disabledForeground": "#7e7973",
+    "disabledForeground": "#918c85",
     "widget.border": "#3a474f",
     "widget.shadow": "#070c0f99",
     "selection.background": "#2d3940",
     "descriptionForeground": "#cbc4bb",
-    "errorForeground": "#d14d41",
+    "errorForeground": "#dd6357",
     "icon.foreground": "#cbc4bb",
     "textLink.foreground": "#82a4c2",
     "textLink.activeForeground": "#9bbce0",
@@ -20,9 +20,9 @@
     "textCodeBlock.background": "#152127",
     "textPreformat.foreground": "#d4a259",
 
-    "button.background": "#d14d41",
+    "button.background": "#b8443a",
     "button.foreground": "#f7f4f0",
-    "button.hoverBackground": "#b8443a",
+    "button.hoverBackground": "#9c372f",
     "button.secondaryBackground": "#20282d",
     "button.secondaryForeground": "#e8e3de",
     "button.secondaryHoverBackground": "#2d3940",
@@ -33,7 +33,7 @@
     "input.background": "#152127",
     "input.border": "#3a474f",
     "input.foreground": "#e8e3de",
-    "input.placeholderForeground": "#7e7973",
+    "input.placeholderForeground": "#918c85",
     "inputOption.activeBorder": "#d14d41",
     "inputOption.activeBackground": "#d14d4133",
 
@@ -42,7 +42,7 @@
     "scrollbarSlider.hoverBackground": "#444f5699",
     "scrollbarSlider.activeBackground": "#7e7973aa",
 
-    "badge.background": "#d14d41",
+    "badge.background": "#b8443a",
     "badge.foreground": "#f7f4f0",
     "progressBar.background": "#d14d41",
 
@@ -52,17 +52,17 @@
     "list.inactiveSelectionForeground": "#e8e3de",
     "list.hoverBackground": "#1c2a30",
     "list.focusOutline": "#d14d41",
-    "list.highlightForeground": "#d14d41",
-    "list.errorForeground": "#d14d41",
+    "list.highlightForeground": "#dd6357",
+    "list.errorForeground": "#dd6357",
     "list.warningForeground": "#d4a259",
     "tree.indentGuidesStroke": "#3a474f88",
 
     "activityBar.background": "#121b20",
     "activityBar.foreground": "#e8e3de",
-    "activityBar.inactiveForeground": "#7e7973",
+    "activityBar.inactiveForeground": "#918c85",
     "activityBar.border": "#3a474f",
     "activityBar.activeBorder": "#d14d41",
-    "activityBarBadge.background": "#d14d41",
+    "activityBarBadge.background": "#b8443a",
     "activityBarBadge.foreground": "#f7f4f0",
 
     "sideBar.background": "#121b20",
@@ -80,7 +80,7 @@
     "tab.activeForeground": "#e8e3de",
     "tab.activeBorderTop": "#d14d41",
     "tab.inactiveBackground": "#152127",
-    "tab.inactiveForeground": "#7e7973",
+    "tab.inactiveForeground": "#918c85",
     "tab.hoverBackground": "#1c2a30",
     "tab.border": "#20282d",
     "tab.activeModifiedBorder": "#d4a259",
@@ -120,7 +120,7 @@
     "diffEditor.insertedLineBackground": "#9bb88c14",
     "diffEditor.removedLineBackground": "#d14d4114",
 
-    "editorError.foreground": "#d14d41",
+    "editorError.foreground": "#dd6357",
     "editorWarning.foreground": "#d4a259",
     "editorInfo.foreground": "#82a4c2",
     "editorHint.foreground": "#7fb3a6",
@@ -130,7 +130,7 @@
     "editorSuggestWidget.background": "#152127",
     "editorSuggestWidget.border": "#3a474f",
     "editorSuggestWidget.selectedBackground": "#2d3940",
-    "editorSuggestWidget.highlightForeground": "#d14d41",
+    "editorSuggestWidget.highlightForeground": "#dd6357",
     "editorHoverWidget.background": "#152127",
     "editorHoverWidget.border": "#3a474f",
 
@@ -143,7 +143,7 @@
     "panel.border": "#3a474f",
     "panelTitle.activeBorder": "#d14d41",
     "panelTitle.activeForeground": "#e8e3de",
-    "panelTitle.inactiveForeground": "#7e7973",
+    "panelTitle.inactiveForeground": "#918c85",
 
     "statusBar.background": "#152127",
     "statusBar.foreground": "#cbc4bb",
@@ -152,13 +152,13 @@
     "statusBar.debuggingForeground": "#f7f4f0",
     "statusBar.noFolderBackground": "#121b20",
     "statusBarItem.hoverBackground": "#20282d",
-    "statusBarItem.remoteBackground": "#d14d41",
+    "statusBarItem.remoteBackground": "#b8443a",
     "statusBarItem.remoteForeground": "#f7f4f0",
 
     "titleBar.activeBackground": "#121b20",
     "titleBar.activeForeground": "#e8e3de",
     "titleBar.inactiveBackground": "#0d161b",
-    "titleBar.inactiveForeground": "#7e7973",
+    "titleBar.inactiveForeground": "#918c85",
     "titleBar.border": "#3a474f",
 
     "menu.background": "#152127",
@@ -169,15 +169,15 @@
     "notificationCenterHeader.background": "#1c2a30",
     "notifications.background": "#152127",
     "notifications.border": "#3a474f",
-    "notificationsErrorIcon.foreground": "#d14d41",
+    "notificationsErrorIcon.foreground": "#dd6357",
     "notificationsWarningIcon.foreground": "#d4a259",
     "notificationsInfoIcon.foreground": "#82a4c2",
 
     "gitDecoration.addedResourceForeground": "#9bb88c",
     "gitDecoration.modifiedResourceForeground": "#d4a259",
-    "gitDecoration.deletedResourceForeground": "#d14d41",
+    "gitDecoration.deletedResourceForeground": "#dd6357",
     "gitDecoration.untrackedResourceForeground": "#7fb3a6",
-    "gitDecoration.ignoredResourceForeground": "#7e7973",
+    "gitDecoration.ignoredResourceForeground": "#918c85",
     "gitDecoration.conflictingResourceForeground": "#e07a5f",
 
     "terminal.background": "#0d161b",
@@ -206,7 +206,7 @@
       "name": "Comments",
       "scope": ["comment", "punctuation.definition.comment"],
       "settings": {
-        "foreground": "#7e7973",
+        "foreground": "#918c85",
         "fontStyle": "italic"
       }
     },
@@ -219,7 +219,7 @@
         "storage.modifier"
       ],
       "settings": {
-        "foreground": "#d14d41"
+        "foreground": "#dd6357"
       }
     },
     {
@@ -314,7 +314,7 @@
       "name": "Markdown Headings",
       "scope": ["markup.heading", "entity.name.section"],
       "settings": {
-        "foreground": "#d14d41",
+        "foreground": "#dd6357",
         "fontStyle": "bold"
       }
     },
@@ -340,11 +340,11 @@
     "parameter": "#e8e3de",
     "variable": "#e8e3de",
     "variable.readonly": "#d4a259",
-    "keyword": "#d14d41",
+    "keyword": "#dd6357",
     "string": "#9bb88c",
     "number": "#d4a259",
     "comment": {
-      "foreground": "#7e7973",
+      "foreground": "#918c85",
       "italic": true
     }
   }

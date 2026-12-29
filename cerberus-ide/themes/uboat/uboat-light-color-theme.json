@@ -6,7 +6,7 @@
   "colors": {
     "focusBorder": "#a83228",
     "foreground": "#162228",
-    "disabledForeground": "#68645e",
+    "disabledForeground": "#5b5751",
     "widget.border": "#c8bfb0",
     "widget.shadow": "#16222826",
     "selection.background": "#c8bfb0",
@@ -33,7 +33,7 @@
     "input.background": "#f7f4f0",
     "input.border": "#c8bfb0",
     "input.foreground": "#162228",
-    "input.placeholderForeground": "#68645e",
+    "input.placeholderForeground": "#5b5751",
     "inputOption.activeBorder": "#a83228",
     "inputOption.activeBackground": "#a8322822",
 
@@ -59,7 +59,7 @@
 
     "activityBar.background": "#e2d9cd",
     "activityBar.foreground": "#162228",
-    "activityBar.inactiveForeground": "#68645e",
+    "activityBar.inactiveForeground": "#5b5751",
     "activityBar.border": "#c8bfb0",
     "activityBar.activeBorder": "#a83228",
     "activityBarBadge.background": "#a83228",
@@ -80,7 +80,7 @@
     "tab.activeForeground": "#162228",
     "tab.activeBorderTop": "#a83228",
     "tab.inactiveBackground": "#e2d9cd",
-    "tab.inactiveForeground": "#68645e",
+    "tab.inactiveForeground": "#5b5751",
     "tab.hoverBackground": "#ebe4da",
     "tab.border": "#d5ccbe",
     "tab.activeModifiedBorder": "#8f5911",
@@ -143,7 +143,7 @@
     "panel.border": "#c8bfb0",
     "panelTitle.activeBorder": "#a83228",
     "panelTitle.activeForeground": "#162228",
-    "panelTitle.inactiveForeground": "#68645e",
+    "panelTitle.inactiveForeground": "#5b5751",
 
     "statusBar.background": "#e2d9cd",
     "statusBar.foreground": "#313e45",
@@ -158,7 +158,7 @@
     "titleBar.activeBackground": "#e2d9cd",
     "titleBar.activeForeground": "#162228",
     "titleBar.inactiveBackground": "#ebe4da",
-    "titleBar.inactiveForeground": "#68645e",
+    "titleBar.inactiveForeground": "#5b5751",
     "titleBar.border": "#c8bfb0",
 
     "menu.background": "#f5f0e8",
@@ -177,7 +177,7 @@
     "gitDecoration.modifiedResourceForeground": "#8f5911",
     "gitDecoration.deletedResourceForeground": "#a83228",
     "gitDecoration.untrackedResourceForeground": "#1c6358",
-    "gitDecoration.ignoredResourceForeground": "#68645e",
+    "gitDecoration.ignoredResourceForeground": "#5b5751",
     "gitDecoration.conflictingResourceForeground": "#a83228",
 
     "terminal.background": "#f5f0e8",
