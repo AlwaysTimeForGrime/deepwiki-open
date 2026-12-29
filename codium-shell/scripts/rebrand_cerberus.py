@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import shutil
 import subprocess
@@ -78,6 +79,7 @@ def rebrand_prepare_vscode(text: str) -> str:
         "https://github.com/VSCodium/vscodium/blob/master/LICENSE": "https://cerberus.local/license",
         "https://github.com/VSCodium/vscodium/issues/new": "https://cerberus.local/issues/new",
         "https://raw.githubusercontent.com/VSCodium/versions/refs/heads/master": "",
+        "https://raw.githubusercontent.com/EclipseFdn/publish-extensions/refs/heads/master/extension-control/extensions.json": "",
         "https://github.com/VSCodium/vscodium/releases": "",
         "https://github.com/VSCodium/vscodium-insiders/releases": "",
         "https://github.com/VSCodium/vscodium#download-install": "https://cerberus.local/install",
@@ -233,6 +235,16 @@ def rebrand_linux_appdata(text: str) -> str:
     return next_text
 
 
+def clear_extension_control_url(text: str) -> str:
+    """Clear Open VSX controlUrl in built product.json so bundled Microsoft VSIXs stay enabled."""
+    data = json.loads(text)
+    gallery = data.get("extensionsGallery")
+    if not isinstance(gallery, dict) or not gallery.get("controlUrl"):
+        return text
+    gallery["controlUrl"] = ""
+    return json.dumps(data, indent=2) + "\n"
+
+
 def reset_vscode_checkout(vscode_dir: Path, *, dry_run: bool = False) -> bool:
     """Reset modified tracked VS Code sources back to HEAD while keeping node_modules."""
     if not (vscode_dir / ".git").exists():
@@ -304,6 +316,10 @@ def apply_rebrand(
         (
             vscodium_dir / "src" / "stable" / "resources" / "linux" / "code.appdata.xml",
             rebrand_linux_appdata,
+        ),
+        (
+            vscodium_dir / "VSCode-win32-x64" / "resources" / "app" / "product.json",
+            clear_extension_control_url,
         ),
     ]
 

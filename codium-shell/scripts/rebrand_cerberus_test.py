@@ -1,5 +1,6 @@
 """Unit tests for rebrand_cerberus transforms, asset overlay sync, and clean git reset."""
 
+import json
 import shutil
 import subprocess
 import sys
@@ -11,6 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from rebrand_cerberus import (
     apply_rebrand,
+    clear_extension_control_url,
     rebrand_build_cli_sh,
     rebrand_dev_build_sh,
     rebrand_linux_appdata,
@@ -32,6 +34,7 @@ cd vscode || exit 1
 
 setpath "product" "licenseUrl" "https://github.com/VSCodium/vscodium/blob/master/LICENSE"
 setpath "product" "reportIssueUrl" "https://github.com/VSCodium/vscodium/issues/new"
+setpath_json "product" "extensionsGallery" '{"serviceUrl": "https://open-vsx.org/vscode/gallery", "itemUrl": "https://open-vsx.org/vscode/item", "controlUrl": "https://raw.githubusercontent.com/EclipseFdn/publish-extensions/refs/heads/master/extension-control/extensions.json"}'
 
 if [[ "${DISABLE_UPDATE}" != "yes" ]]; then
   setpath "product" "updateUrl" "https://raw.githubusercontent.com/VSCodium/versions/refs/heads/master"
@@ -159,6 +162,25 @@ class RebrandTransformsTest(unittest.TestCase):
         self.assertIn("sed -i \"s/code-oss/cerberus/\" resources/linux/debian/postinst.template", once)
         self.assertIn("sed -i 's|Microsoft Corporation|Cerberus|' build/win32/code.iss", once)
         self.assertNotIn("VSCodium/vscodium", once)
+        self.assertNotIn("EclipseFdn/publish-extensions", once)
+        self.assertIn('"controlUrl": ""', once)
+
+    def test_clear_extension_control_url_preserves_gallery_and_is_idempotent(self) -> None:
+        raw = json.dumps(
+            {
+                "nameShort": "Cerberus",
+                "extensionsGallery": {
+                    "serviceUrl": "https://open-vsx.org/vscode/gallery",
+                    "controlUrl": "https://raw.githubusercontent.com/EclipseFdn/publish-extensions/refs/heads/master/extension-control/extensions.json",
+                },
+            },
+            indent=2,
+        ) + "\n"
+        cleared = clear_extension_control_url(raw)
+        data = json.loads(cleared)
+        self.assertEqual(data["extensionsGallery"]["serviceUrl"], "https://open-vsx.org/vscode/gallery")
+        self.assertEqual(data["extensionsGallery"]["controlUrl"], "")
+        self.assertEqual(clear_extension_control_url(cleared), cleared)
 
     def test_shell_scripts_and_manifests_rebrand_idempotently(self) -> None:
         dev_once = rebrand_dev_build_sh(SAMPLE_DEV_BUILD_SH)
