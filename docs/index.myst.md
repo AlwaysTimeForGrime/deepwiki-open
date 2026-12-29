@@ -58,6 +58,7 @@ Archive material under `docs/archive/` and `docs/scratchpad/` is excluded.
 - [Pyrefly Monorepo Project Lifecycle & Live Sidebar Implementation Plan](superpowers/plans/2026-12-18-pyrefly-monorepo-project-sidebar.md) - **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 - [Reflex Neo4j Cypher Adapter & Logical Snapshot Implementation Plan](superpowers/plans/2026-12-25-reflex-neo4j-adapter.md) - **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 - [Cerberus U-Boat File Icon Theme and Light/Dark Color Themes Implementation Plan](superpowers/plans/2026-12-29-cerberus-uboat-theme.md) - **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+- [Electron 46 / Chromium 160 Migration Implementation Plan](superpowers/plans/2026-12-29-electron-46-migration.md) - **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 ## superpowers › specs
 
@@ -66,6 +67,7 @@ Archive material under `docs/archive/` and `docs/scratchpad/` is excluded.
 - [Pyrefly Monorepo Fork Project Lifecycle & Live Sidebar Design](superpowers/specs/2026-12-18-pyrefly-monorepo-project-sidebar-design.md) - Status: proposed, 2026-12-18
 - [Neo4j Adapter & Logical Snapshot Design](superpowers/specs/2026-12-25-neo4j-adapter-design.md) - **Date:** 2026-12-25
 - [Cerberus U-Boat File Icon Theme and Light/Dark Color Themes Design](superpowers/specs/2026-12-29-cerberus-uboat-theme-design.md) - **Date:** 2026-12-29
+- [Cerberus Shell Electron 46 / Chromium 160 Migration Design](superpowers/specs/2026-12-29-electron-46-migration-design.md) - **Status:** Approved (user resolutions `1A`, `2B`, `3A`, `4B` incorporated)
 
 ## tooling
 
