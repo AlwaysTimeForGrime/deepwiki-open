@@ -10,6 +10,7 @@ import {
   applyBuildSpectreHook,
   applyCliBuildOverrides,
   assertCommandSucceeded,
+  assertScopedDevBuildCleanup,
   buildCompactWindowsPath,
   buildNativeRebuildArgs,
   buildNativeRebuildEnv,
@@ -22,6 +23,7 @@ import {
   readBuildEnvFile,
   readElectronManifest,
   resolveVscodiumDir,
+  selectDevBuildMode,
   shouldSkipOptionalNativeAddon,
   syncElectronOverlays,
   syncExtensionPayload,
@@ -419,19 +421,38 @@ function runSync(flags) {
 
 function runBuild(flags) {
   const vscodiumDir = resolveVscodiumDir({ repoRoot: REPO_ROOT });
+  const appRoot = path.join(vscodiumDir, "VSCode-win32-x64");
   const report = runDoctor();
   if (report.items.some((item) => !item.ok)) {
     throw new Error("codium-shell:doctor failed prerequisites");
   }
+  if (!flags.dryRun) {
+    assertTargetNotLocked(appRoot);
+  }
   runSync(flags);
 
-  const bashCmd = flags.cliOnly
-    ? 'set -e; . version.sh; export VSCODE_ARCH="${VSCODE_ARCH:-x64}"; export OS_NAME="windows"; export APP_NAME="Cerberus"; cd vscode; . ../build_cli.sh'
-    : "./dev/build.sh -s";
+  let mode = "cli-only";
+  let bashCmd =
+    'set -e; . version.sh; export VSCODE_ARCH="${VSCODE_ARCH:-x64}"; export OS_NAME="windows"; export APP_NAME="Cerberus"; cd vscode; . ../build_cli.sh';
+  if (!flags.cliOnly) {
+    mode = selectDevBuildMode({ vscodiumDir });
+    bashCmd = mode === "full" ? "./dev/build.sh" : "./dev/build.sh -s";
+    console.log(`[codium-shell:build] dev/build.sh mode=${mode}`);
+  }
 
   if (flags.dryRun) {
-    console.log(`[codium-shell:build] (dry-run) ${bashCmd} in ${vscodiumDir}`);
+    console.log(
+      `[codium-shell:build] (dry-run) mode=${mode} cmd=${bashCmd} in ${vscodiumDir}`,
+    );
     return;
+  }
+
+  if (!flags.cliOnly) {
+    const devBuildPath = path.join(vscodiumDir, "dev", "build.sh");
+    if (!fs.existsSync(devBuildPath)) {
+      throw new Error(`Missing dev/build.sh at ${devBuildPath}`);
+    }
+    assertScopedDevBuildCleanup(fs.readFileSync(devBuildPath, "utf-8"));
   }
 
   const tempNpmrc = path.join(os.tmpdir(), "cerberus-vscodium-empty.npmrc");
@@ -457,10 +478,20 @@ function runBuild(flags) {
     fs.rmSync(tempNpmrc, { force: true });
   }
 
-  const appRoot = path.join(vscodiumDir, "VSCode-win32-x64");
   if (syncExtensionPayload({ repoRoot: REPO_ROOT, appRoot })) {
     console.log(
       `[codium-shell:build] Updated bundled cerberus-ide inside ${appRoot}`,
+    );
+  }
+
+  if (!flags.cliOnly) {
+    const manifest = readElectronManifest(PROJECT_ROOT);
+    const verified = verifyPackagedArtifacts({
+      appRoot,
+      expectedVersions: manifest,
+    });
+    console.log(
+      `[codium-shell:build] Verified ${appRoot}: electron=${verified.versions.electron}, chrome=${verified.versions.chrome}, node=${verified.versions.node}, abi=${verified.versions.modules}, nativeAddons=${verified.nativeModulesCount}`,
     );
   }
 }

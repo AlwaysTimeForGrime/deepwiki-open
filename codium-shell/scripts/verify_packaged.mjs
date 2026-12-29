@@ -719,7 +719,7 @@ export async function runPackagedVerification({
       );
     }
 
-    // Launch 2: Gate 3 decrypt+write, Gate 2 Runtime Matrix, Gate 4 5-Extension Parity & Python LSP Smoke
+    // Launch 2: Gate 3 decrypt+write, Gate 2 Runtime Matrix, Gate 4 5-Extension Parity & TypeScript LSP smoke (probe.ts) + Python languageId check
     const launch2 = runElectronLaunch({
       label: "Launch 2 (verify-all)",
       exePath: resolvedExePath,

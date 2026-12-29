@@ -245,9 +245,15 @@ Expected: All 4 gates pass (`EXIT 0`): ABI `154`, all packaged `.node` + `conpty
 
 - [ ] **Step 1: Reset `.vscodium/` cleanly and execute promoted clean rebuild**
 
-Close any running `Cerberus.exe` instances, keep `.vscodium/VSCode-win32-x64-e43-backup/` safely outside build cleanup (validated by `rebrand_cerberus.py` scoped cleanup!), and run:
-`moon run codium-shell:bootstrap && moon run codium-shell:build && moon run ide-extensions:sync`
-Expected: Exit code `0`; `.vscodium/VSCode-win32-x64/Cerberus.exe` rebuilt cleanly from overlay configuration (`Electron 46.0.0-beta.8`, `Chromium 160.0.8195.45`) with `.vscodium/VSCode-win32-x64-e43-backup/` still preserved.
+Close any running `Cerberus.exe` instances, preserve fork history into `.vscodium/VSCode-fork-history/` (a `VSCode-` prefixed dir preserved by `isBootstrapPreservedEntry`), and verify the bundle:
+```powershell
+New-Item -ItemType Directory -Force .vscodium/VSCode-fork-history | Out-Null
+git -C .vscodium/vscode bundle create ..\VSCode-fork-history\cerberus-vscode-fork.bundle spike/electron-46 cerberus-1.143.18695-base
+git bundle verify .vscodium/VSCode-fork-history/cerberus-vscode-fork.bundle
+```
+Then run:
+`moon run codium-shell:bootstrap -- --force && moon run codium-shell:build && moon run ide-extensions:sync`
+Expected: `build` logs `mode=full`, refuses broad cleanup globs, `verifyPackagedArtifacts` reports `electron=46.0.0-beta.8 ... abi=154`, `.vscodium/VSCode-win32-x64/Cerberus.exe` rebuilt cleanly (`Electron 46.0.0-beta.8`, `Chromium 160.0.8195.45`), and `.vscodium/VSCode-win32-x64-e43-backup/` + `.vscodium/VSCode-fork-history/cerberus-vscode-fork.bundle` are preserved.
 
 - [ ] **Step 2: Run 4-gate release verification (`--profile release`) on promoted `.vscodium/VSCode-win32-x64/Cerberus.exe`**
 

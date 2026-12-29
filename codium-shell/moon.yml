@@ -71,7 +71,7 @@ tasks:
       runInCI: false
 
   build:
-    description: "Run VSCodium Windows desktop build (dev/build.sh -s) with clean compact PATH"
+    description: "Run VSCodium Windows desktop build (dev/build.sh full or -s, auto-selected) with clean compact PATH"
     command: "node"
     args: ["scripts/cli.mjs", "build"]
     deps:
@@ -122,7 +122,7 @@ tasks:
       outputStyle: "stream"
 
   verify-packaged:
-    description: "Run four-gate packaged regression harness (ABI, runtime matrix, SecretStorage continuity, 5-extension parity & Python LSP)"
+    description: "Run four-gate packaged regression harness (ABI, runtime matrix, SecretStorage continuity, 5-extension parity & TypeScript LSP smoke (probe.ts) + Python languageId check)"
     command: "node"
     args: ["scripts/verify_packaged.mjs"]
     inputs:

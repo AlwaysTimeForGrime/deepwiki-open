@@ -32,6 +32,36 @@ export function cleanBootstrapTarget(targetDir) {
   return removed;
 }
 
+/** Choose full vs skip-source dev/build.sh mode based on bootstrap/env state. */
+export function selectDevBuildMode({ vscodiumDir }) {
+  if (!vscodiumDir || typeof vscodiumDir !== "string") {
+    throw new Error("selectDevBuildMode requires vscodiumDir path");
+  }
+  const hasVscodeGit = fs.existsSync(path.join(vscodiumDir, "vscode", ".git"));
+  const hasBuildEnv = fs.existsSync(path.join(vscodiumDir, "dev", "build.env"));
+  return hasVscodeGit && hasBuildEnv ? "skip-source" : "full";
+}
+
+/** Fail closed if dev/build.sh still contains broad unquoted VSCode* rm globs. */
+export function assertScopedDevBuildCleanup(buildShText) {
+  if (typeof buildShText !== "string") {
+    throw new Error("assertScopedDevBuildCleanup requires build.sh text");
+  }
+  const lines = buildShText.split(/\r?\n/);
+  for (let i = 0; i < lines.length; i += 1) {
+    const trimmed = lines[i].trim();
+    if (!trimmed || trimmed.startsWith("#")) continue;
+    const isRmRf =
+      /\brm\s+-[a-zA-Z]*r[a-zA-Z]*f\b/.test(trimmed) ||
+      /\brm\s+-[a-zA-Z]*f[a-zA-Z]*r\b/.test(trimmed);
+    if (isRmRf && /(?:^|\s)VSCode-?\*(?=\s|$|;)/.test(trimmed)) {
+      throw new Error(
+        `Refusing to run dev/build.sh with broad VSCode cleanup glob at line ${i + 1}: ${trimmed}`,
+      );
+    }
+  }
+}
+
 export function buildVscodiumArchiveUrl(upstream) {
   const repo = upstream?.repo?.trim();
   const commit = upstream?.commit?.trim();

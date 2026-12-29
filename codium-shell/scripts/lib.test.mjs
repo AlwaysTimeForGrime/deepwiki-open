@@ -9,6 +9,7 @@ import {
   applyBuildSpectreHook,
   applyCliBuildOverrides,
   assertCommandSucceeded,
+  assertScopedDevBuildCleanup,
   buildCompactWindowsPath,
   buildNativeRebuildArgs,
   buildNativeRebuildEnv,
@@ -22,6 +23,7 @@ import {
   readBuildEnvFile,
   readElectronManifest,
   resolveVscodiumDir,
+  selectDevBuildMode,
   shouldSkipOptionalNativeAddon,
   syncElectronOverlays,
   syncExtensionPayload,
@@ -1186,4 +1188,60 @@ test("checkBundledNodeGypVersion, collectRootNativeAddons, shouldSkipOptionalNat
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
+});
+
+test("selectDevBuildMode covers all four combinations of vscode/.git and dev/build.env", () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "cerberus-build-mode-"));
+  try {
+    const vscDir = path.join(tmp, ".vscodium");
+    fs.mkdirSync(vscDir, { recursive: true });
+
+    // 1. Both missing -> "full"
+    assert.equal(selectDevBuildMode({ vscodiumDir: vscDir }), "full");
+
+    // 2. vscode/.git present, dev/build.env missing -> "full"
+    fs.mkdirSync(path.join(vscDir, "vscode", ".git"), { recursive: true });
+    assert.equal(selectDevBuildMode({ vscodiumDir: vscDir }), "full");
+
+    // 3. vscode/.git missing, dev/build.env present -> "full"
+    fs.rmSync(path.join(vscDir, "vscode"), { recursive: true, force: true });
+    fs.mkdirSync(path.join(vscDir, "dev"), { recursive: true });
+    fs.writeFileSync(path.join(vscDir, "dev", "build.env"), 'MS_TAG="1.143.1"\n');
+    assert.equal(selectDevBuildMode({ vscodiumDir: vscDir }), "full");
+
+    // 4. Both present -> "skip-source"
+    fs.mkdirSync(path.join(vscDir, "vscode", ".git"), { recursive: true });
+    assert.equal(selectDevBuildMode({ vscodiumDir: vscDir }), "skip-source");
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("assertScopedDevBuildCleanup rejects broad VSCode globs and accepts rebranded scoped cleanup", () => {
+  for (const broadLine of [
+    "rm -rf vscode* VSCode*",
+    "  rm -rf vscode* VSCode*",
+    "rm -rf vscode-* VSCode-*",
+    "    rm -rf vscode-* VSCode-*",
+    "  rm -rf VSCode-*",
+  ]) {
+    assert.throws(
+      () => assertScopedDevBuildCleanup(`#!/usr/bin/env bash\n${broadLine}\n`),
+      /broad|VSCode/i,
+      `Expected broad cleanup line to throw: ${broadLine}`,
+    );
+  }
+
+  const scoped = [
+    "#!/usr/bin/env bash",
+    "# previously: rm -rf vscode* VSCode*",
+    'if [[ "${SKIP_SOURCE}" == "no" ]]; then',
+    '  rm -rf vscode "vscode-${VSCODE_QUALITY}" "vscode-${VSCODE_QUALITY}-min" vscode-insiders*',
+    "else",
+    '  if [[ "${SKIP_ASSETS}" != "no" ]]; then',
+    '    rm -rf "vscode-${VSCODE_QUALITY}" "vscode-${VSCODE_QUALITY}-min" vscode-insiders*',
+    "  fi",
+    "fi",
+  ].join("\n");
+  assert.doesNotThrow(() => assertScopedDevBuildCleanup(scoped));
 });
