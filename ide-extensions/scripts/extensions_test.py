@@ -12,7 +12,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from extensions_cli import (
     MANAGED_STATE_FILENAME,
     build_archive_url,
+    build_cargo_tools,
     inspect_vsix_identity,
+    is_checkout_present,
     resolve_extension_source,
     sync_extensions,
 )
@@ -156,6 +158,49 @@ class IdeExtensionsTests(unittest.TestCase):
             self.assertFalse((app_ext_dir / "ms-python.vscode-pylance").exists())
             self.assertTrue((app_ext_dir / "ms-python.vscode-python-envs").exists())
             self.assertTrue((builtin / "package.json").exists())
+
+    def test_cargo_tool_copy_targets_and_checkout_detection(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            src_root = root / ".extensions" / "src"
+            pet_dir = src_root / "python-environment-tools"
+            (pet_dir / "target" / "release").mkdir(parents=True)
+            (pet_dir / "Cargo.toml").write_text("[package]\nname='pet'\n", encoding="utf-8")
+            (pet_dir / "target" / "release" / "pet.exe").write_bytes(b"PETBIN")
+
+            ext_bin_a = src_root / "vscode-python" / "python-env-tools" / "bin" / "pet.exe"
+            ext_bin_b = root / "custom-envs" / "python-env-tools" / "bin" / "pet.exe"
+            (root / "custom-envs").mkdir(parents=True)
+
+            self.assertTrue(is_checkout_present(pet_dir))
+            self.assertFalse(is_checkout_present(root / "missing"))
+
+            tool_entry = {
+                "id": "python-environment-tools",
+                "dir": "python-environment-tools",
+                "buildCommands": [],
+                "binaryRelPath": "target/release/pet.exe",
+                "copyTargets": [
+                    {"extensionDir": "vscode-python", "destRelPath": "python-env-tools/bin/pet.exe"},
+                    {"extensionId": "ms-python.vscode-python-envs", "destRelPath": "python-env-tools/bin/pet.exe"},
+                ],
+            }
+            extensions = [
+                {"id": "ms-python.python", "dir": "vscode-python"},
+                {"id": "ms-python.vscode-python-envs", "dir": "vscode-python-environments"},
+            ]
+            overrides = {"ms-python.vscode-python-envs": str(root / "custom-envs")}
+
+            copied = build_cargo_tools(
+                [tool_entry],
+                extensions=extensions,
+                src_root=src_root,
+                local_overrides=overrides,
+                dry_run=False,
+            )
+            self.assertEqual(len(copied), 2)
+            self.assertEqual(ext_bin_a.read_bytes(), b"PETBIN")
+            self.assertEqual(ext_bin_b.read_bytes(), b"PETBIN")
 
 
 if __name__ == "__main__":

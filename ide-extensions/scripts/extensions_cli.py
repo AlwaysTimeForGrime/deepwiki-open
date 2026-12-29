@@ -148,12 +148,18 @@ def sync_extensions(
     return {"installed": installed, "removed": sorted(removed)}
 
 
-def _load_manifest(manifest_path: Path) -> list[dict[str, Any]]:
+def is_checkout_present(checkout_dir: Path) -> bool:
+    """Return True if checkout_dir already holds a Node extension or Cargo workspace."""
+    return (checkout_dir / "package.json").exists() or (checkout_dir / "Cargo.toml").exists()
+
+
+def _load_manifest_doc(manifest_path: Path) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     data = json.loads(manifest_path.read_text(encoding="utf-8"))
-    entries = data.get("extensions", [])
-    if not isinstance(entries, list):
-        raise ValueError("manifest.json 'extensions' must be a list")
-    return entries
+    tools = data.get("tools", [])
+    extensions = data.get("extensions", [])
+    if not isinstance(tools, list) or not isinstance(extensions, list):
+        raise ValueError("manifest.json 'tools' and 'extensions' must be lists")
+    return tools, extensions
 
 
 def _load_local_overrides(ext_root: Path) -> dict[str, str]:
@@ -193,27 +199,80 @@ def _run_shell_step(cmd: str, *, cwd: Path, node_dir: Path | None) -> None:
         raise RuntimeError(f"Command '{cmd}' failed in {cwd} (exit {res.returncode})")
 
 
+def build_cargo_tools(
+    tools: list[dict[str, Any]],
+    *,
+    extensions: list[dict[str, Any]],
+    src_root: Path,
+    local_overrides: dict[str, str],
+    dry_run: bool = False,
+) -> list[Path]:
+    """Build Cargo-backed tools (e.g. pet.exe) and copy outputs into extension folders."""
+    ext_by_id = {str(ext.get("id") or ""): ext for ext in extensions}
+    copied_paths: list[Path] = []
+
+    for tool in tools:
+        tool_id = str(tool.get("id") or tool.get("dir"))
+        src_dir = resolve_extension_source(tool, src_root, local_overrides)
+        if not is_checkout_present(src_dir):
+            raise FileNotFoundError(
+                f"Tool source missing at {src_dir}. Run 'moon run ide-extensions:bootstrap' or set .extensions/local.json."
+            )
+        build_cmds = list(tool.get("buildCommands") or [])
+        binary_rel = str(tool.get("binaryRelPath") or "").strip()
+        if not binary_rel:
+            raise ValueError(f"Tool '{tool_id}' missing binaryRelPath")
+
+        print(f"[ide-extensions:build] Building tool {tool_id} from {src_dir}")
+        if dry_run:
+            for cmd in build_cmds:
+                print(f"  (dry-run) {cmd}")
+        else:
+            for cmd in build_cmds:
+                _run_shell_step(cmd, cwd=src_dir, node_dir=None)
+
+        binary_path = src_dir / binary_rel
+        if not dry_run and not binary_path.exists():
+            raise FileNotFoundError(f"Built tool binary not found at {binary_path}")
+
+        for target in tool.get("copyTargets") or []:
+            dest_rel = str(target.get("destRelPath") or "").strip()
+            ext_id = str(target.get("extensionId") or "").strip()
+            if ext_id and ext_id in ext_by_id:
+                ext_dir = resolve_extension_source(ext_by_id[ext_id], src_root, local_overrides)
+            else:
+                ext_dir = src_root / str(target.get("extensionDir") or "")
+            dest_path = ext_dir / dest_rel
+            if not dry_run:
+                dest_path.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(binary_path, dest_path)
+            copied_paths.append(dest_path)
+
+    return copied_paths
+
+
 def run_doctor(repo_root: Path, project_root: Path) -> int:
     ext_root = repo_root / ".extensions"
     private_dir = ext_root / "private"
     private_dir.mkdir(parents=True, exist_ok=True)
-    manifest_entries = _load_manifest(project_root / "manifest.json")
+    tools, extensions = _load_manifest_doc(project_root / "manifest.json")
     app_ext_dir = _default_app_extensions_dir(repo_root)
     private_vsix = sorted(private_dir.glob("*.vsix"))
 
     checks = [
         ("curl.exe", bool(shutil.which("curl.exe") or shutil.which("curl")), shutil.which("curl.exe") or shutil.which("curl") or "missing"),
         ("tar.exe", bool(shutil.which("tar.exe") or shutil.which("tar")), shutil.which("tar.exe") or shutil.which("tar") or "missing"),
+        ("cargo", bool(shutil.which("cargo")), shutil.which("cargo") or "missing"),
         ("node", bool(shutil.which("node")), shutil.which("node") or "missing"),
         ("npm", bool(shutil.which("npm") or shutil.which("npm.cmd")), shutil.which("npm.cmd") or shutil.which("npm") or "missing"),
         ("private dir", private_dir.is_dir(), f"{private_dir} ({len(private_vsix)} .vsix staged)"),
         ("target app", app_ext_dir.is_dir(), str(app_ext_dir)),
     ]
-    print(f"manifest entries: {len(manifest_entries)}")
+    print(f"manifest tools: {len(tools)}, extensions: {len(extensions)}")
     failed = False
     for label, ok, detail in checks:
         print(f"  [{'OK' if ok else 'WARN'}] {label.ljust(14)} {detail}")
-        if label in {"curl.exe", "tar.exe", "node", "npm"} and not ok:
+        if label in {"curl.exe", "tar.exe", "cargo", "node", "npm"} and not ok:
             failed = True
     return 1 if failed else 0
 
@@ -222,24 +281,25 @@ def run_bootstrap(repo_root: Path, project_root: Path, *, force: bool, dry_run: 
     ext_root = repo_root / ".extensions"
     src_root = ext_root / "src"
     private_dir = ext_root / "private"
-    entries = _load_manifest(project_root / "manifest.json")
+    tools, extensions = _load_manifest_doc(project_root / "manifest.json")
+    all_entries = [*tools, *extensions]
     local_overrides = _load_local_overrides(ext_root)
 
     if not dry_run:
         private_dir.mkdir(parents=True, exist_ok=True)
 
-    if not entries:
-        print(f"[ide-extensions:bootstrap] No extensions listed in {project_root / 'manifest.json'}")
+    if not all_entries:
+        print(f"[ide-extensions:bootstrap] No entries listed in {project_root / 'manifest.json'}")
         return 0
 
-    for entry in entries:
-        ext_id = str(entry.get("id") or entry.get("dir"))
-        if ext_id in local_overrides:
-            print(f"[ide-extensions:bootstrap] Skipping {ext_id} (local override -> {local_overrides[ext_id]})")
+    for entry in all_entries:
+        entry_id = str(entry.get("id") or entry.get("dir"))
+        if entry_id in local_overrides:
+            print(f"[ide-extensions:bootstrap] Skipping {entry_id} (local override -> {local_overrides[entry_id]})")
             continue
         url = build_archive_url(entry)
-        dest = src_root / str(entry.get("dir") or ext_id)
-        if not force and (dest / "package.json").exists():
+        dest = src_root / str(entry.get("dir") or entry_id)
+        if not force and is_checkout_present(dest):
             print(f"[ide-extensions:bootstrap] Already present at {dest}")
             continue
         print(f"[ide-extensions:bootstrap] {url} -> {dest}")
@@ -258,7 +318,7 @@ def run_bootstrap(repo_root: Path, project_root: Path, *, force: bool, dry_run: 
         tar_rc = tar.wait()
         curl_rc = curl.wait()
         if curl_rc != 0 or tar_rc != 0:
-            raise RuntimeError(f"bootstrap failed for {ext_id} (curl={curl_rc}, tar={tar_rc})")
+            raise RuntimeError(f"bootstrap failed for {entry_id} (curl={curl_rc}, tar={tar_rc})")
         if not (dest / ".git").exists():
             subprocess.run(["git", "init", "-q"], cwd=dest, check=True)
             subprocess.run(["git", "config", "user.name", "Cerberus"], cwd=dest, check=True)
@@ -272,17 +332,25 @@ def run_build(repo_root: Path, project_root: Path, *, dry_run: bool) -> int:
     ext_root = repo_root / ".extensions"
     src_root = ext_root / "src"
     dist_dir = ext_root / "dist"
-    entries = _load_manifest(project_root / "manifest.json")
+    tools, extensions = _load_manifest_doc(project_root / "manifest.json")
     local_overrides = _load_local_overrides(ext_root)
 
-    if not entries:
-        print(f"[ide-extensions:build] No extensions listed in {project_root / 'manifest.json'}")
+    if not tools and not extensions:
+        print(f"[ide-extensions:build] No entries listed in {project_root / 'manifest.json'}")
         return 0
 
-    for entry in entries:
+    build_cargo_tools(
+        tools,
+        extensions=extensions,
+        src_root=src_root,
+        local_overrides=local_overrides,
+        dry_run=dry_run,
+    )
+
+    for entry in extensions:
         ext_id = str(entry.get("id") or entry.get("dir"))
         src_dir = resolve_extension_source(entry, src_root, local_overrides)
-        if not (src_dir / "package.json").exists():
+        if not is_checkout_present(src_dir):
             raise FileNotFoundError(
                 f"Extension source missing at {src_dir}. Run 'moon run ide-extensions:bootstrap' or set .extensions/local.json."
             )

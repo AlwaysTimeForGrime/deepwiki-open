@@ -1,3 +1,42 @@
 {
-  "extensions": []
+  "tools": [
+    {
+      "id": "python-environment-tools",
+      "dir": "python-environment-tools",
+      "repo": "AlwaysTimeForGrime/python-environment-tools",
+      "commit": "161deda4e8775c836d13554733e6f5e5c775186e",
+      "buildCommands": ["cargo build --release --bin pet"],
+      "binaryRelPath": "target/release/pet.exe",
+      "copyTargets": [
+        {
+          "extensionId": "ms-python.python",
+          "destRelPath": "python-env-tools/bin/pet.exe"
+        },
+        {
+          "extensionId": "ms-python.vscode-python-envs",
+          "destRelPath": "python-env-tools/bin/pet.exe"
+        }
+      ]
+    }
+  ],
+  "extensions": [
+    {
+      "id": "ms-python.python",
+      "dir": "vscode-python",
+      "repo": "AlwaysTimeForGrime/vscode-python",
+      "commit": "79540fd47501aed3005d4e18d8afd311a46e7df1",
+      "installDependencies": ["npm ci"],
+      "buildCommands": ["npm run package"],
+      "vsixPattern": "*.vsix"
+    },
+    {
+      "id": "ms-python.vscode-python-envs",
+      "dir": "vscode-python-environments",
+      "repo": "AlwaysTimeForGrime/vscode-python-environments",
+      "commit": "c105c0216371bedd211335d0cf646c89853df4e3",
+      "installDependencies": ["npm ci"],
+      "buildCommands": ["npm run package", "npm run vsce-package"],
+      "vsixPattern": "*.vsix"
+    }
+  ]
 }
