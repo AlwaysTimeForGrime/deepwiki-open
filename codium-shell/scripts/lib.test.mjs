@@ -10,9 +10,13 @@ import {
   buildCompactWindowsPath,
   buildVscodiumArchiveUrl,
   computeClientFingerprint,
+  findNativeAddonDirs,
   readBuildEnvFile,
+  readElectronManifest,
   resolveVscodiumDir,
+  syncElectronOverlays,
   syncExtensionPayload,
+  verifyPackagedArtifacts,
 } from "./lib.mjs";
 
 test("buildVscodiumArchiveUrl formats pinned GitHub commit tarball URL", () => {
@@ -218,21 +222,88 @@ test("readBuildEnvFile parses quoted build.env values and computeClientFingerpri
     });
     assert.equal(before.outputsPresent, false);
 
+    const appRoot = path.join(vscDir, "VSCode-win32-x64");
     const appOut = path.join(
-      vscDir,
-      "VSCode-win32-x64",
+      appRoot,
       "resources",
       "app",
       "out",
       "vs",
       "workbench",
     );
+    const extDist = path.join(
+      appRoot,
+      "resources",
+      "app",
+      "extensions",
+      "cerberus-ide",
+      "dist",
+    );
+    const conptyDir = path.join(
+      appRoot,
+      "resources",
+      "app",
+      "node_modules.asar.unpacked",
+      "node-pty",
+      "build",
+      "Release",
+      "conpty",
+    );
+    const nativeAddonPath = path.join(
+      appRoot,
+      "resources",
+      "app",
+      "node_modules.asar.unpacked",
+      "node-pty",
+      "build",
+      "Release",
+      "conpty.node",
+    );
     fs.mkdirSync(appOut, { recursive: true });
-    fs.mkdirSync(path.join(vscDir, "VSCode-win32-x64", "bin"), { recursive: true });
-    fs.writeFileSync(path.join(vscDir, "VSCode-win32-x64", "Cerberus.exe"), "");
-    fs.writeFileSync(path.join(vscDir, "VSCode-win32-x64", "bin", "cerberus-tunnel.exe"), "");
+    fs.mkdirSync(path.join(appRoot, "bin"), { recursive: true });
+    fs.writeFileSync(path.join(appRoot, "Cerberus.exe"), "");
+    fs.writeFileSync(path.join(appRoot, "bin", "cerberus-tunnel.exe"), "");
     fs.writeFileSync(path.join(appOut, "workbench.desktop.main.js"), "");
 
+    // Missing extension bundle, conpty binaries, and .node addons -> must fail closed.
+    assert.equal(
+      computeClientFingerprint({
+        stage: "pack-client",
+        vscodiumDir: vscDir,
+        overlaysDir,
+        nodeVersion: "24.18.0",
+      }).outputsPresent,
+      false,
+    );
+
+    fs.mkdirSync(extDist, { recursive: true });
+    fs.writeFileSync(path.join(extDist, "extension.cjs"), "// bundle");
+    // Still missing conpty.dll, OpenConsole.exe, and .node -> false.
+    assert.equal(
+      computeClientFingerprint({
+        stage: "pack-client",
+        vscodiumDir: vscDir,
+        overlaysDir,
+        nodeVersion: "24.18.0",
+      }).outputsPresent,
+      false,
+    );
+
+    fs.mkdirSync(conptyDir, { recursive: true });
+    fs.writeFileSync(path.join(conptyDir, "conpty.dll"), "");
+    fs.writeFileSync(nativeAddonPath, "");
+    // Still missing OpenConsole.exe -> false.
+    assert.equal(
+      computeClientFingerprint({
+        stage: "pack-client",
+        vscodiumDir: vscDir,
+        overlaysDir,
+        nodeVersion: "24.18.0",
+      }).outputsPresent,
+      false,
+    );
+
+    fs.writeFileSync(path.join(conptyDir, "OpenConsole.exe"), "");
     const after = computeClientFingerprint({
       stage: "pack-client",
       vscodiumDir: vscDir,
@@ -241,6 +312,600 @@ test("readBuildEnvFile parses quoted build.env values and computeClientFingerpri
     });
     assert.equal(after.outputsPresent, true);
     assert.equal(after.overlays.length, 1);
+
+    // Removing the only .node file must flip outputsPresent back to false.
+    fs.rmSync(nativeAddonPath);
+    assert.equal(
+      computeClientFingerprint({
+        stage: "pack-client",
+        vscodiumDir: vscDir,
+        overlaysDir,
+        nodeVersion: "24.18.0",
+      }).outputsPresent,
+      false,
+    );
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("readElectronManifest validates required fields and allows empty string msBuildId", () => {
+  const projectRoot = path.resolve(import.meta.dirname, "..");
+  const realManifest = readElectronManifest(projectRoot);
+  assert.equal(realManifest.version, "46.0.0-beta.8");
+  assert.equal(realManifest.arch, "x64");
+  assert.equal(realManifest.msBuildId, "");
+  assert.equal(realManifest.nodeAbi, "154");
+  assert.equal(realManifest.chromeMajor, "160");
+  assert.equal(realManifest.chromeVersion, "160.0.8195.45");
+  assert.equal(realManifest.nodeVersion, "26.15.1");
+  assert.equal(realManifest.nodeGypVersion, "13.2.0");
+  assert.equal(
+    realManifest.checksumsFile,
+    "overlays/checksums/electron-46.0.0-beta.8.txt",
+  );
+
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "cerberus-manifest-test-"));
+  try {
+    assert.throws(() => readElectronManifest(tmp), /electron\.json/i);
+
+    const writeManifest = (obj) =>
+      fs.writeFileSync(path.join(tmp, "electron.json"), JSON.stringify(obj));
+
+    writeManifest({ ...realManifest, version: "   " });
+    assert.throws(() => readElectronManifest(tmp), /version/i);
+
+    writeManifest({ ...realManifest, nodeAbi: "" });
+    assert.throws(() => readElectronManifest(tmp), /nodeAbi/i);
+
+    const { msBuildId: _omitted, ...withoutMsBuildId } = realManifest;
+    writeManifest(withoutMsBuildId);
+    assert.throws(() => readElectronManifest(tmp), /msBuildId/i);
+
+    writeManifest({ ...realManifest, msBuildId: null });
+    assert.throws(() => readElectronManifest(tmp), /msBuildId/i);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("syncElectronOverlays idempotently updates .npmrc and copies checksums", () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "cerberus-e46-sync-"));
+  try {
+    const projectRoot = path.join(tmp, "codium-shell");
+    const vscodeDir = path.join(tmp, "vscode");
+    const checksumsRel = "overlays/checksums/electron-46.0.0-beta.8.txt";
+    fs.mkdirSync(path.join(projectRoot, "overlays", "checksums"), {
+      recursive: true,
+    });
+    fs.mkdirSync(vscodeDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(projectRoot, checksumsRel),
+      "abc123 *electron-v46.0.0-beta.8-win32-x64.zip\n",
+    );
+    fs.writeFileSync(
+      path.join(vscodeDir, ".npmrc"),
+      [
+        'disturl="https://old.example/headers"',
+        'target="43.7.7"',
+        'ms_build_id="15743441"',
+        'runtime="electron"',
+        'build_from_source="true"',
+        "",
+      ].join("\r\n"),
+    );
+
+    const manifest = {
+      version: "46.0.0-beta.8",
+      arch: "x64",
+      msBuildId: "",
+      nodeAbi: "154",
+      chromeMajor: "160",
+      chromeVersion: "160.0.8195.45",
+      nodeVersion: "26.15.1",
+      nodeGypVersion: "13.2.0",
+      checksumsFile: checksumsRel,
+    };
+
+    const first = syncElectronOverlays({ projectRoot, vscodeDir, manifest });
+    assert.equal(first.changed, true);
+    assert.equal(first.npmrcUpdated, true);
+    assert.equal(first.checksumsUpdated, true);
+
+    const updatedNpmrc = fs.readFileSync(
+      path.join(vscodeDir, ".npmrc"),
+      "utf-8",
+    );
+    assert.equal(
+      updatedNpmrc,
+      [
+        'disturl="https://electronjs.org/headers"',
+        'target="46.0.0-beta.8"',
+        'arch="x64"',
+        'ms_build_id=""',
+        'runtime="electron"',
+        'build_from_source="true"',
+        "",
+      ].join("\r\n"),
+    );
+    assert.equal(
+      fs.readFileSync(
+        path.join(vscodeDir, "build", "checksums", "electron.txt"),
+        "utf-8",
+      ),
+      "abc123 *electron-v46.0.0-beta.8-win32-x64.zip\n",
+    );
+
+    const second = syncElectronOverlays({ projectRoot, vscodeDir, manifest });
+    assert.equal(second.changed, false);
+    assert.equal(second.npmrcUpdated, false);
+    assert.equal(second.checksumsUpdated, false);
+
+    // Creating .npmrc from scratch writes all four Electron keys in canonical order.
+    const freshVscodeDir = path.join(tmp, "vscode-fresh");
+    const created = syncElectronOverlays({
+      projectRoot,
+      vscodeDir: freshVscodeDir,
+      manifest,
+    });
+    assert.equal(created.changed, true);
+    assert.equal(
+      fs.readFileSync(path.join(freshVscodeDir, ".npmrc"), "utf-8"),
+      [
+        'disturl="https://electronjs.org/headers"',
+        'target="46.0.0-beta.8"',
+        'arch="x64"',
+        'ms_build_id=""',
+        "",
+      ].join("\n"),
+    );
+
+    assert.throws(
+      () =>
+        syncElectronOverlays({
+          projectRoot,
+          vscodeDir,
+          manifest: { ...manifest, checksumsFile: "overlays/checksums/missing.txt" },
+        }),
+      /checksums/i,
+    );
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("findNativeAddonDirs finds root unscoped and scoped binding.gyp dirs sorted", () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "cerberus-addons-test-"));
+  try {
+    assert.deepEqual(findNativeAddonDirs(tmp), []);
+
+    const nm = path.join(tmp, "node_modules");
+    const nodePty = path.join(nm, "node-pty");
+    const parcelWatcher = path.join(nm, "@parcel", "watcher");
+    const vscodeSqlite = path.join(nm, "@vscode", "sqlite3");
+    const pureJs = path.join(nm, "semver");
+    const nestedAddon = path.join(nodePty, "node_modules", "nested-native");
+
+    for (const dir of [nodePty, parcelWatcher, vscodeSqlite, pureJs, nestedAddon]) {
+      fs.mkdirSync(dir, { recursive: true });
+    }
+    fs.writeFileSync(path.join(nodePty, "binding.gyp"), "{}");
+    fs.writeFileSync(path.join(parcelWatcher, "binding.gyp"), "{}");
+    fs.writeFileSync(path.join(vscodeSqlite, "binding.gyp"), "{}");
+    fs.writeFileSync(path.join(nestedAddon, "binding.gyp"), "{}");
+
+    const found = findNativeAddonDirs(tmp);
+    assert.deepEqual(
+      found,
+      [parcelWatcher, vscodeSqlite, nodePty].sort(),
+    );
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("verifyPackagedArtifacts validates all packaged outputs, ABI, and native addon loading", () => {
+  const expectedVersions = {
+    version: "46.0.0-beta.8",
+    chromeVersion: "160.0.8195.45",
+    nodeVersion: "26.15.1",
+    nodeAbi: "154",
+  };
+
+  function makePackagedTree(root, { unpacked = true } = {}) {
+    const nmBase = unpacked ? "node_modules.asar.unpacked" : "node_modules";
+    const extDir = path.join(
+      root,
+      "resources",
+      "app",
+      "extensions",
+      "cerberus-ide",
+    );
+    const conptyDir = path.join(
+      root,
+      "resources",
+      "app",
+      nmBase,
+      "node-pty",
+      "build",
+      "Release",
+      "conpty",
+    );
+    const watcherDir = path.join(
+      root,
+      "resources",
+      "app",
+      nmBase,
+      "@parcel",
+      "watcher",
+      "build",
+      "Release",
+    );
+    fs.mkdirSync(path.join(extDir, "dist"), { recursive: true });
+    fs.mkdirSync(path.join(extDir, "themes", "uboat"), { recursive: true });
+    fs.mkdirSync(conptyDir, { recursive: true });
+    fs.mkdirSync(watcherDir, { recursive: true });
+
+    fs.writeFileSync(path.join(root, "Cerberus.exe"), "");
+    fs.writeFileSync(path.join(extDir, "dist", "extension.cjs"), "// bundle");
+    fs.writeFileSync(
+      path.join(extDir, "themes", "uboat", "uboat-icon-theme.json"),
+      "{}",
+    );
+    fs.writeFileSync(path.join(conptyDir, "conpty.dll"), "");
+    fs.writeFileSync(path.join(conptyDir, "OpenConsole.exe"), "");
+    fs.writeFileSync(path.join(path.dirname(conptyDir), "conpty.node"), "");
+    fs.writeFileSync(path.join(watcherDir, "watcher.node"), "");
+  }
+
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "cerberus-verify-test-"));
+  try {
+    const appRoot = path.join(tmp, "VSCode-win32-x64");
+    makePackagedTree(appRoot, { unpacked: true });
+
+    let capturedCall = null;
+    const okSpawn = (cmd, args, opts) => {
+      capturedCall = { cmd, args, opts };
+      return {
+        status: 0,
+        stdout: JSON.stringify({
+          versions: {
+            electron: "46.0.0-beta.8",
+            chrome: "160.0.8195.45",
+            node: "26.15.1",
+            modules: "154",
+          },
+          loadedCount: 2,
+        }),
+        stderr: "",
+      };
+    };
+
+    const result = verifyPackagedArtifacts({
+      appRoot,
+      expectedVersions,
+      spawnFn: okSpawn,
+    });
+    assert.equal(result.ok, true);
+    assert.equal(result.nativeModulesCount, 2);
+    assert.equal(result.versions.modules, "154");
+    assert.equal(capturedCall.cmd, path.join(appRoot, "Cerberus.exe"));
+    assert.equal(capturedCall.opts.env.ELECTRON_RUN_AS_NODE, "1");
+    assert.equal(
+      capturedCall.args.filter((a) => a.endsWith(".node")).length,
+      2,
+    );
+
+    // Also succeeds when native addons live directly under resources/app/node_modules.
+    const flatAppRoot = path.join(tmp, "VSCode-flat");
+    makePackagedTree(flatAppRoot, { unpacked: false });
+    const flatResult = verifyPackagedArtifacts({
+      appRoot: flatAppRoot,
+      expectedVersions,
+      spawnFn: okSpawn,
+    });
+    assert.equal(flatResult.ok, true);
+    assert.equal(flatResult.nativeModulesCount, 2);
+
+    // Wrong ABI must throw.
+    assert.throws(
+      () =>
+        verifyPackagedArtifacts({
+          appRoot,
+          expectedVersions,
+          spawnFn: () => ({
+            status: 0,
+            stdout: JSON.stringify({
+              versions: {
+                electron: "46.0.0-beta.8",
+                chrome: "160.0.8195.45",
+                node: "26.15.1",
+                modules: "148",
+              },
+              loadedCount: 2,
+            }),
+            stderr: "",
+          }),
+        }),
+      /154.*148|modules/i,
+    );
+
+    // Native module load failure (non-zero exit) must throw.
+    assert.throws(
+      () =>
+        verifyPackagedArtifacts({
+          appRoot,
+          expectedVersions,
+          spawnFn: () => ({
+            status: 1,
+            stdout: "",
+            stderr: '{"failedModule":"conpty.node","error":"NODE_MODULE_VERSION mismatch"}',
+          }),
+        }),
+      /NODE_MODULE_VERSION mismatch|conpty\.node/i,
+    );
+
+    // Missing conpty.dll must throw before spawning.
+    const missingConpty = path.join(tmp, "missing-conpty");
+    makePackagedTree(missingConpty);
+    fs.rmSync(
+      path.join(
+        missingConpty,
+        "resources",
+        "app",
+        "node_modules.asar.unpacked",
+        "node-pty",
+        "build",
+        "Release",
+        "conpty",
+        "conpty.dll",
+      ),
+    );
+    assert.throws(
+      () =>
+        verifyPackagedArtifacts({
+          appRoot: missingConpty,
+          expectedVersions,
+          spawnFn: () => {
+            throw new Error("should not spawn when conpty.dll is missing");
+          },
+        }),
+      /conpty\.dll/i,
+    );
+
+    // Missing OpenConsole.exe must throw.
+    const missingOpenConsole = path.join(tmp, "missing-openconsole");
+    makePackagedTree(missingOpenConsole);
+    fs.rmSync(
+      path.join(
+        missingOpenConsole,
+        "resources",
+        "app",
+        "node_modules.asar.unpacked",
+        "node-pty",
+        "build",
+        "Release",
+        "conpty",
+        "OpenConsole.exe",
+      ),
+    );
+    assert.throws(
+      () =>
+        verifyPackagedArtifacts({
+          appRoot: missingOpenConsole,
+          expectedVersions,
+          spawnFn: okSpawn,
+        }),
+      /OpenConsole\.exe/i,
+    );
+
+    // Missing extension bundle must throw.
+    const missingExt = path.join(tmp, "missing-ext");
+    makePackagedTree(missingExt);
+    fs.rmSync(
+      path.join(
+        missingExt,
+        "resources",
+        "app",
+        "extensions",
+        "cerberus-ide",
+        "dist",
+        "extension.cjs",
+      ),
+    );
+    assert.throws(
+      () =>
+        verifyPackagedArtifacts({
+          appRoot: missingExt,
+          expectedVersions,
+          spawnFn: okSpawn,
+        }),
+      /extension\.cjs/i,
+    );
+
+    // Missing uboat theme must throw.
+    const missingTheme = path.join(tmp, "missing-theme");
+    makePackagedTree(missingTheme);
+    fs.rmSync(
+      path.join(
+        missingTheme,
+        "resources",
+        "app",
+        "extensions",
+        "cerberus-ide",
+        "themes",
+        "uboat",
+        "uboat-icon-theme.json",
+      ),
+    );
+    assert.throws(
+      () =>
+        verifyPackagedArtifacts({
+          appRoot: missingTheme,
+          expectedVersions,
+          spawnFn: okSpawn,
+        }),
+      /uboat-icon-theme\.json/i,
+    );
+
+    // Zero .node files must throw.
+    const noNative = path.join(tmp, "no-native");
+    makePackagedTree(noNative);
+    fs.rmSync(
+      path.join(
+        noNative,
+        "resources",
+        "app",
+        "node_modules.asar.unpacked",
+        "node-pty",
+        "build",
+        "Release",
+        "conpty.node",
+      ),
+    );
+    fs.rmSync(
+      path.join(
+        noNative,
+        "resources",
+        "app",
+        "node_modules.asar.unpacked",
+        "@parcel",
+        "watcher",
+        "build",
+        "Release",
+        "watcher.node",
+      ),
+    );
+    assert.throws(
+      () =>
+        verifyPackagedArtifacts({
+          appRoot: noNative,
+          expectedVersions,
+          spawnFn: okSpawn,
+        }),
+      /\.node/i,
+    );
+
+    // Missing Cerberus.exe must throw.
+    const missingExe = path.join(tmp, "missing-exe");
+    makePackagedTree(missingExe);
+    fs.rmSync(path.join(missingExe, "Cerberus.exe"));
+    assert.throws(
+      () =>
+        verifyPackagedArtifacts({
+          appRoot: missingExe,
+          expectedVersions,
+          spawnFn: okSpawn,
+        }),
+      /Cerberus\.exe/i,
+    );
+
+    // Relative appRoot must resolve to absolute exePath and absolute .node paths
+    // so require(f) inside Cerberus.exe never fails with Cannot find module, and
+    // spawnFn receives timeout: 60_000.
+    const relAppRoot = path.relative(process.cwd(), appRoot);
+    assert.equal(path.isAbsolute(relAppRoot), false);
+    capturedCall = null;
+    const relResult = verifyPackagedArtifacts({
+      appRoot: relAppRoot,
+      expectedVersions,
+      spawnFn: okSpawn,
+    });
+    assert.equal(relResult.ok, true);
+    assert.equal(path.isAbsolute(capturedCall.cmd), true);
+    assert.equal(capturedCall.cmd, path.resolve(appRoot, "Cerberus.exe"));
+    assert.equal(capturedCall.opts.timeout, 60_000);
+    const passedNodeArgs = capturedCall.args.filter((a) =>
+      a.toLowerCase().endsWith(".node"),
+    );
+    assert.equal(passedNodeArgs.length, 2);
+    for (const arg of passedNodeArgs) {
+      assert.equal(
+        path.isAbsolute(arg),
+        true,
+        `expected absolute .node path, got: ${arg}`,
+      );
+    }
+
+    // Uppercase .NODE extension is detected case-insensitively.
+    const upperNodeRoot = path.join(tmp, "upper-node");
+    makePackagedTree(upperNodeRoot);
+    const upperAddon = path.join(
+      upperNodeRoot,
+      "resources",
+      "app",
+      "node_modules.asar.unpacked",
+      "node-pty",
+      "build",
+      "Release",
+      "EXTRA.NODE",
+    );
+    fs.writeFileSync(upperAddon, "");
+    const upperResult = verifyPackagedArtifacts({
+      appRoot: upperNodeRoot,
+      expectedVersions,
+      spawnFn: (cmd, args, opts) => {
+        capturedCall = { cmd, args, opts };
+        return {
+          status: 0,
+          stdout: JSON.stringify({
+            versions: {
+              electron: "46.0.0-beta.8",
+              chrome: "160.0.8195.45",
+              node: "26.15.1",
+              modules: "154",
+            },
+            loadedCount: 3,
+          }),
+          stderr: "",
+        };
+      },
+    });
+    assert.equal(upperResult.nativeModulesCount, 3);
+
+    // Signal termination must throw with signal details.
+    assert.throws(
+      () =>
+        verifyPackagedArtifacts({
+          appRoot,
+          expectedVersions,
+          spawnFn: () => ({
+            status: null,
+            signal: "SIGTERM",
+            stdout: "",
+            stderr: "",
+          }),
+        }),
+      /SIGTERM/i,
+    );
+
+    // Omitted, non-numeric, or mismatched loadedCount must fail closed.
+    const validVersions = {
+      electron: "46.0.0-beta.8",
+      chrome: "160.0.8195.45",
+      node: "26.15.1",
+      modules: "154",
+    };
+    for (const badPayload of [
+      { versions: validVersions },
+      { versions: validVersions, loadedCount: "2" },
+      { versions: validVersions, loadedCount: null },
+      { versions: validVersions, loadedCount: 1 },
+    ]) {
+      assert.throws(
+        () =>
+          verifyPackagedArtifacts({
+            appRoot,
+            expectedVersions,
+            spawnFn: () => ({
+              status: 0,
+              stdout: JSON.stringify(badPayload),
+              stderr: "",
+            }),
+          }),
+        /load count/i,
+      );
+    }
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }

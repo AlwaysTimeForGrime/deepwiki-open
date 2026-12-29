@@ -1,0 +1,1956 @@
+diff --git a/.npmrc b/.npmrc
+index ef1fed38..af535c2f 100644
+--- a/.npmrc
++++ b/.npmrc
+@@ -1,6 +1,7 @@
+ disturl="https://electronjs.org/headers"
+-target="43.7.7"
+-ms_build_id="15743441"
++target="46.0.0-beta.8"
++arch="x64"
++ms_build_id=""
+ runtime="electron"
+ ignore-scripts=false
+ build_from_source="true"
+diff --git a/build/checksums/electron.txt b/build/checksums/electron.txt
+index ca7700e8..9d2f813b 100644
+--- a/build/checksums/electron.txt
++++ b/build/checksums/electron.txt
+@@ -1,75 +1,67 @@
+-b9b7d9ff132e9655a574f03edfb01add8d43a8b0d3a79320c226f6aa99c922ea *chromedriver-v43.7.7-darwin-arm64.zip
+-f3b26877642739e6c668e6368daada33bb1dfcf4d5fec34143195e184e984569 *chromedriver-v43.7.7-darwin-x64.zip
+-091707f83e4191f36848152d664c80c255572dfe36a042250ca94037c06959d2 *chromedriver-v43.7.7-linux-arm64.zip
+-9c3dc509c12709522a22e3c4eb3270907050391fe05d89f68ab5ea689f9aa5b2 *chromedriver-v43.7.7-linux-armv7l.zip
+-7ea6157ec70b065ef6a7f77fc1822dc6441f5702b0f99660e26cfca1897ecfa4 *chromedriver-v43.7.7-linux-x64.zip
+-cad78ce6d3399821fde0cc5701109334409aace9b2c82ab8f4c0d3fffa152906 *chromedriver-v43.7.7-mas-arm64.zip
+-42221fd4d828376802e644178717f1b0626bd1188d45199e958e17ab520ff9ee *chromedriver-v43.7.7-mas-x64.zip
+-d2c67dad42cfdcf17fce6eac8bba81502c4b2d9cd90cc16f189b1da71dde8ca3 *chromedriver-v43.7.7-win32-arm64.zip
+-79aedd7837ac32ec19f98677901def62d5cdbbe63d90fe5f25ca131f8609a843 *chromedriver-v43.7.7-win32-ia32.zip
+-8b81ca5a4add14593548f5b4042a028e4c50758d61c5a244741ca6d07be3c95d *chromedriver-v43.7.7-win32-x64.zip
+-aabd65bdb7a4fbd80c114af429392aa5a126382883c7c2e8f3ee11acf2e4ce08 *electron-api.json
+-649e6c16d4650ec4f3037daa285b9f8e72b91742b43810bba80ca5e8bfb8cfe7 *electron-v43.7.7-darwin-arm64-dsym-snapshot.zip
+-941f6adb5eb6dbce25db81158a8f19fd5b4b24bcc97ea5986bb901f822b93a54 *electron-v43.7.7-darwin-arm64-dsym.tar.xz
+-34f7acfef1ff41f81b63895f010b866c1f39ac22e0d700445eb6e9ee595276c4 *electron-v43.7.7-darwin-arm64-symbols.zip
+-9327d8ba5bc9e279d1a2f7da90235301c65a2e80eb4ad3bc5610d28d483340f9 *electron-v43.7.7-darwin-arm64.zip
+-649e6c16d4650ec4f3037daa285b9f8e72b91742b43810bba80ca5e8bfb8cfe7 *electron-v43.7.7-darwin-x64-dsym-snapshot.zip
+-2a0fc941390038cad45ef580cf65ee333f61f6e4504b9433447ed8fa3585e234 *electron-v43.7.7-darwin-x64-dsym.tar.xz
+-6f003f93738843419063adba7dbac56ac1dcfc79dcbeee39d700c335d34d831a *electron-v43.7.7-darwin-x64-symbols.zip
+-cbed66567d55db4a2bffad0bb6ee9795ca0037ad241039f7473fe75680d10905 *electron-v43.7.7-darwin-x64.zip
+-ba871fb65de9fbfd71f9aaafc1ac278434f497ee921e9f27fee9e0a5000e9eef *electron-v43.7.7-linux-arm64-debug.zip
+-d13b1f995845a5a138c35100944dc1264b98be3dd5540253640a66fc388d233d *electron-v43.7.7-linux-arm64-symbols.zip
+-16071038a9677d0f00b11d3d0f0b7b4ea3250987727aa73aa563b87789f2d5ab *electron-v43.7.7-linux-arm64.zip
+-bb2295977fc6d33adce9f62def5dfaa19de0e1bd29e5bbd366e0cc35d1a57a09 *electron-v43.7.7-linux-armv7l-debug.zip
+-07c0739157f9674827c7d55976016972cff70e0876d68287bdf24fca54d778bd *electron-v43.7.7-linux-armv7l-symbols.zip
+-088c2817c1b5928c5bea706cc60aa05ea328e6d1d8bd549fda75388a3552482a *electron-v43.7.7-linux-armv7l.zip
+-0f20d65a6f671b1966de12d3f71c2d96a1a65e7ba8c1d534b60bc08c7f82b950 *electron-v43.7.7-linux-x64-debug.zip
+-a5fb797b973514622f37154d5088132705ce86641f05e6b1e858269a86961868 *electron-v43.7.7-linux-x64-symbols.zip
+-4d0a48398c444258dbcf2f5f83b49ca5bc53583130f354e0c299dad5b22b5271 *electron-v43.7.7-linux-x64.zip
+-649e6c16d4650ec4f3037daa285b9f8e72b91742b43810bba80ca5e8bfb8cfe7 *electron-v43.7.7-mas-arm64-dsym-snapshot.zip
+-dc850f562fbf669db1d9940d458c7ba9790392cff18d95ebaec1fe94a8d583ff *electron-v43.7.7-mas-arm64-dsym.tar.xz
+-61cf1a0dc10498aff1d1eefa9a5b96350cba32734bdc9f7f40724f9aa17d03d9 *electron-v43.7.7-mas-arm64-symbols.zip
+-987eebfdc29638b9066e5484b0dcb59e7096627edebad722c7649f8472f2c8a0 *electron-v43.7.7-mas-arm64.zip
+-649e6c16d4650ec4f3037daa285b9f8e72b91742b43810bba80ca5e8bfb8cfe7 *electron-v43.7.7-mas-x64-dsym-snapshot.zip
+-8caa427ef3e1dd3f1832a3b782ace268999afcf011540fe05a62c957917487ea *electron-v43.7.7-mas-x64-dsym.tar.xz
+-91f67bf1b2deedf84355d98095a6060de69fb64c01caf223a35e0edef38aee55 *electron-v43.7.7-mas-x64-symbols.zip
+-f5eaad26bda0bc133f8d0af0f3a77d2e16adf2572306bec611424c3bab876acf *electron-v43.7.7-mas-x64.zip
+-b7aa250996ba4aadcbb115e951c6a46f19f246ee6178cffc6b115088189fc1d5 *electron-v43.7.7-win32-arm64-pdb.zip
+-e63955e73f754a249db46a2c312fd904b6405018650d22b8a16037a9c10270e0 *electron-v43.7.7-win32-arm64-symbols.zip
+-90386280bc7e4ac5d451e43e26a7c76ed1c8bcdc0206ec50762c7e4f09c59c28 *electron-v43.7.7-win32-arm64-toolchain-profile.zip
+-d3751b5046350eee0cfd88e7709697c0ef05db93bb3435195c2d0cec50f0ad1f *electron-v43.7.7-win32-arm64.zip
+-2e8d41b27d3c2394bfeb4ec00904d7049c8a7ccaa105e678179a983cdfb319db *electron-v43.7.7-win32-ia32-pdb.zip
+-67ea48dcfdcca2f7b854fbe3689d56fe047ca9a2aee0808422ef313e0bc4b52a *electron-v43.7.7-win32-ia32-symbols.zip
+-90386280bc7e4ac5d451e43e26a7c76ed1c8bcdc0206ec50762c7e4f09c59c28 *electron-v43.7.7-win32-ia32-toolchain-profile.zip
+-a170eeedf4a216b3b0672b151294e7aef0b4fdc15ae5c207ea3f9f37c4a14c42 *electron-v43.7.7-win32-ia32.zip
+-3b65b14be1594bba502283ae02e9af54b55b1894f3f6be961c608c9e80a74179 *electron-v43.7.7-win32-x64-pdb.zip
+-37d27ae6956d20fde7fa1218453ad9514c106f17cf30634c452302a7453f189f *electron-v43.7.7-win32-x64-symbols.zip
+-90386280bc7e4ac5d451e43e26a7c76ed1c8bcdc0206ec50762c7e4f09c59c28 *electron-v43.7.7-win32-x64-toolchain-profile.zip
+-97dcb75065444ef031b9b6ea814ccd2109b97934fffb0c503a555d4737ca79cc *electron-v43.7.7-win32-x64.zip
+-d78a11ef458b68672c35957f0252396a1fa19e73a8ca3b9178e2e75cd090453d *electron.d.ts
+-9cd0907e7c7c652cc6f519c8e7d75cee26bed06394bb1d51fabdb9d3ada33c67 *ffmpeg-v43.7.7-darwin-arm64.zip
+-fc2ecfa9bb7ab0131e073f138923ee58f01b88941e366a0be1bad821ed5386bd *ffmpeg-v43.7.7-darwin-x64.zip
+-ed1d9f6af263524c00ff955f50bf289e19c881625384ff421c773ef2aeb8a82d *ffmpeg-v43.7.7-linux-arm64.zip
+-001847bd19549781850fd6f69941a54f92356ed26bca02892e9642637215668d *ffmpeg-v43.7.7-linux-armv7l.zip
+-6638429b92e6d213b78114923585526aff88dbe25f91ace7f2bd5228fac08de5 *ffmpeg-v43.7.7-linux-x64.zip
+-cbbd298f4548e53200d6b0321bea708963e94acc699059721642183301752109 *ffmpeg-v43.7.7-mas-arm64.zip
+-7943078d8e3ee924f1cad1354a29aa3aceaf0b7b7414df3a71924ea9c8906223 *ffmpeg-v43.7.7-mas-x64.zip
+-c8ec52d6bbda2789c678211a76ffc6eaf1dc5faebe1269fc4d6aafa7fbc5510f *ffmpeg-v43.7.7-win32-arm64.zip
+-37f7bf4b42615e880f971d8714f2b1f4629c06bd8bbd73c8993a8713f8d3628f *ffmpeg-v43.7.7-win32-ia32.zip
+-df14da964d36f36c50030004bb5e93a3b5fac9e4ddd6dd4f0e4ecdd49456ee4f *ffmpeg-v43.7.7-win32-x64.zip
+-1987f0c54ac21514090440f4dc981245cae34b71e95ddbeffd5bcb5da9a4982e *hunspell_dictionaries.zip
+-cd2a8fc7973a60a60f1612d87528e07eb047fad61106f240f4e39bffe9b66969 *libcxx-objects-v43.7.7-linux-arm64.zip
+-76dc80ad01bf2f0da658d5e58e256bcbcfc5b5e03d5ce25c3a43b9073d0e2a4f *libcxx-objects-v43.7.7-linux-armv7l.zip
+-5df32a0f3b4e11575d619dfc30bd614238a616f87303142b37bcf62b6206047f *libcxx-objects-v43.7.7-linux-x64.zip
+-f318b7480e1e9b6149cfa83dedee6027a381f4dc7a4b99af89dddbab4f6d0261 *libcxx_headers.zip
+-600988a1000006cb10d8b88727c6877dfe3e0cbcb49baee317551d8131593c0c *libcxxabi_headers.zip
+-080d43c0521b53dc9fffe91b17f9592518230aa0c819bac3e7a6aff484126895 *mksnapshot-v43.7.7-darwin-arm64.zip
+-3a4cf3ca11eb4f98e66e9ef111f7be82d5d517851ef0882d71bf25ef3f5e4adb *mksnapshot-v43.7.7-darwin-x64.zip
+-052aa030567fe51301f4ba7c52098583868296f0ea91fa1a78158f763bec1332 *mksnapshot-v43.7.7-linux-arm64-x64.zip
+-de81d082e286d93e6c2baa6a2ce4b5ccf36dbf5fab512c1a8274e4ad1d6ba660 *mksnapshot-v43.7.7-linux-armv7l-x64.zip
+-1a222e37532fb300237eedfc6eae2a836f9b8ccf988af64507c88178a9ad3a41 *mksnapshot-v43.7.7-linux-x64.zip
+-4aaa40fcf9c283f9c3106523fcaff9301dac65b7d36434aa1970def061c82a20 *mksnapshot-v43.7.7-mas-arm64.zip
+-2a46e79869eaaee734f7f70ef5650bdba3b72cce26a201c8f1a87e15364efd16 *mksnapshot-v43.7.7-mas-x64.zip
+-8de088472502ed3a26b5a56b016849add2cc694eb2acc76e599d582c675ca8e1 *mksnapshot-v43.7.7-win32-arm64-x64.zip
+-e73d7a9ada185a6182bdf6872f6c5a7ae22f18a1f7efdb9e4fcb7b21b21b0c53 *mksnapshot-v43.7.7-win32-ia32.zip
+-4878c2cf511a54a3d38cab480b0f3a2699f84e0d0bdf80b7f300cfbe867ca8b5 *mksnapshot-v43.7.7-win32-x64.zip
++cac51c473154f9e33fcc5e90fc369ab2529f8ba4d130e4177ad444e4827e5c2e *chromedriver-v46.0.0-beta.8-darwin-arm64.zip
++dbc841b527831b2b2be79059d78d778f2c0ccece1ee8737cc8f95cb52060a62f *chromedriver-v46.0.0-beta.8-darwin-x64.zip
++e50e1827cac45428c0467596f4af06a05c2fea63086885b41bef846b58ba4753 *chromedriver-v46.0.0-beta.8-linux-arm64.zip
++a3d0e0c77f02ad0552d60f5d30e0ce2a31032985ec51c861f27756adc5893862 *chromedriver-v46.0.0-beta.8-linux-x64.zip
++918644ced6834ab2f2fd6e668713504e6f64c2c5f0f907575f5d69d781aa2dcc *chromedriver-v46.0.0-beta.8-mas-arm64.zip
++03a5a13b6e93afb0daa38f7162bcd0ba114ffa0aa199eebc2c1c05bc74aa8d57 *chromedriver-v46.0.0-beta.8-mas-x64.zip
++8dc276f41c7e62195121dba633308f686ec5d1e887479ab4a1390ba8791a4a34 *chromedriver-v46.0.0-beta.8-win32-arm64.zip
++aa3da261035520406a1362613b252e012d609502572ea32dd4b10e4346b1236b *chromedriver-v46.0.0-beta.8-win32-x64.zip
++1b6247bcf11782d01651a094e58431e1f4277b94931d50690088235fbec1e6ab *electron-api.json
++6ef4e9939a1f267b028cba51c48fe3355901d189cf4bb401cf1bd2e26d61101e *electron-v46.0.0-beta.8-darwin-arm64-dsym-snapshot.zip
++a30bb411e40dc400336f15c9ba7d5a7c5a3a4b4bdfe7dc9bc6b1ea596284cc37 *electron-v46.0.0-beta.8-darwin-arm64-dsym.tar.xz
++f39878e18c6dbabfb74ea1ded3fab5fdfd3e8f37a03a2402ec53e8e28b692f7d *electron-v46.0.0-beta.8-darwin-arm64-symbols.zip
++8ed0ed2927ba1096559f8bdf8cb766451fe7eb8e4d80c4661853896cc5673da3 *electron-v46.0.0-beta.8-darwin-arm64.zip
++6ef4e9939a1f267b028cba51c48fe3355901d189cf4bb401cf1bd2e26d61101e *electron-v46.0.0-beta.8-darwin-x64-dsym-snapshot.zip
++15087079e5488e3afd7efdbcfae8e0bc2f8fa912b861c919fe384b56fe0105c7 *electron-v46.0.0-beta.8-darwin-x64-dsym.tar.xz
++221f5c055461cdfbb484e22f97c3e3653525dcbd2f9c7c6c41eaf2eb245525a4 *electron-v46.0.0-beta.8-darwin-x64-symbols.zip
++cbbe4ccfa8260087a134e5fb00fc61d3747366fa0ea3fbc020c82fe3905d4a21 *electron-v46.0.0-beta.8-darwin-x64.zip
++9208e1bbe4d536fc9b6c470fa938ea908cf1219a3de414f8ed4e5671e73f451b *electron-v46.0.0-beta.8-linux-arm64-debug.zip
++4b687aac0a5643df54136e71004bab5bd2be95b7bfd1445f5725a27ade702c4f *electron-v46.0.0-beta.8-linux-arm64-symbols.zip
++7f1d7af66f89ec9a466daf8aa236970e519747e02036f73262a9a3e4abbd65be *electron-v46.0.0-beta.8-linux-arm64.zip
++1b7562dfc1293aca4d21a2b9881bcc816c4b0a02a1cc20679d0ec8761edfd089 *electron-v46.0.0-beta.8-linux-x64-debug.zip
++156671338932f76d2234b704548f57057ce444030b31fdc3003e2e9a4683b3a4 *electron-v46.0.0-beta.8-linux-x64-symbols.zip
++2fa9ee33576e3b8804de8729646187577f2f1da0b0379430f451725a193d04bf *electron-v46.0.0-beta.8-linux-x64.zip
++6ef4e9939a1f267b028cba51c48fe3355901d189cf4bb401cf1bd2e26d61101e *electron-v46.0.0-beta.8-mas-arm64-dsym-snapshot.zip
++6c98375c3b5c6b9c39253192705361e7c46a11a8eb603e962dc703f78b855a42 *electron-v46.0.0-beta.8-mas-arm64-dsym.tar.xz
++ca801a3318db3f459e3de516d6fc11f9aa6c9071dd1c9a1a407035c20f897483 *electron-v46.0.0-beta.8-mas-arm64-symbols.zip
++98bc8fbf8207085161fe918f999409fdbd0e20fa351c8f7a8689b75486bd6815 *electron-v46.0.0-beta.8-mas-arm64.zip
++6ef4e9939a1f267b028cba51c48fe3355901d189cf4bb401cf1bd2e26d61101e *electron-v46.0.0-beta.8-mas-x64-dsym-snapshot.zip
++40ad31ba6bf8667ddb00a5e00cdb133634f0474df673ddaf112db9e29b75f759 *electron-v46.0.0-beta.8-mas-x64-dsym.tar.xz
++d42cf4329385ae9ff7883339f003ced87a1bc5ca92eae287b623364d39dc7266 *electron-v46.0.0-beta.8-mas-x64-symbols.zip
++b21b0ec42c3822c827fafd770afa202844db4b16df68d35e55992fccab5cc3ff *electron-v46.0.0-beta.8-mas-x64.zip
++a3b213668115eb31fb05deee4d32c7573e6c0519db0bb09ca0be273f9daab9c7 *electron-v46.0.0-beta.8-win32-arm64-pdb.zip
++1ef5b65c6485f5cdcd1baf7929b492fd98bc8938148a1abee36ad919d25bdad1 *electron-v46.0.0-beta.8-win32-arm64-symbols.zip
++e6af21b47b7c457a0cf111076544aaf48e7a1fa391f5f9a5c8f6781d0d0b57ab *electron-v46.0.0-beta.8-win32-arm64-toolchain-profile.zip
++01ef417e167daee3004ab952255c9eb76bdb63ea281eae845b1d0a050e7835f6 *electron-v46.0.0-beta.8-win32-arm64.zip
++133418aa3c22e3fdafe3d031806aae704a721bb152fd632d78a797c445f8c258 *electron-v46.0.0-beta.8-win32-x64-pdb.zip
++9364171d50ba725a48aedde897a74d0aa676b5608c83b2761be6b2bc0150559f *electron-v46.0.0-beta.8-win32-x64-symbols.zip
++e6af21b47b7c457a0cf111076544aaf48e7a1fa391f5f9a5c8f6781d0d0b57ab *electron-v46.0.0-beta.8-win32-x64-toolchain-profile.zip
++0336300dd3b0e19bfc15d285b28e831f5a7ded2af0b49d76c3ebff62f6d39481 *electron-v46.0.0-beta.8-win32-x64.zip
++427c599428312d444374766356393f217928dde3c3649fcefbfa68c3a76b75c6 *electron.d.ts
++755a56dad94854f1534994d3a53a3e46017ed4b0bdb311f6e0b9291b75383d98 *ffmpeg-v46.0.0-beta.8-darwin-arm64.zip
++e80b4533a6585bed194197b6884ffdcb08a9af7361ecabfa8e19eec3494845ed *ffmpeg-v46.0.0-beta.8-darwin-x64.zip
++cc3776fea3bdfadafac6ca7db50c6c9ba1469ef80f16c7749a452ebd4cd9d8a6 *ffmpeg-v46.0.0-beta.8-linux-arm64.zip
++e53ff5e3d01a86e56588cacf704c3d89076c2a19f9e98d9a21209a2fad9dbbc2 *ffmpeg-v46.0.0-beta.8-linux-x64.zip
++755a56dad94854f1534994d3a53a3e46017ed4b0bdb311f6e0b9291b75383d98 *ffmpeg-v46.0.0-beta.8-mas-arm64.zip
++e80b4533a6585bed194197b6884ffdcb08a9af7361ecabfa8e19eec3494845ed *ffmpeg-v46.0.0-beta.8-mas-x64.zip
++5009a9fbddd1a094d63643aa844de9cdce9d38a4a9641e2cec2166c37e0ebfd7 *ffmpeg-v46.0.0-beta.8-win32-arm64.zip
++5c1caf5d797e90fd1d31bec359af8588cf76015926b69dea956bd7b7e4980c48 *ffmpeg-v46.0.0-beta.8-win32-x64.zip
++f0b13f73acb53ddab49700ea12393695746a88f2135660dcfc14e15658a4324f *hunspell_dictionaries.zip
++72708e9cf8aedbda7fc98301ef139455e038267f68044e7fb480f3025cf52771 *libcxx-objects-v46.0.0-beta.8-linux-arm64.zip
++ccf31df452d37cc298e6abcfe1f1f700fa9bad8efee80e43e305aee57932c2f9 *libcxx-objects-v46.0.0-beta.8-linux-x64.zip
++bd524dc5ba38ba585d5cac7cd6e1ec58f71b66974b63e88bb9330b20e813caba *libcxx_headers.zip
++c0b75075a40c0ca8c2e901384d71e5f7ec181ee32d3ba2908379a017bc2322cb *libcxxabi_headers.zip
++65c83714b7d32db3ffd5be72c0c6b1a8b5d06f2c6b49c4bc8712a5b6fb7a1044 *mksnapshot-v46.0.0-beta.8-darwin-arm64.zip
++80b4f328d051d57410a00582d5947afc37dc69e18b1d4586806970538217eca8 *mksnapshot-v46.0.0-beta.8-darwin-x64.zip
++c8d195d025193ee6f7c91a11ece5b0056795128a3a62240d3e34a57894e0e07c *mksnapshot-v46.0.0-beta.8-linux-arm64-x64.zip
++0d806c56ed8b707873747ad23f2b346822a9b4265078f19cfb19538fcff0ff1c *mksnapshot-v46.0.0-beta.8-linux-x64.zip
++7a3577b797c2cbd40cdfa362d7598db5d9432a78aff1dd6553e89dcc9c590a8d *mksnapshot-v46.0.0-beta.8-mas-arm64.zip
++733f6774d998ebb702955e4feadbf4ff8b7005a7689f0f73bcf15fc8c7588f22 *mksnapshot-v46.0.0-beta.8-mas-x64.zip
++e71ed3dec2e8838a40cdfb157ffdbf43de9e9e3159293647a4bdcf83fe3ce715 *mksnapshot-v46.0.0-beta.8-win32-arm64-x64.zip
++8ec87f94372ed9bbe3850db3773bc98a986f0775ed144ca46db9e72a6e85b0b3 *mksnapshot-v46.0.0-beta.8-win32-x64.zip
++80071b36dc07eefa7e5dec7dc14c16ca70292ea13206620e448904d70fae6683 *xcache-v46.0.0-beta.8-darwin-arm64.zip
++43b7cd42f0015e80bbf6269dc09a7eece9a92a750a5a0fcdb5284ab0534a5634 *xcache-v46.0.0-beta.8-darwin-x64.zip
++b9ccc6387349ba3fda0a39642e65e1625f261623c7006a3f01a18a1abfad6328 *xcache-v46.0.0-beta.8-linux-arm64.zip
++66f25f4ad492ac4e670bf963dbae6169437001f4c48dfc5e8b652d7d4174064e *xcache-v46.0.0-beta.8-linux-x64.zip
++a824e4797730779b8f377615092e9f1cfa701430c6628caf104c85d99892ec16 *xcache-v46.0.0-beta.8-win32-arm64.zip
++85a69dbd13d0b6053c62dee4a56602574fb3480316d65015c133788a38754c24 *xcache-v46.0.0-beta.8-win32-x64.zip
+\ No newline at end of file
+diff --git a/build/npm/gyp/package-lock.json b/build/npm/gyp/package-lock.json
+index 1017f491..cdf828ec 100644
+--- a/build/npm/gyp/package-lock.json
++++ b/build/npm/gyp/package-lock.json
+@@ -9,277 +9,17 @@
+       "version": "1.0.0",
+       "license": "MIT",
+       "devDependencies": {
+-        "node-gyp": "^11.2.0"
+-      }
+-    },
+-    "node_modules/@isaacs/cliui": {
+-      "version": "8.0.2",
+-      "resolved": "https://registry.npmjs.org/@isaacs/cliui/-/cliui-8.0.2.tgz",
+-      "integrity": "sha512-O8jcjabXaleOG9DQ0+ARXWZBTfnP4WNAqzuiJK7ll44AmxGKv/J2M4TPjxjY3znBCfvBXFzucm1twdyFybFqEA==",
+-      "dev": true,
+-      "license": "ISC",
+-      "dependencies": {
+-        "string-width": "^5.1.2",
+-        "string-width-cjs": "npm:string-width@^4.2.0",
+-        "strip-ansi": "^7.0.1",
+-        "strip-ansi-cjs": "npm:strip-ansi@^6.0.1",
+-        "wrap-ansi": "^8.1.0",
+-        "wrap-ansi-cjs": "npm:wrap-ansi@^7.0.0"
+-      },
+-      "engines": {
+-        "node": ">=12"
+-      }
+-    },
+-    "node_modules/@isaacs/fs-minipass": {
+-      "version": "4.0.1",
+-      "resolved": "https://registry.npmjs.org/@isaacs/fs-minipass/-/fs-minipass-4.0.1.tgz",
+-      "integrity": "sha512-wgm9Ehl2jpeqP3zw/7mo3kRHFp5MEDhqAdwy1fTGkHAwnkGOVsgpvQhL8B5n1qlb01jV3n/bI0ZfZp5lWA1k4w==",
+-      "dev": true,
+-      "license": "ISC",
+-      "dependencies": {
+-        "minipass": "^7.0.4"
+-      },
+-      "engines": {
+-        "node": ">=18.0.0"
+-      }
+-    },
+-    "node_modules/@npmcli/agent": {
+-      "version": "3.0.0",
+-      "resolved": "https://registry.npmjs.org/@npmcli/agent/-/agent-3.0.0.tgz",
+-      "integrity": "sha512-S79NdEgDQd/NGCay6TCoVzXSj74skRZIKJcpJjC5lOq34SZzyI6MqtiiWoiVWoVrTcGjNeC4ipbh1VIHlpfF5Q==",
+-      "dev": true,
+-      "license": "ISC",
+-      "dependencies": {
+-        "agent-base": "^7.1.0",
+-        "http-proxy-agent": "^7.0.0",
+-        "https-proxy-agent": "^7.0.1",
+-        "lru-cache": "^10.0.1",
+-        "socks-proxy-agent": "^8.0.3"
+-      },
+-      "engines": {
+-        "node": "^18.17.0 || >=20.5.0"
+-      }
+-    },
+-    "node_modules/@npmcli/fs": {
+-      "version": "4.0.0",
+-      "resolved": "https://registry.npmjs.org/@npmcli/fs/-/fs-4.0.0.tgz",
+-      "integrity": "sha512-/xGlezI6xfGO9NwuJlnwz/K14qD1kCSAGtacBHnGzeAIuJGazcp45KP5NuyARXoKb7cwulAGWVsbeSxdG/cb0Q==",
+-      "dev": true,
+-      "license": "ISC",
+-      "dependencies": {
+-        "semver": "^7.3.5"
+-      },
+-      "engines": {
+-        "node": "^18.17.0 || >=20.5.0"
+-      }
+-    },
+-    "node_modules/@pkgjs/parseargs": {
+-      "version": "0.11.0",
+-      "resolved": "https://registry.npmjs.org/@pkgjs/parseargs/-/parseargs-0.11.0.tgz",
+-      "integrity": "sha512-+1VkjdD0QBLPodGrJUeqarH8VAIvQODIbwh9XpP5Syisf7YoQgsJKPNFoqqLQlu+VQ/tVSshMR6loPMn8U+dPg==",
+-      "dev": true,
+-      "license": "MIT",
+-      "optional": true,
+-      "engines": {
+-        "node": ">=14"
++        "node-gyp": "^13.2.0"
+       }
+     },
+     "node_modules/abbrev": {
+-      "version": "3.0.1",
+-      "resolved": "https://registry.npmjs.org/abbrev/-/abbrev-3.0.1.tgz",
+-      "integrity": "sha512-AO2ac6pjRB3SJmGJo+v5/aK6Omggp6fsLrs6wN9bd35ulu4cCwaAU9+7ZhXjeqHVkaHThLuzH0nZr0YpCDhygg==",
++      "version": "5.0.0",
++      "resolved": "https://registry.npmjs.org/abbrev/-/abbrev-5.0.0.tgz",
++      "integrity": "sha512-/XrFJgzQQQHpti1raDJC6m4ws6aNktmjBlhk8Fdlk7LwCEuDoieEJJY9OFHjfiFJFFRM2tK+Ky/IsfbbmlMu1w==",
+       "dev": true,
+       "license": "ISC",
+       "engines": {
+-        "node": "^18.17.0 || >=20.5.0"
+-      }
+-    },
+-    "node_modules/agent-base": {
+-      "version": "7.1.3",
+-      "resolved": "https://registry.npmjs.org/agent-base/-/agent-base-7.1.3.tgz",
+-      "integrity": "sha512-jRR5wdylq8CkOe6hei19GGZnxM6rBGwFl3Bg0YItGDimvjGtAvdZk4Pu6Cl4u4Igsws4a1fd1Vq3ezrhn4KmFw==",
+-      "dev": true,
+-      "license": "MIT",
+-      "engines": {
+-        "node": ">= 14"
+-      }
+-    },
+-    "node_modules/ansi-regex": {
+-      "version": "6.1.0",
+-      "resolved": "https://registry.npmjs.org/ansi-regex/-/ansi-regex-6.1.0.tgz",
+-      "integrity": "sha512-7HSX4QQb4CspciLpVFwyRe79O3xsIZDDLER21kERQ71oaPodF8jL725AgJMFAYbooIqolJoRLuM81SpeUkpkvA==",
+-      "dev": true,
+-      "license": "MIT",
+-      "engines": {
+-        "node": ">=12"
+-      },
+-      "funding": {
+-        "url": "https://github.com/chalk/ansi-regex?sponsor=1"
+-      }
+-    },
+-    "node_modules/ansi-styles": {
+-      "version": "6.2.1",
+-      "resolved": "https://registry.npmjs.org/ansi-styles/-/ansi-styles-6.2.1.tgz",
+-      "integrity": "sha512-bN798gFfQX+viw3R7yrGWRqnrN2oRkEkUjjl4JNn4E8GxxbjtG3FbrEIIY3l8/hrwUwIeCZvi4QuOTP4MErVug==",
+-      "dev": true,
+-      "license": "MIT",
+-      "engines": {
+-        "node": ">=12"
+-      },
+-      "funding": {
+-        "url": "https://github.com/chalk/ansi-styles?sponsor=1"
+-      }
+-    },
+-    "node_modules/balanced-match": {
+-      "version": "1.0.2",
+-      "resolved": "https://registry.npmjs.org/balanced-match/-/balanced-match-1.0.2.tgz",
+-      "integrity": "sha512-3oSeUO0TMV67hN1AmbXsK4yaqU7tjiHlbxRDZOpH0KW9+CeX4bRAaX0Anxt0tx2MrpRpWwQaPwIlISEJhYU5Pw==",
+-      "dev": true,
+-      "license": "MIT"
+-    },
+-    "node_modules/brace-expansion": {
+-      "version": "2.1.7",
+-      "resolved": "https://registry.npmjs.org/brace-expansion/-/brace-expansion-2.1.7.tgz",
+-      "integrity": "sha512-uZbew1NqdmPDTMJ8ah1y+b+9QEJrfkXFk3RcTQw3X0jW/xRUvFKsg1CfQdSYGdTbXZWExtU3J3ccxtnfw1Fi0g==",
+-      "dev": true,
+-      "license": "MIT",
+-      "dependencies": {
+-        "balanced-match": "^1.0.0"
+-      }
+-    },
+-    "node_modules/cacache": {
+-      "version": "19.0.1",
+-      "resolved": "https://registry.npmjs.org/cacache/-/cacache-19.0.1.tgz",
+-      "integrity": "sha512-hdsUxulXCi5STId78vRVYEtDAjq99ICAUktLTeTYsLoTE6Z8dS0c8pWNCxwdrk9YfJeobDZc2Y186hD/5ZQgFQ==",
+-      "dev": true,
+-      "license": "ISC",
+-      "dependencies": {
+-        "@npmcli/fs": "^4.0.0",
+-        "fs-minipass": "^3.0.0",
+-        "glob": "^10.2.2",
+-        "lru-cache": "^10.0.1",
+-        "minipass": "^7.0.3",
+-        "minipass-collect": "^2.0.1",
+-        "minipass-flush": "^1.0.5",
+-        "minipass-pipeline": "^1.2.4",
+-        "p-map": "^7.0.2",
+-        "ssri": "^12.0.0",
+-        "tar": "^7.4.3",
+-        "unique-filename": "^4.0.0"
+-      },
+-      "engines": {
+-        "node": "^18.17.0 || >=20.5.0"
+-      }
+-    },
+-    "node_modules/chownr": {
+-      "version": "3.0.0",
+-      "resolved": "https://registry.npmjs.org/chownr/-/chownr-3.0.0.tgz",
+-      "integrity": "sha512-+IxzY9BZOQd/XuYPRmrvEVjF/nqj5kgT4kEq7VofrDoM1MxoRjEWkrCC3EtLi59TVawxTAn+orJwFQcrqEN1+g==",
+-      "dev": true,
+-      "license": "BlueOak-1.0.0",
+-      "engines": {
+-        "node": ">=18"
+-      }
+-    },
+-    "node_modules/color-convert": {
+-      "version": "2.0.1",
+-      "resolved": "https://registry.npmjs.org/color-convert/-/color-convert-2.0.1.tgz",
+-      "integrity": "sha512-RRECPsj7iu/xb5oKYcsFHSppFNnsj/52OVTRKb4zP5onXwVF3zVmmToNcOfGC+CRDpfK/U584fMg38ZHCaElKQ==",
+-      "dev": true,
+-      "license": "MIT",
+-      "dependencies": {
+-        "color-name": "~1.1.4"
+-      },
+-      "engines": {
+-        "node": ">=7.0.0"
+-      }
+-    },
+-    "node_modules/color-name": {
+-      "version": "1.1.4",
+-      "resolved": "https://registry.npmjs.org/color-name/-/color-name-1.1.4.tgz",
+-      "integrity": "sha512-dOy+3AuW3a2wNbZHIuMZpTcgjGuLU/uBL/ubcZF9OXbDo8ff4O8yVp5Bf0efS8uEoYo5q4Fx7dY9OgQGXgAsQA==",
+-      "dev": true,
+-      "license": "MIT"
+-    },
+-    "node_modules/cross-spawn": {
+-      "version": "7.0.6",
+-      "resolved": "https://registry.npmjs.org/cross-spawn/-/cross-spawn-7.0.6.tgz",
+-      "integrity": "sha512-uV2QOWP2nWzsy2aMp8aRibhi9dlzF5Hgh5SHaB9OiTGEyDTiJJyx0uy51QXdyWbtAHNua4XJzUKca3OzKUd3vA==",
+-      "dev": true,
+-      "license": "MIT",
+-      "dependencies": {
+-        "path-key": "^3.1.0",
+-        "shebang-command": "^2.0.0",
+-        "which": "^2.0.1"
+-      },
+-      "engines": {
+-        "node": ">= 8"
+-      }
+-    },
+-    "node_modules/cross-spawn/node_modules/isexe": {
+-      "version": "2.0.0",
+-      "resolved": "https://registry.npmjs.org/isexe/-/isexe-2.0.0.tgz",
+-      "integrity": "sha512-RHxMLp9lnKHGHRng9QFhRCMbYAcVpn69smSGcq3f36xjgVVWThj4qqLbTLlq7Ssj8B+fIQ1EuCEGI2lKsyQeIw==",
+-      "dev": true,
+-      "license": "ISC"
+-    },
+-    "node_modules/cross-spawn/node_modules/which": {
+-      "version": "2.0.2",
+-      "resolved": "https://registry.npmjs.org/which/-/which-2.0.2.tgz",
+-      "integrity": "sha512-BLI3Tl1TW3Pvl70l3yq3Y64i+awpwXqsGBYWkkqMtnbXgrMD+yj7rhW0kuEDxzJaYXGjEW5ogapKNMEKNMjibA==",
+-      "dev": true,
+-      "license": "ISC",
+-      "dependencies": {
+-        "isexe": "^2.0.0"
+-      },
+-      "bin": {
+-        "node-which": "bin/node-which"
+-      },
+-      "engines": {
+-        "node": ">= 8"
+-      }
+-    },
+-    "node_modules/debug": {
+-      "version": "4.4.1",
+-      "resolved": "https://registry.npmjs.org/debug/-/debug-4.4.1.tgz",
+-      "integrity": "sha512-KcKCqiftBJcZr++7ykoDIEwSa3XWowTfNPo92BYxjXiyYEVrUQh2aLyhxBCwww+heortUFxEJYcRzosstTEBYQ==",
+-      "dev": true,
+-      "license": "MIT",
+-      "dependencies": {
+-        "ms": "^2.1.3"
+-      },
+-      "engines": {
+-        "node": ">=6.0"
+-      },
+-      "peerDependenciesMeta": {
+-        "supports-color": {
+-          "optional": true
+-        }
+-      }
+-    },
+-    "node_modules/eastasianwidth": {
+-      "version": "0.2.0",
+-      "resolved": "https://registry.npmjs.org/eastasianwidth/-/eastasianwidth-0.2.0.tgz",
+-      "integrity": "sha512-I88TYZWc9XiYHRQ4/3c5rjjfgkjhLyW2luGIheGERbNQ6OY7yTybanSpDXZa8y7VUP9YmDcYa+eyq4ca7iLqWA==",
+-      "dev": true,
+-      "license": "MIT"
+-    },
+-    "node_modules/emoji-regex": {
+-      "version": "9.2.2",
+-      "resolved": "https://registry.npmjs.org/emoji-regex/-/emoji-regex-9.2.2.tgz",
+-      "integrity": "sha512-L18DaJsXSUk2+42pv8mLs5jJT2hqFkFE4j21wOmgbUqsZ2hL72NsUU785g9RXgo3s0ZNgVl42TiHp3ZtOv/Vyg==",
+-      "dev": true,
+-      "license": "MIT"
+-    },
+-    "node_modules/encoding": {
+-      "version": "0.1.13",
+-      "resolved": "https://registry.npmjs.org/encoding/-/encoding-0.1.13.tgz",
+-      "integrity": "sha512-ETBauow1T35Y/WZMkio9jiM0Z5xjHHmJ4XmjZOq1l/dXz3lr2sRn87nJy20RupqSh1F2m3HHPSp8ShIPQJrJ3A==",
+-      "dev": true,
+-      "license": "MIT",
+-      "optional": true,
+-      "dependencies": {
+-        "iconv-lite": "^0.6.2"
++        "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
+       }
+     },
+     "node_modules/env-paths": {
+@@ -292,13 +32,6 @@
+         "node": ">=6"
+       }
+     },
+-    "node_modules/err-code": {
+-      "version": "2.0.3",
+-      "resolved": "https://registry.npmjs.org/err-code/-/err-code-2.0.3.tgz",
+-      "integrity": "sha512-2bmlRpNKBxT/CRmPOlyISQpNj+qSeYvcym/uT0Jx2bMOlKLtSy1ZmLuVxSEKKyor/N5yhvp/ZiG1oE3DEYMSFA==",
+-      "dev": true,
+-      "license": "MIT"
+-    },
+     "node_modules/exponential-backoff": {
+       "version": "3.1.1",
+       "resolved": "https://registry.npmjs.org/exponential-backoff/-/exponential-backoff-3.1.1.tgz",
+@@ -321,57 +54,6 @@
+         }
+       }
+     },
+-    "node_modules/foreground-child": {
+-      "version": "3.3.1",
+-      "resolved": "https://registry.npmjs.org/foreground-child/-/foreground-child-3.3.1.tgz",
+-      "integrity": "sha512-gIXjKqtFuWEgzFRJA9WCQeSJLZDjgJUOMCMzxtvFq/37KojM1BFGufqsCy0r4qSQmYLsZYMeyRqzIWOMup03sw==",
+-      "dev": true,
+-      "license": "ISC",
+-      "dependencies": {
+-        "cross-spawn": "^7.0.6",
+-        "signal-exit": "^4.0.1"
+-      },
+-      "engines": {
+-        "node": ">=14"
+-      },
+-      "funding": {
+-        "url": "https://github.com/sponsors/isaacs"
+-      }
+-    },
+-    "node_modules/fs-minipass": {
+-      "version": "3.0.3",
+-      "resolved": "https://registry.npmjs.org/fs-minipass/-/fs-minipass-3.0.3.tgz",
+-      "integrity": "sha512-XUBA9XClHbnJWSfBzjkm6RvPsyg3sryZt06BEQoXcF7EK/xpGaQYJgQKDJSUH5SGZ76Y7pFx1QBnXz09rU5Fbw==",
+-      "dev": true,
+-      "license": "ISC",
+-      "dependencies": {
+-        "minipass": "^7.0.3"
+-      },
+-      "engines": {
+-        "node": "^14.17.0 || ^16.13.0 || >=18.0.0"
+-      }
+-    },
+-    "node_modules/glob": {
+-      "version": "10.5.0",
+-      "resolved": "https://registry.npmjs.org/glob/-/glob-10.5.0.tgz",
+-      "integrity": "sha512-DfXN8DfhJ7NH3Oe7cFmu3NCu1wKbkReJ8TorzSAFbSKrlNaQSKfIzqYqVY8zlbs2NLBbWpRiU52GX2PbaBVNkg==",
+-      "dev": true,
+-      "license": "ISC",
+-      "dependencies": {
+-        "foreground-child": "^3.1.0",
+-        "jackspeak": "^3.1.2",
+-        "minimatch": "^9.0.4",
+-        "minipass": "^7.1.2",
+-        "package-json-from-dist": "^1.0.0",
+-        "path-scurry": "^1.11.1"
+-      },
+-      "bin": {
+-        "glob": "dist/esm/bin.mjs"
+-      },
+-      "funding": {
+-        "url": "https://github.com/sponsors/isaacs"
+-      }
+-    },
+     "node_modules/graceful-fs": {
+       "version": "4.2.10",
+       "resolved": "https://registry.npmjs.org/graceful-fs/-/graceful-fs-4.2.10.tgz",
+@@ -379,413 +61,55 @@
+       "dev": true,
+       "license": "ISC"
+     },
+-    "node_modules/http-cache-semantics": {
+-      "version": "4.2.0",
+-      "resolved": "https://registry.npmjs.org/http-cache-semantics/-/http-cache-semantics-4.2.0.tgz",
+-      "integrity": "sha512-dTxcvPXqPvXBQpq5dUr6mEMJX4oIEFv6bwom3FDwKRDsuIjjJGANqhBuoAn9c1RQJIdAKav33ED65E2ys+87QQ==",
+-      "dev": true,
+-      "license": "BSD-2-Clause"
+-    },
+-    "node_modules/http-proxy-agent": {
+-      "version": "7.0.2",
+-      "resolved": "https://registry.npmjs.org/http-proxy-agent/-/http-proxy-agent-7.0.2.tgz",
+-      "integrity": "sha512-T1gkAiYYDWYx3V5Bmyu7HcfcvL7mUrTWiM6yOfa3PIphViJ/gFPbvidQ+veqSOHci/PxBcDabeUNCzpOODJZig==",
+-      "dev": true,
+-      "license": "MIT",
+-      "dependencies": {
+-        "agent-base": "^7.1.0",
+-        "debug": "^4.3.4"
+-      },
+-      "engines": {
+-        "node": ">= 14"
+-      }
+-    },
+-    "node_modules/https-proxy-agent": {
+-      "version": "7.0.6",
+-      "resolved": "https://registry.npmjs.org/https-proxy-agent/-/https-proxy-agent-7.0.6.tgz",
+-      "integrity": "sha512-vK9P5/iUfdl95AI+JVyUuIcVtd4ofvtrOr3HNtM2yxC9bnMbEdp3x01OhQNnjb8IJYi38VlTE3mBXwcfvywuSw==",
+-      "dev": true,
+-      "license": "MIT",
+-      "dependencies": {
+-        "agent-base": "^7.1.2",
+-        "debug": "4"
+-      },
+-      "engines": {
+-        "node": ">= 14"
+-      }
+-    },
+-    "node_modules/iconv-lite": {
+-      "version": "0.6.3",
+-      "resolved": "https://registry.npmjs.org/iconv-lite/-/iconv-lite-0.6.3.tgz",
+-      "integrity": "sha512-4fCk79wshMdzMp2rH06qWrJE4iolqLhCUH+OiuIgU++RB0+94NlDL81atO7GX55uUKueo0txHNtvEyI6D7WdMw==",
+-      "dev": true,
+-      "license": "MIT",
+-      "optional": true,
+-      "dependencies": {
+-        "safer-buffer": ">= 2.1.2 < 3.0.0"
+-      },
+-      "engines": {
+-        "node": ">=0.10.0"
+-      }
+-    },
+-    "node_modules/imurmurhash": {
+-      "version": "0.1.4",
+-      "resolved": "https://registry.npmjs.org/imurmurhash/-/imurmurhash-0.1.4.tgz",
+-      "integrity": "sha512-JmXMZ6wuvDmLiHEml9ykzqO6lwFbof0GG4IkcGaENdCRDDmMVnny7s5HsIgHCbaq0w2MyPhDqkhTUgS2LU2PHA==",
+-      "dev": true,
+-      "license": "MIT",
+-      "engines": {
+-        "node": ">=0.8.19"
+-      }
+-    },
+-    "node_modules/ip-address": {
+-      "version": "10.7.2",
+-      "resolved": "https://registry.npmjs.org/ip-address/-/ip-address-10.7.2.tgz",
+-      "integrity": "sha512-7H/2gFSIitxc0hG3nOI1glS8QLo/EHBFFLk8vEUjXY/xu0AdL8jZ9U1IzO2PUm0d2D/ofQcAifb0g6OBkt8U7w==",
+-      "dev": true,
+-      "license": "MIT",
+-      "engines": {
+-        "node": ">= 12"
+-      }
+-    },
+-    "node_modules/is-fullwidth-code-point": {
+-      "version": "3.0.0",
+-      "resolved": "https://registry.npmjs.org/is-fullwidth-code-point/-/is-fullwidth-code-point-3.0.0.tgz",
+-      "integrity": "sha512-zymm5+u+sCsSWyD9qNaejV3DFvhCKclKdizYaJUuHA83RLjb7nSuGnddCHGv0hk+KY7BMAlsWeK4Ueg6EV6XQg==",
+-      "dev": true,
+-      "license": "MIT",
+-      "engines": {
+-        "node": ">=8"
+-      }
+-    },
+     "node_modules/isexe": {
+-      "version": "3.1.1",
+-      "resolved": "https://registry.npmjs.org/isexe/-/isexe-3.1.1.tgz",
+-      "integrity": "sha512-LpB/54B+/2J5hqQ7imZHfdU31OlgQqx7ZicVlkm9kzg9/w8GKLEcFfJl/t7DCEDueOyBAD6zCCwTO6Fzs0NoEQ==",
+-      "dev": true,
+-      "license": "ISC",
+-      "engines": {
+-        "node": ">=16"
+-      }
+-    },
+-    "node_modules/jackspeak": {
+-      "version": "3.4.3",
+-      "resolved": "https://registry.npmjs.org/jackspeak/-/jackspeak-3.4.3.tgz",
+-      "integrity": "sha512-OGlZQpz2yfahA/Rd1Y8Cd9SIEsqvXkLVoSw/cgwhnhFMDbsQFeZYoJJ7bIZBS9BcamUW96asq/npPWugM+RQBw==",
++      "version": "4.0.0",
++      "resolved": "https://registry.npmjs.org/isexe/-/isexe-4.0.0.tgz",
++      "integrity": "sha512-FFUtZMpoZ8RqHS3XeXEmHWLA4thH+ZxCv2lOiPIn1Xc7CxrqhWzNSDzD+/chS/zbYezmiwWLdQC09JdQKmthOw==",
+       "dev": true,
+       "license": "BlueOak-1.0.0",
+-      "dependencies": {
+-        "@isaacs/cliui": "^8.0.2"
+-      },
+-      "funding": {
+-        "url": "https://github.com/sponsors/isaacs"
+-      },
+-      "optionalDependencies": {
+-        "@pkgjs/parseargs": "^0.11.0"
+-      }
+-    },
+-    "node_modules/lru-cache": {
+-      "version": "10.4.3",
+-      "resolved": "https://registry.npmjs.org/lru-cache/-/lru-cache-10.4.3.tgz",
+-      "integrity": "sha512-JNAzZcXrCt42VGLuYz0zfAzDfAvJWW6AfYlDBQyDV5DClI2m5sAmK+OIO7s59XfsRsWHp02jAJrRadPRGTt6SQ==",
+-      "dev": true,
+-      "license": "ISC"
+-    },
+-    "node_modules/make-fetch-happen": {
+-      "version": "14.0.3",
+-      "resolved": "https://registry.npmjs.org/make-fetch-happen/-/make-fetch-happen-14.0.3.tgz",
+-      "integrity": "sha512-QMjGbFTP0blj97EeidG5hk/QhKQ3T4ICckQGLgz38QF7Vgbk6e6FTARN8KhKxyBbWn8R0HU+bnw8aSoFPD4qtQ==",
+-      "dev": true,
+-      "license": "ISC",
+-      "dependencies": {
+-        "@npmcli/agent": "^3.0.0",
+-        "cacache": "^19.0.1",
+-        "http-cache-semantics": "^4.1.1",
+-        "minipass": "^7.0.2",
+-        "minipass-fetch": "^4.0.0",
+-        "minipass-flush": "^1.0.5",
+-        "minipass-pipeline": "^1.2.4",
+-        "negotiator": "^1.0.0",
+-        "proc-log": "^5.0.0",
+-        "promise-retry": "^2.0.1",
+-        "ssri": "^12.0.0"
+-      },
+       "engines": {
+-        "node": "^18.17.0 || >=20.5.0"
+-      }
+-    },
+-    "node_modules/minimatch": {
+-      "version": "9.0.9",
+-      "resolved": "https://registry.npmjs.org/minimatch/-/minimatch-9.0.9.tgz",
+-      "integrity": "sha512-OBwBN9AL4dqmETlpS2zasx+vTeWclWzkblfZk7KTA5j3jeOONz/tRCnZomUyvNg83wL5Zv9Ss6HMJXAgL8R2Yg==",
+-      "dev": true,
+-      "license": "ISC",
+-      "dependencies": {
+-        "brace-expansion": "^2.0.2"
+-      },
+-      "engines": {
+-        "node": ">=16 || 14 >=14.17"
+-      },
+-      "funding": {
+-        "url": "https://github.com/sponsors/isaacs"
+-      }
+-    },
+-    "node_modules/minipass": {
+-      "version": "7.1.2",
+-      "resolved": "https://registry.npmjs.org/minipass/-/minipass-7.1.2.tgz",
+-      "integrity": "sha512-qOOzS1cBTWYF4BH8fVePDBOO9iptMnGUEZwNc/cMWnTV2nVLZ7VoNWEPHkYczZA0pdoA7dl6e7FL659nX9S2aw==",
+-      "dev": true,
+-      "license": "ISC",
+-      "engines": {
+-        "node": ">=16 || 14 >=14.17"
+-      }
+-    },
+-    "node_modules/minipass-collect": {
+-      "version": "2.0.1",
+-      "resolved": "https://registry.npmjs.org/minipass-collect/-/minipass-collect-2.0.1.tgz",
+-      "integrity": "sha512-D7V8PO9oaz7PWGLbCACuI1qEOsq7UKfLotx/C0Aet43fCUB/wfQ7DYeq2oR/svFJGYDHPr38SHATeaj/ZoKHKw==",
+-      "dev": true,
+-      "license": "ISC",
+-      "dependencies": {
+-        "minipass": "^7.0.3"
+-      },
+-      "engines": {
+-        "node": ">=16 || 14 >=14.17"
+-      }
+-    },
+-    "node_modules/minipass-fetch": {
+-      "version": "4.0.1",
+-      "resolved": "https://registry.npmjs.org/minipass-fetch/-/minipass-fetch-4.0.1.tgz",
+-      "integrity": "sha512-j7U11C5HXigVuutxebFadoYBbd7VSdZWggSe64NVdvWNBqGAiXPL2QVCehjmw7lY1oF9gOllYbORh+hiNgfPgQ==",
+-      "dev": true,
+-      "license": "MIT",
+-      "dependencies": {
+-        "minipass": "^7.0.3",
+-        "minipass-sized": "^1.0.3",
+-        "minizlib": "^3.0.1"
+-      },
+-      "engines": {
+-        "node": "^18.17.0 || >=20.5.0"
+-      },
+-      "optionalDependencies": {
+-        "encoding": "^0.1.13"
+-      }
+-    },
+-    "node_modules/minipass-flush": {
+-      "version": "1.0.5",
+-      "resolved": "https://registry.npmjs.org/minipass-flush/-/minipass-flush-1.0.5.tgz",
+-      "integrity": "sha512-JmQSYYpPUqX5Jyn1mXaRwOda1uQ8HP5KAT/oDSLCzt1BYRhQU0/hDtsB1ufZfEEzMZ9aAVmsBw8+FWsIXlClWw==",
+-      "dev": true,
+-      "license": "ISC",
+-      "dependencies": {
+-        "minipass": "^3.0.0"
+-      },
+-      "engines": {
+-        "node": ">= 8"
+-      }
+-    },
+-    "node_modules/minipass-flush/node_modules/minipass": {
+-      "version": "3.3.6",
+-      "resolved": "https://registry.npmjs.org/minipass/-/minipass-3.3.6.tgz",
+-      "integrity": "sha512-DxiNidxSEK+tHG6zOIklvNOwm3hvCrbUrdtzY74U6HKTJxvIDfOUL5W5P2Ghd3DTkhhKPYGqeNUIh5qcM4YBfw==",
+-      "dev": true,
+-      "license": "ISC",
+-      "dependencies": {
+-        "yallist": "^4.0.0"
+-      },
+-      "engines": {
+-        "node": ">=8"
+-      }
+-    },
+-    "node_modules/minipass-flush/node_modules/yallist": {
+-      "version": "4.0.0",
+-      "resolved": "https://registry.npmjs.org/yallist/-/yallist-4.0.0.tgz",
+-      "integrity": "sha512-3wdGidZyq5PB084XLES5TpOSRA3wjXAlIWMhum2kRcv/41Sn2emQ0dycQW4uZXLejwKvg6EsvbdlVL+FYEct7A==",
+-      "dev": true,
+-      "license": "ISC"
+-    },
+-    "node_modules/minipass-pipeline": {
+-      "version": "1.2.4",
+-      "resolved": "https://registry.npmjs.org/minipass-pipeline/-/minipass-pipeline-1.2.4.tgz",
+-      "integrity": "sha512-xuIq7cIOt09RPRJ19gdi4b+RiNvDFYe5JH+ggNvBqGqpQXcru3PcRmOZuHBKWK1Txf9+cQ+HMVN4d6z46LZP7A==",
+-      "dev": true,
+-      "license": "ISC",
+-      "dependencies": {
+-        "minipass": "^3.0.0"
+-      },
+-      "engines": {
+-        "node": ">=8"
+-      }
+-    },
+-    "node_modules/minipass-pipeline/node_modules/minipass": {
+-      "version": "3.3.6",
+-      "resolved": "https://registry.npmjs.org/minipass/-/minipass-3.3.6.tgz",
+-      "integrity": "sha512-DxiNidxSEK+tHG6zOIklvNOwm3hvCrbUrdtzY74U6HKTJxvIDfOUL5W5P2Ghd3DTkhhKPYGqeNUIh5qcM4YBfw==",
+-      "dev": true,
+-      "license": "ISC",
+-      "dependencies": {
+-        "yallist": "^4.0.0"
+-      },
+-      "engines": {
+-        "node": ">=8"
+-      }
+-    },
+-    "node_modules/minipass-pipeline/node_modules/yallist": {
+-      "version": "4.0.0",
+-      "resolved": "https://registry.npmjs.org/yallist/-/yallist-4.0.0.tgz",
+-      "integrity": "sha512-3wdGidZyq5PB084XLES5TpOSRA3wjXAlIWMhum2kRcv/41Sn2emQ0dycQW4uZXLejwKvg6EsvbdlVL+FYEct7A==",
+-      "dev": true,
+-      "license": "ISC"
+-    },
+-    "node_modules/minipass-sized": {
+-      "version": "1.0.3",
+-      "resolved": "https://registry.npmjs.org/minipass-sized/-/minipass-sized-1.0.3.tgz",
+-      "integrity": "sha512-MbkQQ2CTiBMlA2Dm/5cY+9SWFEN8pzzOXi6rlM5Xxq0Yqbda5ZQy9sU75a673FE9ZK0Zsbr6Y5iP6u9nktfg2g==",
+-      "dev": true,
+-      "license": "ISC",
+-      "dependencies": {
+-        "minipass": "^3.0.0"
+-      },
+-      "engines": {
+-        "node": ">=8"
+-      }
+-    },
+-    "node_modules/minipass-sized/node_modules/minipass": {
+-      "version": "3.3.6",
+-      "resolved": "https://registry.npmjs.org/minipass/-/minipass-3.3.6.tgz",
+-      "integrity": "sha512-DxiNidxSEK+tHG6zOIklvNOwm3hvCrbUrdtzY74U6HKTJxvIDfOUL5W5P2Ghd3DTkhhKPYGqeNUIh5qcM4YBfw==",
+-      "dev": true,
+-      "license": "ISC",
+-      "dependencies": {
+-        "yallist": "^4.0.0"
+-      },
+-      "engines": {
+-        "node": ">=8"
+-      }
+-    },
+-    "node_modules/minipass-sized/node_modules/yallist": {
+-      "version": "4.0.0",
+-      "resolved": "https://registry.npmjs.org/yallist/-/yallist-4.0.0.tgz",
+-      "integrity": "sha512-3wdGidZyq5PB084XLES5TpOSRA3wjXAlIWMhum2kRcv/41Sn2emQ0dycQW4uZXLejwKvg6EsvbdlVL+FYEct7A==",
+-      "dev": true,
+-      "license": "ISC"
+-    },
+-    "node_modules/minizlib": {
+-      "version": "3.1.0",
+-      "resolved": "https://registry.npmjs.org/minizlib/-/minizlib-3.1.0.tgz",
+-      "integrity": "sha512-KZxYo1BUkWD2TVFLr0MQoM8vUUigWD3LlD83a/75BqC+4qE0Hb1Vo5v1FgcfaNXvfXzr+5EhQ6ing/CaBijTlw==",
+-      "dev": true,
+-      "license": "MIT",
+-      "dependencies": {
+-        "minipass": "^7.1.2"
+-      },
+-      "engines": {
+-        "node": ">= 18"
+-      }
+-    },
+-    "node_modules/ms": {
+-      "version": "2.1.3",
+-      "resolved": "https://registry.npmjs.org/ms/-/ms-2.1.3.tgz",
+-      "integrity": "sha512-6FlzubTLZG3J2a/NVCAleEhjzq5oxgHyaCU9yYXvcLsvoVaHJq/s5xXI6/XXP6tz7R9xAOtHnSO/tXtF3WRTlA==",
+-      "dev": true,
+-      "license": "MIT"
+-    },
+-    "node_modules/negotiator": {
+-      "version": "1.0.0",
+-      "resolved": "https://registry.npmjs.org/negotiator/-/negotiator-1.0.0.tgz",
+-      "integrity": "sha512-8Ofs/AUQh8MaEcrlq5xOX0CQ9ypTF5dl78mjlMNfOK08fzpgTHQRQPBxcPlEtIw0yRpws+Zo/3r+5WRby7u3Gg==",
+-      "dev": true,
+-      "license": "MIT",
+-      "engines": {
+-        "node": ">= 0.6"
++        "node": ">=20"
+       }
+     },
+     "node_modules/node-gyp": {
+-      "version": "11.2.0",
+-      "resolved": "https://registry.npmjs.org/node-gyp/-/node-gyp-11.2.0.tgz",
+-      "integrity": "sha512-T0S1zqskVUSxcsSTkAsLc7xCycrRYmtDHadDinzocrThjyQCn5kMlEBSj6H4qDbgsIOSLmmlRIeb0lZXj+UArA==",
++      "version": "13.2.0",
++      "resolved": "https://registry.npmjs.org/node-gyp/-/node-gyp-13.2.0.tgz",
++      "integrity": "sha512-hRNGzgl+ikdZourc5ci/X+xs4bsIi3XspJtdTTpUDWO4k9S5vJAFh/QH6PffFt229Gyl+YlO+U5pGK4ujkY/GA==",
+       "dev": true,
+       "license": "MIT",
+       "dependencies": {
+         "env-paths": "^2.2.0",
+         "exponential-backoff": "^3.1.1",
+         "graceful-fs": "^4.2.6",
+-        "make-fetch-happen": "^14.0.3",
+-        "nopt": "^8.0.0",
+-        "proc-log": "^5.0.0",
++        "nopt": "^10.0.0",
++        "proc-log": "^7.0.0",
+         "semver": "^7.3.5",
+-        "tar": "^7.4.3",
++        "tar": "^8.0.2",
+         "tinyglobby": "^0.2.12",
+-        "which": "^5.0.0"
++        "undici": "^8.4.1",
++        "which": "^7.0.0"
+       },
+       "bin": {
+         "node-gyp": "bin/node-gyp.js"
+       },
+       "engines": {
+-        "node": "^18.17.0 || >=20.5.0"
++        "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
+       }
+     },
+     "node_modules/nopt": {
+-      "version": "8.1.0",
+-      "resolved": "https://registry.npmjs.org/nopt/-/nopt-8.1.0.tgz",
+-      "integrity": "sha512-ieGu42u/Qsa4TFktmaKEwM6MQH0pOWnaB3htzh0JRtx84+Mebc0cbZYN5bC+6WTZ4+77xrL9Pn5m7CV6VIkV7A==",
++      "version": "10.0.1",
++      "resolved": "https://registry.npmjs.org/nopt/-/nopt-10.0.1.tgz",
++      "integrity": "sha512-df3sBr/6ax9hSGuC3CspvLlbnX8cP5L5nZwXF8cGN8l0zSWR6BvzmQ6jPUKjvo6+/xdpkNvEcucBNUdBeeV13g==",
+       "dev": true,
+       "license": "ISC",
+       "dependencies": {
+-        "abbrev": "^3.0.0"
++        "abbrev": "^5.0.0"
+       },
+       "bin": {
+         "nopt": "bin/nopt.js"
+       },
+       "engines": {
+-        "node": "^18.17.0 || >=20.5.0"
+-      }
+-    },
+-    "node_modules/p-map": {
+-      "version": "7.0.3",
+-      "resolved": "https://registry.npmjs.org/p-map/-/p-map-7.0.3.tgz",
+-      "integrity": "sha512-VkndIv2fIB99swvQoA65bm+fsmt6UNdGeIB0oxBs+WhAhdh08QA04JXpI7rbB9r08/nkbysKoya9rtDERYOYMA==",
+-      "dev": true,
+-      "license": "MIT",
+-      "engines": {
+-        "node": ">=18"
+-      },
+-      "funding": {
+-        "url": "https://github.com/sponsors/sindresorhus"
+-      }
+-    },
+-    "node_modules/package-json-from-dist": {
+-      "version": "1.0.1",
+-      "resolved": "https://registry.npmjs.org/package-json-from-dist/-/package-json-from-dist-1.0.1.tgz",
+-      "integrity": "sha512-UEZIS3/by4OC8vL3P2dTXRETpebLI2NiI5vIrjaD/5UtrkFX/tNbwjTSRAGC/+7CAo2pIcBaRgWmcBBHcsaCIw==",
+-      "dev": true,
+-      "license": "BlueOak-1.0.0"
+-    },
+-    "node_modules/path-key": {
+-      "version": "3.1.1",
+-      "resolved": "https://registry.npmjs.org/path-key/-/path-key-3.1.1.tgz",
+-      "integrity": "sha512-ojmeN0qd+y0jszEtoY48r0Peq5dwMEkIlCOu6Q5f41lfkswXuKtYrhgoTpLnyIcHm24Uhqx+5Tqm2InSwLhE6Q==",
+-      "dev": true,
+-      "license": "MIT",
+-      "engines": {
+-        "node": ">=8"
+-      }
+-    },
+-    "node_modules/path-scurry": {
+-      "version": "1.11.1",
+-      "resolved": "https://registry.npmjs.org/path-scurry/-/path-scurry-1.11.1.tgz",
+-      "integrity": "sha512-Xa4Nw17FS9ApQFJ9umLiJS4orGjm7ZzwUrwamcGQuHSzDyth9boKDaycYdDcZDuqYATXw4HFXgaqWTctW/v1HA==",
+-      "dev": true,
+-      "license": "BlueOak-1.0.0",
+-      "dependencies": {
+-        "lru-cache": "^10.2.0",
+-        "minipass": "^5.0.0 || ^6.0.2 || ^7.0.0"
+-      },
+-      "engines": {
+-        "node": ">=16 || 14 >=14.18"
+-      },
+-      "funding": {
+-        "url": "https://github.com/sponsors/isaacs"
++        "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
+       }
+     },
+     "node_modules/picomatch": {
+@@ -802,51 +126,19 @@
+       }
+     },
+     "node_modules/proc-log": {
+-      "version": "5.0.0",
+-      "resolved": "https://registry.npmjs.org/proc-log/-/proc-log-5.0.0.tgz",
+-      "integrity": "sha512-Azwzvl90HaF0aCz1JrDdXQykFakSSNPaPoiZ9fm5qJIMHioDZEi7OAdRwSm6rSoPtY3Qutnm3L7ogmg3dc+wbQ==",
++      "version": "7.0.0",
++      "resolved": "https://registry.npmjs.org/proc-log/-/proc-log-7.0.0.tgz",
++      "integrity": "sha512-FYgfaA69XZ93zaXLoMNQ+ViDXGGBgR8aLh03txzcFhV+9xOXx7+8DLCULrKKpR9+GsH9ZfHm82aSUPpozX0Ztg==",
+       "dev": true,
+       "license": "ISC",
+       "engines": {
+-        "node": "^18.17.0 || >=20.5.0"
++        "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
+       }
+     },
+-    "node_modules/promise-retry": {
+-      "version": "2.0.1",
+-      "resolved": "https://registry.npmjs.org/promise-retry/-/promise-retry-2.0.1.tgz",
+-      "integrity": "sha512-y+WKFlBR8BGXnsNlIHFGPZmyDf3DFMoLhaflAnyZgV6rG6xu+JwesTo2Q9R6XwYmtmwAFCkAk3e35jEdoeh/3g==",
+-      "dev": true,
+-      "license": "MIT",
+-      "dependencies": {
+-        "err-code": "^2.0.2",
+-        "retry": "^0.12.0"
+-      },
+-      "engines": {
+-        "node": ">=10"
+-      }
+-    },
+-    "node_modules/retry": {
+-      "version": "0.12.0",
+-      "resolved": "https://registry.npmjs.org/retry/-/retry-0.12.0.tgz",
+-      "integrity": "sha512-9LkiTwjUh6rT555DtE9rTX+BKByPfrMzEAtnlEtdEwr3Nkffwiihqe2bWADg+OQRjt9gl6ICdmB/ZFDCGAtSow==",
+-      "dev": true,
+-      "license": "MIT",
+-      "engines": {
+-        "node": ">= 4"
+-      }
+-    },
+-    "node_modules/safer-buffer": {
+-      "version": "2.1.2",
+-      "resolved": "https://registry.npmjs.org/safer-buffer/-/safer-buffer-2.1.2.tgz",
+-      "integrity": "sha512-YZo3K82SD7Riyi0E1EQPojLz7kpepnSQI9IyPbHHg1XXXevb5dJI7tpyN2ADxGcQbHG7vcyRHk0cbwqcQriUtg==",
+-      "dev": true,
+-      "license": "MIT",
+-      "optional": true
+-    },
+     "node_modules/semver": {
+-      "version": "7.7.2",
+-      "resolved": "https://registry.npmjs.org/semver/-/semver-7.7.2.tgz",
+-      "integrity": "sha512-RF0Fw+rO5AMf9MAyaRXI4AV0Ulj5lMHqVxxdSgiVbixSCXoEmmX/jk0CuJw4+3SqroYO9VoUh+HcuJivvtJemA==",
++      "version": "7.8.6",
++      "resolved": "https://registry.npmjs.org/semver/-/semver-7.8.6.tgz",
++      "integrity": "sha512-9lpSSU4Mly3mrtruwLs1eLK6+gzbzqeBFwRNjIjE+9LuDpWdYctrQlQ3ej1Ilgi7gknpsTRnPoLP8DpCHqHIJw==",
+       "dev": true,
+       "license": "ISC",
+       "bin": {
+@@ -856,215 +148,14 @@
+         "node": ">=10"
+       }
+     },
+-    "node_modules/shebang-command": {
+-      "version": "2.0.0",
+-      "resolved": "https://registry.npmjs.org/shebang-command/-/shebang-command-2.0.0.tgz",
+-      "integrity": "sha512-kHxr2zZpYtdmrN1qDjrrX/Z1rR1kG8Dx+gkpK1G4eXmvXswmcE1hTWBWYUzlraYw1/yZp6YuDY77YtvbN0dmDA==",
+-      "dev": true,
+-      "license": "MIT",
+-      "dependencies": {
+-        "shebang-regex": "^3.0.0"
+-      },
+-      "engines": {
+-        "node": ">=8"
+-      }
+-    },
+-    "node_modules/shebang-regex": {
+-      "version": "3.0.0",
+-      "resolved": "https://registry.npmjs.org/shebang-regex/-/shebang-regex-3.0.0.tgz",
+-      "integrity": "sha512-7++dFhtcx3353uBaq8DDR4NuxBetBzC7ZQOhmTQInHEd6bSrXdiEyzCvG07Z44UYdLShWUyXt5M/yhz8ekcb1A==",
+-      "dev": true,
+-      "license": "MIT",
+-      "engines": {
+-        "node": ">=8"
+-      }
+-    },
+-    "node_modules/signal-exit": {
+-      "version": "4.1.0",
+-      "resolved": "https://registry.npmjs.org/signal-exit/-/signal-exit-4.1.0.tgz",
+-      "integrity": "sha512-bzyZ1e88w9O1iNJbKnOlvYTrWPDl46O1bG0D3XInv+9tkPrxrN8jUUTiFlDkkmKWgn1M6CfIA13SuGqOa9Korw==",
+-      "dev": true,
+-      "license": "ISC",
+-      "engines": {
+-        "node": ">=14"
+-      },
+-      "funding": {
+-        "url": "https://github.com/sponsors/isaacs"
+-      }
+-    },
+-    "node_modules/smart-buffer": {
+-      "version": "4.2.0",
+-      "resolved": "https://registry.npmjs.org/smart-buffer/-/smart-buffer-4.2.0.tgz",
+-      "integrity": "sha512-94hK0Hh8rPqQl2xXc3HsaBoOXKV20MToPkcXvwbISWLEs+64sBq5kFgn2kJDHb1Pry9yrP0dxrCI9RRci7RXKg==",
+-      "dev": true,
+-      "license": "MIT",
+-      "engines": {
+-        "node": ">= 6.0.0",
+-        "npm": ">= 3.0.0"
+-      }
+-    },
+-    "node_modules/socks": {
+-      "version": "2.8.9",
+-      "resolved": "https://registry.npmjs.org/socks/-/socks-2.8.9.tgz",
+-      "integrity": "sha512-LJhUYUvItdQ0LkJTmPeaEObWXAqFyfmP85x0tch/ez9cahmhlBBLbIqDFnvBnUJGagb0JbIQrkBs1wJ+yRYpEw==",
+-      "dev": true,
+-      "license": "MIT",
+-      "dependencies": {
+-        "ip-address": "^10.1.1",
+-        "smart-buffer": "^4.2.0"
+-      },
+-      "engines": {
+-        "node": ">= 10.0.0",
+-        "npm": ">= 3.0.0"
+-      }
+-    },
+-    "node_modules/socks-proxy-agent": {
+-      "version": "8.0.5",
+-      "resolved": "https://registry.npmjs.org/socks-proxy-agent/-/socks-proxy-agent-8.0.5.tgz",
+-      "integrity": "sha512-HehCEsotFqbPW9sJ8WVYB6UbmIMv7kUUORIF2Nncq4VQvBfNBLibW9YZR5dlYCSUhwcD628pRllm7n+E+YTzJw==",
+-      "dev": true,
+-      "license": "MIT",
+-      "dependencies": {
+-        "agent-base": "^7.1.2",
+-        "debug": "^4.3.4",
+-        "socks": "^2.8.3"
+-      },
+-      "engines": {
+-        "node": ">= 14"
+-      }
+-    },
+-    "node_modules/ssri": {
+-      "version": "12.0.0",
+-      "resolved": "https://registry.npmjs.org/ssri/-/ssri-12.0.0.tgz",
+-      "integrity": "sha512-S7iGNosepx9RadX82oimUkvr0Ct7IjJbEbs4mJcTxst8um95J3sDYU1RBEOvdu6oL1Wek2ODI5i4MAw+dZ6cAQ==",
+-      "dev": true,
+-      "license": "ISC",
+-      "dependencies": {
+-        "minipass": "^7.0.3"
+-      },
+-      "engines": {
+-        "node": "^18.17.0 || >=20.5.0"
+-      }
+-    },
+-    "node_modules/string-width": {
+-      "version": "5.1.2",
+-      "resolved": "https://registry.npmjs.org/string-width/-/string-width-5.1.2.tgz",
+-      "integrity": "sha512-HnLOCR3vjcY8beoNLtcjZ5/nxn2afmME6lhrDrebokqMap+XbeW8n9TXpPDOqdGK5qcI3oT0GKTW6wC7EMiVqA==",
+-      "dev": true,
+-      "license": "MIT",
+-      "dependencies": {
+-        "eastasianwidth": "^0.2.0",
+-        "emoji-regex": "^9.2.2",
+-        "strip-ansi": "^7.0.1"
+-      },
+-      "engines": {
+-        "node": ">=12"
+-      },
+-      "funding": {
+-        "url": "https://github.com/sponsors/sindresorhus"
+-      }
+-    },
+-    "node_modules/string-width-cjs": {
+-      "name": "string-width",
+-      "version": "4.2.3",
+-      "resolved": "https://registry.npmjs.org/string-width/-/string-width-4.2.3.tgz",
+-      "integrity": "sha512-wKyQRQpjJ0sIp62ErSZdGsjMJWsap5oRNihHhu6G7JVO/9jIB6UyevL+tXuOqrng8j/cxKTWyWUwvSTriiZz/g==",
+-      "dev": true,
+-      "license": "MIT",
+-      "dependencies": {
+-        "emoji-regex": "^8.0.0",
+-        "is-fullwidth-code-point": "^3.0.0",
+-        "strip-ansi": "^6.0.1"
+-      },
+-      "engines": {
+-        "node": ">=8"
+-      }
+-    },
+-    "node_modules/string-width-cjs/node_modules/ansi-regex": {
+-      "version": "5.0.1",
+-      "resolved": "https://registry.npmjs.org/ansi-regex/-/ansi-regex-5.0.1.tgz",
+-      "integrity": "sha512-quJQXlTSUGL2LH9SUXo8VwsY4soanhgo6LNSm84E1LBcE8s3O0wpdiRzyR9z/ZZJMlMWv37qOOb9pdJlMUEKFQ==",
+-      "dev": true,
+-      "license": "MIT",
+-      "engines": {
+-        "node": ">=8"
+-      }
+-    },
+-    "node_modules/string-width-cjs/node_modules/emoji-regex": {
+-      "version": "8.0.0",
+-      "resolved": "https://registry.npmjs.org/emoji-regex/-/emoji-regex-8.0.0.tgz",
+-      "integrity": "sha512-MSjYzcWNOA0ewAHpz0MxpYFvwg6yjy1NG3xteoqz644VCo/RPgnr1/GGt+ic3iJTzQ8Eu3TdM14SawnVUmGE6A==",
+-      "dev": true,
+-      "license": "MIT"
+-    },
+-    "node_modules/string-width-cjs/node_modules/strip-ansi": {
+-      "version": "6.0.1",
+-      "resolved": "https://registry.npmjs.org/strip-ansi/-/strip-ansi-6.0.1.tgz",
+-      "integrity": "sha512-Y38VPSHcqkFrCpFnQ9vuSXmquuv5oXOKpGeT6aGrr3o3Gc9AlVa6JBfUSOCnbxGGZF+/0ooI7KrPuUSztUdU5A==",
+-      "dev": true,
+-      "license": "MIT",
+-      "dependencies": {
+-        "ansi-regex": "^5.0.1"
+-      },
+-      "engines": {
+-        "node": ">=8"
+-      }
+-    },
+-    "node_modules/strip-ansi": {
+-      "version": "7.1.0",
+-      "resolved": "https://registry.npmjs.org/strip-ansi/-/strip-ansi-7.1.0.tgz",
+-      "integrity": "sha512-iq6eVVI64nQQTRYq2KtEg2d2uU7LElhTJwsH4YzIHZshxlgZms/wIc4VoDQTlG/IvVIrBKG06CrZnp0qv7hkcQ==",
+-      "dev": true,
+-      "license": "MIT",
+-      "dependencies": {
+-        "ansi-regex": "^6.0.1"
+-      },
+-      "engines": {
+-        "node": ">=12"
+-      },
+-      "funding": {
+-        "url": "https://github.com/chalk/strip-ansi?sponsor=1"
+-      }
+-    },
+-    "node_modules/strip-ansi-cjs": {
+-      "name": "strip-ansi",
+-      "version": "6.0.1",
+-      "resolved": "https://registry.npmjs.org/strip-ansi/-/strip-ansi-6.0.1.tgz",
+-      "integrity": "sha512-Y38VPSHcqkFrCpFnQ9vuSXmquuv5oXOKpGeT6aGrr3o3Gc9AlVa6JBfUSOCnbxGGZF+/0ooI7KrPuUSztUdU5A==",
+-      "dev": true,
+-      "license": "MIT",
+-      "dependencies": {
+-        "ansi-regex": "^5.0.1"
+-      },
+-      "engines": {
+-        "node": ">=8"
+-      }
+-    },
+-    "node_modules/strip-ansi-cjs/node_modules/ansi-regex": {
+-      "version": "5.0.1",
+-      "resolved": "https://registry.npmjs.org/ansi-regex/-/ansi-regex-5.0.1.tgz",
+-      "integrity": "sha512-quJQXlTSUGL2LH9SUXo8VwsY4soanhgo6LNSm84E1LBcE8s3O0wpdiRzyR9z/ZZJMlMWv37qOOb9pdJlMUEKFQ==",
+-      "dev": true,
+-      "license": "MIT",
+-      "engines": {
+-        "node": ">=8"
+-      }
+-    },
+     "node_modules/tar": {
+-      "version": "7.5.22",
+-      "resolved": "https://registry.npmjs.org/tar/-/tar-7.5.22.tgz",
+-      "integrity": "sha512-MFO/QzvtAOmJbkhOaCTvbGcFN9L9b+JunIsDwaKljSOdcLMea3NJ1k9Usz/rjdfSXTq4dfzfeS7W4p4YOAAHeA==",
++      "version": "8.2.3",
++      "resolved": "https://registry.npmjs.org/tar/-/tar-8.2.3.tgz",
++      "integrity": "sha512-we+Kl9CewW7UKfWyucbG0RaTM19pAroyV7nb1+/nW39rv04rj3Re08IAdsSACxGDbQLWbwTDuToWT0nWVJHBeQ==",
+       "dev": true,
+       "license": "BlueOak-1.0.0",
+-      "dependencies": {
+-        "@isaacs/fs-minipass": "^4.0.0",
+-        "chownr": "^3.0.0",
+-        "minipass": "^7.1.2",
+-        "minizlib": "^3.1.0",
+-        "yallist": "^5.0.0"
+-      },
+       "engines": {
+-        "node": ">=18"
++        "node": ">=22"
+       }
+     },
+     "node_modules/tinyglobby": {
+@@ -1084,154 +175,30 @@
+         "url": "https://github.com/sponsors/SuperchupuDev"
+       }
+     },
+-    "node_modules/unique-filename": {
+-      "version": "4.0.0",
+-      "resolved": "https://registry.npmjs.org/unique-filename/-/unique-filename-4.0.0.tgz",
+-      "integrity": "sha512-XSnEewXmQ+veP7xX2dS5Q4yZAvO40cBN2MWkJ7D/6sW4Dg6wYBNwM1Vrnz1FhH5AdeLIlUXRI9e28z1YZi71NQ==",
++    "node_modules/undici": {
++      "version": "8.14.1",
++      "resolved": "https://registry.npmjs.org/undici/-/undici-8.14.1.tgz",
++      "integrity": "sha512-mZ8eZekRw1Cv94xAigmXNwZJqvLz8VSt4w61TYkf61twqjTMog818vNzOIbnnuUeyWE5VrKQHG3607WVwRHEGQ==",
+       "dev": true,
+-      "license": "ISC",
+-      "dependencies": {
+-        "unique-slug": "^5.0.0"
+-      },
++      "license": "MIT",
+       "engines": {
+-        "node": "^18.17.0 || >=20.5.0"
+-      }
+-    },
+-    "node_modules/unique-slug": {
+-      "version": "5.0.0",
+-      "resolved": "https://registry.npmjs.org/unique-slug/-/unique-slug-5.0.0.tgz",
+-      "integrity": "sha512-9OdaqO5kwqR+1kVgHAhsp5vPNU0hnxRa26rBFNfNgM7M6pNtgzeBn3s/xbyCQL3dcjzOatcef6UUHpB/6MaETg==",
+-      "dev": true,
+-      "license": "ISC",
+-      "dependencies": {
+-        "imurmurhash": "^0.1.4"
+-      },
+-      "engines": {
+-        "node": "^18.17.0 || >=20.5.0"
++        "node": ">=22.19.0"
+       }
+     },
+     "node_modules/which": {
+-      "version": "5.0.0",
+-      "resolved": "https://registry.npmjs.org/which/-/which-5.0.0.tgz",
+-      "integrity": "sha512-JEdGzHwwkrbWoGOlIHqQ5gtprKGOenpDHpxE9zVR1bWbOtYRyPPHMe9FaP6x61CmNaTThSkb0DAJte5jD+DmzQ==",
++      "version": "7.0.0",
++      "resolved": "https://registry.npmjs.org/which/-/which-7.0.0.tgz",
++      "integrity": "sha512-RancgH2dmbLdHl6LRhEqvklWMgl/Hdnun0Y90KhBOLkMefg8Qa7/Zel8Sm+8HEcP6DEjzsWzpkuBQEZok58isA==",
+       "dev": true,
+       "license": "ISC",
+       "dependencies": {
+-        "isexe": "^3.1.1"
++        "isexe": "^4.0.0"
+       },
+       "bin": {
+         "node-which": "bin/which.js"
+       },
+       "engines": {
+-        "node": "^18.17.0 || >=20.5.0"
+-      }
+-    },
+-    "node_modules/wrap-ansi": {
+-      "version": "8.1.0",
+-      "resolved": "https://registry.npmjs.org/wrap-ansi/-/wrap-ansi-8.1.0.tgz",
+-      "integrity": "sha512-si7QWI6zUMq56bESFvagtmzMdGOtoxfR+Sez11Mobfc7tm+VkUckk9bW2UeffTGVUbOksxmSw0AA2gs8g71NCQ==",
+-      "dev": true,
+-      "license": "MIT",
+-      "dependencies": {
+-        "ansi-styles": "^6.1.0",
+-        "string-width": "^5.0.1",
+-        "strip-ansi": "^7.0.1"
+-      },
+-      "engines": {
+-        "node": ">=12"
+-      },
+-      "funding": {
+-        "url": "https://github.com/chalk/wrap-ansi?sponsor=1"
+-      }
+-    },
+-    "node_modules/wrap-ansi-cjs": {
+-      "name": "wrap-ansi",
+-      "version": "7.0.0",
+-      "resolved": "https://registry.npmjs.org/wrap-ansi/-/wrap-ansi-7.0.0.tgz",
+-      "integrity": "sha512-YVGIj2kamLSTxw6NsZjoBxfSwsn0ycdesmc4p+Q21c5zPuZ1pl+NfxVdxPtdHvmNVOQ6XSYG4AUtyt/Fi7D16Q==",
+-      "dev": true,
+-      "license": "MIT",
+-      "dependencies": {
+-        "ansi-styles": "^4.0.0",
+-        "string-width": "^4.1.0",
+-        "strip-ansi": "^6.0.0"
+-      },
+-      "engines": {
+-        "node": ">=10"
+-      },
+-      "funding": {
+-        "url": "https://github.com/chalk/wrap-ansi?sponsor=1"
+-      }
+-    },
+-    "node_modules/wrap-ansi-cjs/node_modules/ansi-regex": {
+-      "version": "5.0.1",
+-      "resolved": "https://registry.npmjs.org/ansi-regex/-/ansi-regex-5.0.1.tgz",
+-      "integrity": "sha512-quJQXlTSUGL2LH9SUXo8VwsY4soanhgo6LNSm84E1LBcE8s3O0wpdiRzyR9z/ZZJMlMWv37qOOb9pdJlMUEKFQ==",
+-      "dev": true,
+-      "license": "MIT",
+-      "engines": {
+-        "node": ">=8"
+-      }
+-    },
+-    "node_modules/wrap-ansi-cjs/node_modules/ansi-styles": {
+-      "version": "4.3.0",
+-      "resolved": "https://registry.npmjs.org/ansi-styles/-/ansi-styles-4.3.0.tgz",
+-      "integrity": "sha512-zbB9rCJAT1rbjiVDb2hqKFHNYLxgtk8NURxZ3IZwD3F6NtxbXZQCnnSi1Lkx+IDohdPlFp222wVALIheZJQSEg==",
+-      "dev": true,
+-      "license": "MIT",
+-      "dependencies": {
+-        "color-convert": "^2.0.1"
+-      },
+-      "engines": {
+-        "node": ">=8"
+-      },
+-      "funding": {
+-        "url": "https://github.com/chalk/ansi-styles?sponsor=1"
+-      }
+-    },
+-    "node_modules/wrap-ansi-cjs/node_modules/emoji-regex": {
+-      "version": "8.0.0",
+-      "resolved": "https://registry.npmjs.org/emoji-regex/-/emoji-regex-8.0.0.tgz",
+-      "integrity": "sha512-MSjYzcWNOA0ewAHpz0MxpYFvwg6yjy1NG3xteoqz644VCo/RPgnr1/GGt+ic3iJTzQ8Eu3TdM14SawnVUmGE6A==",
+-      "dev": true,
+-      "license": "MIT"
+-    },
+-    "node_modules/wrap-ansi-cjs/node_modules/string-width": {
+-      "version": "4.2.3",
+-      "resolved": "https://registry.npmjs.org/string-width/-/string-width-4.2.3.tgz",
+-      "integrity": "sha512-wKyQRQpjJ0sIp62ErSZdGsjMJWsap5oRNihHhu6G7JVO/9jIB6UyevL+tXuOqrng8j/cxKTWyWUwvSTriiZz/g==",
+-      "dev": true,
+-      "license": "MIT",
+-      "dependencies": {
+-        "emoji-regex": "^8.0.0",
+-        "is-fullwidth-code-point": "^3.0.0",
+-        "strip-ansi": "^6.0.1"
+-      },
+-      "engines": {
+-        "node": ">=8"
+-      }
+-    },
+-    "node_modules/wrap-ansi-cjs/node_modules/strip-ansi": {
+-      "version": "6.0.1",
+-      "resolved": "https://registry.npmjs.org/strip-ansi/-/strip-ansi-6.0.1.tgz",
+-      "integrity": "sha512-Y38VPSHcqkFrCpFnQ9vuSXmquuv5oXOKpGeT6aGrr3o3Gc9AlVa6JBfUSOCnbxGGZF+/0ooI7KrPuUSztUdU5A==",
+-      "dev": true,
+-      "license": "MIT",
+-      "dependencies": {
+-        "ansi-regex": "^5.0.1"
+-      },
+-      "engines": {
+-        "node": ">=8"
+-      }
+-    },
+-    "node_modules/yallist": {
+-      "version": "5.0.0",
+-      "resolved": "https://registry.npmjs.org/yallist/-/yallist-5.0.0.tgz",
+-      "integrity": "sha512-YgvUTfwqyc7UXVMrB+SImsVYSmTS8X/tSrtdNZMImM+n7+QTriRXyXim0mBrTXNeqzVF0KWGgHPeiyViFFrNDw==",
+-      "dev": true,
+-      "license": "BlueOak-1.0.0",
+-      "engines": {
+-        "node": ">=18"
++        "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
+       }
+     }
+   }
+diff --git a/build/npm/gyp/package.json b/build/npm/gyp/package.json
+index 2fee8306..85c0e0c1 100644
+--- a/build/npm/gyp/package.json
++++ b/build/npm/gyp/package.json
+@@ -4,7 +4,7 @@
+   "private": true,
+   "license": "MIT",
+   "devDependencies": {
+-    "node-gyp": "^11.2.0"
++    "node-gyp": "^13.2.0"
+   },
+   "scripts": {}
+ }
+diff --git a/src/vs/platform/browserView/electron-main/browserViewMainService.ts b/src/vs/platform/browserView/electron-main/browserViewMainService.ts
+index 6071bc72..3e1a2d0d 100644
+--- a/src/vs/platform/browserView/electron-main/browserViewMainService.ts
++++ b/src/vs/platform/browserView/electron-main/browserViewMainService.ts
+@@ -7,7 +7,7 @@ import { Emitter, Event } from '../../../base/common/event.js';
+ import { Disposable, DisposableMap, DisposableStore } from '../../../base/common/lifecycle.js';
+ import { VSBuffer } from '../../../base/common/buffer.js';
+ import { BrowserViewPresentation, BrowserViewSessionSelector, BrowserViewStorageScope, isBrowserViewStorageScopeShareableWithAgent, IBrowserElementCommentsUpdate, IBrowserElementSelectionOptions, IBrowserViewAudience, IBrowserViewBounds, IBrowserViewState, IBrowserViewService, IBrowserViewCaptureScreenshotOptions, IBrowserViewFindInPageOptions, BrowserViewCommandId, IBrowserViewOwner, IBrowserViewInfo, IBrowserViewCreatedEvent, IBrowserViewEditorOpenOptions, IBrowserViewCreateOptions, IBrowserViewCreationContext, IBrowserViewWindowConfiguration, IBrowserDeviceProfile, BrowserViewChangeEvent, BrowserViewEvent, BrowserViewEventMap, serializeBrowserViewInfo, IBrowserViewAccessibilitySnapshot } from '../common/browserView.js';
+-import { clipboard, Menu, MenuItem } from 'electron';
++import { clipboard, ClipboardItem, Menu, MenuItem } from 'electron';
+ import { IEnvironmentMainService } from '../../environment/electron-main/environmentMainService.js';
+ import { createDecorator, IInstantiationService } from '../../instantiation/common/instantiation.js';
+ import { BrowserView } from './browserView.js';
+@@ -606,10 +606,10 @@ export class BrowserViewMainService extends Disposable implements IBrowserViewMa
+ 			menu.append(new MenuItem({
+ 				label: localize('browser.contextMenu.copyLink', 'Copy Link'),
+ 				click: () => {
+-					clipboard.write({
+-						text: params.linkURL,
+-						html: `<a href="${encodeURI(params.linkURL)}">${htmlAttributeEncodeValue(params.linkText || params.linkURL)}</a>`
+-					});
++					void clipboard.write([new ClipboardItem({
++						'text/plain': params.linkURL,
++						'text/html': `<a href="${encodeURI(params.linkURL)}">${htmlAttributeEncodeValue(params.linkText || params.linkURL)}</a>`
++					})]);
+ 				}
+ 			}));
+ 		}
+@@ -634,7 +634,7 @@ export class BrowserViewMainService extends Disposable implements IBrowserViewMa
+ 			}));
+ 			menu.append(new MenuItem({
+ 				label: localize('browser.contextMenu.copyImageUrl', 'Copy Image URL'),
+-				click: () => { clipboard.writeText(params.srcURL!); }
++				click: () => { void clipboard.writeText(params.srcURL!); }
+ 			}));
+ 		}
+ 
+diff --git a/src/vs/platform/encryption/common/encryptionService.ts b/src/vs/platform/encryption/common/encryptionService.ts
+index 94e2bfa5..5daa41f3 100644
+--- a/src/vs/platform/encryption/common/encryptionService.ts
++++ b/src/vs/platform/encryption/common/encryptionService.ts
+@@ -14,6 +14,11 @@ export interface IEncryptionService extends ICommonEncryptionService {
+ export const IEncryptionMainService = createDecorator<IEncryptionMainService>('encryptionMainService');
+ export interface IEncryptionMainService extends IEncryptionService { }
+ 
++export interface IDecryptResult {
++	readonly result: string;
++	readonly shouldReEncrypt: boolean;
++}
++
+ export interface ICommonEncryptionService {
+ 
+ 	readonly _serviceBrand: undefined;
+@@ -22,6 +27,8 @@ export interface ICommonEncryptionService {
+ 
+ 	decrypt(value: string): Promise<string>;
+ 
++	decryptWithMetadata?(value: string): Promise<IDecryptResult>;
++
+ 	isEncryptionAvailable(): Promise<boolean>;
+ }
+ 
+diff --git a/src/vs/platform/encryption/electron-main/encryptionMainService.ts b/src/vs/platform/encryption/electron-main/encryptionMainService.ts
+index 1b4b1e05..f518f4d4 100644
+--- a/src/vs/platform/encryption/electron-main/encryptionMainService.ts
++++ b/src/vs/platform/encryption/electron-main/encryptionMainService.ts
+@@ -5,7 +5,7 @@
+ 
+ import { safeStorage as safeStorageElectron, app } from 'electron';
+ import { isMacintosh, isWindows } from '../../../base/common/platform.js';
+-import { KnownStorageProvider, IEncryptionMainService, PasswordStoreCLIOption } from '../common/encryptionService.js';
++import { IDecryptResult, KnownStorageProvider, IEncryptionMainService, PasswordStoreCLIOption } from '../common/encryptionService.js';
+ import { ILogService } from '../../log/common/log.js';
+ 
+ // These APIs are currently only supported in our custom build of electron so
+@@ -34,7 +34,7 @@ export class EncryptionMainService implements IEncryptionMainService {
+ 	async encrypt(value: string): Promise<string> {
+ 		this.logService.trace('[EncryptionMainService] Encrypting value...');
+ 		try {
+-			const result = JSON.stringify(safeStorage.encryptString(value));
++			const result = JSON.stringify(await safeStorage.encryptStringAsync(value));
+ 			this.logService.trace('[EncryptionMainService] Encrypted value.');
+ 			return result;
+ 		} catch (e) {
+@@ -43,7 +43,7 @@ export class EncryptionMainService implements IEncryptionMainService {
+ 		}
+ 	}
+ 
+-	async decrypt(value: string): Promise<string> {
++	async decryptWithMetadata(value: string): Promise<IDecryptResult> {
+ 		let parsedValue: { data: string };
+ 		try {
+ 			parsedValue = JSON.parse(value);
+@@ -53,20 +53,24 @@ export class EncryptionMainService implements IEncryptionMainService {
+ 			const bufferToDecrypt = Buffer.from(parsedValue.data);
+ 
+ 			this.logService.trace('[EncryptionMainService] Decrypting value...');
+-			const result = safeStorage.decryptString(bufferToDecrypt);
++			const { result, shouldReEncrypt } = await safeStorage.decryptStringAsync(bufferToDecrypt);
+ 			this.logService.trace('[EncryptionMainService] Decrypted value.');
+-			return result;
++			return { result, shouldReEncrypt };
+ 		} catch (e) {
+ 			this.logService.error(e);
+ 			throw e;
+ 		}
+ 	}
+ 
+-	isEncryptionAvailable(): Promise<boolean> {
++	async decrypt(value: string): Promise<string> {
++		return (await this.decryptWithMetadata(value)).result;
++	}
++
++	async isEncryptionAvailable(): Promise<boolean> {
+ 		this.logService.trace('[EncryptionMainService] Checking if encryption is available...');
+-		const result = safeStorage.isEncryptionAvailable();
++		const result = await safeStorage.isAsyncEncryptionAvailable();
+ 		this.logService.trace('[EncryptionMainService] Encryption is available: ', result);
+-		return Promise.resolve(result);
++		return result;
+ 	}
+ 
+ 	getKeyStorageProvider(): Promise<KnownStorageProvider> {
+diff --git a/src/vs/platform/native/electron-main/nativeHostMainService.ts b/src/vs/platform/native/electron-main/nativeHostMainService.ts
+index 177ec7ef..ac636b89 100644
+--- a/src/vs/platform/native/electron-main/nativeHostMainService.ts
++++ b/src/vs/platform/native/electron-main/nativeHostMainService.ts
+@@ -5,7 +5,7 @@
+ 
+ import * as fs from 'fs';
+ import { exec } from 'child_process';
+-import { app, BrowserWindow, clipboard, contentTracing, Display, Menu, MessageBoxOptions, MessageBoxReturnValue, Notification, OpenDevToolsOptions, OpenDialogOptions, OpenDialogReturnValue, powerMonitor, powerSaveBlocker, SaveDialogOptions, SaveDialogReturnValue, screen, shell, systemPreferences, webContents } from 'electron';
++import { app, BrowserWindow, clipboard, ClipboardItem, contentTracing, Display, Menu, MessageBoxOptions, MessageBoxReturnValue, Notification, OpenDevToolsOptions, OpenDialogOptions, OpenDialogReturnValue, powerMonitor, powerSaveBlocker, SaveDialogOptions, SaveDialogReturnValue, screen, shell, systemPreferences, webContents } from 'electron';
+ import { arch, cpus, freemem, loadavg, platform, release, totalmem, type } from 'os';
+ import { promisify } from 'util';
+ import { memoize } from '../../../base/common/decorators.js';
+@@ -1060,7 +1060,8 @@ export class NativeHostMainService extends Disposable implements INativeHostMain
+ 
+ 	async readClipboardText(windowId: number | undefined, type?: 'selection' | 'clipboard'): Promise<string> {
+ 		this.logService.trace(`readClipboardText in window ${windowId} with type:`, type);
+-		const clipboardText = clipboard.readText(type);
++		const target = type === 'selection' && clipboard.selection ? clipboard.selection : clipboard;
++		const clipboardText = await target.readText();
+ 		this.logService.trace(`clipboardText.length :`, clipboardText.length);
+ 		return clipboardText;
+ 	}
+@@ -1072,31 +1073,64 @@ export class NativeHostMainService extends Disposable implements INativeHostMain
+ 	}
+ 
+ 	async readImage(): Promise<Uint8Array> {
+-		return clipboard.readImage().toPNG();
++		const items = await clipboard.read();
++		for (const item of items) {
++			if (item.types.includes('image/png')) {
++				const blob = await item.getType('image/png');
++				return new Uint8Array(await blob.arrayBuffer());
++			}
++		}
++		return new Uint8Array(0);
+ 	}
+ 
+ 	async writeClipboardText(windowId: number | undefined, text: string, type?: 'selection' | 'clipboard'): Promise<void> {
+-		return clipboard.writeText(text, type);
++		const target = type === 'selection' && clipboard.selection ? clipboard.selection : clipboard;
++		return target.writeText(text);
+ 	}
+ 
+-	async readClipboardFindText(windowId: number | undefined,): Promise<string> {
+-		return clipboard.readFindText();
++	async readClipboardFindText(windowId: number | undefined): Promise<string> {
++		const mime = 'electron application/osclipboard;format="NSFindPboard"';
++		const items = await clipboard.read();
++		for (const item of items) {
++			if (item.types.includes(mime)) {
++				const blob = await item.getType(mime);
++				if (blob instanceof Blob) {
++					return await blob.text();
++				}
++			}
++		}
++		return '';
+ 	}
+ 
+ 	async writeClipboardFindText(windowId: number | undefined, text: string): Promise<void> {
+-		return clipboard.writeFindText(text);
++		const mime = 'electron application/osclipboard;format="NSFindPboard"';
++		return clipboard.write([new ClipboardItem({ [mime]: new Blob([text]) })]);
+ 	}
+ 
+ 	async writeClipboardBuffer(windowId: number | undefined, format: string, buffer: VSBuffer, type?: 'selection' | 'clipboard'): Promise<void> {
+-		return clipboard.writeBuffer(format, Buffer.from(buffer.buffer), type);
++		const target = type === 'selection' && clipboard.selection ? clipboard.selection : clipboard;
++		const mime = `electron application/osclipboard;format="${format}"`;
++		return target.write([new ClipboardItem({ [mime]: new Blob([Uint8Array.from(buffer.buffer)]) })]);
+ 	}
+ 
+ 	async readClipboardBuffer(windowId: number | undefined, format: string): Promise<VSBuffer> {
+-		return VSBuffer.wrap(clipboard.readBuffer(format));
++		const mime = `electron application/osclipboard;format="${format}"`;
++		const items = await clipboard.read();
++		for (const item of items) {
++			if (item.types.includes(mime)) {
++				const blob = await item.getType(mime);
++				if (blob instanceof Blob) {
++					return VSBuffer.wrap(new Uint8Array(await blob.arrayBuffer()));
++				}
++			}
++		}
++		return VSBuffer.alloc(0);
+ 	}
+ 
+ 	async hasClipboard(windowId: number | undefined, format: string, type?: 'selection' | 'clipboard'): Promise<boolean> {
+-		return clipboard.has(format, type);
++		const target = type === 'selection' && clipboard.selection ? clipboard.selection : clipboard;
++		const mime = `electron application/osclipboard;format="${format}"`;
++		return target.has(mime);
+ 	}
+ 
+ 	//#endregion
+@@ -1352,7 +1386,6 @@ export class NativeHostMainService extends Disposable implements INativeHostMain
+ 		}
+ 
+ 		if (options?.enableHeapProfiling) {
+-			await contentTracing.enableHeapProfiling();
+ 			await contentTracing.startRecording({
+ 				recording_mode: 'record-until-full',
+ 				included_categories: categories.split(','),
+diff --git a/src/vs/platform/policy/test/node/nativeManagedSettingsService.test.ts b/src/vs/platform/policy/test/node/nativeManagedSettingsService.test.ts
+index d1b057e8..3b1d71e4 100644
+--- a/src/vs/platform/policy/test/node/nativeManagedSettingsService.test.ts
++++ b/src/vs/platform/policy/test/node/nativeManagedSettingsService.test.ts
+@@ -72,7 +72,7 @@ suite('NativeManagedSettingsService', () => {
+ 	test('applies native telemetry file path updates and removals without watcher metadata', async () => {
+ 		const filePath = 'telemetry.filePath';
+ 		let onDidChange: ((update: Record<string, PolicyValue | undefined>) => void) | undefined;
+-		const watcherFactory: NativePolicyWatcherFactory = (_productName, _policies, callback) => {
++		const watcherFactory: NativePolicyWatcherFactory = (_venderName, _productName, _policies, callback) => {
+ 			onDidChange = callback;
+ 			callback({});
+ 			return Disposable.None;
+@@ -98,7 +98,7 @@ suite('NativeManagedSettingsService', () => {
+ 	test('observes strict marketplace policy without a configuration registration and preserves channel precedence', async () => {
+ 		const key = COPILOT_STRICT_MARKETPLACES_KEY;
+ 		let update: ((values: Record<string, PolicyValue | undefined>) => void) | undefined;
+-		const watcherFactory: NativePolicyWatcherFactory = (_productName, policies, callback) => {
++		const watcherFactory: NativePolicyWatcherFactory = (_venderName, _productName, policies, callback) => {
+ 			assert.deepStrictEqual(policies[key], { type: 'string' });
+ 			update = callback;
+ 			callback({ [key]: '[]' });
+@@ -121,7 +121,7 @@ suite('NativeManagedSettingsService', () => {
+ 	for (const leaf of ['prompts', 'responses', 'toolArguments', 'toolOutput', 'policyDetail']) {
+ 		test(`native capture.${leaf} selects telemetry without a corresponding Local capture policy`, async () => {
+ 			const key = `telemetry.capture.${leaf}`;
+-			const watcherFactory: NativePolicyWatcherFactory = (_productName, policies, callback) => {
++			const watcherFactory: NativePolicyWatcherFactory = (_venderName, _productName, policies, callback) => {
+ 				assert.deepStrictEqual(policies[key], { type: 'boolean' });
+ 				callback({ [key]: false });
+ 				return Disposable.None;
+@@ -137,7 +137,7 @@ suite('NativeManagedSettingsService', () => {
+ 	test('without observed declared telemetry keys, native delivery leaves the server block active', async () => {
+ 		let onDidChange: ((update: Record<string, PolicyValue | undefined>) => void) | undefined;
+ 		const key = 'telemetry.capture.prompts';
+-		const watcherFactory: NativePolicyWatcherFactory = (_productName, policies, callback) => {
++		const watcherFactory: NativePolicyWatcherFactory = (_venderName, _productName, policies, callback) => {
+ 			assert.deepStrictEqual({
+ 				block: policies.telemetry,
+ 				unknown: policies['telemetry.futureControl'],
+@@ -170,7 +170,7 @@ suite('NativeManagedSettingsService', () => {
+ 			'permissions.limitTo': { type: 'string' },
+ 		};
+ 		let watched = {};
+-		const service = disposables.add(new NativeManagedSettingsService(new NullLogService(), 'com.github.copilot', undefined, (_name, policies, callback) => {
++		const service = disposables.add(new NativeManagedSettingsService(new NullLogService(), 'com.github.copilot', undefined, (_venderName, _name, policies, callback) => {
+ 			watched = Object.fromEntries(Object.entries(policies).filter(([key]) => key.startsWith('permissions.')));
+ 			callback({ 'permissions.disableAssistedPermissionsMode': false, 'permissions.defaultMode': 'manual' });
+ 			return Disposable.None;
+diff --git a/src/vs/platform/secrets/common/secrets.ts b/src/vs/platform/secrets/common/secrets.ts
+index 4e7e3265..713a10b4 100644
+--- a/src/vs/platform/secrets/common/secrets.ts
++++ b/src/vs/platform/secrets/common/secrets.ts
+@@ -109,6 +109,7 @@ export class BaseSecretStorageService extends Disposable implements ISecretStora
+ 	private _type: 'in-memory' | 'persisted' | 'unknown' = 'unknown';
+ 
+ 	private readonly _onDidChangeValueDisposable = this._register(new DisposableStore());
++	private readonly _reEncryptingKeys = new Set<string>();
+ 
+ 	constructor(
+ 		private readonly _useInMemoryStorage: boolean,
+@@ -139,13 +140,24 @@ export class BaseSecretStorageService extends Disposable implements ISecretStora
+ 	get(key: string): Promise<string | undefined> {
+ 		return this._sequencer.queue(key, async () => {
+ 			const storageService = await this.resolvedStorageService;
++			let shouldReEncrypt = false;
++			let result: string | undefined;
+ 
+ 			try {
+-				return await readEncryptedSecret(
++				result = await readEncryptedSecret(
+ 					key,
+ 					(fullKey) => this.getValueFromStorage(key, fullKey, storageService),
+ 					// If the storage service is in-memory, we don't need to decrypt
+-					this._type === 'in-memory' ? (v) => Promise.resolve(v) : (v) => this._encryptionService.decrypt(v),
++					this._type === 'in-memory'
++						? (v) => Promise.resolve(v)
++						: async (v) => {
++							if (this._encryptionService.decryptWithMetadata) {
++								const decrypted = await this._encryptionService.decryptWithMetadata(v);
++								shouldReEncrypt = decrypted.shouldReEncrypt;
++								return decrypted.result;
++							}
++							return this._encryptionService.decrypt(v);
++						},
+ 					this._logService,
+ 				);
+ 			} catch (e) {
+@@ -156,6 +168,30 @@ export class BaseSecretStorageService extends Disposable implements ISecretStora
+ 				this._logService.trace('[secrets] deleted invalid secret for key:', fullKey);
+ 				return undefined;
+ 			}
++
++			if (shouldReEncrypt && result !== undefined && this._type !== 'in-memory') {
++				try {
++					this._logService.trace('[secrets] re-encrypting secret for key:', secretStorageKey(key));
++					await writeEncryptedSecret(
++						key,
++						result,
++						(fullKey, encrypted) => {
++							this._reEncryptingKeys.add(key);
++							try {
++								this.setValueInStorage(key, fullKey, encrypted, storageService);
++							} finally {
++								this._reEncryptingKeys.delete(key);
++							}
++						},
++						(v) => this._encryptionService.encrypt(v),
++						this._logService,
++					);
++				} catch (e) {
++					this._logService.error(e);
++				}
++			}
++
++			return result;
+ 		});
+ 	}
+ 
+@@ -258,6 +294,9 @@ export class BaseSecretStorageService extends Disposable implements ISecretStora
+ 		}
+ 
+ 		const secretKey = key.slice(SECRET_STORAGE_PREFIX.length);
++		if (this._reEncryptingKeys.has(secretKey)) {
++			return;
++		}
+ 
+ 		this._logService.trace(`[SecretStorageService] Notifying change in value for secret: ${secretKey}`);
+ 		this.onDidChangeSecretEmitter.fire(secretKey);
+diff --git a/src/vs/platform/secrets/test/common/secrets.test.ts b/src/vs/platform/secrets/test/common/secrets.test.ts
+index ace8145f..446b8e17 100644
+--- a/src/vs/platform/secrets/test/common/secrets.test.ts
++++ b/src/vs/platform/secrets/test/common/secrets.test.ts
+@@ -6,7 +6,7 @@
+ import assert from 'assert';
+ import * as sinon from 'sinon';
+ import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../base/test/common/utils.js';
+-import { IEncryptionService, KnownStorageProvider } from '../../../encryption/common/encryptionService.js';
++import { IDecryptResult, IEncryptionService, KnownStorageProvider } from '../../../encryption/common/encryptionService.js';
+ import { NullLogService } from '../../../log/common/log.js';
+ import { BaseSecretStorageService, CROSS_APP_SHARED_SECRET_KEYS, secretStorageKey } from '../../common/secrets.js';
+ import { InMemoryStorageService, StorageScope, StorageTarget } from '../../../storage/common/storage.js';
+@@ -40,6 +40,34 @@ class TestFailingEncryptionService extends TestEncryptionService {
+ 	}
+ }
+ 
++class TestReEncryptingEncryptionService extends TestEncryptionService {
++	constructor(
++		private readonly shouldReEncrypt: boolean,
++		private readonly failOnEncrypt: boolean = false,
++		private readonly failOnDecrypt: boolean = false,
++	) {
++		super();
++	}
++
++	override encrypt(value: string): Promise<string> {
++		if (this.failOnEncrypt) {
++			return Promise.reject(new Error('Re-encryption failed'));
++		}
++		return Promise.resolve('reencrypted+' + value);
++	}
++
++	override decrypt(_value: string): Promise<string> {
++		return Promise.resolve('secret-val');
++	}
++
++	decryptWithMetadata(_value: string): Promise<IDecryptResult> {
++		if (this.failOnDecrypt) {
++			return Promise.reject(new Error('Cannot decrypt corrupted secret'));
++		}
++		return Promise.resolve({ result: 'secret-val', shouldReEncrypt: this.shouldReEncrypt });
++	}
++}
++
+ class TestNoEncryptionService implements IEncryptionService {
+ 	_serviceBrand: undefined;
+ 	setUsePlainTextEncryption(): Promise<void> {
+@@ -194,6 +222,127 @@ suite('secrets', () => {
+ 			assert.strictEqual(encryptionService.decryptCalls, 1);
+ 		});
+ 
++		test('get re-encrypts persisted secret when decryptWithMetadata sets shouldReEncrypt', async () => {
++			const key = 'my-secret';
++			const fullKey = secretStorageKey(key);
++			const storageService = store.add(new InMemoryStorageService());
++			const spyReEncryptService = sandbox.spy(new TestReEncryptingEncryptionService(true));
++			const reEncryptingService = store.add(new BaseSecretStorageService(
++				false,
++				storageService,
++				spyReEncryptService,
++				store.add(new NullLogService()))
++			);
++
++			const changedKeys: string[] = [];
++			store.add(reEncryptingService.onDidChangeSecret(changedKey => changedKeys.push(changedKey)));
++
++			storageService.store(fullKey, 'legacy-ciphertext', StorageScope.APPLICATION, StorageTarget.MACHINE);
++			const result = await reEncryptingService.get(key);
++
++			assert.strictEqual(result, 'secret-val');
++			assert.strictEqual(spyReEncryptService.decryptWithMetadata.callCount, 1);
++			assert.strictEqual(spyReEncryptService.encrypt.callCount, 1);
++			assert.strictEqual(spyReEncryptService.encrypt.firstCall.args[0], 'secret-val');
++			assert.strictEqual(storageService.get(fullKey, StorageScope.APPLICATION), 'reencrypted+secret-val');
++			assert.deepStrictEqual(changedKeys, []);
++
++			// Genuine subsequent set() must still fire onDidChangeSecret
++			await reEncryptingService.set(key, 'updated-val');
++			assert.deepStrictEqual(changedKeys, [key]);
++		});
++
++		test('get removes stale persisted secret when decryptWithMetadata fails', async () => {
++			const key = 'my-secret';
++			const fullKey = secretStorageKey(key);
++			const storageService = store.add(new InMemoryStorageService());
++			const spyFailingMetadataService = sandbox.spy(new TestReEncryptingEncryptionService(false, false, true));
++			const failingService = store.add(new BaseSecretStorageService(
++				false,
++				storageService,
++				spyFailingMetadataService,
++				store.add(new NullLogService()))
++			);
++
++			storageService.store(fullKey, 'corrupted-ciphertext', StorageScope.APPLICATION, StorageTarget.MACHINE);
++			assert.strictEqual(await failingService.get(key), undefined);
++			assert.strictEqual(spyFailingMetadataService.decryptWithMetadata.callCount, 1);
++			assert.strictEqual(spyFailingMetadataService.encrypt.callCount, 0);
++			assert.strictEqual(storageService.get(fullKey, StorageScope.APPLICATION), undefined);
++
++			assert.strictEqual(await failingService.get(key), undefined);
++			assert.strictEqual(spyFailingMetadataService.decryptWithMetadata.callCount, 1);
++		});
++
++		test('get preserves original ciphertext and returns plaintext when re-encryption encrypt fails', async () => {
++			const key = 'my-secret';
++			const fullKey = secretStorageKey(key);
++			const storageService = store.add(new InMemoryStorageService());
++			const spyReEncryptService = sandbox.spy(new TestReEncryptingEncryptionService(true, true));
++			const removeSpy = sandbox.spy(storageService, 'remove');
++			const reEncryptingService = store.add(new BaseSecretStorageService(
++				false,
++				storageService,
++				spyReEncryptService,
++				store.add(new NullLogService()))
++			);
++
++			storageService.store(fullKey, 'legacy-ciphertext', StorageScope.APPLICATION, StorageTarget.MACHINE);
++			const result = await reEncryptingService.get(key);
++
++			assert.strictEqual(result, 'secret-val');
++			assert.strictEqual(spyReEncryptService.decryptWithMetadata.callCount, 1);
++			assert.strictEqual(spyReEncryptService.encrypt.callCount, 1);
++			assert.strictEqual(storageService.get(fullKey, StorageScope.APPLICATION), 'legacy-ciphertext');
++			assert.strictEqual(removeSpy.callCount, 0);
++		});
++
++		test('get preserves original ciphertext and returns plaintext when re-encryption storage write fails', async () => {
++			const key = 'my-secret';
++			const fullKey = secretStorageKey(key);
++			const storageService = store.add(new InMemoryStorageService());
++			const spyReEncryptService = sandbox.spy(new TestReEncryptingEncryptionService(true));
++			const reEncryptingService = store.add(new BaseSecretStorageService(
++				false,
++				storageService,
++				spyReEncryptService,
++				store.add(new NullLogService()))
++			);
++
++			storageService.store(fullKey, 'legacy-ciphertext', StorageScope.APPLICATION, StorageTarget.MACHINE);
++			sandbox.stub(storageService, 'store').throws(new Error('Storage write failed'));
++			const removeSpy = sandbox.spy(storageService, 'remove');
++
++			const result = await reEncryptingService.get(key);
++
++			assert.strictEqual(result, 'secret-val');
++			assert.strictEqual(spyReEncryptService.decryptWithMetadata.callCount, 1);
++			assert.strictEqual(spyReEncryptService.encrypt.callCount, 1);
++			assert.strictEqual(storageService.get(fullKey, StorageScope.APPLICATION), 'legacy-ciphertext');
++			assert.strictEqual(removeSpy.callCount, 0);
++		});
++
++		test('get does not re-encrypt when decryptWithMetadata sets shouldReEncrypt to false', async () => {
++			const key = 'my-secret';
++			const fullKey = secretStorageKey(key);
++			const storageService = store.add(new InMemoryStorageService());
++			const spyReEncryptService = sandbox.spy(new TestReEncryptingEncryptionService(false));
++			const reEncryptingService = store.add(new BaseSecretStorageService(
++				false,
++				storageService,
++				spyReEncryptService,
++				store.add(new NullLogService()))
++			);
++
++			storageService.store(fullKey, 'current-ciphertext', StorageScope.APPLICATION, StorageTarget.MACHINE);
++			const result = await reEncryptingService.get(key);
++
++			assert.strictEqual(result, 'secret-val');
++			assert.strictEqual(spyReEncryptService.decryptWithMetadata.callCount, 1);
++			assert.strictEqual(spyReEncryptService.encrypt.callCount, 0);
++			assert.strictEqual(storageService.get(fullKey, StorageScope.APPLICATION), 'current-ciphertext');
++		});
++
+ 		test('onDidChangeSecret', async () => {
+ 			const key = 'my-secret';
+ 			const value = 'my-secret-value';
+diff --git a/src/vs/workbench/contrib/issue/browser/baseIssueReporterService.ts b/src/vs/workbench/contrib/issue/browser/baseIssueReporterService.ts
+index cd983a0d..23e0a495 100644
+--- a/src/vs/workbench/contrib/issue/browser/baseIssueReporterService.ts
++++ b/src/vs/workbench/contrib/issue/browser/baseIssueReporterService.ts
+@@ -83,7 +83,7 @@ export class BaseIssueReporterService extends Disposable {
+ 		public product: IProductConfiguration,
+ 		public readonly window: Window,
+ 		public readonly isWeb: boolean,
+-		private readonly fetcher: typeof fetch = (input, init) => fetch(input, init),
++		_fetcher: typeof fetch = (input, init) => fetch(input, init),
+ 		@IIssueFormService public readonly issueFormService: IIssueFormService,
+ 		@IThemeService public readonly themeService: IThemeService,
+ 		@IFileService public readonly fileService: IFileService,

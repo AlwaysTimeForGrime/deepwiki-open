@@ -1,0 +1,11 @@
+{
+  "version": "46.0.0-beta.8",
+  "arch": "x64",
+  "msBuildId": "",
+  "nodeAbi": "154",
+  "chromeMajor": "160",
+  "chromeVersion": "160.0.8195.45",
+  "nodeVersion": "26.15.1",
+  "nodeGypVersion": "13.2.0",
+  "checksumsFile": "overlays/checksums/electron-46.0.0-beta.8.txt"
+}
