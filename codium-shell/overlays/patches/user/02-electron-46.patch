@@ -1411,10 +1411,10 @@ index 2fee8306..85c0e0c1 100644
  }
 diff --git a/src/vs/code/common/vscodeFileRequestPolicy.ts b/src/vs/code/common/vscodeFileRequestPolicy.ts
 new file mode 100644
-index 00000000..b3c5e9ac
+index 00000000..4699ea18
 --- /dev/null
 +++ b/src/vs/code/common/vscodeFileRequestPolicy.ts
-@@ -0,0 +1,75 @@
+@@ -0,0 +1,83 @@
 +/*---------------------------------------------------------------------------------------------
 + *  Copyright (c) Microsoft Corporation. All rights reserved.
 + *  Licensed under the MIT License. See License.txt in the project root for license information.
@@ -1442,6 +1442,7 @@ index 00000000..b3c5e9ac
 +	readonly frame?: IVsCodeFileRequestFrame | null;
 +	readonly webContentsId?: number;
 +	readonly initiatorOrigin?: string;
++	readonly resourceType?: string;
 +}
 +
 +/**
@@ -1449,17 +1450,20 @@ index 00000000..b3c5e9ac
 + *
 + * When `details.frame` is present, authorization is bound strictly to `frame.processId`
 + * matching an active window's `mainFrame.processId` (destroyed or non-matching frames fail
-+ * closed without falling back to `webContentsId`).
++ * closed without falling back to `webContentsId` or `resourceType`).
 + *
 + * When `details.frame` is `null` or `undefined` (as occurs for dedicated module web workers
-+ * in Chromium 160 / Electron 46), authorization requires both an exact
-+ * `vscode-file://vscode-app` initiator origin and a `webContentsId` matching an active window.
++ * and their dynamic imports in Chromium 160 / Electron 46), authorization requires an active
++ * window list and an exact `vscode-file://vscode-app` initiator origin. When a numeric
++ * `webContentsId` is present, it must match an active window's `webContents.id` (unknown IDs
++ * fail closed). When Chromium 160 omits `webContentsId` (`undefined`) for module worker
++ * requests, only `resourceType === 'script'` is permitted.
 + */
 +export function isAllowedVsCodeFileRequest(
 +	details: IVsCodeFileRequestDetails,
 +	windows: readonly IVsCodeFileRequestWindow[] | undefined
 +): boolean {
-+	if (!windows) {
++	if (!windows || windows.length === 0) {
 +		return false;
 +	}
 +
@@ -1478,17 +1482,21 @@ index 00000000..b3c5e9ac
 +		return false;
 +	}
 +
-+	if (typeof details.webContentsId !== 'number' || details.initiatorOrigin !== ALLOWED_VSCODE_FILE_INITIATOR_ORIGIN) {
++	if (details.initiatorOrigin !== ALLOWED_VSCODE_FILE_INITIATOR_ORIGIN) {
 +		return false;
 +	}
 +
-+	for (const window of windows) {
-+		if (details.webContentsId === window.webContents.id) {
-+			return true;
++	if (typeof details.webContentsId === 'number') {
++		for (const window of windows) {
++			if (details.webContentsId === window.webContents.id) {
++				return true;
++			}
 +		}
++
++		return false;
 +	}
 +
-+	return false;
++	return details.webContentsId === undefined && details.resourceType === 'script';
 +}
 diff --git a/src/vs/code/electron-main/app.ts b/src/vs/code/electron-main/app.ts
 index 61bf3d9f..b64c39b0 100644
@@ -1528,10 +1536,10 @@ index 61bf3d9f..b64c39b0 100644
  		const isAllowedWebviewRequest = (uri: URI, details: Electron.OnBeforeRequestListenerDetails): boolean => {
 diff --git a/src/vs/code/test/node/vscodeFileRequestPolicy.test.ts b/src/vs/code/test/node/vscodeFileRequestPolicy.test.ts
 new file mode 100644
-index 00000000..343645b6
+index 00000000..c05c695f
 --- /dev/null
 +++ b/src/vs/code/test/node/vscodeFileRequestPolicy.test.ts
-@@ -0,0 +1,138 @@
+@@ -0,0 +1,284 @@
 +/*---------------------------------------------------------------------------------------------
 + *  Copyright (c) Microsoft Corporation. All rights reserved.
 + *  Licensed under the MIT License. See License.txt in the project root for license information.
@@ -1583,6 +1591,82 @@ index 00000000..343645b6
 +		);
 +	});
 +
++	test('allows frameless module worker script requests when webContentsId is undefined, resourceType is script, initiatorOrigin is vscode-file://vscode-app, and windows is non-empty', () => {
++		assert.strictEqual(
++			isAllowedVsCodeFileRequest({
++				frame: undefined,
++				webContentsId: undefined,
++				resourceType: 'script',
++				initiatorOrigin: 'vscode-file://vscode-app',
++			}, windows),
++			true
++		);
++
++		assert.strictEqual(
++			isAllowedVsCodeFileRequest({
++				frame: null,
++				webContentsId: undefined,
++				resourceType: 'script',
++				initiatorOrigin: 'vscode-file://vscode-app',
++			}, windows),
++			true
++		);
++	});
++
++	test('rejects frameless worker script requests with undefined webContentsId when windows is empty or undefined', () => {
++		assert.strictEqual(
++			isAllowedVsCodeFileRequest({
++				frame: undefined,
++				webContentsId: undefined,
++				resourceType: 'script',
++				initiatorOrigin: 'vscode-file://vscode-app',
++			}, []),
++			false
++		);
++
++		assert.strictEqual(
++			isAllowedVsCodeFileRequest({
++				frame: undefined,
++				webContentsId: undefined,
++				resourceType: 'script',
++				initiatorOrigin: 'vscode-file://vscode-app',
++			}, undefined),
++			false
++		);
++	});
++
++	test('rejects frameless requests with undefined webContentsId when resourceType is not script', () => {
++		const invalidResourceTypes: Array<string | undefined> = [
++			'xhr',
++			'subFrame',
++			'mainFrame',
++			'other',
++			undefined,
++		];
++
++		for (const resourceType of invalidResourceTypes) {
++			assert.strictEqual(
++				isAllowedVsCodeFileRequest({
++					frame: undefined,
++					webContentsId: undefined,
++					resourceType,
++					initiatorOrigin: 'vscode-file://vscode-app',
++				}, windows),
++				false,
++				`Expected resourceType=${String(resourceType)} to be rejected`
++			);
++		}
++
++		assert.strictEqual(
++			isAllowedVsCodeFileRequest({
++				frame: null,
++				webContentsId: undefined,
++				initiatorOrigin: 'vscode-file://vscode-app',
++			}, windows),
++			false
++		);
++	});
++
 +	test('rejects frameless requests when initiatorOrigin is wrong, prefixed, opaque, empty, or missing', () => {
 +		const invalidOrigins: Array<string | undefined> = [
 +			'https://example.com',
@@ -1601,12 +1685,23 @@ index 00000000..343645b6
 +					initiatorOrigin,
 +				}, windows),
 +				false,
-+				`Expected initiatorOrigin=${String(initiatorOrigin)} to be rejected`
++				`Expected initiatorOrigin=${String(initiatorOrigin)} with matching webContentsId to be rejected`
++			);
++
++			assert.strictEqual(
++				isAllowedVsCodeFileRequest({
++					frame: undefined,
++					webContentsId: undefined,
++					resourceType: 'script',
++					initiatorOrigin,
++				}, windows),
++				false,
++				`Expected initiatorOrigin=${String(initiatorOrigin)} with undefined webContentsId and script resourceType to be rejected`
 +			);
 +		}
 +	});
 +
-+	test('rejects frameless requests when webContentsId does not match any active window', () => {
++	test('rejects frameless requests when webContentsId is an unknown number even if resourceType is script', () => {
 +		assert.strictEqual(
 +			isAllowedVsCodeFileRequest({
 +				frame: null,
@@ -1615,20 +1710,41 @@ index 00000000..343645b6
 +			}, windows),
 +			false
 +		);
-+	});
 +
-+	test('rejects frameless requests when webContentsId is missing', () => {
 +		assert.strictEqual(
 +			isAllowedVsCodeFileRequest({
-+				frame: null,
-+				webContentsId: undefined,
++				frame: undefined,
++				webContentsId: 999,
++				resourceType: 'script',
 +				initiatorOrigin: 'vscode-file://vscode-app',
 +			}, windows),
 +			false
 +		);
 +	});
 +
-+	test('rejects requests when windows list is undefined', () => {
++	test('rejects frameless requests when webContentsId is neither a number nor undefined', () => {
++		assert.strictEqual(
++			isAllowedVsCodeFileRequest({
++				frame: undefined,
++				webContentsId: null as unknown as number,
++				resourceType: 'script',
++				initiatorOrigin: 'vscode-file://vscode-app',
++			}, windows),
++			false
++		);
++
++		assert.strictEqual(
++			isAllowedVsCodeFileRequest({
++				frame: undefined,
++				webContentsId: '10' as unknown as number,
++				resourceType: 'script',
++				initiatorOrigin: 'vscode-file://vscode-app',
++			}, windows),
++			false
++		);
++	});
++
++	test('rejects requests when windows list is undefined or empty', () => {
 +		assert.strictEqual(
 +			isAllowedVsCodeFileRequest({
 +				frame: { processId: 100, isDestroyed: () => false },
@@ -1640,15 +1756,33 @@ index 00000000..343645b6
 +
 +		assert.strictEqual(
 +			isAllowedVsCodeFileRequest({
++				frame: { processId: 100, isDestroyed: () => false },
++				webContentsId: 10,
++				initiatorOrigin: 'vscode-file://vscode-app',
++			}, []),
++			false
++		);
++
++		assert.strictEqual(
++			isAllowedVsCodeFileRequest({
 +				frame: null,
 +				webContentsId: 10,
 +				initiatorOrigin: 'vscode-file://vscode-app',
 +			}, undefined),
 +			false
 +		);
++
++		assert.strictEqual(
++			isAllowedVsCodeFileRequest({
++				frame: null,
++				webContentsId: 10,
++				initiatorOrigin: 'vscode-file://vscode-app',
++			}, []),
++			false
++		);
 +	});
 +
-+	test('rejects requests when frame is destroyed without falling back to webContentsId', () => {
++	test('rejects requests when frame is destroyed without falling back to webContentsId or resourceType script', () => {
 +		assert.strictEqual(
 +			isAllowedVsCodeFileRequest({
 +				frame: { processId: 100, isDestroyed: () => true },
@@ -1657,13 +1791,33 @@ index 00000000..343645b6
 +			}, windows),
 +			false
 +		);
++
++		assert.strictEqual(
++			isAllowedVsCodeFileRequest({
++				frame: { processId: 100, isDestroyed: () => true },
++				webContentsId: undefined,
++				resourceType: 'script',
++				initiatorOrigin: 'vscode-file://vscode-app',
++			}, windows),
++			false
++		);
 +	});
 +
-+	test('rejects requests when frame processId does not match without falling back to webContentsId', () => {
++	test('rejects requests when frame processId does not match without falling back to webContentsId or resourceType script', () => {
 +		assert.strictEqual(
 +			isAllowedVsCodeFileRequest({
 +				frame: { processId: 999, isDestroyed: () => false },
 +				webContentsId: 10,
++				initiatorOrigin: 'vscode-file://vscode-app',
++			}, windows),
++			false
++		);
++
++		assert.strictEqual(
++			isAllowedVsCodeFileRequest({
++				frame: { processId: 999, isDestroyed: () => false },
++				webContentsId: undefined,
++				resourceType: 'script',
 +				initiatorOrigin: 'vscode-file://vscode-app',
 +			}, windows),
 +			false
