@@ -80,6 +80,18 @@ tasks:
       runInCI: false
       outputStyle: "stream"
 
+  launch:
+    description: "Launch Cerberus IDE directly (with cached cerberus-ide:build) without rebuilding extensions"
+    command: "node"
+    args: ["bin/dev.mjs", "--no-sync"]
+    deps:
+      - "~:build"
+    options:
+      persistent: true
+      cache: false
+      runInCI: false
+      outputStyle: "stream"
+
   lint:
     description: "Run oxlint --type-aware across src/"
     command: "npm"
