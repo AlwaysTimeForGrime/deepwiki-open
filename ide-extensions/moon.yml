@@ -1,0 +1,69 @@
+language: python
+layer: application
+stack: infrastructure
+tags:
+  - "extensions"
+  - "vsix"
+  - "vscodium"
+
+project:
+  title: "ide-extensions"
+  description: >-
+    Bootstrap, build, and bundle forked Python/Jupyter extensions alongside
+    gitignored private .vsix payloads into the local Cerberus IDE build.
+  owner: "cerberus"
+
+fileGroups:
+  sources:
+    - "scripts/**/*"
+    - "manifest.json"
+    - "moon.yml"
+
+tasks:
+  test:
+    description: "Run headless unit tests for ide-extensions CLI helpers"
+    command: "python"
+    args: ["-m", "unittest", "-v", "scripts/extensions_test.py"]
+    inputs:
+      - "@group(sources)"
+
+  doctor:
+    description: "Verify extension build toolchain and staged .extensions/private/*.vsix directory"
+    command: "python"
+    args: ["scripts/extensions_cli.py", "doctor"]
+    options:
+      cache: false
+      runInCI: false
+
+  bootstrap:
+    description: "Fetch pinned fork tarballs from manifest.json into .extensions/src/"
+    command: "python"
+    args: ["scripts/extensions_cli.py", "bootstrap"]
+    options:
+      cache: false
+      runInCI: false
+
+  build:
+    description: "Compile and package extensions from .extensions/src/ (or local.json overrides) into .extensions/dist/"
+    command: "python"
+    args: ["scripts/extensions_cli.py", "build"]
+    options:
+      cache: false
+      runInCI: false
+      outputStyle: "stream"
+
+  sync:
+    description: "Unpack built fork VSIXs and .extensions/private/*.vsix into .vscodium/VSCode-win32-x64/resources/app/extensions/"
+    command: "python"
+    args: ["scripts/extensions_cli.py", "sync"]
+    options:
+      cache: false
+      runInCI: false
+
+  tests:
+    description: "Run ide-extensions unit tests"
+    command: "noop"
+    deps:
+      - "~:test"
+    options:
+      cache: false

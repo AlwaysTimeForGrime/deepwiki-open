@@ -7,6 +7,7 @@ projects:
   reflex-web: reflex-web
   cerberus-ide: cerberus-ide
   codium-shell: codium-shell
+  ide-extensions: ide-extensions
 
 vcs:
   defaultBranch: main
