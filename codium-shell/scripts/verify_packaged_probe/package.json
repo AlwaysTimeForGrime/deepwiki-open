@@ -1,0 +1,15 @@
+{
+  "name": "verify-packaged-probe",
+  "publisher": "cerberus-test",
+  "displayName": "Cerberus Verify Packaged Probe",
+  "description": "Disposable probe extension exposing real vscode.ExtensionContext.secrets for packaged Electron regression verification.",
+  "version": "0.0.1",
+  "private": true,
+  "engines": {
+    "vscode": "^1.80.0"
+  },
+  "main": "./extension.cjs",
+  "activationEvents": [
+    "*"
+  ]
+}

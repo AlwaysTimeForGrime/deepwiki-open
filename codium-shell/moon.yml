@@ -25,7 +25,7 @@ tasks:
   test:
     description: "Run headless unit tests for codium-shell Node helpers"
     command: "node"
-    args: ["--test", "scripts/lib.test.mjs"]
+    args: ["--test", "scripts/lib.test.mjs", "scripts/verify_packaged.test.mjs"]
     inputs:
       - "@group(sources)"
 
@@ -116,6 +116,17 @@ tasks:
     args: ["scripts/cli.mjs", "stage-e46"]
     deps:
       - "cerberus-ide:build"
+    options:
+      cache: false
+      runInCI: false
+      outputStyle: "stream"
+
+  verify-packaged:
+    description: "Run four-gate packaged regression harness (ABI, runtime matrix, SecretStorage continuity, 5-extension parity & Python LSP)"
+    command: "node"
+    args: ["scripts/verify_packaged.mjs"]
+    inputs:
+      - "@group(sources)"
     options:
       cache: false
       runInCI: false
