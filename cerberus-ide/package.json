@@ -94,7 +94,8 @@
       "workbench.colorTheme": "Cerberus U-Boat Dark",
       "workbench.preferredDarkColorTheme": "Cerberus U-Boat Dark",
       "workbench.preferredLightColorTheme": "Cerberus U-Boat Light",
-      "workbench.iconTheme": "cerberus-uboat"
+      "workbench.iconTheme": "cerberus-uboat",
+      "python.useEnvironmentsExtension": true
     }
   },
   "scripts": {

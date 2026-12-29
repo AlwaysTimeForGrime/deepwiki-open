@@ -427,7 +427,7 @@ interface PackageJsonThemes {
   contributes: {
     themes?: Array<{ label: string; uiTheme: string; path: string }>;
     iconThemes?: Array<{ id: string; label: string; path: string }>;
-    configurationDefaults?: Record<string, string>;
+    configurationDefaults?: Record<string, unknown>;
   };
 }
 
@@ -466,6 +466,7 @@ describe("cerberus-ide theme registration and defaults", () => {
       "workbench.preferredDarkColorTheme": "Cerberus U-Boat Dark",
       "workbench.preferredLightColorTheme": "Cerberus U-Boat Light",
       "workbench.iconTheme": "cerberus-uboat",
+      "python.useEnvironmentsExtension": true,
     });
 
     for (const theme of pkg.contributes.themes ?? []) {
