@@ -68,11 +68,12 @@ tasks:
         hash: "stdout"
 
   dev:
-    description: "Start reflex-web (:5199) if needed and launch VSCodium with cerberus-ide loaded"
+    description: "Compile/sync Cerberus & IDE extensions, start reflex-web (:5199) if needed, and launch Cerberus IDE"
     command: "node"
     args: ["bin/dev.mjs"]
     deps:
       - "~:build"
+      - "ide-extensions:sync"
     options:
       persistent: true
       cache: false

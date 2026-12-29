@@ -1,9 +1,17 @@
 {
-  "git.ignoredRepositories": [".vscodium", ".vscodium/vscode"],
+  "git.ignoredRepositories": [
+    ".vscodium",
+    ".vscodium/vscode",
+    ".extensions/src/vscode-python",
+    ".extensions/src/vscode-python-environments",
+    ".extensions/src/python-environment-tools"
+  ],
   "files.watcherExclude": {
-    "**/.vscodium/**": true
+    "**/.vscodium/**": true,
+    "**/.extensions/**": true
   },
   "search.exclude": {
-    "**/.vscodium/**": true
+    "**/.vscodium/**": true,
+    "**/.extensions/**": true
   }
 }

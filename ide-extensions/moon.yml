@@ -47,6 +47,8 @@ tasks:
     description: "Compile and package extensions from .extensions/src/ (or local.json overrides) into .extensions/dist/"
     command: "python"
     args: ["scripts/extensions_cli.py", "build"]
+    deps:
+      - "~:bootstrap"
     options:
       cache: false
       runInCI: false
@@ -56,6 +58,8 @@ tasks:
     description: "Unpack built fork VSIXs and .extensions/private/*.vsix into .vscodium/VSCode-win32-x64/resources/app/extensions/"
     command: "python"
     args: ["scripts/extensions_cli.py", "sync"]
+    deps:
+      - "~:build"
     options:
       cache: false
       runInCI: false
