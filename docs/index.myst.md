@@ -64,6 +64,7 @@ Archive material under `docs/archive/` and `docs/scratchpad/` is excluded.
 - [Guardian SageMaker Spot Training CLI — Design](superpowers/specs/2026-12-18-guardian-sagemaker-train-design.md) - _Date: 2026-12-18_
 - [Pyrefly Monorepo Fork Project Lifecycle & Live Sidebar Design](superpowers/specs/2026-12-18-pyrefly-monorepo-project-sidebar-design.md) - Status: proposed, 2026-12-18
 - [Neo4j Adapter & Logical Snapshot Design](superpowers/specs/2026-12-25-neo4j-adapter-design.md) - **Date:** 2026-12-25
+- [Cerberus U-Boat File Icon Theme and Light/Dark Color Themes Design](superpowers/specs/2026-12-29-cerberus-uboat-theme-design.md) - **Date:** 2026-12-29
 
 ## tooling
 
