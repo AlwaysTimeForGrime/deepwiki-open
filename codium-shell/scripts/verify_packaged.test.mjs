@@ -415,18 +415,23 @@ test("formatVerificationSummary prints SKIPPED (never PASS) for absent private e
         languageId: "typescript",
         elapsedMs: 1250,
       },
+      pylanceLspSmoke: {
+        status: "SKIPPED",
+        reason: "absent in public-ci",
+      },
       apiProposalViolations: [],
     },
   });
 
   assert.match(text, /\[SKIPPED\].*ms-python\.vscode-pylance/);
   assert.match(text, /\[SKIPPED\].*TypeScriptTeam\.native-preview/);
+  assert.match(text, /\[SKIPPED\].*Pylance LSP smoke/i);
   assert.match(text, /\[PASS\].*LSP smoke.*typescript.*cerberusProbe/i);
   assert.doesNotMatch(text, /\[PASS\].*ms-python\.vscode-pylance/);
   assert.doesNotMatch(text, /\[PASS\].*TypeScriptTeam\.native-preview/);
 });
 
-test("formatVerificationSummary prints PASS for all 5 extensions and TypeScript LSP smoke in release profile", () => {
+test("formatVerificationSummary prints PASS for all 5 extensions, TypeScript LSP smoke, and Pylance LSP smoke in release profile", () => {
   const text = formatVerificationSummary({
     profile: "release",
     exePath: "C:\\staged\\Cerberus.exe",
@@ -470,6 +475,14 @@ test("formatVerificationSummary prints PASS for all 5 extensions and TypeScript 
         languageId: "typescript",
         elapsedMs: 900,
       },
+      pylanceLspSmoke: {
+        status: "PASS",
+        symbol: "cerberus_probe",
+        languageId: "python",
+        elapsedMs: 2100,
+        hoverCount: 1,
+        serverProcessCount: 1,
+      },
       apiProposalViolations: [],
     },
   });
@@ -478,6 +491,7 @@ test("formatVerificationSummary prints PASS for all 5 extensions and TypeScript 
     assert.match(text, new RegExp(`\\[PASS\\].*${id.replace(/\./g, "\\.")}`));
   }
   assert.match(text, /\[PASS\].*LSP smoke.*typescript.*cerberusProbe/i);
+  assert.match(text, /\[PASS\].*Pylance LSP smoke.*python.*cerberus_probe/i);
   assert.doesNotMatch(text, /\[SKIPPED\]/);
 });
 
@@ -658,11 +672,15 @@ test("assertGate4Parity enforces bundled extension activation parity and lspSmok
           symbol: "cerberusProbe",
           languageId: "typescript",
         },
+        pylanceLspSmoke: {
+          status: "SKIPPED",
+          reason: "absent in public-ci",
+        },
       },
     }),
   );
 
-  // Clean pass when all 5 bundled (Pylance activation-only) + lspSmoke PASS (release)
+  // Clean pass when all 5 bundled + both LSP smokes PASS (release)
   assert.doesNotThrow(() =>
     assertGate4Parity({
       inventory: {
@@ -682,6 +700,11 @@ test("assertGate4Parity enforces bundled extension activation parity and lspSmok
           status: "PASS",
           symbol: "cerberusProbe",
           languageId: "typescript",
+        },
+        pylanceLspSmoke: {
+          status: "PASS",
+          symbol: "cerberus_probe",
+          languageId: "python",
         },
       },
     }),
@@ -714,6 +737,10 @@ test("assertGate4Parity enforces bundled extension activation parity and lspSmok
             symbol: "cerberusProbe",
             languageId: "typescript",
           },
+          pylanceLspSmoke: {
+            status: "SKIPPED",
+            reason: "absent in public-ci",
+          },
         },
       }),
     /TypeScriptTeam\.native-preview/i,
@@ -740,6 +767,11 @@ test("assertGate4Parity enforces bundled extension activation parity and lspSmok
             status: "PASS",
             symbol: "cerberusProbe",
             languageId: "typescript",
+          },
+          pylanceLspSmoke: {
+            status: "PASS",
+            symbol: "cerberus_probe",
+            languageId: "python",
           },
         },
       }),
@@ -776,6 +808,10 @@ test("assertGate4Parity enforces bundled extension activation parity and lspSmok
               "TypeScriptTeam.native-preview": { status: "SKIPPED" },
             },
             lspSmoke: badLspSmoke,
+            pylanceLspSmoke: {
+              status: "SKIPPED",
+              reason: "absent in public-ci",
+            },
           },
         }),
       /lspSmoke|LSP smoke/i,
@@ -800,10 +836,90 @@ test("assertGate4Parity enforces bundled extension activation parity and lspSmok
             "TypeScriptTeam.native-preview": { status: "PASS" },
           },
           lspSmoke: { status: "FAIL" },
+          pylanceLspSmoke: {
+            status: "PASS",
+            symbol: "cerberus_probe",
+            languageId: "python",
+          },
         },
       }),
     /lspSmoke|LSP smoke/i,
   );
+
+  // Bundled Pylance present but LSP smoke missing or non-PASS fails closed
+  for (const badPylanceSmoke of [
+    undefined,
+    { status: "SKIPPED" },
+    { status: "FAIL", reason: "server exited" },
+  ]) {
+    assert.throws(
+      () =>
+        assertGate4Parity({
+          inventory: {
+            passedIds: [...ALL_VERIFIED_EXTENSIONS],
+            skippedIds: [],
+            missingRequiredIds: [],
+          },
+          gate4: {
+            extensions: {
+              "cerberus.cerberus-ide": { status: "PASS" },
+              "ms-python.python": { status: "PASS" },
+              "ms-python.vscode-python-envs": { status: "PASS" },
+              "ms-python.vscode-pylance": { status: "PASS" },
+              "TypeScriptTeam.native-preview": { status: "PASS" },
+            },
+            lspSmoke: {
+              status: "PASS",
+              symbol: "cerberusProbe",
+              languageId: "typescript",
+            },
+            pylanceLspSmoke: badPylanceSmoke,
+          },
+        }),
+      /pylanceLspSmoke|Pylance LSP smoke/i,
+    );
+  }
+
+  // Public-ci without Pylance must report pylanceLspSmoke SKIPPED, never PASS or missing
+  for (const wrongPylanceSmoke of [
+    undefined,
+    { status: "PASS", symbol: "cerberus_probe", languageId: "python" },
+    { status: "FAIL", reason: "unexpected" },
+  ]) {
+    assert.throws(
+      () =>
+        assertGate4Parity({
+          inventory: {
+            passedIds: [
+              "cerberus.cerberus-ide",
+              "ms-python.python",
+              "ms-python.vscode-python-envs",
+            ],
+            skippedIds: [
+              "ms-python.vscode-pylance",
+              "TypeScriptTeam.native-preview",
+            ],
+            missingRequiredIds: [],
+          },
+          gate4: {
+            extensions: {
+              "cerberus.cerberus-ide": { status: "PASS" },
+              "ms-python.python": { status: "PASS" },
+              "ms-python.vscode-python-envs": { status: "PASS" },
+              "ms-python.vscode-pylance": { status: "SKIPPED" },
+              "TypeScriptTeam.native-preview": { status: "SKIPPED" },
+            },
+            lspSmoke: {
+              status: "PASS",
+              symbol: "cerberusProbe",
+              languageId: "typescript",
+            },
+            pylanceLspSmoke: wrongPylanceSmoke,
+          },
+        }),
+      /pylanceLspSmoke|Pylance LSP smoke/i,
+    );
+  }
 });
 
 test("assertNoBlockedVsCodeFileRequests passes on clean logs and fails closed on Chromium 160 worker regression signatures", () => {

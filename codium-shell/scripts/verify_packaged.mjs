@@ -5,11 +5,11 @@
  *   1. Fail-Closed ABI & Packaged Artifacts (native .node ABI 154, ConPTY binaries, extension inventory)
  *   2. Runtime Matrix (process.versions, Webview Chrome UA + postMessage, ConPTY terminal PID, watcher, clipboard)
  *   3. SecretStorage Continuity (Launch 1 write [optional --e43-exe] -> Launch 2 decrypt+write -> Launch 3 cold restart)
- *   4. 5-Extension Activation, Proposed API Log Audit, Worker Request Audit & TypeScript LSP Smoke
+ *   4. 5-Extension Activation, Proposed API Log Audit, Worker Request Audit, TypeScript LSP Smoke & Pylance LSP Smoke
  *
  * Profiles:
  *   --profile public-ci : Core 3 extensions & TypeScript LSP smoke required; missing private extensions marked [SKIPPED], never [PASS].
- *   --profile release   : All 5 extensions (Pylance activation-only) and TypeScript LSP smoke strictly required (hard FAIL if absent).
+ *   --profile release   : All 5 extensions, TypeScript LSP smoke, and Pylance LSP smoke (symbol/hover + server process) strictly required (hard FAIL if absent).
  */
 
 import { spawnSync } from "node:child_process";
@@ -319,6 +319,22 @@ export function assertGate4Parity({ inventory, gate4 }) {
       `Gate 4 parity violation: unrestricted LSP smoke (gate4.lspSmoke) must report status="PASS", got status="${lspStatus}"`,
     );
   }
+
+  const pylanceId = "ms-python.vscode-pylance";
+  const isPylance = (id) =>
+    typeof id === "string" && id.toLowerCase() === pylanceId;
+  const pylancePassed = inventory.passedIds.some(isPylance);
+  const pylanceSkipped =
+    Array.isArray(inventory.skippedIds) && inventory.skippedIds.some(isPylance);
+  if (pylancePassed || pylanceSkipped) {
+    const expectedPylanceStatus = pylancePassed ? "PASS" : "SKIPPED";
+    const pylanceStatus = gate4.pylanceLspSmoke?.status ?? "MISSING";
+    if (pylanceStatus !== expectedPylanceStatus) {
+      throw new Error(
+        `Gate 4 parity violation: Pylance LSP smoke (gate4.pylanceLspSmoke) must report status="${expectedPylanceStatus}", got status="${pylanceStatus}"`,
+      );
+    }
+  }
 }
 
 export function assertLogFilesCaptured(logsDir) {
@@ -566,7 +582,7 @@ export function formatVerificationSummary(summary) {
     `[${summary.gate3.status}] Gate 3: SecretStorage Continuity (${summary.gate3.mode})`,
   );
   lines.push(
-    `[${summary.gate4.status}] Gate 4: 5-Extension Parity, Proposed API Log Audit & LSP Smoke`,
+    `[${summary.gate4.status}] Gate 4: 5-Extension Parity, Proposed API Log Audit & LSP Smokes`,
   );
 
   for (const id of ALL_VERIFIED_EXTENSIONS) {
@@ -590,6 +606,16 @@ export function formatVerificationSummary(summary) {
       ? `${lsp.languageId || "typescript"} symbol "${lsp.symbol}" in ${lsp.elapsedMs}ms`
       : lsp.reason || "failed";
   lines.push(`  [${lsp.status}] LSP smoke (${lspDetail})`);
+
+  const pylanceLsp = summary.gate4.pylanceLspSmoke || {
+    status: "FAIL",
+    reason: "not reported",
+  };
+  const pylanceLspDetail =
+    pylanceLsp.status === "PASS"
+      ? `${pylanceLsp.languageId || "python"} symbol "${pylanceLsp.symbol}" in ${pylanceLsp.elapsedMs}ms (hover=${pylanceLsp.hoverCount ?? 0}, serverProcesses=${pylanceLsp.serverProcessCount ?? 0})`
+      : pylanceLsp.reason || "failed";
+  lines.push(`  [${pylanceLsp.status}] Pylance LSP smoke (${pylanceLspDetail})`);
 
   const violationCount = summary.gate4.apiProposalViolations.length;
   lines.push(
@@ -719,7 +745,7 @@ export async function runPackagedVerification({
       );
     }
 
-    // Launch 2: Gate 3 decrypt+write, Gate 2 Runtime Matrix, Gate 4 5-Extension Parity & TypeScript LSP smoke (probe.ts) + Python languageId check
+    // Launch 2: Gate 3 decrypt+write, Gate 2 Runtime Matrix, Gate 4 5-Extension Parity & TypeScript + Pylance LSP smokes (probe.ts / probe.py)
     const launch2 = runElectronLaunch({
       label: "Launch 2 (verify-all)",
       exePath: resolvedExePath,
@@ -839,7 +865,7 @@ function printUsage() {
       "  --exe <path>                  Path to packaged Electron 46 Cerberus.exe (required)",
       "  --profile <public-ci|release> Verification profile (required):",
       "                                  public-ci: core 3 extensions & TypeScript LSP smoke required; absent private extensions marked [SKIPPED]",
-      "                                  release:   all 5 extensions (Pylance activation-only) & TypeScript LSP smoke required (hard FAIL if absent)",
+      "                                  release:   all 5 extensions, TypeScript LSP smoke & Pylance LSP smoke required (hard FAIL if absent)",
       "  --e43-exe <path>              Optional E43 baseline Cerberus.exe for cross-version E43 -> E46 SecretStorage continuity",
       "  --help, -h                    Show this help message",
     ].join("\n"),

@@ -1,6 +1,7 @@
 "use strict";
 
 const assert = require("node:assert/strict");
+const childProcess = require("node:child_process");
 const crypto = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -275,6 +276,94 @@ async function verifyClipboardRoundTrip() {
   }
 }
 
+function findPylanceServerProcesses() {
+  if (process.platform !== "win32") {
+    return [];
+  }
+  const script =
+    "Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -and $_.CommandLine -match 'vscode-pylance' -and $_.CommandLine -match 'server\\.bundle\\.js|pylance-lsp-server|pylance-service' } | ForEach-Object { [string]$_.ProcessId + ' ' + $_.CommandLine }";
+  try {
+    const output = childProcess.execFileSync(
+      "powershell.exe",
+      ["-NoProfile", "-NonInteractive", "-Command", script],
+      { encoding: "utf-8", timeout: 15_000, windowsHide: true },
+    );
+    return output
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(Boolean);
+  } catch {
+    return [];
+  }
+}
+
+async function verifyPylanceLspSmoke(pyDoc) {
+  const startedAt = Date.now();
+  const timeoutMs = 30_000;
+  let foundSymbol = null;
+  let lastError = null;
+  while (Date.now() - startedAt < timeoutMs) {
+    try {
+      const symbols = await vscode.commands.executeCommand(
+        "vscode.executeDocumentSymbolProvider",
+        pyDoc.uri,
+      );
+      foundSymbol = findSymbolByName(symbols, "cerberus_probe");
+      if (foundSymbol) {
+        break;
+      }
+    } catch (err) {
+      lastError = err && err.message ? err.message : String(err);
+    }
+    await sleep(500);
+  }
+
+  assert.ok(
+    foundSymbol,
+    `Pylance LSP failed to return document symbol "cerberus_probe" for probe.py within ${timeoutMs}ms${lastError ? ` (last error: ${lastError})` : ""}`,
+  );
+
+  const hoverStartedAt = Date.now();
+  const hoverTimeoutMs = 15_000;
+  let hoverCount = 0;
+  while (Date.now() - hoverStartedAt < hoverTimeoutMs) {
+    try {
+      const hovers = await vscode.commands.executeCommand(
+        "vscode.executeHoverProvider",
+        pyDoc.uri,
+        new vscode.Position(0, 8),
+      );
+      hoverCount = Array.isArray(hovers) ? hovers.length : 0;
+      if (hoverCount > 0) {
+        break;
+      }
+    } catch (err) {
+      lastError = err && err.message ? err.message : String(err);
+    }
+    await sleep(500);
+  }
+
+  assert.ok(
+    hoverCount > 0,
+    `Pylance hover returned no content for cerberus_probe in probe.py within ${hoverTimeoutMs}ms${lastError ? ` (last error: ${lastError})` : ""}`,
+  );
+
+  const serverProcesses = findPylanceServerProcesses();
+  assert.ok(
+    serverProcesses.length > 0,
+    "Pylance LSP smoke passed but no Pylance server process (server.bundle.js / pylance-lsp-server / pylance-service) was found running",
+  );
+
+  return {
+    status: "PASS",
+    symbol: foundSymbol.name,
+    languageId: pyDoc.languageId,
+    elapsedMs: Date.now() - startedAt,
+    hoverCount,
+    serverProcessCount: serverProcesses.length,
+  };
+}
+
 async function verifyGate4ExtensionsAndLsp({ profile, workspaceDir }) {
   const extensions = {};
 
@@ -312,10 +401,6 @@ async function verifyGate4ExtensionsAndLsp({ profile, workspaceDir }) {
   );
   await vscode.window.showTextDocument(pyDoc);
 
-  // NOTE: ms-python.vscode-pylance is verified activation-only here. We intentionally do NOT
-  // invoke Pylance document-symbol LSP on probe.py because Pylance enforces a pre-existing
-  // Microsoft Visual Studio host-license check in server.bundle.js on non-Microsoft forks
-  // (exits 1 identically on Electron 43 and Electron 46).
   for (const id of PRIVATE_EXTENSIONS) {
     const ext = findExtensionCaseInsensitive(id);
     if (!ext) {
@@ -347,6 +432,15 @@ async function verifyGate4ExtensionsAndLsp({ profile, workspaceDir }) {
       version: ext.packageJSON ? ext.packageJSON.version : null,
     };
   }
+
+  const pylanceEntry = extensions["ms-python.vscode-pylance"];
+  const pylanceLspSmoke =
+    pylanceEntry && pylanceEntry.status === "SKIPPED"
+      ? {
+          status: "SKIPPED",
+          reason: pylanceEntry.reason || "absent in public-ci",
+        }
+      : await verifyPylanceLspSmoke(pyDoc);
 
   const probeTsPath = path.join(workspaceDir, "probe.ts");
   assert.ok(
@@ -412,6 +506,7 @@ async function verifyGate4ExtensionsAndLsp({ profile, workspaceDir }) {
     status: "PASS",
     extensions,
     lspSmoke,
+    pylanceLspSmoke,
   };
 }
 
