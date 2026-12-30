@@ -651,7 +651,7 @@ export function formatVerificationSummary(summary) {
   };
   const mlGoldenPathDetail =
     mlGoldenPath.status === "PASS"
-      ? `uv project + debugpy ${mlGoldenPath.debugpyVersion || "unknown"} marker=${mlGoldenPath.debugMarkerValue} + notebook ${mlGoldenPath.notebookCells} cells (${mlGoldenPath.notebookType}) in ${mlGoldenPath.elapsedMs}ms`
+      ? `uv project + debugpy ${mlGoldenPath.debugpyVersion || "unknown"} marker=${mlGoldenPath.debugMarkerValue} + notebook ${mlGoldenPath.notebookCells} cells (${mlGoldenPath.notebookType}) + OpenCode Panel ${mlGoldenPath.openCodePanelVersion || "unknown"} in ${mlGoldenPath.elapsedMs}ms`
       : mlGoldenPath.reason || "failed";
   lines.push(`  [${mlGoldenPath.status}] ML golden path (${mlGoldenPathDetail})`);
 

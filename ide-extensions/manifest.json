@@ -69,6 +69,15 @@
       "installDependencies": ["npm ci"],
       "buildCommands": ["npm run package:vsix"],
       "vsixPattern": "*.vsix"
+    },
+    {
+      "id": "haoyangzeng.opencui",
+      "dir": "opencui",
+      "repo": "AlwaysTimeForGrime/opencui",
+      "commit": "8a17c6cbcc21f1db8a1d4e2d24b61651f385f6b2",
+      "installDependencies": ["bun install --frozen-lockfile"],
+      "buildCommands": ["bun run package", "bunx @vscode/vsce package --no-dependencies"],
+      "vsixPattern": "*.vsix"
     }
   ]
 }

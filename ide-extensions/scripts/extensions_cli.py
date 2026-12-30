@@ -554,6 +554,7 @@ def run_doctor(repo_root: Path, project_root: Path) -> int:
         ("cargo", bool(shutil.which("cargo")), shutil.which("cargo") or "missing"),
         ("node", bool(shutil.which("node")), shutil.which("node") or "missing"),
         ("npm", bool(shutil.which("npm") or shutil.which("npm.cmd")), shutil.which("npm.cmd") or shutil.which("npm") or "missing"),
+        ("bun", bool(shutil.which("bun") or shutil.which("bun.cmd")), shutil.which("bun.cmd") or shutil.which("bun") or "missing"),
         ("private dir", private_dir.is_dir(), f"{private_dir} ({len(private_vsix)} .vsix staged)"),
         ("target app", app_ext_dir.is_dir(), str(app_ext_dir)),
     ]
@@ -561,7 +562,7 @@ def run_doctor(repo_root: Path, project_root: Path) -> int:
     failed = False
     for label, ok, detail in checks:
         print(f"  [{'OK' if ok else 'WARN'}] {label.ljust(14)} {detail}")
-        if label in {"curl.exe", "tar.exe", "cargo", "node", "npm"} and not ok:
+        if label in {"curl.exe", "tar.exe", "cargo", "node", "npm", "bun"} and not ok:
             failed = True
     return 1 if failed else 0
 

@@ -581,6 +581,18 @@ async function verifyMlGoldenPath() {
     assert.ok(fs.existsSync(projectFile), `Missing nested uv project fixture: ${projectFile}`);
   }
 
+  const openCodePanelExt = findExtensionCaseInsensitive("haoyangzeng.opencui");
+  assert.ok(
+    openCodePanelExt,
+    "Required OpenCode Panel extension is missing in Extension Host: haoyangzeng.opencui",
+  );
+  assert.ok(
+    openCodePanelExt.packageJSON &&
+      typeof openCodePanelExt.packageJSON.version === "string" &&
+      openCodePanelExt.packageJSON.version.length > 0,
+    "OpenCode Panel extension manifest is missing a version: haoyangzeng.opencui",
+  );
+
   const notebookPath = path.join(workspaceDir, "probe.ipynb");
   assert.ok(fs.existsSync(notebookPath), `Missing notebook fixture: ${notebookPath}`);
   const notebookDoc = await withTimeout(
@@ -602,6 +614,7 @@ async function verifyMlGoldenPath() {
     uvMonorepoVersion: uvMonorepoExt.packageJSON ? uvMonorepoExt.packageJSON.version : null,
     uvMonorepoRefreshOk: true,
     nestedUvProjects: nestedUvProjects.length,
+    openCodePanelVersion: openCodePanelExt.packageJSON ? openCodePanelExt.packageJSON.version : null,
     elapsedMs: Date.now() - startedAt,
   };
 }
