@@ -17,6 +17,42 @@ from typing import Any
 MANAGED_STATE_FILENAME = ".cerberus-extensions.json"
 BUILD_STAMPS_FILENAME = ".build-stamps.json"
 
+PYLANCE_HOST_GATE_CONDITION = (
+    'if(i=u.config,!(["Visual Studio Code","Visual Studio Code - Insiders",'
+    '"Visual Studio Code - Exploration"].includes(nq.env.appName)&&(hH(i,'
+    'null!=(r=null==(n=require.main)?void 0:n.paths.map(e=>e+nQ('
+    '"f70715b752c50649525efc24a1d133eb")))?r:[])||hH(i,[(0,nV.ej)('
+    'nq.env.appRoot,nQ("9e4708daf438152c7e63cf9f3b24d92c"))]))))'
+)
+PYLANCE_HOST_GATE_BYPASS = "if(i=u.config,false)"
+
+# Exact-match post-unpack transforms for private extensions, applied only to the local
+# Cerberus build. Each entry is (relative path, old bytes, new bytes) and must match once.
+PRIVATE_EXTENSION_PATCHES: dict[str, list[tuple[str, str, str]]] = {
+    "ms-python.vscode-pylance": [
+        ("dist/extension.bundle.js", PYLANCE_HOST_GATE_CONDITION, PYLANCE_HOST_GATE_BYPASS),
+    ],
+}
+
+
+def apply_private_extension_patches(ext_id: str, extension_dir: Path) -> list[str]:
+    """Apply hardcoded, fail-closed transforms to an unpacked private extension."""
+    patched: list[str] = []
+    for rel_path, old, new in PRIVATE_EXTENSION_PATCHES.get(ext_id, []):
+        target = extension_dir / rel_path
+        if not target.is_file():
+            raise FileNotFoundError(f"Private extension patch target missing: {target}")
+        text = target.read_bytes().decode("utf-8")
+        occurrences = text.count(old)
+        if occurrences != 1:
+            raise ValueError(
+                f"Pylance host gate pattern expected exactly once in {ext_id}/{rel_path}, found {occurrences}. "
+                "Update PRIVATE_EXTENSION_PATCHES for this extension version."
+            )
+        target.write_bytes(text.replace(old, new, 1).encode("utf-8"))
+        patched.append(rel_path)
+    return patched
+
 
 def build_archive_url(entry: dict[str, Any]) -> str:
     """Return pinned GitHub tarball URL for an extension manifest entry."""
@@ -133,6 +169,7 @@ def sync_extensions(
 
     removed = [ext_id for ext_id in previous_managed if ext_id not in desired_by_id]
     installed = sorted(desired_by_id.keys())
+    patched: list[str] = []
 
     if not dry_run:
         app_extensions_dir.mkdir(parents=True, exist_ok=True)
@@ -142,12 +179,14 @@ def sync_extensions(
                 shutil.rmtree(stale_dir)
         for ext_id in installed:
             unpack_vsix_to_extensions(desired_by_id[ext_id], app_extensions_dir)
+            if apply_private_extension_patches(ext_id, app_extensions_dir / ext_id):
+                patched.append(ext_id)
         state_file.write_text(
             json.dumps({"managed": installed}, indent=2) + "\n",
             encoding="utf-8",
         )
 
-    return {"installed": installed, "removed": sorted(removed)}
+    return {"installed": installed, "removed": sorted(removed), "patched": sorted(patched)}
 
 
 def is_checkout_present(checkout_dir: Path) -> bool:

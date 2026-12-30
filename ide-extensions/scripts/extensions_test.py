@@ -25,6 +25,18 @@ from extensions_cli import (
     sync_extensions,
 )
 
+PYLANCE_GATE_CONDITION = (
+    'if(i=u.config,!(["Visual Studio Code","Visual Studio Code - Insiders",'
+    '"Visual Studio Code - Exploration"].includes(nq.env.appName)&&(hH(i,'
+    'null!=(r=null==(n=require.main)?void 0:n.paths.map(e=>e+nQ('
+    '"f70715b752c50649525efc24a1d133eb")))?r:[])||hH(i,[(0,nV.ej)('
+    'nq.env.appRoot,nQ("9e4708daf438152c7e63cf9f3b24d92c"))]))))'
+)
+
+
+def _pylance_bundle_text() -> str:
+    return f'var before=1;{PYLANCE_GATE_CONDITION}{{throw new Error("host gate");}}after();'
+
 
 def _write_synthetic_vsix(
     vsix_path: Path,
@@ -119,7 +131,12 @@ class IdeExtensionsTests(unittest.TestCase):
             fork_vsix = dist_dir / "ms-python.vscode-python-envs.vsix"
             priv_vsix = private_dir / "ms-python.vscode-pylance-2026.1.0.vsix"
             _write_synthetic_vsix(fork_vsix, publisher="ms-python", name="vscode-python-envs")
-            _write_synthetic_vsix(priv_vsix, publisher="ms-python", name="vscode-pylance")
+            _write_synthetic_vsix(
+                priv_vsix,
+                publisher="ms-python",
+                name="vscode-pylance",
+                extra_files={"dist/extension.bundle.js": _pylance_bundle_text().encode("utf-8")},
+            )
 
             dry = sync_extensions(
                 dist_dir=dist_dir,
@@ -145,8 +162,15 @@ class IdeExtensionsTests(unittest.TestCase):
                 sorted(first["installed"]),
                 ["ms-python.vscode-pylance", "ms-python.vscode-python-envs"],
             )
+            self.assertEqual(first["patched"], ["ms-python.vscode-pylance"])
             self.assertTrue((app_ext_dir / "ms-python.vscode-python-envs" / "dist" / "extension.js").exists())
             self.assertTrue((app_ext_dir / "ms-python.vscode-pylance" / "package.json").exists())
+            patched_bundle = (
+                app_ext_dir / "ms-python.vscode-pylance" / "dist" / "extension.bundle.js"
+            ).read_text(encoding="utf-8")
+            self.assertIn("if(i=u.config,false){", patched_bundle)
+            self.assertNotIn(PYLANCE_GATE_CONDITION, patched_bundle)
+            self.assertTrue(patched_bundle.endswith("after();"))
             self.assertTrue((builtin / "package.json").exists())
 
             state = json.loads((app_ext_dir / MANAGED_STATE_FILENAME).read_text(encoding="utf-8"))
@@ -164,6 +188,45 @@ class IdeExtensionsTests(unittest.TestCase):
             self.assertFalse((app_ext_dir / "ms-python.vscode-pylance").exists())
             self.assertTrue((app_ext_dir / "ms-python.vscode-python-envs").exists())
             self.assertTrue((builtin / "package.json").exists())
+
+    def test_sync_fails_closed_when_pylance_gate_pattern_is_missing(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            dist_dir = root / ".extensions" / "dist"
+            private_dir = root / ".extensions" / "private"
+            app_ext_dir = root / ".vscodium" / "VSCode-win32-x64" / "resources" / "app" / "extensions"
+            priv_vsix = private_dir / "ms-python.vscode-pylance-2026.1.0.vsix"
+            _write_synthetic_vsix(
+                priv_vsix,
+                publisher="ms-python",
+                name="vscode-pylance",
+                extra_files={"dist/extension.bundle.js": b"const noGate = true;"},
+            )
+            with self.assertRaisesRegex(ValueError, "Pylance host gate"):
+                sync_extensions(
+                    dist_dir=dist_dir,
+                    private_dir=private_dir,
+                    app_extensions_dir=app_ext_dir,
+                    include_private=True,
+                    dry_run=False,
+                )
+
+    def test_sync_fails_closed_when_pylance_bundle_is_missing(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            dist_dir = root / ".extensions" / "dist"
+            private_dir = root / ".extensions" / "private"
+            app_ext_dir = root / ".vscodium" / "VSCode-win32-x64" / "resources" / "app" / "extensions"
+            priv_vsix = private_dir / "ms-python.vscode-pylance-2026.1.0.vsix"
+            _write_synthetic_vsix(priv_vsix, publisher="ms-python", name="vscode-pylance")
+            with self.assertRaises(FileNotFoundError):
+                sync_extensions(
+                    dist_dir=dist_dir,
+                    private_dir=private_dir,
+                    app_extensions_dir=app_ext_dir,
+                    include_private=True,
+                    dry_run=False,
+                )
 
     def test_cargo_tool_copy_targets_and_checkout_detection(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -304,7 +367,13 @@ class IdeExtensionsTests(unittest.TestCase):
             proj.mkdir()
             (proj / "manifest.json").write_text('{"tools":[],"extensions":[]}', encoding="utf-8")
             priv_vsix = root / ".extensions" / "private" / "priv.vsix"
-            _write_synthetic_vsix(priv_vsix, publisher="ms-python", name="vscode-pylance", version="1.0.0")
+            _write_synthetic_vsix(
+                priv_vsix,
+                publisher="ms-python",
+                name="vscode-pylance",
+                version="1.0.0",
+                extra_files={"dist/extension.bundle.js": _pylance_bundle_text().encode("utf-8")},
+            )
 
             old_env = os.environ.get("CERBERUS_VSCODIUM_DIR")
             os.environ["CERBERUS_VSCODIUM_DIR"] = str(root / ".vscodium")
@@ -320,7 +389,13 @@ class IdeExtensionsTests(unittest.TestCase):
                 )
 
                 # Updating private VSIX flips sync fingerprint
-                _write_synthetic_vsix(priv_vsix, publisher="ms-python", name="vscode-pylance", version="2.0.0")
+                _write_synthetic_vsix(
+                    priv_vsix,
+                    publisher="ms-python",
+                    name="vscode-pylance",
+                    version="2.0.0",
+                    extra_files={"dist/extension.bundle.js": _pylance_bundle_text().encode("utf-8")},
+                )
                 updated = compute_stage_fingerprint("sync", repo_root=root, project_root=proj)
                 self.assertNotEqual(updated["sources"], after["sources"])
             finally:
@@ -334,7 +409,13 @@ class IdeExtensionsTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             priv_vsix = root / ".extensions" / "private" / "priv.vsix"
-            _write_synthetic_vsix(priv_vsix, publisher="ms-python", name="vscode-pylance", version="1.0.0")
+            _write_synthetic_vsix(
+                priv_vsix,
+                publisher="ms-python",
+                name="vscode-pylance",
+                version="1.0.0",
+                extra_files={"dist/extension.bundle.js": _pylance_bundle_text().encode("utf-8")},
+            )
 
             default_app = root / ".vscodium" / "VSCode-win32-x64"
             staged_app = root / ".vscodium" / "VSCode-win32-x64-e46"
