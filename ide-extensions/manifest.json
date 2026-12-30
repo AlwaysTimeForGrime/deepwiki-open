@@ -42,9 +42,9 @@
       "id": "ms-python.debugpy",
       "dir": "vscode-python-debugger",
       "repo": "AlwaysTimeForGrime/vscode-python-debugger",
-      "commit": "9962c4c13403e9c3418258a6be6229d84fcc774d",
+      "commit": "ff08a59e946d636a7a40d944088ef9cc1e0da121",
       "installDependencies": ["npm run setup"],
-      "buildCommands": ["npm run package", "npm run vsce-package"],
+      "buildCommands": ["npm run vsce-package"],
       "vsixPattern": "*.vsix"
     }
   ]
