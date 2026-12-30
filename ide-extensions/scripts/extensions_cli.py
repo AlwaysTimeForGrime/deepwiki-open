@@ -386,7 +386,20 @@ def _run_shell_step(cmd: str, *, cwd: Path, node_dir: Path | None) -> None:
         path_prefixes.append(str(local_bin))
     if path_prefixes:
         path_key = next((key for key in env if key.lower() == "path"), "PATH")
-        env[path_key] = f"{os.pathsep.join(path_prefixes)}{os.pathsep}{env.get(path_key, '')}"
+        path_value = env.get(path_key, "")
+        for key in [key for key in env if key.lower() == "path"]:
+            del env[key]
+        seen: set[str] = set()
+        deduped: list[str] = []
+        for part in [*path_prefixes, *path_value.split(os.pathsep)]:
+            if not part:
+                continue
+            norm = part.rstrip("\\/").lower()
+            if norm in seen:
+                continue
+            seen.add(norm)
+            deduped.append(part)
+        env["PATH"] = os.pathsep.join(deduped)
     res = subprocess.run(cmd, check=False, cwd=cwd, env=env, shell=True)
     if res.returncode != 0:
         raise RuntimeError(f"Command '{cmd}' failed in {cwd} (exit {res.returncode})")

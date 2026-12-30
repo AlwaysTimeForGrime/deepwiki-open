@@ -246,7 +246,9 @@ class IdeExtensionsTests(unittest.TestCase):
                 return subprocess.CompletedProcess(cmd, 0)
 
             old_path = os.environ.get("PATH")
-            os.environ["PATH"] = f"SENTINEL{os.pathsep}{old_path or ''}"
+            os.environ["PATH"] = (
+                f"SENTINEL{os.pathsep}SENTINEL{os.pathsep}{old_path or ''}"
+            )
             try:
                 with mock.patch("extensions_cli.subprocess.run", side_effect=fake_run):
                     _run_shell_step("echo ok", cwd=root, node_dir=node_dir)
@@ -261,9 +263,10 @@ class IdeExtensionsTests(unittest.TestCase):
             path_keys = [key for key in env if key.lower() == "path"]
             self.assertEqual(path_keys, ["PATH"])
             path_value = str(env["PATH"])
-            self.assertIn("SENTINEL", path_value)
-            self.assertIn(str(node_dir), path_value)
-            self.assertIn(str(local_bin), path_value)
+            parts = path_value.split(os.pathsep)
+            self.assertEqual(sum(1 for part in parts if part == "SENTINEL"), 1)
+            self.assertIn(str(node_dir), parts)
+            self.assertIn(str(local_bin), parts)
 
     def test_cargo_tool_copy_targets_and_checkout_detection(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
