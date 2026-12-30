@@ -5,11 +5,11 @@
  *   1. Fail-Closed ABI & Packaged Artifacts (native .node ABI 154, ConPTY binaries, extension inventory)
  *   2. Runtime Matrix (process.versions, Webview Chrome UA + postMessage, ConPTY terminal PID, watcher, clipboard)
  *   3. SecretStorage Continuity (Launch 1 write [optional --e43-exe] -> Launch 2 decrypt+write -> Launch 3 cold restart)
- *   4. 5-Extension Activation, Proposed API Log Audit, Worker Request Audit, TypeScript LSP Smoke & Pylance LSP Smoke
+ *   4. 5-Extension Activation, Proposed API Log Audit, Worker Request Audit, TypeScript LSP Smoke, Pylance LSP Smoke & Pyrefly LSP Smoke
  *
  * Profiles:
- *   --profile public-ci : Core 3 extensions & TypeScript LSP smoke required; missing private extensions marked [SKIPPED], never [PASS].
- *   --profile release   : All 5 extensions, TypeScript LSP smoke, and Pylance LSP smoke (symbol/hover + server process) strictly required (hard FAIL if absent).
+ *   --profile public-ci : Core 3 extensions, TypeScript LSP smoke & Pyrefly LSP smoke required; missing private extensions marked [SKIPPED], never [PASS].
+ *   --profile release   : All 5 extensions, TypeScript LSP smoke, Pylance LSP smoke (symbol/hover + server process), and Pyrefly LSP smoke strictly required (hard FAIL if absent).
  */
 
 import { spawnSync } from "node:child_process";
@@ -335,6 +335,20 @@ export function assertGate4Parity({ inventory, gate4 }) {
       );
     }
   }
+
+  const pyreflyStatus = gate4.pyreflyLspSmoke?.status ?? "MISSING";
+  if (pyreflyStatus !== "PASS") {
+    throw new Error(
+      `Gate 4 parity violation: Pyrefly LSP smoke (gate4.pyreflyLspSmoke) must report status="PASS", got status="${pyreflyStatus}"`,
+    );
+  }
+
+  const mlGoldenPathStatus = gate4.mlGoldenPath?.status ?? "MISSING";
+  if (mlGoldenPathStatus !== "PASS") {
+    throw new Error(
+      `Gate 4 parity violation: ML golden path (gate4.mlGoldenPath) must report status="PASS", got status="${mlGoldenPathStatus}"`,
+    );
+  }
 }
 
 export function assertLogFilesCaptured(logsDir) {
@@ -482,6 +496,7 @@ function runElectronLaunch({
   logsDir,
   resultFile,
   disableExtensions,
+  disabledExtensions = [],
   extraEnv,
   timeoutMs = 120_000,
 }) {
@@ -497,6 +512,9 @@ function runElectronLaunch({
   const args = [workspaceDir];
   if (disableExtensions) {
     args.push("--disable-extensions");
+  }
+  for (const extId of disabledExtensions) {
+    args.push("--disable-extension", extId);
   }
   args.push(
     "--skip-welcome",
@@ -617,6 +635,26 @@ export function formatVerificationSummary(summary) {
       : pylanceLsp.reason || "failed";
   lines.push(`  [${pylanceLsp.status}] Pylance LSP smoke (${pylanceLspDetail})`);
 
+  const pyreflyLsp = summary.gate4.pyreflyLspSmoke || {
+    status: "FAIL",
+    reason: "not reported",
+  };
+  const pyreflyLspDetail =
+    pyreflyLsp.status === "PASS"
+      ? `${pyreflyLsp.languageId || "python"} symbol "${pyreflyLsp.symbol}" in ${pyreflyLsp.elapsedMs}ms (version=${pyreflyLsp.version || "unknown"}, hover=${pyreflyLsp.hoverCount ?? 0}, diagnostics=${pyreflyLsp.diagnosticCount ?? 0}, serverProcesses=${pyreflyLsp.serverProcessCount ?? 0})`
+      : pyreflyLsp.reason || "failed";
+  lines.push(`  [${pyreflyLsp.status}] Pyrefly LSP smoke (${pyreflyLspDetail})`);
+
+  const mlGoldenPath = summary.gate4.mlGoldenPath || {
+    status: "FAIL",
+    reason: "not reported",
+  };
+  const mlGoldenPathDetail =
+    mlGoldenPath.status === "PASS"
+      ? `uv project + debugpy ${mlGoldenPath.debugpyVersion || "unknown"} marker=${mlGoldenPath.debugMarkerValue} + notebook ${mlGoldenPath.notebookCells} cells (${mlGoldenPath.notebookType}) in ${mlGoldenPath.elapsedMs}ms`
+      : mlGoldenPath.reason || "failed";
+  lines.push(`  [${mlGoldenPath.status}] ML golden path (${mlGoldenPathDetail})`);
+
   const violationCount = summary.gate4.apiProposalViolations.length;
   lines.push(
     `  [${violationCount === 0 ? "PASS" : "FAIL"}] Proposed API log audit (${violationCount} violations across ${ALL_VERIFIED_EXTENSIONS.length} verified extensions)`,
@@ -666,9 +704,11 @@ export async function runPackagedVerification({
   const userDataDir = path.join(tempRoot, "user-data");
   const extensionsDir = path.join(tempRoot, "extensions");
   const workspaceDir = path.join(tempRoot, "workspace");
+  const workspacePyreflyDir = path.join(tempRoot, "workspace-pyrefly");
   const logsDir1 = path.join(tempRoot, "logs-launch1");
   const logsDir2 = path.join(tempRoot, "logs-launch2");
   const logsDir3 = path.join(tempRoot, "logs-launch3");
+  const logsDirPyrefly = path.join(tempRoot, "logs-pyrefly");
 
   const secretKey1 = "cerberus.verify.secret.launch1";
   const secretNonce1 = `launch1-${crypto.randomUUID()}`;
@@ -686,6 +726,71 @@ export async function runPackagedVerification({
     fs.mkdirSync(path.join(userDataDir, "User"), { recursive: true });
     fs.mkdirSync(extensionsDir, { recursive: true });
     fs.mkdirSync(workspaceDir, { recursive: true });
+    fs.mkdirSync(path.join(workspacePyreflyDir, ".vscode"), { recursive: true });
+    fs.writeFileSync(
+      path.join(workspacePyreflyDir, ".vscode", "settings.json"),
+      JSON.stringify(
+        {
+          "python-envs.discovery.enabled": true,
+          "python.languageServer": "None",
+          "pyrefly.pyreflyExecutable": "bundled",
+          "python.pyrefly.typeCheckingMode": "basic",
+        },
+        null,
+        2,
+      ),
+      "utf-8",
+    );
+    fs.writeFileSync(
+      path.join(workspacePyreflyDir, "probe.py"),
+      "def cerberus_probe(x: int) -> int:\n    return undefined_name + x\n",
+      "utf-8",
+    );
+    fs.writeFileSync(
+      path.join(workspacePyreflyDir, "pyproject.toml"),
+      '[project]\nname = "cerberus-ml-golden-path"\nversion = "0.1.0"\nrequires-python = ">=3.10"\n',
+      "utf-8",
+    );
+    const debugMarkerPath = path.join(workspacePyreflyDir, "debug-marker.txt");
+    fs.writeFileSync(
+      path.join(workspacePyreflyDir, "debug_probe.py"),
+      `import pathlib\nvalue = 1 + 1\npathlib.Path(${JSON.stringify(debugMarkerPath)}).write_text(str(value))\nprint("debug done")\n`,
+      "utf-8",
+    );
+    fs.writeFileSync(
+      path.join(workspacePyreflyDir, "probe.ipynb"),
+      JSON.stringify(
+        {
+          cells: [
+            {
+              cell_type: "code",
+              execution_count: null,
+              metadata: {},
+              outputs: [],
+              source: ["value = 1 + 1\n", "value"],
+            },
+            {
+              cell_type: "markdown",
+              metadata: {},
+              source: ["# Cerberus ML golden path"],
+            },
+          ],
+          metadata: {
+            kernelspec: {
+              display_name: "Python 3",
+              language: "python",
+              name: "python3",
+            },
+            language_info: { name: "python" },
+          },
+          nbformat: 4,
+          nbformat_minor: 5,
+        },
+        null,
+        2,
+      ),
+      "utf-8",
+    );
 
     // Disposable sandbox settings to prevent modal close/update prompts
     fs.writeFileSync(
@@ -756,6 +861,7 @@ export async function runPackagedVerification({
       logsDir: logsDir2,
       resultFile: path.join(tempRoot, "launch2-result.json"),
       disableExtensions: false,
+      disabledExtensions: ["meta.pyrefly"],
       extraEnv: {
         ...commonSecretEnv,
         CERBERUS_VERIFY_PROFILE: profile,
@@ -777,10 +883,36 @@ export async function runPackagedVerification({
       );
     }
 
+    // Gate 4 (Pyrefly isolation): disable Pylance/Python LS and verify bundled Pyrefly serves LSP
+    const launchPyrefly = runElectronLaunch({
+      label: "Pyrefly & ML Golden Path Gate 4 (verify-pyrefly)",
+      exePath: resolvedExePath,
+      phase: "verify-pyrefly",
+      workspaceDir: workspacePyreflyDir,
+      userDataDir,
+      extensionsDir,
+      logsDir: logsDirPyrefly,
+      resultFile: path.join(tempRoot, "launch-pyrefly-result.json"),
+      disableExtensions: false,
+      disabledExtensions: ["ms-python.vscode-pylance"],
+      extraEnv: {
+        ...commonSecretEnv,
+        CERBERUS_VERIFY_PROFILE: profile,
+        CERBERUS_VERIFY_WORKSPACE: workspacePyreflyDir,
+      },
+      timeoutMs: 180_000,
+    });
+    const pyreflyLspSmoke = launchPyrefly.result.data.pyreflyGate;
+    const mlGoldenPath = launchPyrefly.result.data.mlGoldenPath;
+
     // Gate 1 / Gate 4 parity: bundled extensions passing Gate 1 cannot silently degrade to SKIPPED
     assertGate4Parity({
       inventory,
-      gate4: launch2.result.data.gate4,
+      gate4: {
+        ...launch2.result.data.gate4,
+        pyreflyLspSmoke,
+        mlGoldenPath,
+      },
     });
 
     // Gate 2 / Gate 4 log audit: fail closed if --logsPath captured zero log files,
@@ -843,6 +975,8 @@ export async function runPackagedVerification({
       },
       gate4: {
         ...launch2.result.data.gate4,
+        pyreflyLspSmoke,
+        mlGoldenPath,
         apiProposalViolations,
       },
     };
@@ -864,8 +998,8 @@ function printUsage() {
       "Options:",
       "  --exe <path>                  Path to packaged Electron 46 Cerberus.exe (required)",
       "  --profile <public-ci|release> Verification profile (required):",
-      "                                  public-ci: core 3 extensions & TypeScript LSP smoke required; absent private extensions marked [SKIPPED]",
-      "                                  release:   all 5 extensions, TypeScript LSP smoke & Pylance LSP smoke required (hard FAIL if absent)",
+      "                                  public-ci: core 3 extensions, TypeScript LSP smoke & Pyrefly LSP smoke required; absent private extensions marked [SKIPPED]",
+      "                                  release:   all 5 extensions, TypeScript LSP smoke, Pylance LSP smoke & Pyrefly LSP smoke required (hard FAIL if absent)",
       "  --e43-exe <path>              Optional E43 baseline Cerberus.exe for cross-version E43 -> E46 SecretStorage continuity",
       "  --help, -h                    Show this help message",
     ].join("\n"),

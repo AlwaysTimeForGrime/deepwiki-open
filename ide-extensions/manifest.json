@@ -17,6 +17,20 @@
           "destRelPath": "python-env-tools/bin/pet.exe"
         }
       ]
+    },
+    {
+      "id": "pyrefly",
+      "dir": "pyrefly",
+      "repo": "AlwaysTimeForGrime/pyrefly",
+      "commit": "6df84eed00b2f737e4163d9ba0a9a0c3ea34a11a",
+      "buildCommands": ["cargo build --release --bin pyrefly"],
+      "binaryRelPath": "target/release/pyrefly.exe",
+      "vsixOverlays": [
+        {
+          "extensionId": "meta.pyrefly",
+          "destRelPath": "bin/pyrefly.exe"
+        }
+      ]
     }
   ],
   "extensions": [

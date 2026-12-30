@@ -95,7 +95,8 @@
       "workbench.preferredDarkColorTheme": "Cerberus U-Boat Dark",
       "workbench.preferredLightColorTheme": "Cerberus U-Boat Light",
       "workbench.iconTheme": "cerberus-uboat",
-      "python.useEnvironmentsExtension": true
+      "python.useEnvironmentsExtension": true,
+      "pyrefly.pyreflyExecutable": "bundled"
     }
   },
   "scripts": {

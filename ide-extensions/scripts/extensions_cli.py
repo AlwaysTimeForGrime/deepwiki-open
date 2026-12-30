@@ -146,6 +146,37 @@ def unpack_vsix_to_extensions(vsix_path: Path, app_extensions_dir: Path) -> str:
     return ext_id
 
 
+def resolve_binary_overlays(
+    repo_root: Path,
+    project_root: Path,
+) -> dict[str, list[tuple[Path, str]]]:
+    """Resolve manifest tool vsixOverlays into extension id -> [(source, dest_rel)]."""
+    manifest_path = project_root / "manifest.json"
+    if not manifest_path.is_file():
+        return {}
+    ext_root = repo_root / ".extensions"
+    src_root = ext_root / "src"
+    local_overrides = _load_local_overrides(ext_root)
+    tools, _ = _load_manifest_doc(manifest_path)
+    overlays: dict[str, list[tuple[Path, str]]] = {}
+    for tool in tools:
+        specs = tool.get("vsixOverlays") or []
+        if not specs:
+            continue
+        src_dir = resolve_extension_source(tool, src_root, local_overrides)
+        binary_rel = str(tool.get("binaryRelPath") or "").strip()
+        if not binary_rel:
+            raise ValueError(f"Tool '{tool.get('id') or tool.get('dir')}' has vsixOverlays but no binaryRelPath")
+        binary_path = src_dir / binary_rel
+        for spec in specs:
+            ext_id = str(spec.get("extensionId") or "").strip()
+            dest_rel = str(spec.get("destRelPath") or "").strip()
+            if not ext_id or not dest_rel:
+                raise ValueError("vsixOverlays entries require non-empty extensionId and destRelPath")
+            overlays.setdefault(ext_id, []).append((binary_path, dest_rel))
+    return overlays
+
+
 def sync_extensions(
     *,
     dist_dir: Path,
@@ -153,6 +184,7 @@ def sync_extensions(
     app_extensions_dir: Path,
     include_private: bool = True,
     dry_run: bool = False,
+    binary_overlays: dict[str, list[tuple[Path, str]]] | None = None,
 ) -> dict[str, list[str]]:
     """Sync built fork and private VSIX payloads into app_extensions_dir."""
     sources: list[Path] = []
@@ -179,6 +211,7 @@ def sync_extensions(
     removed = [ext_id for ext_id in previous_managed if ext_id not in desired_by_id]
     installed = sorted(desired_by_id.keys())
     patched: list[str] = []
+    overlaid: list[str] = []
 
     if not dry_run:
         app_extensions_dir.mkdir(parents=True, exist_ok=True)
@@ -190,12 +223,27 @@ def sync_extensions(
             unpack_vsix_to_extensions(desired_by_id[ext_id], app_extensions_dir)
             if apply_private_extension_patches(ext_id, app_extensions_dir / ext_id):
                 patched.append(ext_id)
+            for source_path, dest_rel in (binary_overlays or {}).get(ext_id, []):
+                if not source_path.is_file():
+                    raise FileNotFoundError(f"Binary overlay source missing for {ext_id}: {source_path}")
+                dest_path = (app_extensions_dir / ext_id / dest_rel).resolve()
+                ext_root = (app_extensions_dir / ext_id).resolve()
+                if not dest_path.is_relative_to(ext_root):
+                    raise ValueError(f"Binary overlay path escapes extension dir: {dest_rel}")
+                dest_path.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(source_path, dest_path)
+                overlaid.append(ext_id)
         state_file.write_text(
             json.dumps({"managed": installed}, indent=2) + "\n",
             encoding="utf-8",
         )
 
-    return {"installed": installed, "removed": sorted(removed), "patched": sorted(patched)}
+    return {
+        "installed": installed,
+        "removed": sorted(removed),
+        "patched": sorted(patched),
+        "overlaid": sorted(set(overlaid)),
+    }
 
 
 def is_checkout_present(checkout_dir: Path) -> bool:
@@ -764,6 +812,17 @@ def compute_stage_fingerprint(
             for p in vsix_inputs
         ]
         expected_ids = sorted(inspect_vsix_identity(p)["id"] for p in vsix_inputs)
+        overlay_digests = []
+        for ext_id, items in sorted(resolve_binary_overlays(repo_root, project_root).items()):
+            for source_path, dest_rel in items:
+                overlay_digests.append(
+                    {
+                        "extensionId": ext_id,
+                        "destRelPath": dest_rel,
+                        "source": str(source_path),
+                        "sha256": _sha256_file(source_path) if source_path.is_file() else "missing",
+                    }
+                )
         app_ext_dir = _default_app_extensions_dir(repo_root)
         state_file = app_ext_dir / MANAGED_STATE_FILENAME
         installed_ok = False
@@ -779,6 +838,7 @@ def compute_stage_fingerprint(
             "stage": "sync",
             "includePrivate": include_private,
             "sources": source_digests,
+            "overlays": overlay_digests,
             "installedOk": installed_ok,
         }
 
@@ -791,10 +851,12 @@ def run_sync(
     include_private: bool,
     dry_run: bool,
     app_dir: Path | None = None,
+    project_root: Path | None = None,
 ) -> int:
     ext_root = repo_root / ".extensions"
     dist_dir = ext_root / "dist"
     private_dir = ext_root / "private"
+    project_root = project_root or (repo_root / "ide-extensions")
     app_ext_dir = (
         app_dir.resolve() / "resources" / "app" / "extensions"
         if app_dir is not None
@@ -808,9 +870,13 @@ def run_sync(
         app_extensions_dir=app_ext_dir,
         include_private=include_private,
         dry_run=dry_run,
+        binary_overlays=resolve_binary_overlays(repo_root, project_root),
     )
     prefix = "[ide-extensions:sync] (dry-run)" if dry_run else "[ide-extensions:sync]"
-    print(f"{prefix} installed={result['installed']} removed={result['removed']}")
+    print(
+        f"{prefix} installed={result['installed']} removed={result['removed']} "
+        f"patched={result['patched']} overlaid={result['overlaid']}"
+    )
     return 0
 
 
@@ -856,6 +922,7 @@ def main(argv: list[str] | None = None) -> int:
         include_private=not skip_priv,
         dry_run=args.dry_run,
         app_dir=args.app_dir,
+        project_root=project_root,
     )
 
 

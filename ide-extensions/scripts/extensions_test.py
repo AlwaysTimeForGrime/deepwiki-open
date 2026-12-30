@@ -231,6 +231,36 @@ class IdeExtensionsTests(unittest.TestCase):
             self.assertIn("if(i=u.config,false){", patched)
             self.assertNotIn(PYLANCE_102_GATE_CONDITION, patched)
 
+    def test_sync_applies_binary_overlays_to_private_extension(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            dist_dir = root / ".extensions" / "dist"
+            private_dir = root / ".extensions" / "private"
+            app_ext_dir = root / ".vscodium" / "VSCode-win32-x64" / "resources" / "app" / "extensions"
+            priv_vsix = private_dir / "meta.pyrefly-1.5.9005-win32-x64.vsix"
+            _write_synthetic_vsix(
+                priv_vsix,
+                publisher="meta",
+                name="pyrefly",
+                version="1.5.9005",
+                extra_files={"bin/pyrefly.exe": b"old-binary"},
+            )
+            fork_binary = root / "fork-python-pyrefly.exe"
+            fork_binary.write_bytes(b"new-fork-binary")
+            result = sync_extensions(
+                dist_dir=dist_dir,
+                private_dir=private_dir,
+                app_extensions_dir=app_ext_dir,
+                include_private=True,
+                dry_run=False,
+                binary_overlays={
+                    "meta.pyrefly": [(fork_binary, "bin/pyrefly.exe")],
+                },
+            )
+            self.assertEqual(result["overlaid"], ["meta.pyrefly"])
+            installed_bin = app_ext_dir / "meta.pyrefly" / "bin" / "pyrefly.exe"
+            self.assertEqual(installed_bin.read_bytes(), b"new-fork-binary")
+
     def test_sync_fails_closed_when_pylance_gate_pattern_is_missing(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

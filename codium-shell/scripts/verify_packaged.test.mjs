@@ -395,6 +395,25 @@ test("formatVerificationSummary prints SKIPPED (never PASS) for absent private e
       mode: "same-version",
     },
     gate4: {
+          mlGoldenPath: {
+        status: "PASS",
+        debugpyVersion: "2026.7.0-dev",
+        debugStarted: true,
+        debugMarkerValue: "2",
+        notebookType: "jupyter-notebook",
+        notebookCells: 2,
+        pyprojectPresent: true,
+        elapsedMs: 900,
+      },
+          pyreflyLspSmoke: {
+        status: "PASS",
+        symbol: "cerberus_probe",
+        languageId: "python",
+        elapsedMs: 1400,
+        hoverCount: 1,
+        diagnosticCount: 1,
+        serverProcessCount: 1,
+      },
       status: "PASS",
       extensions: {
         "cerberus.cerberus-ide": { status: "PASS" },
@@ -427,6 +446,8 @@ test("formatVerificationSummary prints SKIPPED (never PASS) for absent private e
   assert.match(text, /\[SKIPPED\].*TypeScriptTeam\.native-preview/);
   assert.match(text, /\[SKIPPED\].*Pylance LSP smoke/i);
   assert.match(text, /\[PASS\].*LSP smoke.*typescript.*cerberusProbe/i);
+  assert.match(text, /\[PASS\].*Pyrefly LSP smoke.*python.*cerberus_probe/i);
+  assert.match(text, /\[PASS\].*ML golden path.*debugpy/i);
   assert.doesNotMatch(text, /\[PASS\].*ms-python\.vscode-pylance/);
   assert.doesNotMatch(text, /\[PASS\].*TypeScriptTeam\.native-preview/);
 });
@@ -461,6 +482,25 @@ test("formatVerificationSummary prints PASS for all 5 extensions, TypeScript LSP
       mode: "e43-to-e46-and-cold-restart",
     },
     gate4: {
+          mlGoldenPath: {
+        status: "PASS",
+        debugpyVersion: "2026.7.0-dev",
+        debugStarted: true,
+        debugMarkerValue: "2",
+        notebookType: "jupyter-notebook",
+        notebookCells: 2,
+        pyprojectPresent: true,
+        elapsedMs: 900,
+      },
+          pyreflyLspSmoke: {
+        status: "PASS",
+        symbol: "cerberus_probe",
+        languageId: "python",
+        elapsedMs: 1400,
+        hoverCount: 1,
+        diagnosticCount: 1,
+        serverProcessCount: 1,
+      },
       status: "PASS",
       extensions: {
         "cerberus.cerberus-ide": { status: "PASS", version: "0.1.0" },
@@ -492,6 +532,8 @@ test("formatVerificationSummary prints PASS for all 5 extensions, TypeScript LSP
   }
   assert.match(text, /\[PASS\].*LSP smoke.*typescript.*cerberusProbe/i);
   assert.match(text, /\[PASS\].*Pylance LSP smoke.*python.*cerberus_probe/i);
+  assert.match(text, /\[PASS\].*Pyrefly LSP smoke.*python.*cerberus_probe/i);
+  assert.match(text, /\[PASS\].*ML golden path.*debugpy/i);
   assert.doesNotMatch(text, /\[SKIPPED\]/);
 });
 
@@ -643,7 +685,7 @@ test("buildIsolatedElectronEnv scrubs VS Code/Electron host leak vars while pres
   assert.equal(baseEnv.VSCODE_PORTABLE, "D:\\portable-code");
 });
 
-test("assertGate4Parity enforces bundled extension activation parity and lspSmoke PASS under both public-ci and release", () => {
+test("assertGate4Parity enforces bundled extension activation parity and LSP smoke PASS under both public-ci and release", () => {
   // Clean pass when all Gate 1 passedIds match Gate 4 PASS and lspSmoke PASS (public-ci with absent privates)
   assert.doesNotThrow(() =>
     assertGate4Parity({
@@ -660,6 +702,25 @@ test("assertGate4Parity enforces bundled extension activation parity and lspSmok
         missingRequiredIds: [],
       },
       gate4: {
+            mlGoldenPath: {
+        status: "PASS",
+        debugpyVersion: "2026.7.0-dev",
+        debugStarted: true,
+        debugMarkerValue: "2",
+        notebookType: "jupyter-notebook",
+        notebookCells: 2,
+        pyprojectPresent: true,
+        elapsedMs: 900,
+      },
+            pyreflyLspSmoke: {
+        status: "PASS",
+        symbol: "cerberus_probe",
+        languageId: "python",
+        elapsedMs: 1400,
+        hoverCount: 1,
+        diagnosticCount: 1,
+        serverProcessCount: 1,
+      },
         extensions: {
           "cerberus.cerberus-ide": { status: "PASS" },
           "ms-python.python": { status: "PASS" },
@@ -689,6 +750,25 @@ test("assertGate4Parity enforces bundled extension activation parity and lspSmok
         missingRequiredIds: [],
       },
       gate4: {
+            mlGoldenPath: {
+        status: "PASS",
+        debugpyVersion: "2026.7.0-dev",
+        debugStarted: true,
+        debugMarkerValue: "2",
+        notebookType: "jupyter-notebook",
+        notebookCells: 2,
+        pyprojectPresent: true,
+        elapsedMs: 900,
+      },
+            pyreflyLspSmoke: {
+        status: "PASS",
+        symbol: "cerberus_probe",
+        languageId: "python",
+        elapsedMs: 1400,
+        hoverCount: 1,
+        diagnosticCount: 1,
+        serverProcessCount: 1,
+      },
         extensions: {
           "cerberus.cerberus-ide": { status: "PASS" },
           "ms-python.python": { status: "PASS" },
@@ -725,6 +805,25 @@ test("assertGate4Parity enforces bundled extension activation parity and lspSmok
           missingRequiredIds: [],
         },
         gate4: {
+              mlGoldenPath: {
+        status: "PASS",
+        debugpyVersion: "2026.7.0-dev",
+        debugStarted: true,
+        debugMarkerValue: "2",
+        notebookType: "jupyter-notebook",
+        notebookCells: 2,
+        pyprojectPresent: true,
+        elapsedMs: 900,
+      },
+              pyreflyLspSmoke: {
+        status: "PASS",
+        symbol: "cerberus_probe",
+        languageId: "python",
+        elapsedMs: 1400,
+        hoverCount: 1,
+        diagnosticCount: 1,
+        serverProcessCount: 1,
+      },
           extensions: {
             "cerberus.cerberus-ide": { status: "PASS" },
             "ms-python.python": { status: "PASS" },
@@ -756,6 +855,25 @@ test("assertGate4Parity enforces bundled extension activation parity and lspSmok
           missingRequiredIds: [],
         },
         gate4: {
+              mlGoldenPath: {
+        status: "PASS",
+        debugpyVersion: "2026.7.0-dev",
+        debugStarted: true,
+        debugMarkerValue: "2",
+        notebookType: "jupyter-notebook",
+        notebookCells: 2,
+        pyprojectPresent: true,
+        elapsedMs: 900,
+      },
+              pyreflyLspSmoke: {
+        status: "PASS",
+        symbol: "cerberus_probe",
+        languageId: "python",
+        elapsedMs: 1400,
+        hoverCount: 1,
+        diagnosticCount: 1,
+        serverProcessCount: 1,
+      },
           extensions: {
             "cerberus.cerberus-ide": { status: "PASS" },
             "ms-python.python": { status: "PASS" },
@@ -800,6 +918,25 @@ test("assertGate4Parity enforces bundled extension activation parity and lspSmok
             missingRequiredIds: [],
           },
           gate4: {
+                mlGoldenPath: {
+        status: "PASS",
+        debugpyVersion: "2026.7.0-dev",
+        debugStarted: true,
+        debugMarkerValue: "2",
+        notebookType: "jupyter-notebook",
+        notebookCells: 2,
+        pyprojectPresent: true,
+        elapsedMs: 900,
+      },
+                pyreflyLspSmoke: {
+        status: "PASS",
+        symbol: "cerberus_probe",
+        languageId: "python",
+        elapsedMs: 1400,
+        hoverCount: 1,
+        diagnosticCount: 1,
+        serverProcessCount: 1,
+      },
             extensions: {
               "cerberus.cerberus-ide": { status: "PASS" },
               "ms-python.python": { status: "PASS" },
@@ -828,6 +965,25 @@ test("assertGate4Parity enforces bundled extension activation parity and lspSmok
           missingRequiredIds: [],
         },
         gate4: {
+              mlGoldenPath: {
+        status: "PASS",
+        debugpyVersion: "2026.7.0-dev",
+        debugStarted: true,
+        debugMarkerValue: "2",
+        notebookType: "jupyter-notebook",
+        notebookCells: 2,
+        pyprojectPresent: true,
+        elapsedMs: 900,
+      },
+              pyreflyLspSmoke: {
+        status: "PASS",
+        symbol: "cerberus_probe",
+        languageId: "python",
+        elapsedMs: 1400,
+        hoverCount: 1,
+        diagnosticCount: 1,
+        serverProcessCount: 1,
+      },
           extensions: {
             "cerberus.cerberus-ide": { status: "PASS" },
             "ms-python.python": { status: "PASS" },
@@ -861,6 +1017,25 @@ test("assertGate4Parity enforces bundled extension activation parity and lspSmok
             missingRequiredIds: [],
           },
           gate4: {
+                mlGoldenPath: {
+        status: "PASS",
+        debugpyVersion: "2026.7.0-dev",
+        debugStarted: true,
+        debugMarkerValue: "2",
+        notebookType: "jupyter-notebook",
+        notebookCells: 2,
+        pyprojectPresent: true,
+        elapsedMs: 900,
+      },
+                pyreflyLspSmoke: {
+        status: "PASS",
+        symbol: "cerberus_probe",
+        languageId: "python",
+        elapsedMs: 1400,
+        hoverCount: 1,
+        diagnosticCount: 1,
+        serverProcessCount: 1,
+      },
             extensions: {
               "cerberus.cerberus-ide": { status: "PASS" },
               "ms-python.python": { status: "PASS" },
@@ -902,6 +1077,25 @@ test("assertGate4Parity enforces bundled extension activation parity and lspSmok
             missingRequiredIds: [],
           },
           gate4: {
+                mlGoldenPath: {
+        status: "PASS",
+        debugpyVersion: "2026.7.0-dev",
+        debugStarted: true,
+        debugMarkerValue: "2",
+        notebookType: "jupyter-notebook",
+        notebookCells: 2,
+        pyprojectPresent: true,
+        elapsedMs: 900,
+      },
+                pyreflyLspSmoke: {
+        status: "PASS",
+        symbol: "cerberus_probe",
+        languageId: "python",
+        elapsedMs: 1400,
+        hoverCount: 1,
+        diagnosticCount: 1,
+        serverProcessCount: 1,
+      },
             extensions: {
               "cerberus.cerberus-ide": { status: "PASS" },
               "ms-python.python": { status: "PASS" },
@@ -918,6 +1112,111 @@ test("assertGate4Parity enforces bundled extension activation parity and lspSmok
           },
         }),
       /pylanceLspSmoke|Pylance LSP smoke/i,
+    );
+  }
+
+  // Missing or non-PASS Pyrefly smoke fails closed under both profiles
+  for (const badPyreflySmoke of [
+    undefined,
+    { status: "FAIL", reason: "bundled pyrefly missing" },
+    { status: "SKIPPED" },
+  ]) {
+    assert.throws(
+      () =>
+        assertGate4Parity({
+          inventory: {
+            passedIds: [
+              "cerberus.cerberus-ide",
+              "ms-python.python",
+              "ms-python.vscode-python-envs",
+            ],
+            skippedIds: [
+              "ms-python.vscode-pylance",
+              "TypeScriptTeam.native-preview",
+            ],
+            missingRequiredIds: [],
+          },
+          gate4: {
+                mlGoldenPath: {
+        status: "PASS",
+        debugpyVersion: "2026.7.0-dev",
+        debugStarted: true,
+        debugMarkerValue: "2",
+        notebookType: "jupyter-notebook",
+        notebookCells: 2,
+        pyprojectPresent: true,
+        elapsedMs: 900,
+      },
+            extensions: {
+              "cerberus.cerberus-ide": { status: "PASS" },
+              "ms-python.python": { status: "PASS" },
+              "ms-python.vscode-python-envs": { status: "PASS" },
+              "ms-python.vscode-pylance": { status: "SKIPPED" },
+              "TypeScriptTeam.native-preview": { status: "SKIPPED" },
+            },
+            lspSmoke: {
+              status: "PASS",
+              symbol: "cerberusProbe",
+              languageId: "typescript",
+            },
+            pylanceLspSmoke: {
+              status: "SKIPPED",
+              reason: "absent in public-ci",
+            },
+            pyreflyLspSmoke: badPyreflySmoke,
+          },
+        }),
+      /pyreflyLspSmoke|Pyrefly LSP smoke/i,
+    );
+  }
+
+  // Missing or non-PASS ML golden path fails closed
+  for (const badGoldenPath of [
+    undefined,
+    { status: "FAIL", reason: "debugpy did not run" },
+    { status: "SKIPPED" },
+  ]) {
+    assert.throws(
+      () =>
+        assertGate4Parity({
+          inventory: {
+            passedIds: [
+              "cerberus.cerberus-ide",
+              "ms-python.python",
+              "ms-python.vscode-python-envs",
+            ],
+            skippedIds: [
+              "ms-python.vscode-pylance",
+              "TypeScriptTeam.native-preview",
+            ],
+            missingRequiredIds: [],
+          },
+          gate4: {
+            extensions: {
+              "cerberus.cerberus-ide": { status: "PASS" },
+              "ms-python.python": { status: "PASS" },
+              "ms-python.vscode-python-envs": { status: "PASS" },
+              "ms-python.vscode-pylance": { status: "SKIPPED" },
+              "TypeScriptTeam.native-preview": { status: "SKIPPED" },
+            },
+            lspSmoke: {
+              status: "PASS",
+              symbol: "cerberusProbe",
+              languageId: "typescript",
+            },
+            pylanceLspSmoke: {
+              status: "SKIPPED",
+              reason: "absent in public-ci",
+            },
+            pyreflyLspSmoke: {
+              status: "PASS",
+              symbol: "cerberus_probe",
+              languageId: "python",
+            },
+            mlGoldenPath: badGoldenPath,
+          },
+        }),
+      /mlGoldenPath|ML golden path/i,
     );
   }
 });

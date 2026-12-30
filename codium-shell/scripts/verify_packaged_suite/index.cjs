@@ -276,12 +276,12 @@ async function verifyClipboardRoundTrip() {
   }
 }
 
-function findPylanceServerProcesses() {
+function listWindowsProcesses() {
   if (process.platform !== "win32") {
     return [];
   }
   const script =
-    "Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -and $_.CommandLine -match 'vscode-pylance' -and $_.CommandLine -match 'server\\.bundle\\.js|pylance-lsp-server|pylance-service' } | ForEach-Object { [string]$_.ProcessId + ' ' + $_.CommandLine }";
+    "Get-CimInstance Win32_Process | Where-Object { $_.CommandLine } | ForEach-Object { [string]$_.ProcessId + ' ' + $_.CommandLine }";
   try {
     const output = childProcess.execFileSync(
       "powershell.exe",
@@ -295,6 +295,28 @@ function findPylanceServerProcesses() {
   } catch {
     return [];
   }
+}
+
+function findPylanceServerProcesses() {
+  const pattern =
+    /vscode-pylance/i;
+  const serverPattern =
+    /server\.bundle\.js|pylance-lsp-server|pylance-service/i;
+  return listWindowsProcesses().filter(
+    (line) => pattern.test(line) && serverPattern.test(line),
+  );
+}
+
+function findPyreflyServerProcesses(extensionPath) {
+  const normalizedExt = String(extensionPath || "").toLowerCase();
+  const pyreflyProcessPattern = /pyrefly\.exe\s+lsp\b/i;
+  return listWindowsProcesses().filter((line) => {
+    const lower = line.toLowerCase();
+    if (!normalizedExt || !lower.includes(normalizedExt)) {
+      return false;
+    }
+    return pyreflyProcessPattern.test(line);
+  });
 }
 
 async function verifyPylanceLspSmoke(pyDoc) {
@@ -361,6 +383,189 @@ async function verifyPylanceLspSmoke(pyDoc) {
     elapsedMs: Date.now() - startedAt,
     hoverCount,
     serverProcessCount: serverProcesses.length,
+  };
+}
+
+async function waitForDiagnostics(doc, timeoutMs = 20_000) {
+  const startedAt = Date.now();
+  let diagnostics = [];
+  while (Date.now() - startedAt < timeoutMs) {
+    diagnostics = vscode.languages.getDiagnostics(doc.uri);
+    if (Array.isArray(diagnostics) && diagnostics.length > 0) {
+      return diagnostics;
+    }
+    await sleep(500);
+  }
+  return diagnostics;
+}
+
+async function verifyPyreflyGate() {
+  const pyreflyExt = findExtensionCaseInsensitive("meta.pyrefly");
+  assert.ok(pyreflyExt, "Required Pyrefly extension is missing in Extension Host: meta.pyrefly");
+  await withTimeout(
+    Promise.resolve(pyreflyExt.activate()),
+    30_000,
+    "activation of Pyrefly extension meta.pyrefly",
+  );
+  assert.equal(
+    pyreflyExt.isActive,
+    true,
+    "Pyrefly extension meta.pyrefly failed to remain active after activate()",
+  );
+
+  const workspaceDir = vscode.workspace.workspaceFolders[0].uri.fsPath;
+  const probePyPath = path.join(workspaceDir, "probe.py");
+  const pyDoc = await vscode.workspace.openTextDocument(
+    vscode.Uri.file(probePyPath),
+  );
+  assert.equal(pyDoc.languageId, "python", `Expected probe.py languageId python, got "${pyDoc.languageId}"`);
+  await vscode.window.showTextDocument(pyDoc);
+
+  const startedAt = Date.now();
+  const timeoutMs = 30_000;
+  let foundSymbol = null;
+  let lastError = null;
+  while (Date.now() - startedAt < timeoutMs) {
+    try {
+      const symbols = await vscode.commands.executeCommand(
+        "vscode.executeDocumentSymbolProvider",
+        pyDoc.uri,
+      );
+      foundSymbol = findSymbolByName(symbols, "cerberus_probe");
+      if (foundSymbol) break;
+    } catch (err) {
+      lastError = err && err.message ? err.message : String(err);
+    }
+    await sleep(500);
+  }
+  assert.ok(
+    foundSymbol,
+    `Pyrefly LSP failed to return document symbol "cerberus_probe" for probe.py within ${timeoutMs}ms${lastError ? ` (last error: ${lastError})` : ""}`,
+  );
+
+  const hoverStartedAt = Date.now();
+  let hoverCount = 0;
+  while (Date.now() - hoverStartedAt < 15_000) {
+    try {
+      const hovers = await vscode.commands.executeCommand(
+        "vscode.executeHoverProvider",
+        pyDoc.uri,
+        new vscode.Position(0, 8),
+      );
+      hoverCount = Array.isArray(hovers) ? hovers.length : 0;
+      if (hoverCount > 0) break;
+    } catch (err) {
+      lastError = err && err.message ? err.message : String(err);
+    }
+    await sleep(500);
+  }
+  assert.ok(
+    hoverCount > 0,
+    `Pyrefly hover returned no content for cerberus_probe in probe.py${lastError ? ` (last error: ${lastError})` : ""}`,
+  );
+
+  const diagnostics = await waitForDiagnostics(pyDoc, 20_000);
+  assert.ok(
+    diagnostics.length > 0,
+    "Pyrefly LSP returned no diagnostics for intentionally ill-typed probe.py",
+  );
+
+  const serverProcesses = findPyreflyServerProcesses(pyreflyExt.extensionPath);
+  assert.ok(
+    serverProcesses.length > 0,
+    `Pyrefly LSP smoke passed but no bundled Pyrefly server process was found under ${pyreflyExt.extensionPath}`,
+  );
+
+  return {
+    status: "PASS",
+    version: pyreflyExt.packageJSON ? pyreflyExt.packageJSON.version : null,
+    extensionPath: pyreflyExt.extensionPath,
+    symbol: foundSymbol.name,
+    languageId: pyDoc.languageId,
+    elapsedMs: Date.now() - startedAt,
+    hoverCount,
+    diagnosticCount: diagnostics.length,
+    diagnostics: diagnostics.slice(0, 3).map((d) => d.message),
+    serverProcessCount: serverProcesses.length,
+  };
+}
+
+async function verifyMlGoldenPath() {
+  const startedAt = Date.now();
+  const workspaceFolder = vscode.workspace.workspaceFolders[0];
+  const workspaceDir = workspaceFolder.uri.fsPath;
+  const pyprojectPath = path.join(workspaceDir, "pyproject.toml");
+  assert.ok(fs.existsSync(pyprojectPath), `Missing uv/pyproject fixture: ${pyprojectPath}`);
+
+  const debugpyExt = findExtensionCaseInsensitive("ms-python.debugpy");
+  assert.ok(debugpyExt, "Required debugpy extension is missing in Extension Host: ms-python.debugpy");
+  await withTimeout(
+    Promise.resolve(debugpyExt.activate()),
+    30_000,
+    "activation of ms-python.debugpy",
+  );
+  assert.equal(debugpyExt.isActive, true, "ms-python.debugpy failed to remain active after activate()");
+
+  const markerPath = path.join(workspaceDir, "debug-marker.txt");
+  try {
+    fs.rmSync(markerPath, { force: true });
+  } catch {
+    // best-effort cleanup
+  }
+  let debugSession = null;
+  const startSub = vscode.debug.onDidStartDebugSession((session) => {
+    if (session.name === "cerberus-ml-probe") {
+      debugSession = session;
+    }
+  });
+  let debugStarted = false;
+  try {
+    debugStarted = await vscode.debug.startDebugging(workspaceFolder, {
+      type: "debugpy",
+      name: "cerberus-ml-probe",
+      request: "launch",
+      program: path.join(workspaceDir, "debug_probe.py"),
+      console: "internalConsole",
+      justMyCode: true,
+    });
+    assert.equal(debugStarted, true, "debugpy failed to start debug session for debug_probe.py");
+    const debugWaitStart = Date.now();
+    while (Date.now() - debugWaitStart < 25_000 && !fs.existsSync(markerPath)) {
+      await sleep(300);
+    }
+    assert.ok(fs.existsSync(markerPath), "debugpy session did not execute debug_probe.py within 25000ms");
+    const markerValue = fs.readFileSync(markerPath, "utf-8").trim();
+    assert.equal(markerValue, "2", `debugpy debug probe wrote unexpected marker value: "${markerValue}"`);
+  } finally {
+    startSub.dispose();
+    if (debugSession) {
+      try {
+        await vscode.debug.stopDebugging(debugSession);
+      } catch {
+        // best-effort debug session teardown
+      }
+    }
+  }
+
+  const notebookPath = path.join(workspaceDir, "probe.ipynb");
+  assert.ok(fs.existsSync(notebookPath), `Missing notebook fixture: ${notebookPath}`);
+  const notebookDoc = await withTimeout(
+    vscode.workspace.openNotebookDocument(vscode.Uri.file(notebookPath)),
+    15_000,
+    "opening probe.ipynb as notebook document",
+  );
+  assert.equal(notebookDoc.notebookType, "jupyter-notebook", `Unexpected notebook type: ${notebookDoc.notebookType}`);
+  assert.equal(notebookDoc.cellCount, 2, `Expected 2 notebook cells in probe.ipynb, got ${notebookDoc.cellCount}`);
+
+  return {
+    status: "PASS",
+    debugpyVersion: debugpyExt.packageJSON ? debugpyExt.packageJSON.version : null,
+    debugStarted,
+    debugMarkerValue: "2",
+    notebookType: notebookDoc.notebookType,
+    notebookCells: notebookDoc.cellCount,
+    pyprojectPresent: true,
+    elapsedMs: Date.now() - startedAt,
   };
 }
 
@@ -626,6 +831,16 @@ async function run(options = {}) {
         readBackKey2Matches: true,
       },
       gate4,
+    };
+  }
+
+  if (phase === "verify-pyrefly") {
+    const pyreflyGate = await verifyPyreflyGate();
+    const mlGoldenPath = await verifyMlGoldenPath();
+    return {
+      phase,
+      pyreflyGate,
+      mlGoldenPath,
     };
   }
 
