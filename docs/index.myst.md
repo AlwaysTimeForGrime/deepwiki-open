@@ -61,6 +61,7 @@ Archive material under `docs/archive/` and `docs/scratchpad/` is excluded.
 - [Cerberus U-Boat File Icon Theme and Light/Dark Color Themes Implementation Plan](superpowers/plans/2026-12-29-cerberus-uboat-theme.md) - **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 - [Electron 46 / Chromium 160 Migration Implementation Plan](superpowers/plans/2026-12-29-electron-46-migration.md) - **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 - [Pylance Host-Gate Bypass and Environment-Selection Wait Implementation Plan](superpowers/plans/2026-12-29-pylance-host-gate-and-env-wait.md) - **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
+- [Cerberus Status WebviewPanel Implementation Plan](superpowers/plans/2026-12-30-cerberus-status-webview.md) - **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 ## superpowers › specs
 
@@ -71,6 +72,7 @@ Archive material under `docs/archive/` and `docs/scratchpad/` is excluded.
 - [Cerberus U-Boat File Icon Theme and Light/Dark Color Themes Design](superpowers/specs/2026-12-29-cerberus-uboat-theme-design.md) - **Date:** 2026-12-29
 - [Cerberus Shell Electron 46 / Chromium 160 Migration Design](superpowers/specs/2026-12-29-electron-46-migration-design.md) - **Status:** Approved (user resolutions `1A`, `2B`, `3A`, `4B` incorporated)
 - [Pylance Private Host-Gate Bypass and Environment-Selection Wait Design](superpowers/specs/2026-12-29-pylance-host-gate-and-env-wait-design.md) - **Status:** Approved (user: hardcode Pylance patch rule in tracked `ide-extensions` CLI; commit when green)
+- [Cerberus Status WebviewPanel — Design](superpowers/specs/2026-12-30-cerberus-status-webview-design.md) - _Date: 2026-12-30_
 
 ## tooling
 

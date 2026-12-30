@@ -3,6 +3,10 @@ import * as assert from "node:assert/strict";
 import * as vscode from "vscode";
 
 import { STATUS_COMMAND_ID } from "../../status.js";
+import {
+  OPEN_STATUS_COMMAND_ID,
+  STATUS_PANEL_TITLE,
+} from "../../statusPage.js";
 
 const EXTENSION_QUALIFIED_ID = "cerberus.cerberus-ide";
 
@@ -32,5 +36,38 @@ suite("Cerberus IDE Extension Host", () => {
         ),
       `Unexpected status string: ${String(status)}`,
     );
+  });
+
+  test("cerberus.openStatus opens a singleton Cerberus Status tab", async () => {
+    const extension = vscode.extensions.getExtension(EXTENSION_QUALIFIED_ID);
+    assert.ok(extension, `Extension ${EXTENSION_QUALIFIED_ID} not found`);
+    await extension.activate();
+
+    const allTabs = () =>
+      vscode.window.tabGroups.all.flatMap((group) => group.tabs);
+    const statusTabs = () =>
+      allTabs().filter((tab) => tab.label === STATUS_PANEL_TITLE);
+    const waitForStatusTab = async () => {
+      const deadline = Date.now() + 3000;
+      while (Date.now() < deadline) {
+        if (statusTabs().length > 0) {
+          return;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+    };
+
+    await vscode.commands.executeCommand(OPEN_STATUS_COMMAND_ID);
+    await waitForStatusTab();
+    assert.equal(statusTabs().length, 1, "status panel should open once");
+
+    await vscode.commands.executeCommand(OPEN_STATUS_COMMAND_ID);
+    assert.equal(
+      statusTabs().length,
+      1,
+      "re-invoking openStatus should reveal the existing panel",
+    );
+
+    await vscode.commands.executeCommand("workbench.action.closeActiveEditor");
   });
 });

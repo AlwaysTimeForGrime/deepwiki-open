@@ -45,6 +45,13 @@ import {
   formatReflexStatusBar,
 } from "./reflexUi.js";
 import { STATUS_COMMAND_ID, formatExtensionStatus } from "./status.js";
+import {
+  OPEN_STATUS_COMMAND_ID,
+  STATUS_PANEL_TITLE,
+  STATUS_PANEL_VIEW_TYPE,
+  renderStatusPage,
+  type StatusPageDiagnostics,
+} from "./statusPage.js";
 
 export interface StartReflexServiceInput {
   readonly snapshotPath?: string | undefined;
@@ -123,6 +130,14 @@ function workspaceFolderRoots(): string[] {
   return (vscode.workspace.workspaceFolders ?? []).map(
     (folder) => folder.uri.fsPath,
   );
+}
+
+function readExtensionVersion(context: vscode.ExtensionContext): string {
+  const packageJson: { readonly version?: unknown } =
+    context.extension.packageJSON;
+  return typeof packageJson.version === "string"
+    ? packageJson.version
+    : "unknown";
 }
 
 function readCerberusSettings(): {
@@ -501,8 +516,63 @@ export async function activate(
     },
   );
 
+  let statusPanel: vscode.WebviewPanel | undefined;
+  const buildStatusDiagnostics = (): StatusPageDiagnostics => {
+    const notebook = captureActiveNotebookContext();
+    return {
+      capturedAt: new Date().toISOString(),
+      extensionId: context.extension.id,
+      extensionVersion: readExtensionVersion(context),
+      hostName: vscode.env.appName,
+      hostVersion: vscode.version,
+      platform: process.platform,
+      arch: process.arch,
+      workspaceFolders: workspaceFolderRoots(),
+      bridgeUrl: bridge.url,
+      bridgePort: bridge.port,
+      reflex: {
+        running: Boolean(activeReflexService?.running),
+        port: activeReflexService?.port,
+        serviceUrl: activeReflexService?.url,
+        snapshotPath: activeReflexService?.snapshotPath,
+      },
+      activeNotebook: notebook
+        ? {
+            available: true,
+            notebookUri: notebook.notebookUri,
+            cellIndex: notebook.cellIndex,
+          }
+        : { available: false },
+    };
+  };
+  const openStatus = vscode.commands.registerCommand(
+    OPEN_STATUS_COMMAND_ID,
+    (): void => {
+      const html = renderStatusPage(buildStatusDiagnostics());
+      if (statusPanel) {
+        statusPanel.webview.html = html;
+        statusPanel.reveal(vscode.ViewColumn.Active);
+        return;
+      }
+      const panel = vscode.window.createWebviewPanel(
+        STATUS_PANEL_VIEW_TYPE,
+        STATUS_PANEL_TITLE,
+        vscode.ViewColumn.Active,
+        { enableScripts: false, retainContextWhenHidden: false },
+      );
+      statusPanel = panel;
+      panel.webview.html = html;
+      panel.onDidDispose(() => {
+        if (statusPanel === panel) {
+          statusPanel = undefined;
+        }
+      });
+    },
+  );
+
   context.subscriptions.push(
     showStatus,
+    openStatus,
     captureActiveCell,
     openLocation,
     uriHandler,
