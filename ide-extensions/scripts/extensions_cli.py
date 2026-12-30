@@ -378,10 +378,15 @@ def _find_nvm_node_dir(version: str) -> Path | None:
 
 def _run_shell_step(cmd: str, *, cwd: Path, node_dir: Path | None) -> None:
     env = os.environ.copy()
+    path_prefixes: list[str] = []
     if node_dir:
-        path_val = f"{node_dir}{os.pathsep}{env.get('PATH', '')}"
-        env["PATH"] = path_val
-        env["Path"] = path_val
+        path_prefixes.append(str(node_dir))
+    local_bin = cwd / "node_modules" / ".bin"
+    if local_bin.is_dir():
+        path_prefixes.append(str(local_bin))
+    if path_prefixes:
+        path_key = next((key for key in env if key.lower() == "path"), "PATH")
+        env[path_key] = f"{os.pathsep.join(path_prefixes)}{os.pathsep}{env.get(path_key, '')}"
     res = subprocess.run(cmd, check=False, cwd=cwd, env=env, shell=True)
     if res.returncode != 0:
         raise RuntimeError(f"Command '{cmd}' failed in {cwd} (exit {res.returncode})")

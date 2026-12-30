@@ -2,17 +2,20 @@
 
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
 import zipfile
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from extensions_cli import (
     BUILD_STAMPS_FILENAME,
     MANAGED_STATE_FILENAME,
+    _run_shell_step,
     build_archive_url,
     build_cargo_tools,
     compute_stage_fingerprint,
@@ -227,6 +230,40 @@ class IdeExtensionsTests(unittest.TestCase):
                     include_private=True,
                     dry_run=False,
                 )
+
+    def test_run_shell_step_prepends_tool_paths_once_without_duplicate_keys(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            node_dir = root / "node"
+            node_dir.mkdir()
+            local_bin = root / "node_modules" / ".bin"
+            local_bin.mkdir(parents=True)
+            captured: dict[str, object] = {}
+
+            def fake_run(cmd, **kwargs):  # type: ignore[no-untyped-def]
+                captured["cmd"] = cmd
+                captured["env"] = kwargs.get("env")
+                return subprocess.CompletedProcess(cmd, 0)
+
+            old_path = os.environ.get("PATH")
+            os.environ["PATH"] = f"SENTINEL{os.pathsep}{old_path or ''}"
+            try:
+                with mock.patch("extensions_cli.subprocess.run", side_effect=fake_run):
+                    _run_shell_step("echo ok", cwd=root, node_dir=node_dir)
+            finally:
+                if old_path is None:
+                    os.environ.pop("PATH", None)
+                else:
+                    os.environ["PATH"] = old_path
+
+            env = captured["env"]
+            assert isinstance(env, dict)
+            path_keys = [key for key in env if key.lower() == "path"]
+            self.assertEqual(path_keys, ["PATH"])
+            path_value = str(env["PATH"])
+            self.assertIn("SENTINEL", path_value)
+            self.assertIn(str(node_dir), path_value)
+            self.assertIn(str(local_bin), path_value)
 
     def test_cargo_tool_copy_targets_and_checkout_detection(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
