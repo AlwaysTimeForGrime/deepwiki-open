@@ -26,6 +26,7 @@ Archive material under `docs/archive/` and `docs/scratchpad/` is excluded.
 - [Reflex evaluation port, layer separation, and exhaustive workspace dispatch](ADR/0013-reflex-evaluation-port-and-boundary.myst.md)
 - [Reflex integration and E2E verification strategy (`bench/reflex`)](ADR/0014-reflex-integration-e2e-testing-strategy.myst.md)
 - [Moon-wrapped Gulp subtasks for incremental VSCodium client builds](ADR/0015-codium-shell-moon-gulp-task-wrapping.myst.md)
+- [Guardian AutoRound GGUF export and benchmark path](ADR/0016-guardian-autoround-gguf-quantization.myst.md)
 - [Architecture Decision Records](ADR/AGENTS.md) - This directory contains architectural and research decision records. Read the relevant ADR before work that may affect its decision. Check each record’s **Status**, **Supersedes**, and **Related** fields; distinguish accepted decisions from proposals and open questions. Preserve decision history and cross-references when updating records.
 
 ## azure-devops
@@ -59,6 +60,7 @@ Archive material under `docs/archive/` and `docs/scratchpad/` is excluded.
 - [Reflex Neo4j Cypher Adapter & Logical Snapshot Implementation Plan](superpowers/plans/2026-12-25-reflex-neo4j-adapter.md) - **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 - [Cerberus U-Boat File Icon Theme and Light/Dark Color Themes Implementation Plan](superpowers/plans/2026-12-29-cerberus-uboat-theme.md) - **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 - [Electron 46 / Chromium 160 Migration Implementation Plan](superpowers/plans/2026-12-29-electron-46-migration.md) - **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+- [Pylance Host-Gate Bypass and Environment-Selection Wait Implementation Plan](superpowers/plans/2026-12-29-pylance-host-gate-and-env-wait.md) - **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 ## superpowers › specs
 
@@ -68,6 +70,7 @@ Archive material under `docs/archive/` and `docs/scratchpad/` is excluded.
 - [Neo4j Adapter & Logical Snapshot Design](superpowers/specs/2026-12-25-neo4j-adapter-design.md) - **Date:** 2026-12-25
 - [Cerberus U-Boat File Icon Theme and Light/Dark Color Themes Design](superpowers/specs/2026-12-29-cerberus-uboat-theme-design.md) - **Date:** 2026-12-29
 - [Cerberus Shell Electron 46 / Chromium 160 Migration Design](superpowers/specs/2026-12-29-electron-46-migration-design.md) - **Status:** Approved (user resolutions `1A`, `2B`, `3A`, `4B` incorporated)
+- [Pylance Private Host-Gate Bypass and Environment-Selection Wait Design](superpowers/specs/2026-12-29-pylance-host-gate-and-env-wait-design.md) - **Status:** Approved (user: hardcode Pylance patch rule in tracked `ide-extensions` CLI; commit when green)
 
 ## tooling
 
