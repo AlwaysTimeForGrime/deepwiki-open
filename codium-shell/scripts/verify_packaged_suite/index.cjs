@@ -547,6 +547,40 @@ async function verifyMlGoldenPath() {
     }
   }
 
+  const uvMonorepoExt = findExtensionCaseInsensitive("cerberus.uv-manager-monorepo");
+  assert.ok(
+    uvMonorepoExt,
+    "Required UV Monorepo extension is missing in Extension Host: cerberus.uv-manager-monorepo",
+  );
+  await withTimeout(
+    Promise.resolve(uvMonorepoExt.activate()),
+    30_000,
+    "activation of cerberus.uv-manager-monorepo",
+  );
+  assert.equal(
+    uvMonorepoExt.isActive,
+    true,
+    "cerberus.uv-manager-monorepo failed to remain active after activate()",
+  );
+  const allCommands = await vscode.commands.getCommands(true);
+  for (const requiredCommand of ["uvMonorepo.refresh", "uvMonorepo.selectProject"]) {
+    assert.ok(
+      allCommands.includes(requiredCommand),
+      `UV Monorepo extension did not register command ${requiredCommand}`,
+    );
+  }
+  await withTimeout(
+    vscode.commands.executeCommand("uvMonorepo.refresh"),
+    20_000,
+    "uvMonorepo.refresh command",
+  );
+  const nestedUvProjects = ["packages/ml-core", "packages/ml-app"].map((sub) =>
+    path.join(workspaceDir, sub, "pyproject.toml"),
+  );
+  for (const projectFile of nestedUvProjects) {
+    assert.ok(fs.existsSync(projectFile), `Missing nested uv project fixture: ${projectFile}`);
+  }
+
   const notebookPath = path.join(workspaceDir, "probe.ipynb");
   assert.ok(fs.existsSync(notebookPath), `Missing notebook fixture: ${notebookPath}`);
   const notebookDoc = await withTimeout(
@@ -565,6 +599,9 @@ async function verifyMlGoldenPath() {
     notebookType: notebookDoc.notebookType,
     notebookCells: notebookDoc.cellCount,
     pyprojectPresent: true,
+    uvMonorepoVersion: uvMonorepoExt.packageJSON ? uvMonorepoExt.packageJSON.version : null,
+    uvMonorepoRefreshOk: true,
+    nestedUvProjects: nestedUvProjects.length,
     elapsedMs: Date.now() - startedAt,
   };
 }

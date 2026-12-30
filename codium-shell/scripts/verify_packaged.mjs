@@ -748,9 +748,18 @@ export async function runPackagedVerification({
     );
     fs.writeFileSync(
       path.join(workspacePyreflyDir, "pyproject.toml"),
-      '[project]\nname = "cerberus-ml-golden-path"\nversion = "0.1.0"\nrequires-python = ">=3.10"\n',
+      '[project]\nname = "cerberus-ml-golden-path"\nversion = "0.1.0"\nrequires-python = ">=3.10"\n\n[tool.uv.workspace]\nmembers = ["packages/*"]\n',
       "utf-8",
     );
+    for (const pkgName of ["ml-core", "ml-app"]) {
+      const pkgDir = path.join(workspacePyreflyDir, "packages", pkgName);
+      fs.mkdirSync(pkgDir, { recursive: true });
+      fs.writeFileSync(
+        path.join(pkgDir, "pyproject.toml"),
+        `[project]\nname = "${pkgName}"\nversion = "0.1.0"\nrequires-python = ">=3.10"\n`,
+        "utf-8",
+      );
+    }
     const debugMarkerPath = path.join(workspacePyreflyDir, "debug-marker.txt");
     fs.writeFileSync(
       path.join(workspacePyreflyDir, "debug_probe.py"),
