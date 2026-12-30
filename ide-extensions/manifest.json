@@ -60,6 +60,15 @@
       "installDependencies": ["npm run setup"],
       "buildCommands": ["npm run vsce-package"],
       "vsixPattern": "*.vsix"
+    },
+    {
+      "id": "cerberus.uv-manager-monorepo",
+      "dir": "uv-manager-monorepo",
+      "repo": "AlwaysTimeForGrime/uv-manager-monorepo",
+      "commit": "f352eacddde540733457b9f4a77ff02dd856699a",
+      "installDependencies": ["npm ci"],
+      "buildCommands": ["npm run package:vsix"],
+      "vsixPattern": "*.vsix"
     }
   ]
 }
