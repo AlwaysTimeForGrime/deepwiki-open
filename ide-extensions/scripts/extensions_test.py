@@ -35,10 +35,17 @@ PYLANCE_GATE_CONDITION = (
     '"f70715b752c50649525efc24a1d133eb")))?r:[])||hH(i,[(0,nV.ej)('
     'nq.env.appRoot,nQ("9e4708daf438152c7e63cf9f3b24d92c"))]))))'
 )
+PYLANCE_102_GATE_CONDITION = (
+    'if(i=u.config,!(["Visual Studio Code","Visual Studio Code - Insiders",'
+    '"Visual Studio Code - Exploration"].includes(nK.env.appName)&&(gH(i,'
+    'null!=(r=null==(n=require.main)?void 0:n.paths.map(e=>e+n1('
+    '"f70715b752c50649525efc24a1d133eb")))?r:[])||gH(i,[(0,nJ.ej)('
+    'nK.env.appRoot,n1("9e4708daf438152c7e63cf9f3b24d92c"))]))))'
+)
 
 
-def _pylance_bundle_text() -> str:
-    return f'var before=1;{PYLANCE_GATE_CONDITION}{{throw new Error("host gate");}}after();'
+def _pylance_bundle_text(condition: str = PYLANCE_GATE_CONDITION) -> str:
+    return f'var before=1;{condition}{{throw new Error("host gate");}}after();'
 
 
 def _write_synthetic_vsix(
@@ -191,6 +198,38 @@ class IdeExtensionsTests(unittest.TestCase):
             self.assertFalse((app_ext_dir / "ms-python.vscode-pylance").exists())
             self.assertTrue((app_ext_dir / "ms-python.vscode-python-envs").exists())
             self.assertTrue((builtin / "package.json").exists())
+
+    def test_sync_patches_pylance_102_gate_condition(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            dist_dir = root / ".extensions" / "dist"
+            private_dir = root / ".extensions" / "private"
+            app_ext_dir = root / ".vscodium" / "VSCode-win32-x64" / "resources" / "app" / "extensions"
+            priv_vsix = private_dir / "ms-python.vscode-pylance-2026.4.102.vsix"
+            _write_synthetic_vsix(
+                priv_vsix,
+                publisher="ms-python",
+                name="vscode-pylance",
+                version="2026.4.102",
+                extra_files={
+                    "dist/extension.bundle.js": _pylance_bundle_text(PYLANCE_102_GATE_CONDITION).encode(
+                        "utf-8"
+                    )
+                },
+            )
+            result = sync_extensions(
+                dist_dir=dist_dir,
+                private_dir=private_dir,
+                app_extensions_dir=app_ext_dir,
+                include_private=True,
+                dry_run=False,
+            )
+            self.assertEqual(result["patched"], ["ms-python.vscode-pylance"])
+            patched = (
+                app_ext_dir / "ms-python.vscode-pylance" / "dist" / "extension.bundle.js"
+            ).read_text(encoding="utf-8")
+            self.assertIn("if(i=u.config,false){", patched)
+            self.assertNotIn(PYLANCE_102_GATE_CONDITION, patched)
 
     def test_sync_fails_closed_when_pylance_gate_pattern_is_missing(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

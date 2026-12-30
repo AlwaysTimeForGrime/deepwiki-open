@@ -17,20 +17,28 @@ from typing import Any
 MANAGED_STATE_FILENAME = ".cerberus-extensions.json"
 BUILD_STAMPS_FILENAME = ".build-stamps.json"
 
-PYLANCE_HOST_GATE_CONDITION = (
+PYLANCE_HOST_GATE_CONDITIONS = (
+    # 2026.4.101
     'if(i=u.config,!(["Visual Studio Code","Visual Studio Code - Insiders",'
     '"Visual Studio Code - Exploration"].includes(nq.env.appName)&&(hH(i,'
     'null!=(r=null==(n=require.main)?void 0:n.paths.map(e=>e+nQ('
     '"f70715b752c50649525efc24a1d133eb")))?r:[])||hH(i,[(0,nV.ej)('
-    'nq.env.appRoot,nQ("9e4708daf438152c7e63cf9f3b24d92c"))]))))'
+    'nq.env.appRoot,nQ("9e4708daf438152c7e63cf9f3b24d92c"))]))))',
+    # 2026.4.102 (renamed minified identifiers)
+    'if(i=u.config,!(["Visual Studio Code","Visual Studio Code - Insiders",'
+    '"Visual Studio Code - Exploration"].includes(nK.env.appName)&&(gH(i,'
+    'null!=(r=null==(n=require.main)?void 0:n.paths.map(e=>e+n1('
+    '"f70715b752c50649525efc24a1d133eb")))?r:[])||gH(i,[(0,nJ.ej)('
+    'nK.env.appRoot,n1("9e4708daf438152c7e63cf9f3b24d92c"))]))))',
 )
 PYLANCE_HOST_GATE_BYPASS = "if(i=u.config,false)"
 
 # Exact-match post-unpack transforms for private extensions, applied only to the local
-# Cerberus build. Each entry is (relative path, old bytes, new bytes) and must match once.
-PRIVATE_EXTENSION_PATCHES: dict[str, list[tuple[str, str, str]]] = {
+# Cerberus build. Each entry is (relative path, old candidates, new bytes); exactly one
+# candidate must match exactly once.
+PRIVATE_EXTENSION_PATCHES: dict[str, list[tuple[str, tuple[str, ...], str]]] = {
     "ms-python.vscode-pylance": [
-        ("dist/extension.bundle.js", PYLANCE_HOST_GATE_CONDITION, PYLANCE_HOST_GATE_BYPASS),
+        ("dist/extension.bundle.js", PYLANCE_HOST_GATE_CONDITIONS, PYLANCE_HOST_GATE_BYPASS),
     ],
 }
 
@@ -38,18 +46,19 @@ PRIVATE_EXTENSION_PATCHES: dict[str, list[tuple[str, str, str]]] = {
 def apply_private_extension_patches(ext_id: str, extension_dir: Path) -> list[str]:
     """Apply hardcoded, fail-closed transforms to an unpacked private extension."""
     patched: list[str] = []
-    for rel_path, old, new in PRIVATE_EXTENSION_PATCHES.get(ext_id, []):
+    for rel_path, old_candidates, new in PRIVATE_EXTENSION_PATCHES.get(ext_id, []):
         target = extension_dir / rel_path
         if not target.is_file():
             raise FileNotFoundError(f"Private extension patch target missing: {target}")
         text = target.read_bytes().decode("utf-8")
-        occurrences = text.count(old)
-        if occurrences != 1:
+        matches = [old for old in old_candidates if text.count(old) == 1]
+        if len(matches) != 1:
+            found = sum(text.count(old) for old in old_candidates)
             raise ValueError(
-                f"Pylance host gate pattern expected exactly once in {ext_id}/{rel_path}, found {occurrences}. "
+                f"Pylance host gate pattern expected exactly once in {ext_id}/{rel_path}, found {found}. "
                 "Update PRIVATE_EXTENSION_PATCHES for this extension version."
             )
-        target.write_bytes(text.replace(old, new, 1).encode("utf-8"))
+        target.write_bytes(text.replace(matches[0], new, 1).encode("utf-8"))
         patched.append(rel_path)
     return patched
 
