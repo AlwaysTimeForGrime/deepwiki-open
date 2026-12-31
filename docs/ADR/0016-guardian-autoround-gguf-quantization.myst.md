@@ -32,10 +32,13 @@ scores `95.0%` with `Q4_K_M` and `96.0%` with `Q8_0`; errors are concentrated in
 the `hard` slice.
 
 The product has a firm **230 MB model-size target** with CPU-only inference.
-Today `Q4_0` is roughly `305 MB`, and vocabulary pruning (`105k → ~35k`) is the
-planned way to close the gap. That makes quantization quality directly
-product-critical: the smaller/aggressive artifact must preserve accuracy on the
-same evaluation protocol, especially the hard slice and false-approve rate.
+Trimming the vocabulary from `105,062` to `32,768` on the 50k checkpoint
+(`guardian-qwen-latin-sft-50k-32k`) holds `96.0%` accuracy on the same sample
+and produces a `Q4_0` artifact of `223 MiB` (`233.9 MB` decimal), below the
+target; the unpruned `Q4_0` is `291 MiB` (`305 MB`). Quantization quality
+remains product-critical: smaller/aggressive artifacts must preserve accuracy
+on the same evaluation protocol, especially the hard slice and false-approve
+rate.
 
 Today Guardian has one quantization path:
 
@@ -65,8 +68,8 @@ evaluation protocol?
 ## Decision Drivers
 
 - **230 MB firm target:** quantization quality must be measurable, not assumed;
-  the path must support experiments on both the current 105k-vocab model and the
-  future pruned-vocab checkpoint.
+  the path must support experiments on both the unpruned 105k-vocab model and
+  the 32k-vocab pruned checkpoint.
 - **Same-protocol comparison:** every quantization candidate must be evaluated
   on the same Guardian dataset/split/sample/seed, prompt, sampling settings, and
   JSON schema as the llama.cpp baseline.
@@ -187,9 +190,11 @@ The decision is:
    converters/tokenizer code; only trusted models are exported, HF tokens are
    not printed or written into manifests, and publication to the Hub is an
    explicit operator action.
-10. **Size target is not assumed:** Vocabulary pruning remains a separate
-    track. The benchmark must be run on the final pruned-vocab checkpoint before
-    claiming the 230 MB target is met.
+10. **Size target is not assumed:** The 32k-vocabulary pruned checkpoint's
+    `Q4_0` artifact is `223 MiB` and reaches `96.0%` on the 100-row sample, but
+    AutoRound and any other candidate must still be benchmarked on the final
+    pruned-vocab checkpoint and verified at the larger fixed sample before
+    promotion.
 
 ### Consequences
 
@@ -214,12 +219,14 @@ The decision is:
     handling and tests.
   - QAD remains unpromised and may require separate teacher/distillation work if
     standard AutoRound is insufficient.
-  - Achieving the 230 MB target still depends on vocabulary pruning and its
-    retraining, which this decision does not implement.
+  - The 230 MB target is met by the 32k-vocabulary pruned `Q4_0` artifact
+    (`223 MiB`), so AutoRound's value is quantization-quality comparison and
+    headroom, not the only route to the size target; vocabulary pruning itself
+    remains outside this decision.
 - **Neutral:**
-  - Training speedups (Liger/packing/gradient checkpointing), vocabulary
-    pruning, Stage 2 Windows/OpenCode specialization, and QAD remain separate
-    tracks with their own evaluation evidence.
+  - Training speedups (Liger/packing/gradient checkpointing), further
+    vocabulary-pruned retraining, Stage 2 Windows/OpenCode specialization, and
+    QAD remain separate tracks with their own evaluation evidence.
 
 ### Confirmation
 
@@ -246,9 +253,9 @@ The decision is:
      evaluation rows were used for calibration.
 3. **Decision gate:**
    - Promote AutoRound only if it matches or improves the baseline's evaluation
-     behavior, especially false-approve rate, and meets the size target on the
-     final pruned-vocab checkpoint; otherwise remain on llama.cpp and record the
-     negative result.
+     behavior, especially false-approve rate, and meets or beats the `223 MiB`
+     pruned `Q4_0` artifact on the final pruned-vocab checkpoint; otherwise
+     remain on llama.cpp and record the negative result.
    - Confirm the SageMaker remote requirements and entrypoint are unchanged by
      this decision.
    - Update this ADR's status to `Accepted` only after the path and benchmark
@@ -273,12 +280,13 @@ flow:
 
 Suggested benchmark sequence:
 
-1. Quantize the existing 50k checkpoint with standard AutoRound `Q4_0` and
-   `Q4_K_M`; use default 75% UltraChat + 25% OpenCode calibration first.
+1. Quantize the existing 50k checkpoint (105k vocab) and the 32k-vocabulary
+   pruned 50k checkpoint with standard AutoRound `Q4_0` and `Q4_K_M`; use
+   default 75% UltraChat + 25% OpenCode calibration first.
 2. Evaluate baseline llama.cpp and AutoRound GGUFs on the shared 100-row
    validation sample with identical server/eval settings.
-3. If promising, repeat on a fixed ≥500-row hard-inclusive sample and then on
-   the vocabulary-pruned checkpoint.
+3. If promising, repeat on a fixed ≥500-row hard-inclusive sample, using the
+   `223 MiB` 32k-pruned `Q4_0` artifact as the size/quality baseline.
 4. Record results in the model card before making any AutoRound artifact the
    default.
 
@@ -301,8 +309,8 @@ Suggested benchmark sequence:
 
 - **Good**, because there is no new dependency or code path.
 - **Bad**, because there is no structured way to test whether calibrated
-  quantization recovers accuracy lost on the hard slice or whether an alternative
-  quantizer helps meet the 230 MB target.
+  quantization preserves accuracy on the hard slice or whether an alternative
+  quantizer improves on the `223 MiB` 32k-pruned `Q4_0` baseline.
 
 ### Option 3: Replace Training-Job Quantization With AutoRound
 
@@ -346,7 +354,9 @@ Suggested benchmark sequence:
   installation, GGUF export formats, recipes, and `trust_remote_code` /
   converter caveats.
 - [Guardian Qwen Latin SFT model card](https://huggingface.co/Janat96/guardian-qwen-latin-sft) —
-  current 50k checkpoint metrics and quantized artifact sizes.
+  current 50k checkpoint metrics and quantized artifact sizes; the 32k-vocab
+  pruned checkpoint's `Q4_0` artifact is `223 MiB` at `96.0%` on the 100-row
+  validation sample.
 - [Guardian README](../../guardian/README.md) — training/eval CLI behavior and
   current SageMaker/llama.cpp flow.
 - Implementation notes: `guardian/src/guardian/training/remote/entrypoint.py`

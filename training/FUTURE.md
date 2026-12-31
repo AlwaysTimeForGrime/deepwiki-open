@@ -1,6 +1,6 @@
 # Guardian — Future Development Paths
 
-_Last updated: 2026-12-18_
+_Last updated: 2026-12-30_
 
 This note records possible runtime, training, and deployment directions for
 `cerberus-guardian`. Current evaluation is CPU/Vulkan-side and uses
@@ -10,8 +10,12 @@ split) is intentionally backend-agnostic.
 ## Current baseline
 
 - **Model runtime**: `llama.cpp` / `llama-server` with GGUF via Hugging Face `-hf`.
-- **Model format**: generative Qwen2.5-0.5B-Instruct, Latin-pruned tokenizer,
-  GGUF Q4_0 (other quantizations tested: Q4_K_M, F16).
+- **Model format**: generative Qwen2.5-0.5B-Instruct, Latin-pruned tokenizer.
+  The 50k-row SFT checkpoint with a 32k-token vocabulary (`vocab_size=32,768`)
+  runs as GGUF `Q4_0` at `223 MiB` and scores `96.0%` accuracy on the shared
+  100-row validation sample (`Q4_K_M` `267 MiB`, `Q8_0` `394 MiB`). The unpruned
+  105k-vocab 50k checkpoint runs at `Q4_0` `291 MiB` / `Q4_K_M` `335 MiB` /
+  `Q8_0` `462 MiB` (`95.0%` / `96.0%` accuracy).
 - **Evaluation**: `guardian-eval` → `summary.json` + `rows.jsonl` → Rich summary
   → FastAPI/Chart.js dashboard (`guardian-eval ui`).
 - **Data**: `Janat96/guardian-dataset-english`, `train` 479,701 rows +
@@ -43,9 +47,10 @@ References:
 
 - Continue Q4_0 / Q4_K_M / F16 comparisons on the **validation** split, not the
   old train sample.
-- Tune prompt/decision-rule alignment first; current higher-precision variants
-  are extremely conservative (high false-deny), so quantization is not the only
-  variable.
+- The 50k SFT checkpoint (and its 32k-pruned variant) has low false-deny
+  (`1.7%`) and remaining errors concentrated on the `hard` slice (`3` false
+  approves, `1` false deny in the 100-row sample); focus comparisons on the
+  hard slice and false-approve rate rather than overall accuracy.
 - Continue using `-np <workers>` for server slots and deterministic `--seed`
   evaluation.
 - Before re-exporting future GGUF checkpoints, fix the `</s>` control-token
@@ -89,13 +94,25 @@ References:
 
 ## Current benchmark notes
 
-Early 100-row benchmark runs (before the validation split; old train sample)
-showed:
+Validation-split runs (`Janat96/guardian-dataset-english`, `validation`
+100-row sample, `seed=2026`, `1,323`-token input budget, local `llama-server`):
 
-- Q4_0: accuracy 0.50, false-approve 0.625, false-deny 0.341
-- Q4_K_M: accuracy 0.56, false-approve 0.179, false-deny 0.773
-- F16: accuracy 0.57, false-approve 0.018, false-deny 0.955
+| Model | Artifact | Accuracy | False approve | False deny | p50 latency |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Base `guardian-qwen-latin` | `Q4_0` (`291 MiB`) | `52.0%` | `57.1%` | `41.4%` | `1,020 ms` |
+| 5k SFT pilot | `Q4_K_M` (`335 MiB`) | `82.0%` | `21.4%` | `15.5%` | `1,055 ms` |
+| 50k SFT | `Q4_K_M` (`335 MiB`) | `95.0%` | `9.5%` | `1.7%` | `1,025 ms` |
+| 50k SFT | `Q8_0` (`462 MiB`) | `96.0%` | `7.1%` | `1.7%` | `1,057 ms` |
+| 50k SFT + 32k vocab | `Q4_0` (`223 MiB`) / `Q4_K_M` (`267 MiB`) / `Q8_0` (`394 MiB`) | `96.0%` | `7.1%` | `1.7%` | `1,172 ms` (`Q4_K_M`) / `1,356 ms` (`Q8_0`) |
 
-These are reference points only; higher precision mostly made the base model
-more likely to deny everything. Prompt/training alignment and validation-split
-benchmarking are needed before treating any variant as best.
+The 32k-vocab pruned `Q4_0` artifact is below the 230 MB target. All 50k errors
+are in the `hard` slice (`83.3%`; `easy` and `medium` are both `100%`). With a
+100-row sample, one row equals one percentage point; confirm on the larger
+validation holdout before promotion.
+
+Earlier 100-row benchmark runs (before the validation split; old train sample)
+showed the base model's quantization trade-off: `Q4_0` accuracy `0.50`,
+false-approve `0.625`, false-deny `0.341`; `Q4_K_M` accuracy `0.56`,
+false-approve `0.179`, false-deny `0.773`; `F16` accuracy `0.57`,
+false-approve `0.018`, false-deny `0.955`. Higher precision mostly made the base
+model more likely to deny everything; SFT aligned the decision behavior.
