@@ -29,6 +29,7 @@ Read the guidance or plan relevant to your task:
 - [Graph pipeline](research/graph-pipeline.myst.md) — the in-repo code graph: what the writers do, why the order is load-bearing, what was measured and rejected, and what is next.
 - [Python SCIP toolchain recommendation](research/python-scip-toolchain.myst.md) — Pyrefly as the SCIP producer.
 - [Documentation compiler spike plan](research/documentation-compiler-spike-plan.myst.md) — evaluate compiler-backed doc tooling; excludes `scratchpad/`.
+- [Guardian model next steps](research/guardian-model-next-steps.myst.md) — observed 5k/50k SFT evidence, size/latency vs. accuracy levers, training speedups, and the two-stage specialization roadmap.
 
 ### Tooling
 
