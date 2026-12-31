@@ -35,20 +35,24 @@ def remote_source_dir() -> Path:
 
 
 def build_compute(settings: TrainingSettings) -> Compute:
-    """Build a single-instance managed Spot Compute configuration."""
+    """Build a single-instance Compute configuration (Spot by default)."""
     return Compute(
         instance_type=settings.instance_type,
         instance_count=1,
         volume_size_in_gb=30,
-        enable_managed_spot_training=True,
+        enable_managed_spot_training=settings.spot,
     )
 
 
 def build_stopping_condition(settings: TrainingSettings) -> StoppingCondition:
-    """Build the hard runtime and wait limits for the training job."""
+    """Build the hard runtime (and Spot wait) limits for the training job."""
+    if settings.spot:
+        return StoppingCondition(
+            max_runtime_in_seconds=settings.max_run,
+            max_wait_time_in_seconds=settings.max_wait,
+        )
     return StoppingCondition(
         max_runtime_in_seconds=settings.max_run,
-        max_wait_time_in_seconds=settings.max_wait,
     )
 
 

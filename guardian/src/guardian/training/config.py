@@ -80,6 +80,7 @@ class TrainingSettings(BaseSettings):
     max_rows: int = Field(default=DEFAULT_MAX_ROWS, ge=0)
     seed: int = DEFAULT_SEED
     instance_type: str = Field(default=DEFAULT_INSTANCE_TYPE, min_length=1)
+    spot: bool = True
     sagemaker_role_arn: str = ""
     region: str | None = None
     max_run: int = Field(default=DEFAULT_MAX_RUN_SECONDS, gt=0)
@@ -348,7 +349,9 @@ def validate_backend_constraints(settings: TrainingSettings) -> None:
             field="sft_compute",
             value=settings.sft_compute,
             expected="omit for model-trainer",
-            hints=("model-trainer always uses managed Spot compute.",),
+            hints=(
+                "model-trainer uses managed Spot by default, or pass --no-spot for on-demand instances.",
+            ),
         )
     if settings.sft_training_type is not None:
         _raise_diagnostic(

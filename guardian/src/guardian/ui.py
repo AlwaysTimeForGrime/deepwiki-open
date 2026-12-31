@@ -214,9 +214,23 @@ def render_training_preview(console: Console, preview: TrainingPreview) -> None:
             ),
         ),
         ("Instance count", str(preview.instance_count)),
-        ("Spot", "True (enforced)" if preview.spot else "False"),
+        (
+            "Spot",
+            (
+                "True (default)"
+                if preview.spot
+                else ("False (on-demand)" if not is_sft else "False")
+            ),
+        ),
         ("Max run", _format_duration(preview.max_run_seconds)),
-        ("Max wait", _format_duration(preview.max_wait_seconds)),
+        (
+            "Max wait",
+            (
+                _format_duration(preview.max_wait_seconds)
+                if preview.max_wait_seconds is not None
+                else "(not used — on-demand)"
+            ),
+        ),
         ("Base model", preview.base_model),
         ("Dataset", dataset_value),
         ("Dataset rows", f"{preview.dataset_rows:,}"),

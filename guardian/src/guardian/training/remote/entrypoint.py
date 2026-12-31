@@ -15,6 +15,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -116,6 +117,21 @@ def require_vocab_match(tokenizer_length: int, config_vocab_size: int) -> None:
         )
 
 
+def _extract_token_ids(encoded: object) -> list[int]:
+    """Normalize apply_chat_template output (list[int] or BatchEncoding) to list[int]."""
+    raw_ids: object
+    if isinstance(encoded, Mapping):
+        # Transformers v5 returns BatchEncoding with "input_ids" by default.
+        # pyrefly: ignore[explicit-any-use]
+        raw_ids = encoded["input_ids"]
+    else:
+        raw_ids = getattr(encoded, "input_ids", encoded)
+    if not isinstance(raw_ids, Iterable):
+        raise TypeError(f"Expected iterable token ids, got {type(raw_ids).__name__}")
+    # pyrefly: ignore[explicit-any-use]
+    return [int(token) for token in raw_ids]
+
+
 def encode_messages(
     # pyrefly: ignore[explicit-any]
     tokenizer: Any,
@@ -126,14 +142,12 @@ def encode_messages(
     completion_only: bool,
 ) -> dict[str, list[int]] | None:
     """Tokenize one chat example with optional completion-only loss masking."""
-    full_ids = [
+    full_ids = _extract_token_ids(
         # pyrefly: ignore[explicit-any-use]
-        int(token)
-        # pyrefly: ignore[explicit-any-use]
-        for token in tokenizer.apply_chat_template(
+        tokenizer.apply_chat_template(
             messages, tokenize=True, add_generation_prompt=False
         )
-    ]
+    )
     if not completion_only:
         if len(full_ids) > max_seq_length:
             return None
@@ -146,14 +160,12 @@ def encode_messages(
     prompt_messages = [
         message for message in messages if message.get("role") != "assistant"
     ]
-    prompt_ids = [
+    prompt_ids = _extract_token_ids(
         # pyrefly: ignore[explicit-any-use]
-        int(token)
-        # pyrefly: ignore[explicit-any-use]
-        for token in tokenizer.apply_chat_template(
+        tokenizer.apply_chat_template(
             prompt_messages, tokenize=True, add_generation_prompt=True
         )
-    ]
+    )
     if full_ids[: len(prompt_ids)] != prompt_ids:
         raise ValueError(
             "completion-only prompt tokens are not a prefix of the full chat tokens"
@@ -166,6 +178,119 @@ def encode_messages(
         "attention_mask": [1] * len(full_ids),
         "labels": labels,
     }
+
+
+def encode_batch(
+    # pyrefly: ignore[explicit-any]
+    batch: Mapping[str, list[Any]],
+    # pyrefly: ignore[explicit-any]
+    tokenizer: Any,
+    max_seq_length: int,
+    *,
+    completion_only: bool,
+) -> dict[str, list[list[int]]]:
+    """Tokenize one batch of chat examples for Arrow Dataset.map streaming."""
+    input_ids_out: list[list[int]] = []
+    attention_mask_out: list[list[int]] = []
+    labels_out: list[list[int]] = []
+    # pyrefly: ignore[explicit-any-use]
+    for messages in batch.get("messages", ()):
+        # pyrefly: ignore[implicit-bool]
+        if not messages:
+            continue
+        example = encode_messages(
+            tokenizer,
+            # pyrefly: ignore[unknown-argument-type]
+            messages,
+            max_seq_length,
+            completion_only=completion_only,
+        )
+        if example is None:
+            continue
+        input_ids_out.append(example["input_ids"])
+        attention_mask_out.append(example["attention_mask"])
+        labels_out.append(example["labels"])
+    return {
+        "input_ids": input_ids_out,
+        "attention_mask": attention_mask_out,
+        "labels": labels_out,
+    }
+
+
+def _build_train_dataset(
+    # pyrefly: ignore[explicit-any]
+    dataset_cls: Any,
+    # pyrefly: ignore[explicit-any]
+    raw_rows: Any,
+    # pyrefly: ignore[explicit-any]
+    tokenizer: Any,
+    max_seq_length: int,
+    *,
+    completion_only: bool,
+# pyrefly: ignore[explicit-any]
+) -> tuple[Any, int, int, int]:
+    """Tokenize *raw_rows* using Arrow disk-backed mapping when available."""
+    if hasattr(raw_rows, "map") and hasattr(raw_rows, "column_names"):
+        # pyrefly: ignore[explicit-any-use]
+        total_rows = len(raw_rows)
+        # Spawn workers only on larger datasets so small smoke runs skip pool setup.
+        num_proc: int | None = None
+        if total_rows >= 2000:
+            cpu_workers = min(4, os.cpu_count() or 1)
+            if cpu_workers > 1:
+                os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
+                num_proc = cpu_workers
+        # pyrefly: ignore[explicit-any-use]
+        train_dataset = raw_rows.map(
+            encode_batch,
+            batched=True,
+            batch_size=1000,
+            writer_batch_size=1000,
+            # pyrefly: ignore[explicit-any-use]
+            remove_columns=list(raw_rows.column_names),
+            num_proc=num_proc,
+            fn_kwargs={
+                "tokenizer": tokenizer,
+                "max_seq_length": max_seq_length,
+                "completion_only": completion_only,
+            },
+            desc="Tokenizing training dataset",
+        )
+        # pyrefly: ignore[explicit-any-use]
+        kept_rows = len(train_dataset)
+        return train_dataset, total_rows, kept_rows, total_rows - kept_rows
+
+    # pyrefly: ignore[explicit-any-use]
+    rows_list = list(raw_rows)
+    total_rows = len(rows_list)
+    encoded = encode_batch(
+        {
+            "messages": [
+                row.get("messages") if isinstance(row, Mapping) else None
+                for row in rows_list
+            ]
+        },
+        tokenizer=tokenizer,
+        max_seq_length=max_seq_length,
+        completion_only=completion_only,
+    )
+    built_rows = [
+        {
+            "input_ids": input_ids,
+            "attention_mask": attention_mask,
+            "labels": labels,
+        }
+        for input_ids, attention_mask, labels in zip(
+            encoded["input_ids"],
+            encoded["attention_mask"],
+            encoded["labels"],
+            strict=True,
+        )
+    ]
+    # pyrefly: ignore[explicit-any-use]
+    train_dataset = dataset_cls.from_list(built_rows)
+    kept_rows = len(built_rows)
+    return train_dataset, total_rows, kept_rows, total_rows - kept_rows
 
 
 def find_latest_checkpoint(directory: Path) -> Path | None:
@@ -366,45 +491,29 @@ def main(argv: list[str] | None = None) -> None:
         # pyrefly: ignore[explicit-any-use]
         "json", data_files=args.dataset_path, split="train"
     )
-    encoded_rows: list[dict[str, list[int]]] = []
-    total_rows = 0
-    dropped_overlong = 0
-    for row in raw_rows:
-        total_rows += 1
-        # pyrefly: ignore[partially-unknown-type]
-        messages = row.get("messages") if isinstance(row, dict) else None
-        # pyrefly: ignore[implicit-bool]
-        if not messages:
-            continue
-        example = encode_messages(
-            tokenizer,
-            # pyrefly: ignore[unknown-argument-type]
-            messages,
-            # pyrefly: ignore[explicit-any-use]
-            args.max_seq_length,
-            completion_only=completion_only,
-        )
-        if example is None:
-            dropped_overlong += 1
-            continue
-        encoded_rows.append(example)
-    # pyrefly: ignore[implicit-bool]
-    if not encoded_rows:
+    # pyrefly: ignore[partially-unknown-type]
+    train_dataset, total_rows, kept_rows, dropped_rows = _build_train_dataset(
+        Dataset,
+        raw_rows,
+        tokenizer,
+        # pyrefly: ignore[explicit-any-use]
+        args.max_seq_length,
+        completion_only=completion_only,
+    )
+    if kept_rows == 0:
         raise ValueError(
             # pyrefly: ignore[explicit-any-use]
             "no training examples fit within "
             f"max_seq_length={args.max_seq_length}"
         )
-    # pyrefly: ignore[partially-unknown-type]
-    train_dataset = Dataset.from_list(encoded_rows)
     LOGGER.info(
-        "Loaded %d rows from %s; kept %d examples; dropped %d overlong "
-        "examples (max_seq_length=%d)",
+        "Loaded %d rows from %s; kept %d examples; dropped %d "
+        "overlong/empty examples (max_seq_length=%d)",
         total_rows,
         # pyrefly: ignore[explicit-any-use]
         args.dataset_path,
-        len(encoded_rows),
-        dropped_overlong,
+        kept_rows,
+        dropped_rows,
         # pyrefly: ignore[explicit-any-use]
         args.max_seq_length,
     )
@@ -437,8 +546,9 @@ def main(argv: list[str] | None = None) -> None:
         bf16=not local_cpu,
         logging_steps=10,
         save_strategy="steps",
-        save_steps=50,
+        save_steps=1000,
         save_total_limit=2,
+        train_sampling_strategy="group_by_length",
         report_to=[],
         remove_unused_columns=False,
         gradient_checkpointing=not local_cpu,

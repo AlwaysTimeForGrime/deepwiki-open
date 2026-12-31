@@ -28,6 +28,7 @@ _FIELD_FLAGS: Mapping[str, str] = {
     "max_rows": "--max-rows",
     "seed": "--seed",
     "instance_type": "--instance-type",
+    "spot": "--spot/--no-spot",
     "sagemaker_role_arn": "--role-arn",
     "region": "--region",
     "max_run": "--max-run",

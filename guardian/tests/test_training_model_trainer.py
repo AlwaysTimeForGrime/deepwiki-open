@@ -283,3 +283,26 @@ def test_build_model_trainer_rejects_managed_sft_only_options(tmp_path) -> None:
     with pytest.raises(DiagnosticError) as excinfo:
         build_model_trainer(plan, "hf_secret", sagemaker_session=session)
     assert excinfo.value.diagnostic.field == "sft_compute"
+
+
+def test_submit_model_trainer_on_demand_disables_spot_and_omits_max_wait(tmp_path) -> None:
+    plan = make_plan(tmp_path, spot=False, max_run=900)
+    boundary, session = make_session()
+
+    compute = build_compute(plan.settings)
+    assert compute.enable_managed_spot_training is False
+    stopping = build_stopping_condition(plan.settings)
+    assert stopping.max_runtime_in_seconds == 900
+    assert not isinstance(stopping.max_wait_time_in_seconds, int)
+
+    result = submit_model_trainer(
+        plan, "hf_secret", dry_run=False, sagemaker_session=session
+    )
+
+    assert isinstance(result.training_job, TrainingJob)
+    create_requests = boundary.requests_to("sagemaker", "CreateTrainingJob")
+    assert len(create_requests) == 1
+    body = json.loads(create_requests[0]["body"].decode("utf-8"))
+    assert body.get("EnableManagedSpotTraining") is False
+    assert body["StoppingCondition"]["MaxRuntimeInSeconds"] == 900
+    assert "MaxWaitTimeInSeconds" not in body["StoppingCondition"]

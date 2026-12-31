@@ -107,14 +107,16 @@ TRAIN_EPILOG = """
 
 [bold]Spot and cost controls[/bold]
 
-  model-trainer always uses SageMaker managed Spot training; sft-trainer uses
-  documented managed SFT (serverless by default, or plain TrainingJobCompute
-  with --sft-compute serverful; no Spot). The hard runtime limit defaults to
-  30 minutes (--max-run 1800), and --max-wait defaults to max_run + 1800 (must
-  be greater than --max-run). Training data comes from the dataset train split
-  only; the validation split is never used. The preview and red confirmation
-  banner always print before submission. --yes skips the confirmation prompt
-  only, and --dry-run exits before any AWS or Hugging Face writes.
+  model-trainer uses SageMaker managed Spot training by default (pass
+  --no-spot for on-demand instances); sft-trainer uses documented managed SFT
+  (serverless by default, or plain TrainingJobCompute with --sft-compute
+  serverful; no Spot). The hard runtime limit defaults to 30 minutes
+  (--max-run 1800), and for Spot jobs --max-wait defaults to max_run + 1800
+  (must be greater than --max-run). Training data comes from the dataset train
+  split only; the validation split is never used. The preview and red
+  confirmation banner always print before submission. --yes skips the
+  confirmation prompt only, and --dry-run exits before any AWS or Hugging
+  Face writes.
 """
 UI_EPILOG = """
 [bold]Examples[/bold]
@@ -1049,6 +1051,19 @@ def train_command(
             rich_help_panel="Compute & cost",
         ),
     ] = None,
+    spot: Annotated[
+        bool | None,
+        typer.Option(
+            "--spot/--no-spot",
+            metavar="FLAG",
+            help=(
+                "Use SageMaker managed Spot training for model-trainer; "
+                "pass --no-spot for on-demand instances.\n"
+                "[dim]default: true[/dim]"
+            ),
+            rich_help_panel="Compute & cost",
+        ),
+    ] = None,
     role_arn: Annotated[
         str | None,
         typer.Option(
@@ -1240,7 +1255,7 @@ def train_command(
         ),
     ] = False,
 ) -> None:
-    """Submit custom Spot training or documented managed SageMaker SFT."""
+    """Submit custom Spot/on-demand training or documented managed SageMaker SFT."""
     stdout_console = _make_training_console()
     stderr_console = _make_training_console(stderr=True)
     _configure_logging(stderr_console)
@@ -1261,6 +1276,7 @@ def train_command(
                 "max_rows": max_rows,
                 "seed": seed,
                 "instance_type": instance_type,
+                "spot": spot,
                 "sagemaker_role_arn": role_arn,
                 "region": region,
                 "max_run": max_run,

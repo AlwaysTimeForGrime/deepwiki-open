@@ -46,7 +46,7 @@ class TrainingPreview:
     spot: bool
     compute_mode: str
     max_run_seconds: int
-    max_wait_seconds: int
+    max_wait_seconds: int | None
     base_model: str
     dataset: str
     dataset_rows: int
@@ -250,8 +250,9 @@ def build_training_preview(
     match backend:
         case TrainingBackend.MODEL_TRAINER:
             source_dir: Path | None = _remote_source_dir()
-            spot = True
-            compute_mode = "custom-spot"
+            spot = settings.spot
+            compute_mode = "custom-spot" if spot else "custom-on-demand"
+            max_wait_seconds: int | None = settings.max_wait if spot else None
             hyperparameters: dict[str, str] = _build_hyperparameters(settings)
             environment: dict[str, str] = {
                 "HF_TOKEN": REDACTED,
@@ -264,6 +265,7 @@ def build_training_preview(
             source_dir = None
             spot = False
             compute_mode = settings.effective_sft_compute
+            max_wait_seconds = settings.max_wait
             hyperparameters = {}
             environment = {}
             sequence_length = sequence_length_bucket(settings.max_seq_length)
@@ -281,7 +283,7 @@ def build_training_preview(
         spot=spot,
         compute_mode=compute_mode,
         max_run_seconds=settings.max_run,
-        max_wait_seconds=settings.max_wait,
+        max_wait_seconds=max_wait_seconds,
         base_model=settings.base_model,
         dataset=settings.dataset,
         dataset_rows=dataset.stats.rows_written,

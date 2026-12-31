@@ -186,6 +186,8 @@ def test_train_help_lists_options_examples_and_cost_notes() -> None:
             "--max-rows",
             "--seed",
             "--instance-type",
+            "--spot",
+            "--no-spot",
             "--role-arn",
             "--region",
             "--max-run",
@@ -218,7 +220,7 @@ def test_train_model_trainer_dry_run_prints_preview_without_writes(train_cli) ->
     assert "SageMaker training submission preview" in output
     assert "Base job name" in output
     assert "Spot" in output
-    assert "True (enforced)" in output
+    assert "True (default)" in output
     assert "custom-spot" in output
     assert "ml.g5.xlarge" in output
     assert "s3://sagemaker-us-east-1-123456789012/guardian/training/" in output
@@ -228,6 +230,28 @@ def test_train_model_trainer_dry_run_prints_preview_without_writes(train_cli) ->
     assert TOKEN not in output
     assert "Dry run: no AWS resources were submitted." in output
     assert_no_writes(train_cli)
+
+
+def test_train_model_trainer_no_spot_dry_run_and_submit(train_cli) -> None:
+    dry = runner.invoke(app, [*base_args(), "--no-spot", "--dry-run"])
+    assert dry.exit_code == 0, dry.output
+    assert "False (on-demand)" in dry.output
+    assert "custom-on-demand" in dry.output
+    assert "(not used — on-demand)" in dry.output
+    assert_no_writes(train_cli)
+
+    result = runner.invoke(
+        app,
+        [*base_args(), "--no-spot", "--yes", "--no-wait", "--max-run", "600"],
+    )
+    assert result.exit_code == 0, result.output
+    import json
+
+    body = train_cli.all_requests_to("sagemaker", "CreateTrainingJob")[0]["body"]
+    payload = json.loads(body.decode("utf-8"))
+    assert payload.get("EnableManagedSpotTraining") is False
+    assert payload["StoppingCondition"]["MaxRuntimeInSeconds"] == 600
+    assert "MaxWaitTimeInSeconds" not in payload["StoppingCondition"]
 
 
 def test_train_interactive_decline_cancels_without_writes(train_cli) -> None:
@@ -348,7 +372,7 @@ def test_train_sft_dry_run_preview_is_backend_aware_without_writes(train_cli) ->
     assert "sft-trainer" in output
     assert "serverless" in output
     assert "Spot" in output
-    assert "True (enforced)" not in output
+    assert "True (default)" not in output
     assert "full" in output
     assert "Accept EULA" in output
     assert HUB_MODEL in output

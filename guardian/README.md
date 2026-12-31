@@ -168,7 +168,7 @@ v3 paths:
 
 - `model-trainer` (default): custom `ModelTrainer` job for arbitrary Hugging
   Face models, custom hyperparameters, optional GGUF export, and Hugging Face
-  upload. This is the Spot-only path.
+  upload. Uses managed Spot by default (pass `--no-spot` for on-demand).
 - `sft-trainer`: managed SageMaker `SFTTrainer` for a SageMaker Hub model ID or
   model-package ARN. It uses the documented v3 API only: serverless by default
   (`--sft-compute serverless`) or plain `TrainingJobCompute`
@@ -217,9 +217,9 @@ suffix when the job is created.
 
 Cost and safety controls:
 
-- **Spot for custom training:** `model-trainer` always uses SageMaker managed
-  Spot training with no on-demand fallback. `sft-trainer` does not claim Spot
-  support; use serverless or plain `TrainingJobCompute`.
+- **Spot by default for custom training:** `model-trainer` uses SageMaker managed
+  Spot training by default; pass `--no-spot` to run on-demand instances.
+  `sft-trainer` does not claim Spot support; use serverless or plain `TrainingJobCompute`.
 - **Hard runtime limit:** `--max-run` defaults to `1800` seconds (30 minutes).
   `--max-wait` defaults to `max_run + 1800` (3600 seconds by default) and must
   be greater than `--max-run`.

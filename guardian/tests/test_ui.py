@@ -180,7 +180,7 @@ def test_training_preview_renders_all_fields_and_warnings() -> None:
         "arn:aws:iam::123456789012:role/SageMakerRole",
         "ml.g5.xlarge",
         "Spot",
-        "True (enforced)",
+        "True (default)",
         "30m (1,800s)",
         "Janat96/guardian-qwen-latin",
         "Janat96/guardian-dataset-english",
@@ -206,6 +206,21 @@ def test_training_preview_renders_all_fields_and_warnings() -> None:
     ):
         assert expected in text
     assert "hf_super_secret_raw_token" not in text
+
+
+def test_training_preview_on_demand_model_trainer_hides_max_wait() -> None:
+    preview = replace(
+        training_preview(),
+        spot=False,
+        compute_mode="custom-on-demand",
+        max_wait_seconds=None,
+    )
+    console = Console(record=True, width=160)
+    render_training_preview(console, preview)
+    text = console.export_text()
+    assert "custom-on-demand" in text
+    assert "False (on-demand)" in text
+    assert "(not used — on-demand)" in text
 
 
 def test_training_preview_sft_backend_omits_custom_fields_and_shows_sequence() -> None:

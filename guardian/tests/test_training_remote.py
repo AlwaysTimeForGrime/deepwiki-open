@@ -15,6 +15,7 @@ import pytest
 from guardian.training import model_trainer as model_trainer_module
 from guardian.training.remote import entrypoint as entrypoint_module
 from guardian.training.remote.entrypoint import (
+    encode_batch,
     encode_messages,
     ensure_llama_control_tokens,
     find_latest_checkpoint,
@@ -25,11 +26,11 @@ from guardian.training.remote.entrypoint import (
 )
 
 EXPECTED_REQUIREMENTS = (
-    "transformers==5.27.1\n"
-    "datasets==5.2.0\n"
-    "accelerate==1.16.0\n"
-    "huggingface-hub==2.8.0\n"
-    "safetensors==0.8.0\n"
+    "transformers==5.3.0\n"
+    "datasets==4.5.0\n"
+    "accelerate==1.13.0\n"
+    "huggingface-hub==1.10.0\n"
+    "safetensors==0.7.0\n"
     "gguf==0.19.0\n"
 )
 EXPECTED_COMMIT = "2af3213395dbb57d926a39caea6b22fbde484e5c"
@@ -424,6 +425,32 @@ def test_encode_messages_completion_only_masks_prompt_tokens() -> None:
     ]
 
 
+def test_encode_messages_accepts_transformers_v5_batch_encoding() -> None:
+    class BatchEncodingTokenizer(FakeChatTokenizer):
+        def apply_chat_template(
+            self,
+            messages: list[dict[str, str]],
+            tokenize: bool = False,
+            add_generation_prompt: bool = False,
+            **_kwargs: object,
+        ) -> dict[str, list[int]]:  # type: ignore[override]
+            ids = super().apply_chat_template(
+                messages,
+                tokenize=tokenize,
+                add_generation_prompt=add_generation_prompt,
+            )
+            return {"input_ids": ids, "attention_mask": [1] * len(ids)}
+
+    encoded = encode_messages(
+        BatchEncodingTokenizer(), MESSAGES, 64, completion_only=True
+    )
+    assert encoded == {
+        "input_ids": [106, 1, 2, 104, 3, 4, 109, 5, 6],
+        "attention_mask": [1, 1, 1, 1, 1, 1, 1, 1, 1],
+        "labels": [-100, -100, -100, -100, -100, -100, -100, 5, 6],
+    }
+
+
 def test_encode_messages_returns_none_when_overlong() -> None:
     assert (
         encode_messages(FakeChatTokenizer(), MESSAGES, 8, completion_only=True) is None
@@ -490,11 +517,11 @@ def test_requirements_pins_are_exact() -> None:
     requirements = (REMOTE_DIR / "requirements.txt").read_text(encoding="utf-8")
     assert requirements == EXPECTED_REQUIREMENTS
     assert requirements.splitlines() == [
-        "transformers==5.27.1",
-        "datasets==5.2.0",
-        "accelerate==1.16.0",
-        "huggingface-hub==2.8.0",
-        "safetensors==0.8.0",
+        "transformers==5.3.0",
+        "datasets==4.5.0",
+        "accelerate==1.13.0",
+        "huggingface-hub==1.10.0",
+        "safetensors==0.7.0",
         "gguf==0.19.0",
     ]
 
@@ -830,8 +857,9 @@ def test_main_trains_saves_uploads_before_gguf_export(
             "bf16": True,
             "logging_steps": 10,
             "save_strategy": "steps",
-            "save_steps": 50,
+            "save_steps": 1000,
             "save_total_limit": 2,
+            "train_sampling_strategy": "group_by_length",
             "report_to": [],
             "remove_unused_columns": False,
             "gradient_checkpointing": True,
@@ -964,3 +992,170 @@ def test_main_completion_only_false_skips_gguf_and_resume_without_checkpoint(
         event["event"] == "upload_file" for event in state["events"]
     )
     assert any(event["event"] == "upload_folder" for event in state["events"])
+
+
+def test_encode_batch_filters_empty_and_overlong_rows() -> None:
+    tokenizer = FakeChatTokenizer()
+    batch = {
+        "messages": [
+            MESSAGES,
+            [],
+            None,
+            [
+                {"role": "system", "content": "1 2"},
+                {"role": "user", "content": "3 4"},
+                {"role": "assistant", "content": "5 6 7 8 9 10 11 12 13 14"},
+            ],
+        ]
+    }
+    encoded = encode_batch(
+        batch,
+        tokenizer=tokenizer,
+        max_seq_length=10,
+        completion_only=True,
+    )
+    assert encoded == {
+        "input_ids": [[106, 1, 2, 104, 3, 4, 109, 5, 6]],
+        "attention_mask": [[1] * 9],
+        "labels": [[-100] * 7 + [5, 6]],
+    }
+
+
+def test_main_uses_arrow_map_without_from_list_for_dataset_objects(
+    monkeypatch, tmp_path, caplog
+) -> None:
+    class FakeArrowDataset:
+        def __init__(
+            self,
+            rows: list[dict[str, object]],
+            columns: list[str] | None = None,
+        ) -> None:
+            self._rows = list(rows)
+            self.column_names = (
+                list(columns)
+                if columns is not None
+                else (list(rows[0].keys()) if rows else ["messages"])
+            )
+            self.map_calls: list[dict[str, object]] = []
+
+        def __len__(self) -> int:
+            return len(self._rows)
+
+        def map(self, fn, **kwargs: object) -> Self:
+            self.map_calls.append({"fn": fn, "kwargs": kwargs})
+            fn_kwargs = dict(kwargs.get("fn_kwargs") or {})
+            batch_input = {
+                col: [row.get(col) for row in self._rows]
+                for col in self.column_names
+            }
+            mapped = fn(batch_input, **fn_kwargs)
+            keys = list(mapped.keys())
+            out_rows = [
+                {key: mapped[key][idx] for key in keys}
+                for idx in range(len(mapped[keys[0]])) if keys
+            ] if keys else []
+            return FakeArrowDataset(out_rows, columns=keys)
+
+    overlong_row = {
+        "messages": [
+            {"role": "system", "content": "1 2"},
+            {"role": "user", "content": "3 4"},
+            {"role": "assistant", "content": "5 6 7 8 9 10 11 12 13 14"},
+        ]
+    }
+    raw_rows = [{"messages": MESSAGES}] * 1999 + [overlong_row]
+    arrow_raw = FakeArrowDataset(raw_rows)
+    state = install_fake_ml_modules(monkeypatch, raw_rows)
+
+    def fake_arrow_load_dataset(*args: object, **kwargs: object) -> FakeArrowDataset:
+        state["load_dataset_calls"].append({"args": args, "kwargs": kwargs})
+        return arrow_raw
+
+    def forbid_from_list(cls, rows: object) -> object:
+        raise AssertionError("Arrow datasets must stream via .map, not Dataset.from_list")
+
+    monkeypatch.setattr(sys.modules["datasets"], "load_dataset", fake_arrow_load_dataset)
+    monkeypatch.setattr(
+        sys.modules["datasets"].Dataset,
+        "from_list",
+        classmethod(forbid_from_list),
+    )
+    monkeypatch.setattr(entrypoint_module.os, "cpu_count", lambda: 8)
+    monkeypatch.setattr(entrypoint_module, "_export_gguf", lambda *a, **k: None)
+
+    dataset_path = tmp_path / "train.jsonl"
+    dataset_path.write_text("{}\n", encoding="utf-8")
+
+    with caplog.at_level(logging.INFO):
+        main(
+            [
+                "--model-id",
+                "org/base-model",
+                "--output-repo",
+                "org/output-repo",
+                "--dataset-path",
+                str(dataset_path),
+                "--checkpoint-dir",
+                str(tmp_path / "checkpoints"),
+                "--model-dir",
+                str(tmp_path / "model"),
+                "--max-seq-length",
+                "10",
+            ]
+        )
+
+    assert len(arrow_raw.map_calls) == 1
+    map_kwargs = arrow_raw.map_calls[0]["kwargs"]
+    assert map_kwargs["batched"] is True
+    assert map_kwargs["batch_size"] == 1000
+    assert map_kwargs["writer_batch_size"] == 1000
+    assert map_kwargs["remove_columns"] == ["messages"]
+    assert map_kwargs["num_proc"] == 4
+    trainer_dataset = state["trainers"][0]["train_dataset"]
+    assert len(trainer_dataset) == 1999
+    assert "dropped 1" in caplog.text.lower()
+
+
+def test_main_arrow_map_raises_when_all_rows_filtered(
+    monkeypatch, tmp_path
+) -> None:
+    class FakeLenArrowDataset:
+        column_names = ["messages"]
+
+        def __init__(self, count: int) -> None:
+            self._count = count
+
+        def __len__(self) -> int:
+            return self._count
+
+        def map(self, fn, **kwargs: object) -> Self:
+            del fn, kwargs
+            return FakeLenArrowDataset(0)
+
+    state = install_fake_ml_modules(monkeypatch, [])
+    monkeypatch.setattr(
+        sys.modules["datasets"],
+        "load_dataset",
+        lambda *a, **k: FakeLenArrowDataset(1),
+    )
+    dataset_path = tmp_path / "train.jsonl"
+    dataset_path.write_text("{}\n", encoding="utf-8")
+
+    with pytest.raises(ValueError, match="no training examples fit within max_seq_length=10"):
+        main(
+            [
+                "--model-id",
+                "org/base-model",
+                "--output-repo",
+                "org/output-repo",
+                "--dataset-path",
+                str(dataset_path),
+                "--checkpoint-dir",
+                str(tmp_path / "checkpoints"),
+                "--model-dir",
+                str(tmp_path / "model"),
+                "--max-seq-length",
+                "10",
+            ]
+        )
+    assert state["trainers"] == []

@@ -29,6 +29,7 @@ def test_training_defaults_are_cost_controlled() -> None:
     assert settings.max_rows == 5000
     assert settings.max_seq_length == 1536
     assert settings.instance_type == "ml.g5.xlarge"
+    assert settings.spot is True
     assert settings.output_repo == "Janat96/guardian-qwen-latin-sft"
     assert settings.base_model == "Janat96/guardian-qwen-latin"
     assert settings.export_gguf is False
