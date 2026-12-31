@@ -330,6 +330,8 @@ def validate_hf_access(settings: TrainingSettings, token: str) -> None:
                     ),
                 )
             ) from exc
+    if settings.dataset_s3_uri is not None:
+        return
     try:
         # pyrefly: ignore[unused-call-result]
         api.dataset_info(settings.dataset)
@@ -346,6 +348,80 @@ def validate_hf_access(settings: TrainingSettings, token: str) -> None:
                 ),
             )
         ) from exc
+
+
+def verify_dataset_s3_uri(
+    settings: TrainingSettings,
+    aws: AwsIdentity,
+    session: boto3.Session | None = None,
+) -> int | None:
+    """Verify an existing reused S3 training dataset via HeadObject and return its byte size."""
+    if settings.dataset_s3_uri is None:
+        return None
+    bucket, key = _parse_s3_uri(settings.dataset_s3_uri)
+    active_session = (
+        session if session is not None else boto3.Session(region_name=aws.region)
+    )
+    try:
+        head = active_session.client("s3").head_object(Bucket=bucket, Key=key)
+    except ClientError as exc:
+        response = exc.response or {}
+        code = str(response.get("Error", {}).get("Code", ""))
+        status = response.get("ResponseMetadata", {}).get("HTTPStatusCode")
+        if code in _BUCKET_ERROR_CODES or code == "NoSuchKey" or status in _BUCKET_ERROR_STATUS_CODES:
+            raise DiagnosticError(
+                Diagnostic(
+                    summary="S3 training dataset object is missing or not accessible",
+                    field="dataset_s3_uri",
+                    value=settings.dataset_s3_uri,
+                    expected=f"an existing non-empty JSONL object accessible in {aws.region}",
+                    # pyrefly: ignore[implicit-bool]
+                    reason=f"{code or 'ClientError'}: {exc}",
+                    hints=(
+                        f"Verify the object exists with: aws s3 ls {settings.dataset_s3_uri}",
+                        "Or omit --dataset-s3-uri to export and upload the Hugging Face dataset.",
+                    ),
+                )
+            ) from exc
+        raise client_error_diagnostic(
+            exc,
+            operation="s3:HeadObject",
+            service="s3",
+            region=aws.region,
+            context={"dataset_s3_uri": settings.dataset_s3_uri},
+            hints=(
+                f"Verify s3://{bucket}/{key} exists and is readable.",
+            ),
+        ) from exc
+    except BotoCoreError as exc:
+        raise DiagnosticError(
+            Diagnostic(
+                summary="Unable to inspect S3 training dataset object",
+                field="dataset_s3_uri",
+                value=settings.dataset_s3_uri,
+                reason=f"{type(exc).__name__}: {exc}",
+                hints=(
+                    "Check AWS credentials, region, and network access.",
+                ),
+            )
+        ) from exc
+    raw_length = _mapping_or_attr(head, "ContentLength")
+    if isinstance(raw_length, int):
+        if raw_length <= 0:
+            raise DiagnosticError(
+                Diagnostic(
+                    summary="S3 training dataset object is empty",
+                    field="dataset_s3_uri",
+                    value=settings.dataset_s3_uri,
+                    expected="a non-empty JSONL dataset object",
+                    reason="ContentLength is 0 bytes",
+                    hints=(
+                        f"Check the uploaded file at {settings.dataset_s3_uri}.",
+                    ),
+                )
+            )
+        return raw_length
+    return None
 
 
 def ensure_output_repo(settings: TrainingSettings, token: str) -> None:

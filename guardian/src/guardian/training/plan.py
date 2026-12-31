@@ -13,10 +13,12 @@ from sagemaker.core import image_uris
 from guardian.training.config import (
     TrainingBackend,
     TrainingSettings,
+    build_model_trainer_hyperparameters,
     make_job_name,
     sequence_length_bucket,
 )
 from guardian.training.dataset import PreparedDataset, prepare_training_dataset
+from guardian.training.estimate import TrainingEstimate, estimate_training
 from guardian.training.preflight import AwsIdentity
 
 REDACTED = "<redacted>"
@@ -49,10 +51,10 @@ class TrainingPreview:
     max_wait_seconds: int | None
     base_model: str
     dataset: str
-    dataset_rows: int
-    approve_count: int
-    deny_count: int
-    dataset_sha256: str
+    dataset_rows: int | None
+    approve_count: int | None
+    deny_count: int | None
+    dataset_sha256: str | None
     training_data_uri: str
     output_s3_uri: str
     checkpoint_s3_uri: str
@@ -65,6 +67,10 @@ class TrainingPreview:
     source_files: tuple[str, ...]
     model_package_group: str
     warnings: tuple[str, ...]
+    output_revision: str | None = None
+    dataset_bytes: int | None = None
+    estimated_runtime: str | None = None
+    estimated_cost: str | None = None
     sequence_length: str | None = None
     training_type: str | None = None
     accept_eula: bool | None = None
@@ -88,10 +94,14 @@ class TrainingPreview:
             "approve_count": self.approve_count,
             "deny_count": self.deny_count,
             "dataset_sha256": self.dataset_sha256,
+            "dataset_bytes": self.dataset_bytes,
             "training_data_uri": self.training_data_uri,
             "output_s3_uri": self.output_s3_uri,
             "checkpoint_s3_uri": self.checkpoint_s3_uri,
             "output_repo": self.output_repo,
+            "output_revision": self.output_revision,
+            "estimated_runtime": self.estimated_runtime,
+            "estimated_cost": self.estimated_cost,
             "export_gguf": self.export_gguf,
             "quant": self.quant,
             "hyperparameters": dict(self.hyperparameters),
@@ -113,7 +123,7 @@ class TrainingPlan:
     settings: TrainingSettings
     aws: AwsIdentity
     job_name: str
-    dataset: PreparedDataset
+    dataset: PreparedDataset | None
     locations: S3Locations
     training_image: str | None
     source_dir: Path | None
@@ -146,7 +156,9 @@ def build_s3_locations(
     return S3Locations(
         bucket=aws.bucket,
         prefix=prefix,
-        training_data_uri=f"{base}/datasets/train.jsonl",
+        training_data_uri=(
+            settings.dataset_s3_uri or f"{base}/datasets/train.jsonl"
+        ),
         output_s3_uri=f"{base}/output",
         checkpoint_s3_uri=f"{base}/checkpoints",
     )
@@ -184,31 +196,23 @@ def _list_source_files(source_dir: Path | None) -> tuple[str, ...]:
     return tuple(files)
 
 
-def _bool_text(value: bool) -> str:
-    return "true" if value else "false"
-
-
-def _build_hyperparameters(settings: TrainingSettings) -> dict[str, str]:
-    return {
-        "model_id": settings.base_model,
-        "output_repo": settings.output_repo,
-        "epochs": str(settings.epochs),
-        "learning_rate": str(settings.learning_rate),
-        "batch_size": str(settings.batch_size),
-        "max_seq_length": str(settings.max_seq_length),
-        "completion_only": _bool_text(settings.completion_only),
-        "export_gguf": _bool_text(settings.export_gguf),
-        "quant": settings.quant,
-        "seed": str(settings.seed),
-    }
-
-
-def _build_warnings(settings: TrainingSettings) -> tuple[str, ...]:
+def _build_warnings(
+    settings: TrainingSettings,
+    estimate: TrainingEstimate,
+) -> tuple[str, ...]:
     warnings: list[str] = []
-    if settings.max_rows == 0:
+    if settings.max_rows == 0 and settings.dataset_s3_uri is None:
         warnings.append(
             "max_rows is 0: exporting all rows may exceed the "
             "max_run/max_wait limits."
+        )
+    if (
+        estimate.runtime_max_seconds is not None
+        and estimate.runtime_max_seconds > settings.max_run
+    ):
+        warnings.append(
+            "estimated runtime "
+            f"({estimate.runtime_summary}) may exceed max_run ({settings.max_run}s)."
         )
     backend = settings.backend
     match backend:
@@ -240,12 +244,20 @@ def build_training_preview(
     settings: TrainingSettings,
     aws: AwsIdentity,
     job_name: str,
-    dataset: PreparedDataset,
+    dataset: PreparedDataset | None,
     locations: S3Locations,
     training_image: str | None,
+    *,
+    dataset_bytes: int | None = None,
 ) -> TrainingPreview:
     """Build the redacted preview payload for confirmation and dry runs."""
     assert settings.max_wait is not None  # guaranteed by TrainingSettings validator
+    dataset_rows = dataset.stats.rows_written if dataset is not None else None
+    estimate = estimate_training(
+        settings,
+        dataset_rows=dataset_rows,
+        dataset_bytes=dataset_bytes,
+    )
     backend = settings.backend
     match backend:
         case TrainingBackend.MODEL_TRAINER:
@@ -253,7 +265,13 @@ def build_training_preview(
             spot = settings.spot
             compute_mode = "custom-spot" if spot else "custom-on-demand"
             max_wait_seconds: int | None = settings.max_wait if spot else None
-            hyperparameters: dict[str, str] = _build_hyperparameters(settings)
+            output_revision: str | None = (
+                settings.output_revision or f"runs/{job_name}"
+            )
+            hyperparameters: dict[str, str] = build_model_trainer_hyperparameters(
+                settings,
+                default_revision=output_revision,
+            )
             environment: dict[str, str] = {
                 "HF_TOKEN": REDACTED,
                 "HF_HUB_DISABLE_TELEMETRY": "1",
@@ -266,6 +284,7 @@ def build_training_preview(
             spot = False
             compute_mode = settings.effective_sft_compute
             max_wait_seconds = settings.max_wait
+            output_revision = None
             hyperparameters = {}
             environment = {}
             sequence_length = sequence_length_bucket(settings.max_seq_length)
@@ -286,14 +305,18 @@ def build_training_preview(
         max_wait_seconds=max_wait_seconds,
         base_model=settings.base_model,
         dataset=settings.dataset,
-        dataset_rows=dataset.stats.rows_written,
-        approve_count=dataset.stats.approve_count,
-        deny_count=dataset.stats.deny_count,
-        dataset_sha256=dataset.sha256,
+        dataset_rows=dataset_rows,
+        approve_count=dataset.stats.approve_count if dataset is not None else None,
+        deny_count=dataset.stats.deny_count if dataset is not None else None,
+        dataset_sha256=dataset.sha256 if dataset is not None else None,
+        dataset_bytes=dataset_bytes,
         training_data_uri=locations.training_data_uri,
         output_s3_uri=locations.output_s3_uri,
         checkpoint_s3_uri=locations.checkpoint_s3_uri,
         output_repo=settings.output_repo,
+        output_revision=output_revision,
+        estimated_runtime=estimate.runtime_summary,
+        estimated_cost=estimate.cost_summary,
         export_gguf=settings.export_gguf,
         quant=settings.quant,
         hyperparameters=hyperparameters,
@@ -301,7 +324,7 @@ def build_training_preview(
         training_image=training_image,
         source_files=_list_source_files(source_dir),
         model_package_group=settings.model_package_group,
-        warnings=_build_warnings(settings),
+        warnings=_build_warnings(settings, estimate),
         sequence_length=sequence_length,
         training_type=training_type,
         accept_eula=accept_eula,
@@ -312,9 +335,15 @@ def build_training_plan(
     settings: TrainingSettings,
     aws: AwsIdentity,
     work_dir: Path,
+    *,
+    s3_dataset_bytes: int | None = None,
 ) -> TrainingPlan:
-    """Export the train split and assemble all local data and preview values."""
-    dataset = prepare_training_dataset(settings, work_dir)
+    """Export the train split (unless reusing S3) and assemble the local plan."""
+    dataset: PreparedDataset | None = (
+        None
+        if settings.dataset_s3_uri is not None
+        else prepare_training_dataset(settings, work_dir)
+    )
     job_name = make_job_name(settings.backend)
     locations = build_s3_locations(aws, settings, job_name)
     backend = settings.backend
@@ -336,6 +365,7 @@ def build_training_plan(
         dataset,
         locations,
         training_image,
+        dataset_bytes=s3_dataset_bytes,
     )
     return TrainingPlan(
         settings=settings,

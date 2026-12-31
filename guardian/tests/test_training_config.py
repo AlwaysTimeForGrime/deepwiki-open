@@ -31,9 +31,20 @@ def test_training_defaults_are_cost_controlled() -> None:
     assert settings.instance_type == "ml.g5.xlarge"
     assert settings.spot is True
     assert settings.output_repo == "Janat96/guardian-qwen-latin-sft"
+    assert settings.output_revision is None
+    assert settings.dataset_s3_uri is None
     assert settings.base_model == "Janat96/guardian-qwen-latin"
+    assert settings.completion_only is True
+    assert settings.use_liger_kernel is True
+    assert settings.gradient_checkpointing is False
+    assert settings.gradient_accumulation_steps == 1
+    assert settings.save_steps == 1000
+    assert settings.dataloader_num_workers == 2
     assert settings.export_gguf is False
     assert settings.quant == "Q4_K_M"
+    assert settings.mlflow_enabled is True
+    assert settings.mlflow_tracking_uri is None
+    assert settings.mlflow_experiment == "guardian-train"
     assert (
         AWS_PREVIEW_BANNER
         == "HERE IS WHAT IS BEING SENT TO AWS FOR INFERENCE, "
@@ -159,9 +170,15 @@ def test_backend_specific_option_validation_matrix() -> None:
         ("epochs", 2),
         ("learning_rate", 3e-5),
         ("batch_size", 8),
+        ("gradient_accumulation_steps", 2),
         ("completion_only", False),
+        ("use_liger_kernel", False),
+        ("gradient_checkpointing", True),
+        ("save_steps", 250),
+        ("dataloader_num_workers", 4),
         ("quant", "Q5_K_M"),
         ("output_repo", "org/other-repo"),
+        ("output_revision", "runs/custom"),
         ("instance_type", "ml.p5.48xlarge"),
     ]
     for field_name, value in sft_cases:
@@ -202,6 +219,34 @@ def test_backend_specific_option_validation_matrix() -> None:
 def test_s3_bucket_and_prefix_validation() -> None:
     with pytest.raises(ValidationError, match="s3_bucket"):
         TrainingSettings(_env_file=None, s3_bucket="")
+    for bad_revision in ("", "   ", "main", "MAIN", "master", "HEAD", "refs/heads/x", "a/../b", "has space"):
+        with pytest.raises(ValidationError, match="output_revision"):
+            TrainingSettings(_env_file=None, output_revision=bad_revision)
+    assert (
+        TrainingSettings(_env_file=None, output_revision="/runs/exp-1/").output_revision
+        == "runs/exp-1"
+    )
+    for bad_uri in (
+        "",
+        "https://bucket/key.jsonl",
+        "s3://Bad_Bucket/key.jsonl",
+        "s3://my-bucket/",
+        "s3://my-bucket/a/../b.jsonl",
+        "s3://my-bucket/has space.jsonl",
+    ):
+        with pytest.raises(ValidationError, match="dataset_s3_uri"):
+            TrainingSettings(_env_file=None, dataset_s3_uri=bad_uri)
+    reused = TrainingSettings(
+        _env_file=None,
+        dataset_s3_uri="s3://my-bucket/cache/custom_250k.jsonl",
+    )
+    assert reused.dataset_s3_uri == "s3://my-bucket/cache/custom_250k.jsonl"
+    from guardian.training.config import build_model_trainer_hyperparameters
+
+    assert (
+        build_model_trainer_hyperparameters(reused)["dataset_path"]
+        == "/opt/ml/input/data/train/custom_250k.jsonl"
+    )
     with pytest.raises(ValidationError, match="not a valid S3 bucket name"):
         TrainingSettings(_env_file=None, s3_bucket="Bad_Bucket")
     with pytest.raises(ValidationError, match=".."):

@@ -7,7 +7,7 @@ import logging
 import random
 import time
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Protocol, cast
 
@@ -19,6 +19,7 @@ from guardian.client import Decision, GuardianClient, parse_decision
 from guardian.metrics import EvalRecord, compute_metrics, slice_metrics
 from guardian.mlflow_eval import log_evaluation_run
 from guardian.prompt import load_prompt
+from guardian.tracking import evaluation_context
 
 LOGGER: logging.Logger = logging.getLogger(__name__)
 
@@ -67,6 +68,8 @@ class EvalArgs(Protocol):
     dataset: str
     split: str
     base_url: str
+    model_repo: str
+    model_revision: str | None
     model: str
     sample: int
     seed: int
@@ -84,6 +87,18 @@ class EvalArgs(Protocol):
     mlflow_enabled: bool
     mlflow_tracking_uri: str | None
     mlflow_experiment: str
+    mlflow_traces: bool
+    mlflow_trace_max_rows: int
+    mlflow_capture_io: bool
+    mlflow_judge_enabled: bool
+    mlflow_judge_max_rows: int
+    mlflow_judge_seed: int
+    mlflow_judge_model: str | None
+    mlflow_judge_base_url: str | None
+    mlflow_judge_criterion: str
+    mlflow_judge_timeout_seconds: float
+    mlflow_judge_max_concurrency: int
+    mlflow_judge_max_input_chars: int
 
 
 @dataclass
@@ -108,6 +123,7 @@ class Candidate:
     difficulty: str
     length_bucket: str
     lang: str
+    tokenize_ms: float = 0.0
 
 
 # pyrefly: ignore[explicit-any]
@@ -194,6 +210,9 @@ async def _evaluate_batch(
                 difficulty=candidate.difficulty,
                 length_bucket=candidate.length_bucket,
                 lang=candidate.lang,
+                input_text=candidate.text,
+                tokenize_ms=candidate.tokenize_ms,
+                completion_ms=latency_ms,
             )
             results[position] = record
             completed[0] += 1
@@ -298,10 +317,13 @@ async def evaluate_dataset(
             excluded_invalid += 1
             continue
         # pyrefly: ignore[partially-unknown-type]
-        if await client.count_tokens(candidate.text) > budget:
+        tokenize_started = time.perf_counter()
+        token_count = await client.count_tokens(candidate.text)
+        tokenize_ms = (time.perf_counter() - tokenize_started) * 1000
+        if token_count > budget:
             excluded_too_long += 1
             continue
-        pending.append(candidate)
+        pending.append(replace(candidate, tokenize_ms=tokenize_ms))
         selected += 1
         if len(pending) >= batch_limit or (target is not None and selected >= target):
             await flush_pending()
@@ -399,7 +421,8 @@ async def _run_async(
         )
         summary = write_outputs(Path(args.output), outcome)
         try:
-            run_id = log_evaluation_run(args, summary, Path(args.output))
+            with evaluation_context(outcome.records, system_prompt):
+                run_id = log_evaluation_run(args, summary, Path(args.output))
         except Exception as exc:  # pylint: disable=broad-exception-caught
             LOGGER.warning("MLflow logging failed: %s", exc)
         else:

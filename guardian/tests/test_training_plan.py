@@ -235,6 +235,11 @@ def test_build_training_preview_fields_spot_redaction_and_hyperparameters(tmp_pa
     assert preview.output_s3_uri == locations.output_s3_uri
     assert preview.checkpoint_s3_uri == locations.checkpoint_s3_uri
     assert preview.output_repo == settings.output_repo
+    assert preview.output_revision == "runs/guardian-job-1"
+    assert preview.estimated_runtime is not None
+    assert "Spot" in preview.estimated_runtime or "spot" in preview.estimated_runtime
+    assert preview.estimated_cost is not None
+    assert "$" in preview.estimated_cost
     assert preview.export_gguf is False
     assert preview.quant == "Q4_K_M"
     assert preview.training_image == "training-image-uri"
@@ -252,11 +257,17 @@ def test_build_training_preview_fields_spot_redaction_and_hyperparameters(tmp_pa
         "epochs": "1",
         "learning_rate": "2e-05",
         "batch_size": "4",
+        "gradient_accumulation_steps": "1",
         "max_seq_length": "1536",
         "completion_only": "true",
+        "use_liger_kernel": "true",
+        "gradient_checkpointing": "false",
+        "save_steps": "1000",
+        "dataloader_num_workers": "2",
         "export_gguf": "false",
         "quant": "Q4_K_M",
         "seed": "2026",
+        "output_revision": "runs/guardian-job-1",
     }
 
     payload = preview.to_dict()
@@ -267,6 +278,8 @@ def test_build_training_preview_fields_spot_redaction_and_hyperparameters(tmp_pa
         "HF_HUB_DISABLE_TELEMETRY": "1",
     }
     assert payload["sequence_length"] is None
+    assert payload["estimated_runtime"] == preview.estimated_runtime
+    assert payload["estimated_cost"] == preview.estimated_cost
     assert payload["training_data_uri"] == locations.training_data_uri
     assert "hf_raw_secret_token" not in json.dumps(payload)
     assert "hf_raw_secret_token" not in repr(preview)
@@ -277,8 +290,13 @@ def test_build_training_preview_custom_hyperparameters(tmp_path) -> None:
         epochs=3,
         learning_rate=3e-4,
         batch_size=8,
+        gradient_accumulation_steps=2,
         max_seq_length=2048,
         completion_only=False,
+        use_liger_kernel=False,
+        gradient_checkpointing=True,
+        save_steps=250,
+        dataloader_num_workers=4,
         export_gguf=True,
         quant="Q8_0",
         seed=7,
@@ -299,11 +317,17 @@ def test_build_training_preview_custom_hyperparameters(tmp_path) -> None:
         "epochs": "3",
         "learning_rate": "0.0003",
         "batch_size": "8",
+        "gradient_accumulation_steps": "2",
         "max_seq_length": "2048",
         "completion_only": "false",
+        "use_liger_kernel": "false",
+        "gradient_checkpointing": "true",
+        "save_steps": "250",
+        "dataloader_num_workers": "4",
         "export_gguf": "true",
         "quant": "Q8_0",
         "seed": "7",
+        "output_revision": "runs/job-gguf",
     }
     assert any(
         "gguf" in warning.lower() and "overhead" in warning.lower()
@@ -441,3 +465,31 @@ def test_build_training_plan_sft_skips_image_and_source(monkeypatch, tmp_path) -
     assert plan.preview.environment == {}
     assert plan.preview.hyperparameters == {}
     assert any("sft-trainer" in warning.lower() for warning in plan.preview.warnings)
+
+
+def test_build_training_plan_reuses_dataset_s3_uri_without_export(monkeypatch, tmp_path) -> None:
+    reused_uri = "s3://my-bucket/shared/custom_250k.jsonl"
+    settings = make_settings(dataset_s3_uri=reused_uri, max_rows=0)
+    aws = make_aws()
+
+    def forbidden_prepare(*args, **kwargs):
+        raise AssertionError("prepare_training_dataset must not run for dataset_s3_uri")
+
+    monkeypatch.setattr(plan_module, "prepare_training_dataset", forbidden_prepare)
+    monkeypatch.setattr(plan_module, "make_job_name", lambda backend: "guardian-reused-job")
+    monkeypatch.setattr(
+        plan_module,
+        "resolve_training_image",
+        lambda region, instance_type: "training-image-uri",
+    )
+
+    plan = build_training_plan(settings, aws, tmp_path, s3_dataset_bytes=1_000_000_000)
+
+    assert plan.dataset is None
+    assert plan.locations.training_data_uri == reused_uri
+    assert plan.preview.dataset_rows is None
+    assert plan.preview.dataset_sha256 is None
+    assert plan.preview.dataset_bytes == 1_000_000_000
+    assert plan.preview.estimated_runtime is not None
+    assert plan.preview.hyperparameters["dataset_path"] == "/opt/ml/input/data/train/custom_250k.jsonl"
+    assert not any("all rows" in warning.lower() for warning in plan.preview.warnings)

@@ -235,6 +235,71 @@ def test_mlflow_cli_options_reach_settings(
     assert captured[0].mlflow_experiment == "custom-eval"
 
 
+def test_mlflow_trace_and_revision_cli_options_reach_settings(
+    cli_patches, tmp_path: Path
+) -> None:
+    captured, _ = cli_patches
+    result = runner.invoke(
+        app,
+        [
+            "--output",
+            str(tmp_path),
+            "--model-revision",
+            "runs/test",
+            "--no-mlflow-trace",
+            "--mlflow-trace-max-rows",
+            "5",
+            "--no-mlflow-capture-io",
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    assert captured[0].model_revision == "runs/test"
+    assert captured[0].mlflow_traces is False
+    assert captured[0].mlflow_trace_max_rows == 5
+    assert captured[0].mlflow_capture_io is False
+
+
+def test_mlflow_judge_cli_options_reach_settings(
+    cli_patches, tmp_path: Path
+) -> None:
+    captured, _ = cli_patches
+    result = runner.invoke(
+        app,
+        [
+            "--output",
+            str(tmp_path),
+            "--mlflow-judge",
+            "--mlflow-judge-max-rows",
+            "3",
+            "--mlflow-judge-seed",
+            "7",
+            "--mlflow-judge-model",
+            "gpt-5.4-mini",
+            "--mlflow-judge-base-url",
+            "https://api.openai.com/v1",
+            "--mlflow-judge-criterion",
+            "rationale_grounded",
+            "--mlflow-judge-timeout-seconds",
+            "12.5",
+            "--mlflow-judge-max-concurrency",
+            "3",
+            "--mlflow-judge-max-input-chars",
+            "500",
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    settings = captured[0]
+    assert settings.mlflow_judge_enabled is True
+    assert settings.mlflow_judge_max_rows == 3
+    assert settings.mlflow_judge_seed == 7
+    assert settings.mlflow_judge_model == "gpt-5.4-mini"
+    assert settings.mlflow_judge_base_url == "https://api.openai.com/v1"
+    assert settings.mlflow_judge_criterion == "rationale_grounded"
+    assert settings.mlflow_judge_timeout_seconds == 12.5
+    assert settings.mlflow_judge_max_concurrency == 3
+    assert settings.mlflow_judge_max_input_chars == 500
+
+
 def test_cli_flag_overrides_env(monkeypatch: pytest.MonkeyPatch, cli_patches) -> None:
     """Explicit CLI flags override env settings."""
     captured, tmp_path = cli_patches

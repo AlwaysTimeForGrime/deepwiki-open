@@ -259,6 +259,7 @@ name = "cerberus-guardian"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
+    { name = "alembic" },
     { name = "anyio" },
     { name = "boto" },
     { name = "boto3" },
@@ -267,6 +268,8 @@ dependencies = [
     { name = "fastapi" },
     { name = "httpx" },
     { name = "httpx2" },
+    { name = "mlflow-skinny" },
+    { name = "mlflow-tracing" },
     { name = "openai" },
     { name = "optimum" },
     { name = "pydantic-settings" },
@@ -274,6 +277,7 @@ dependencies = [
     { name = "rich" },
     { name = "shellingham" },
     { name = "six" },
+    { name = "sqlalchemy" },
     { name = "typer" },
     { name = "uvicorn" },
 ]

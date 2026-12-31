@@ -26,10 +26,14 @@ class EvalRecord:
     difficulty: str = ""
     length_bucket: str = ""
     lang: str = ""
+    input_text: str = ""
+    tokenize_ms: float = 0.0
+    completion_ms: float = 0.0
+    trace_id: str | None = None
 
     def to_json(self) -> dict[str, object]:
         """Serialize the record for rows.jsonl."""
-        return {
+        payload: dict[str, object] = {
             "index": self.index,
             "expected": self.expected,
             "predicted": self.predicted,
@@ -42,6 +46,13 @@ class EvalRecord:
             "length_bucket": self.length_bucket,
             "lang": self.lang,
         }
+        if self.trace_id is not None:
+            payload["trace_id"] = self.trace_id
+        if self.tokenize_ms:
+            payload["tokenize_ms"] = round(self.tokenize_ms, 2)
+        if self.completion_ms:
+            payload["completion_ms"] = round(self.completion_ms, 2)
+        return payload
 
 
 def _labels(records: list[EvalRecord]) -> tuple[list[int], list[int]]:

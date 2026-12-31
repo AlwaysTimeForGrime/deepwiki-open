@@ -138,6 +138,9 @@ def training_preview() -> TrainingPreview:
             "/checkpoints"
         ),
         output_repo="Janat96/guardian-qwen-latin-sft",
+        output_revision="runs/guardian-model-trainer-20261218-010203-abc123",
+        estimated_runtime="~4m–5m (+ spot capacity wait)",
+        estimated_cost="~$0.03–$0.05 Spot est. (on-demand ~$0.09–$0.12; max-run cap $0.70)",
         export_gguf=True,
         quant="Q4_K_M",
         hyperparameters={
@@ -191,6 +194,11 @@ def test_training_preview_renders_all_fields_and_warnings() -> None:
         "s3://my-bucket/guardian/training/guardian-model-trainer-20261218-010203-abc123/output",
         "s3://my-bucket/guardian/training/guardian-model-trainer-20261218-010203-abc123/checkpoints",
         "Janat96/guardian-qwen-latin-sft",
+        "runs/guardian-model-trainer-20261218-010203-abc123",
+        "Estimated time",
+        "~4m–5m (+ spot capacity wait)",
+        "Estimated cost",
+        "~$0.03–$0.05 Spot est. (on-demand ~$0.09–$0.12; max-run cap $0.70)",
         "Q4_K_M",
         "model_id=Janat96/guardian-qwen-latin",
         "learning_rate=2e-05",

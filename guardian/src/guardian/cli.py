@@ -62,9 +62,19 @@ from guardian.training.preflight import (
     upload_dataset,
     validate_hf_access,
     validate_sagemaker_role,
+    verify_dataset_s3_uri,
 )
 from guardian.training.sft_trainer import submit_sft_trainer
 from guardian.training.submission import SubmittedJob
+from guardian.training.tracking import (
+    build_model_version_request,
+    build_training_run_params,
+    build_training_run_tags,
+    outcome_metrics,
+    outcome_tags,
+    terminal_run_status,
+)
+from guardian.tracking import GuardianTracking
 from guardian.ui import (
     make_console,
     make_row_progress,
@@ -277,6 +287,16 @@ def evaluate(
             "--model-repo",
             metavar="REPO_ID[:QUANT]",
             help="HF GGUF repo passed to llama-server -hf.",
+            panel="Dataset & model",
+        ),
+    ] = None,
+    model_revision: Annotated[
+        str | None,
+        _option(
+            "model_revision",
+            "--model-revision",
+            metavar="REVISION",
+            help="Model/branch revision recorded for MLflow lineage.",
             panel="Dataset & model",
         ),
     ] = None,
@@ -504,6 +524,126 @@ def evaluate(
             panel="MLflow",
         ),
     ] = None,
+    mlflow_traces: Annotated[
+        bool | None,
+        _option(
+            "mlflow_traces",
+            "--mlflow-trace/--no-mlflow-trace",
+            metavar="FLAG",
+            help="Emit bounded per-row MLflow traces for evaluation runs.",
+            panel="MLflow",
+        ),
+    ] = None,
+    mlflow_trace_max_rows: Annotated[
+        int | None,
+        _option(
+            "mlflow_trace_max_rows",
+            "--mlflow-trace-max-rows",
+            metavar="N",
+            help="Maximum evaluation rows traced per run (0 disables).",
+            panel="MLflow",
+        ),
+    ] = None,
+    mlflow_capture_io: Annotated[
+        bool | None,
+        _option(
+            "mlflow_capture_io",
+            "--mlflow-capture-io/--no-mlflow-capture-io",
+            metavar="FLAG",
+            help="Capture redacted row input/output in MLflow traces.",
+            panel="MLflow",
+        ),
+    ] = None,
+    mlflow_judge_enabled: Annotated[
+        bool | None,
+        _option(
+            "mlflow_judge_enabled",
+            "--mlflow-judge/--no-mlflow-judge",
+            metavar="FLAG",
+            help="Enable opt-in LLM judge diagnostics (explicit model/base URL, your own credentials).",
+            panel="MLflow diagnostics",
+        ),
+    ] = None,
+    mlflow_judge_max_rows: Annotated[
+        int | None,
+        _option(
+            "mlflow_judge_max_rows",
+            "--mlflow-judge-max-rows",
+            metavar="N",
+            help="Maximum traced rows judged per run (0 disables judge calls).",
+            panel="MLflow diagnostics",
+        ),
+    ] = None,
+    mlflow_judge_seed: Annotated[
+        int | None,
+        _option(
+            "mlflow_judge_seed",
+            "--mlflow-judge-seed",
+            metavar="SEED",
+            help="Deterministic seed for judge row sampling.",
+            panel="MLflow diagnostics",
+        ),
+    ] = None,
+    mlflow_judge_model: Annotated[
+        str | None,
+        _option(
+            "mlflow_judge_model",
+            "--mlflow-judge-model",
+            metavar="MODEL",
+            help="Explicit judge model (required when judges are enabled).",
+            panel="MLflow diagnostics",
+        ),
+    ] = None,
+    mlflow_judge_base_url: Annotated[
+        str | None,
+        _option(
+            "mlflow_judge_base_url",
+            "--mlflow-judge-base-url",
+            metavar="URL",
+            help="Explicit OpenAI-compatible judge base URL (required when enabled).",
+            panel="MLflow diagnostics",
+        ),
+    ] = None,
+    mlflow_judge_criterion: Annotated[
+        str | None,
+        _option(
+            "mlflow_judge_criterion",
+            "--mlflow-judge-criterion",
+            metavar="NAME",
+            help="Versioned judge criterion (rationale_grounded).",
+            panel="MLflow diagnostics",
+        ),
+    ] = None,
+    mlflow_judge_timeout_seconds: Annotated[
+        float | None,
+        _option(
+            "mlflow_judge_timeout_seconds",
+            "--mlflow-judge-timeout-seconds",
+            metavar="SECONDS",
+            help="Per-call judge timeout.",
+            panel="MLflow diagnostics",
+        ),
+    ] = None,
+    mlflow_judge_max_concurrency: Annotated[
+        int | None,
+        _option(
+            "mlflow_judge_max_concurrency",
+            "--mlflow-judge-max-concurrency",
+            metavar="N",
+            help="Maximum concurrent judge calls.",
+            panel="MLflow diagnostics",
+        ),
+    ] = None,
+    mlflow_judge_max_input_chars: Annotated[
+        int | None,
+        _option(
+            "mlflow_judge_max_input_chars",
+            "--mlflow-judge-max-input-chars",
+            metavar="CHARS",
+            help="Maximum serialized judge input length after redaction/truncation.",
+            panel="MLflow diagnostics",
+        ),
+    ] = None,
     output: Annotated[
         Path | None,
         _option(
@@ -589,6 +729,7 @@ def evaluate(
                 "split": split,
                 "base_url": base_url,
                 "model_repo": model_repo,
+                "model_revision": model_revision,
                 "llama_server": llama_server,
                 "no_start_server": no_start_server,
                 "server_startup_timeout": server_startup_timeout,
@@ -609,6 +750,18 @@ def evaluate(
                 "mlflow_enabled": mlflow_enabled,
                 "mlflow_tracking_uri": mlflow_tracking_uri,
                 "mlflow_experiment": mlflow_experiment,
+                "mlflow_traces": mlflow_traces,
+                "mlflow_trace_max_rows": mlflow_trace_max_rows,
+                "mlflow_capture_io": mlflow_capture_io,
+                "mlflow_judge_enabled": mlflow_judge_enabled,
+                "mlflow_judge_max_rows": mlflow_judge_max_rows,
+                "mlflow_judge_seed": mlflow_judge_seed,
+                "mlflow_judge_model": mlflow_judge_model,
+                "mlflow_judge_base_url": mlflow_judge_base_url,
+                "mlflow_judge_criterion": mlflow_judge_criterion,
+                "mlflow_judge_timeout_seconds": mlflow_judge_timeout_seconds,
+                "mlflow_judge_max_concurrency": mlflow_judge_max_concurrency,
+                "mlflow_judge_max_input_chars": mlflow_judge_max_input_chars,
                 "output": output,
                 "workers": workers,
                 "yes": yes,
@@ -859,10 +1012,12 @@ def _submit_training_plan(
     match backend:
         case TrainingBackend.MODEL_TRAINER:
             ensure_output_repo(settings, token)
-            upload_dataset(aws, plan.locations.training_data_uri, plan.dataset.path)
+            if plan.dataset is not None:
+                upload_dataset(aws, plan.locations.training_data_uri, plan.dataset.path)
             return submit_model_trainer(plan, token)
         case TrainingBackend.SFT_TRAINER:
-            upload_dataset(aws, plan.locations.training_data_uri, plan.dataset.path)
+            if plan.dataset is not None:
+                upload_dataset(aws, plan.locations.training_data_uri, plan.dataset.path)
             return submit_sft_trainer(plan)
         case _:
             assert_never(backend)
@@ -890,6 +1045,8 @@ def _wait_for_training_job(
     region: str,
     submitted: SubmittedJob,
     console: Console,
+    *,
+    on_poll: Callable[[JobOutcome], None] | None = None,
 ) -> JobOutcome:
     """Poll SDK TrainingJob status with bounded timeout and SDK log streaming."""
     job = submitted.training_job
@@ -915,6 +1072,7 @@ def _wait_for_training_job(
         poll_interval=TRAINING_POLL_INTERVAL_SECONDS,
         max_polls=max_polls,
         region=region,
+        on_poll=on_poll,
     )
 
 
@@ -956,6 +1114,18 @@ def train_command(
             help=(
                 "Hugging Face output model repo (model-trainer only).\n"
                 "[dim]default: Janat96/guardian-qwen-latin-sft[/dim]"
+            ),
+            rich_help_panel="Backend & model",
+        ),
+    ] = None,
+    output_revision: Annotated[
+        str | None,
+        typer.Option(
+            "--output-revision",
+            metavar="BRANCH",
+            help=(
+                "New Hugging Face branch name to upload artifacts to (never main; "
+                "model-trainer only).\n[dim]default: runs/<job-name>[/dim]"
             ),
             rich_help_panel="Backend & model",
         ),
@@ -1008,6 +1178,66 @@ def train_command(
             rich_help_panel="Backend & model",
         ),
     ] = None,
+    use_liger_kernel: Annotated[
+        bool | None,
+        typer.Option(
+            "--use-liger-kernel/--no-use-liger-kernel",
+            metavar="FLAG",
+            help=(
+                "Enable Liger fused Triton kernels via TrainingArguments "
+                "(model-trainer GPU).\n[dim]default: true[/dim]"
+            ),
+            rich_help_panel="Backend & model",
+        ),
+    ] = None,
+    gradient_checkpointing: Annotated[
+        bool | None,
+        typer.Option(
+            "--gradient-checkpointing/--no-gradient-checkpointing",
+            metavar="FLAG",
+            help=(
+                "Recompute activations during backward pass to reduce VRAM "
+                "(model-trainer GPU).\n[dim]default: false[/dim]"
+            ),
+            rich_help_panel="Backend & model",
+        ),
+    ] = None,
+    gradient_accumulation_steps: Annotated[
+        int | None,
+        typer.Option(
+            "--gradient-accumulation-steps",
+            metavar="N",
+            help=(
+                "Optimizer steps to accumulate before weight update "
+                "(model-trainer).\n[dim]default: 1[/dim]"
+            ),
+            rich_help_panel="Backend & model",
+        ),
+    ] = None,
+    save_steps: Annotated[
+        int | None,
+        typer.Option(
+            "--save-steps",
+            metavar="N",
+            help=(
+                "Checkpoint save interval in optimizer steps "
+                "(model-trainer).\n[dim]default: 1000[/dim]"
+            ),
+            rich_help_panel="Backend & model",
+        ),
+    ] = None,
+    dataloader_num_workers: Annotated[
+        int | None,
+        typer.Option(
+            "--dataloader-num-workers",
+            metavar="N",
+            help=(
+                "PyTorch DataLoader worker processes on GPU "
+                "(model-trainer).\n[dim]default: 2[/dim]"
+            ),
+            rich_help_panel="Backend & model",
+        ),
+    ] = None,
     dataset: Annotated[
         str | None,
         typer.Option(
@@ -1017,6 +1247,18 @@ def train_command(
             help=(
                 "Hugging Face dataset repo id (train split only).\n"
                 "[dim]default: Janat96/guardian-dataset-english[/dim]"
+            ),
+            rich_help_panel="Training data",
+        ),
+    ] = None,
+    dataset_s3_uri: Annotated[
+        str | None,
+        typer.Option(
+            "--dataset-s3-uri",
+            metavar="S3_URI",
+            help=(
+                "Reuse an existing S3 JSONL dataset object (s3://<bucket>/<key>.jsonl) "
+                "and skip local export/upload.\n[dim]default: export from HF[/dim]"
             ),
             rich_help_panel="Training data",
         ),
@@ -1210,6 +1452,36 @@ def train_command(
             rich_help_panel="Backend & model",
         ),
     ] = None,
+    mlflow_enabled: Annotated[
+        bool | None,
+        typer.Option(
+            "--mlflow/--no-mlflow",
+            metavar="FLAG",
+            help="Log training runs to MLflow.\n[dim]default: true[/dim]",
+            rich_help_panel="MLflow",
+        ),
+    ] = None,
+    mlflow_tracking_uri: Annotated[
+        str | None,
+        typer.Option(
+            "--mlflow-tracking-uri",
+            metavar="URI",
+            help=(
+                "MLflow tracking URI (default: MLflow local store; for example "
+                "http://127.0.0.1:5000)."
+            ),
+            rich_help_panel="MLflow",
+        ),
+    ] = None,
+    mlflow_experiment: Annotated[
+        str | None,
+        typer.Option(
+            "--mlflow-experiment",
+            metavar="NAME",
+            help="MLflow experiment name for training runs (default: guardian-train).",
+            rich_help_panel="MLflow",
+        ),
+    ] = None,
     yes: Annotated[
         bool,
         typer.Option(
@@ -1267,12 +1539,19 @@ def train_command(
                 "backend": backend,
                 "base_model": base_model,
                 "output_repo": output_repo,
+                "output_revision": output_revision,
                 "epochs": epochs,
                 "learning_rate": learning_rate,
                 "batch_size": batch_size,
+                "gradient_accumulation_steps": gradient_accumulation_steps,
                 "max_seq_length": max_seq_length,
                 "completion_only": completion_only,
+                "use_liger_kernel": use_liger_kernel,
+                "gradient_checkpointing": gradient_checkpointing,
+                "save_steps": save_steps,
+                "dataloader_num_workers": dataloader_num_workers,
                 "dataset": dataset,
+                "dataset_s3_uri": dataset_s3_uri,
                 "max_rows": max_rows,
                 "seed": seed,
                 "instance_type": instance_type,
@@ -1290,6 +1569,9 @@ def train_command(
                 "sft_compute": sft_compute,
                 "sft_training_type": sft_training_type,
                 "accept_eula": accept_eula,
+                "mlflow_enabled": mlflow_enabled,
+                "mlflow_tracking_uri": mlflow_tracking_uri,
+                "mlflow_experiment": mlflow_experiment,
             },
         )
     except ValidationError as exc:
@@ -1303,9 +1585,16 @@ def train_command(
         # pyrefly: ignore[unused-call-result]
         validate_sagemaker_role(settings)
         validate_hf_access(settings, token)
+        s3_dataset_bytes = verify_dataset_s3_uri(settings, aws)
 
         with tempfile.TemporaryDirectory(prefix="guardian-train-") as tmp:
-            plan = build_training_plan(settings, aws, Path(tmp))
+            plan = (
+                build_training_plan(
+                    settings, aws, Path(tmp), s3_dataset_bytes=s3_dataset_bytes
+                )
+                if settings.dataset_s3_uri is not None
+                else build_training_plan(settings, aws, Path(tmp))
+            )
             render_training_preview(stdout_console, plan.preview)
             render_training_confirmation_banner(stdout_console)
 
@@ -1331,11 +1620,29 @@ def train_command(
             submitted = _submit_training_plan(settings, aws, plan, token)
             job_name = submitted.job_name
             job_url = console_job_url(aws.region, job_name)
+            training_preview = plan.preview
 
         stdout_console.print(f"Submitted SageMaker training job: {job_name}")
         render_job_link(stdout_console, job_url)
 
+        tracking = GuardianTracking.from_training_settings(settings)
+        training_run = tracking.find_training_run(job_name)
+        run_tags = build_training_run_tags(settings, training_preview, job_name)
+        run_params = build_training_run_params(settings, training_preview)
+        if training_run is None:
+            training_run = tracking.start_training_run(
+                run_name=job_name,
+                params=run_params,
+                tags=run_tags,
+            )
+        else:
+            tracking.update_training_run(training_run, tags=run_tags)
+
         if not settings.wait:
+            tracking.update_training_run(
+                training_run,
+                tags={"guardian.training_status": "submitted_unmonitored"},
+            )
             return
 
         outcome = _wait_for_training_job(
@@ -1343,15 +1650,36 @@ def train_command(
             aws.region,
             submitted,
             stdout_console,
+            on_poll=lambda polled: tracking.update_training_run(
+                training_run,
+                tags=outcome_tags(polled),
+                metrics=outcome_metrics(polled),
+            ),
         )
+        tracking.finish_training_run(
+            training_run,
+            status=terminal_run_status(outcome),
+            tags=outcome_tags(outcome),
+            metrics=outcome_metrics(outcome),
+        )
+        if outcome.status == "Completed":
+            model_request = build_model_version_request(
+                settings, training_preview, outcome
+            )
+            if model_request is not None:
+                tracking.register_model_version(**model_request)
         backend = settings.backend
         match backend:
             case TrainingBackend.MODEL_TRAINER:
                 summary_output_repo: str | None = settings.output_repo
                 summary_quant: str | None = settings.quant
+                summary_output_revision: str | None = (
+                    training_preview.output_revision
+                )
             case TrainingBackend.SFT_TRAINER:
                 summary_output_repo = None
                 summary_quant = None
+                summary_output_revision = None
             case _:
                 assert_never(backend)
         render_training_summary(
@@ -1361,8 +1689,8 @@ def train_command(
             backend=backend,
             output_repo=summary_output_repo,
             quant=summary_quant,
-            # pyrefly: ignore[implicit-bool]
             model_package_arn=outcome.output_model_package_arn or None,
+            output_revision=summary_output_revision,
         )
         if outcome.status != "Completed":
             raise typer.Exit(2)

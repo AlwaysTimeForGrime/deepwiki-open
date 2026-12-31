@@ -15,16 +15,29 @@ _HF_TOKEN_PATTERN = re.compile(r"\bhf_[A-Za-z0-9]{8,}\b")
 _ENV_TOKEN_PATTERN = re.compile(
     r"(?i)(HF_TOKEN([\"']?\s*[:=]\s*[\"']?))([^,\"'}\s]+)"
 )
+_OPENAI_TOKEN_PATTERN = re.compile(
+    r"\bsk-(?:proj-|svcacct-|admin-)?[A-Za-z0-9_-]{16,}\b"
+)
+_BEARER_TOKEN_PATTERN = re.compile(
+    r"(?i)\b(Bearer\s+)[A-Za-z0-9._~+/-]{8,}=*"
+)
 _FIELD_FLAGS: Mapping[str, str] = {
     "backend": "--backend",
     "base_model": "--base-model",
     "output_repo": "--output-repo",
+    "output_revision": "--output-revision",
     "epochs": "--epochs",
     "learning_rate": "--lr",
     "batch_size": "--batch-size",
+    "gradient_accumulation_steps": "--gradient-accumulation-steps",
     "max_seq_length": "--max-seq-length",
     "completion_only": "--completion-only/--no-completion-only",
+    "use_liger_kernel": "--use-liger-kernel/--no-use-liger-kernel",
+    "gradient_checkpointing": "--gradient-checkpointing/--no-gradient-checkpointing",
+    "save_steps": "--save-steps",
+    "dataloader_num_workers": "--dataloader-num-workers",
     "dataset": "--dataset",
+    "dataset_s3_uri": "--dataset-s3-uri",
     "max_rows": "--max-rows",
     "seed": "--seed",
     "instance_type": "--instance-type",
@@ -78,7 +91,9 @@ def _value_text(value: object) -> str:
 def redact_text(text: str) -> str:
     """Redact token-like values from free-form provider error messages."""
     redacted = _ENV_TOKEN_PATTERN.sub(r"\1<redacted>", text)
-    return _HF_TOKEN_PATTERN.sub("<redacted>", redacted)
+    redacted = _HF_TOKEN_PATTERN.sub("<redacted>", redacted)
+    redacted = _OPENAI_TOKEN_PATTERN.sub("<redacted>", redacted)
+    return _BEARER_TOKEN_PATTERN.sub(r"\1<redacted>", redacted)
 
 
 @dataclass(frozen=True)

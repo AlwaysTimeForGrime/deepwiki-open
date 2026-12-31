@@ -27,6 +27,8 @@ Archive material under `docs/archive/` and `docs/scratchpad/` is excluded.
 - [Reflex integration and E2E verification strategy (`bench/reflex`)](ADR/0014-reflex-integration-e2e-testing-strategy.myst.md)
 - [Moon-wrapped Gulp subtasks for incremental VSCodium client builds](ADR/0015-codium-shell-moon-gulp-task-wrapping.myst.md)
 - [Guardian AutoRound GGUF export and benchmark path](ADR/0016-guardian-autoround-gguf-quantization.myst.md)
+- [Guardian MLflow local-first server integration and platform contract](ADR/0017-guardian-mlflow-tracking-and-lineage.myst.md)
+- [Guardian MLflow diagnostic scorers, judges, and review workflow](ADR/0018-guardian-mlflow-diagnostics.myst.md)
 - [Architecture Decision Records](ADR/AGENTS.md) - This directory contains architectural and research decision records. Read the relevant ADR before work that may affect its decision. Check each record’s **Status**, **Supersedes**, and **Related** fields; distinguish accepted decisions from proposals and open questions. Preserve decision history and cross-references when updating records.
 
 ## azure-devops

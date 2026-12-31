@@ -8,6 +8,7 @@ Only dataset loading/export and image lookup are stubbed for deterministic speed
 from __future__ import annotations
 
 import os
+from pathlib import Path
 
 import boto3
 import pytest
@@ -89,6 +90,7 @@ def train_cli(monkeypatch: pytest.MonkeyPatch):
         if key.startswith("GUARDIAN_") or key == "HF_TOKEN":
             monkeypatch.delenv(key, raising=False)
     monkeypatch.setenv("HF_TOKEN", TOKEN)
+    monkeypatch.setenv("GUARDIAN_MLFLOW_ENABLED", "false")
 
     sessions: list[BoundaryBotoSession] = []
     shared_responses: dict[tuple[str, str], object] = {}
@@ -308,6 +310,12 @@ def test_train_model_trainer_yes_no_wait_submits_real_sdk_spot_request(train_cli
     assert payload["EnableManagedSpotTraining"] is True
     assert payload["ResourceConfig"]["InstanceType"] == "ml.g5.xlarge"
     assert payload["HyperParameters"]["epochs"] == "2"
+    assert payload["HyperParameters"]["output_revision"].startswith("runs/")
+    assert payload["HyperParameters"]["gradient_accumulation_steps"] == "1"
+    assert payload["HyperParameters"]["use_liger_kernel"] == "true"
+    assert payload["HyperParameters"]["gradient_checkpointing"] == "false"
+    assert payload["HyperParameters"]["save_steps"] == "1000"
+    assert payload["HyperParameters"]["dataloader_num_workers"] == "2"
     assert payload["HyperParameters"]["export_gguf"] == "true"
     assert payload["HyperParameters"]["quant"] == "Q5_K_M"
     assert payload["StoppingCondition"]["MaxRuntimeInSeconds"] == 600
@@ -572,6 +580,9 @@ def test_train_interactive_yes_confirmation_submits(train_cli) -> None:
         (["--max-run", "0"], "max_run", "0"),
         (["--lr", "-1"], "learning_rate", "-1"),
         (["--batch-size", "0"], "batch_size", "0"),
+        (["--gradient-accumulation-steps", "0"], "gradient_accumulation_steps", "0"),
+        (["--save-steps", "0"], "save_steps", "0"),
+        (["--dataloader-num-workers", "-1"], "dataloader_num_workers", "-1"),
         (["--max-rows", "-1"], "max_rows", "-1"),
         (["--s3-prefix", "a/../b"], "s3_prefix", "a/../b"),
         (
@@ -601,6 +612,76 @@ def test_train_interactive_yes_confirmation_submits(train_cli) -> None:
             ],
             "completion_only",
             "False",
+        ),
+        (
+            [
+                "--backend",
+                "sft-trainer",
+                "--base-model",
+                HUB_MODEL,
+                "--no-use-liger-kernel",
+            ],
+            "use_liger_kernel",
+            "False",
+        ),
+        (
+            [
+                "--backend",
+                "sft-trainer",
+                "--base-model",
+                HUB_MODEL,
+                "--gradient-checkpointing",
+            ],
+            "gradient_checkpointing",
+            "True",
+        ),
+        (
+            [
+                "--backend",
+                "sft-trainer",
+                "--base-model",
+                HUB_MODEL,
+                "--output-revision",
+                "runs/custom",
+            ],
+            "output_revision",
+            "runs/custom",
+        ),
+        (
+            [
+                "--backend",
+                "sft-trainer",
+                "--base-model",
+                HUB_MODEL,
+                "--gradient-accumulation-steps",
+                "2",
+            ],
+            "gradient_accumulation_steps",
+            "2",
+        ),
+        (
+            [
+                "--backend",
+                "sft-trainer",
+                "--base-model",
+                HUB_MODEL,
+                "--save-steps",
+                "250",
+            ],
+            "save_steps",
+            "250",
+        ),
+        (
+            [
+                "--backend",
+                "sft-trainer",
+                "--base-model",
+                HUB_MODEL,
+                "--dataloader-num-workers",
+                "4",
+            ],
+            "dataloader_num_workers",
+            "4",
         ),
     ],
 )
@@ -772,3 +853,218 @@ def test_train_cli_dispatches_each_backend_to_its_own_builder_and_submitter(
         "upload:sft-trainer.jsonl",
         "submit_sft:job-sft-trainer",
     ]
+
+
+def test_train_cli_dataset_s3_uri_skips_export_and_upload(train_cli) -> None:
+    reused_uri = "s3://sagemaker-us-east-1-123456789012/guardian/shared/train_250k.jsonl"
+    train_cli.responses[("s3", "HeadObject")] = {"ContentLength": 200_000_000}
+
+    result = runner.invoke(
+        app,
+        [
+            *base_args(),
+            "--dataset-s3-uri",
+            reused_uri,
+            "--yes",
+            "--no-wait",
+        ],
+    )
+
+    assert result.exit_code == 0, result.output
+    assert "(reused from S3)" in result.output
+    assert reused_uri in result.output
+    assert train_cli.dataset_loads == []
+    assert train_cli.exports == []
+    assert ("s3", "HeadObject") in train_cli.operations
+    assert not any(
+        service == "s3" and op == "PutObject" and "train_250k.jsonl" in str(req)
+        for service, op, req in (
+            (c.service, c.operation, c.params)
+            for s in train_cli.sessions
+            for c in s.calls
+        )
+    )
+    import json
+
+    body = train_cli.all_requests_to("sagemaker", "CreateTrainingJob")[0]["body"]
+    payload = json.loads(body.decode("utf-8"))
+    train_channel = [
+        ch for ch in payload["InputDataConfig"] if ch["ChannelName"] == "train"
+    ][0]
+    assert train_channel["DataSource"]["S3DataSource"]["S3Uri"] == reused_uri
+    assert payload["HyperParameters"]["dataset_path"] == "/opt/ml/input/data/train/train_250k.jsonl"
+
+
+class FakeTrainingTracking:
+    """In-memory GuardianTracking double for CLI lineage tests."""
+
+    instances: list["FakeTrainingTracking"] = []
+
+    def __init__(self) -> None:
+        self.settings: TrainingSettings | None = None
+        self.found: list[str] = []
+        self.started: list[dict[str, object]] = []
+        self.updated: list[dict[str, object]] = []
+        self.finished: list[dict[str, object]] = []
+        self.models: list[dict[str, object]] = []
+        self.run = None
+
+    @classmethod
+    def from_training_settings(cls, settings: TrainingSettings) -> "FakeTrainingTracking":
+        instance = cls()
+        instance.settings = settings
+        cls.instances.append(instance)
+        return instance
+
+    def find_training_run(self, job_name: str):
+        self.found.append(job_name)
+        return None
+
+    def start_training_run(self, *, run_name: str, params, tags):
+        from guardian.ports.tracking import RunRef
+
+        self.started.append({"run_name": run_name, "params": dict(params), "tags": dict(tags)})
+        self.run = RunRef(
+            run_id="train-run-1",
+            experiment_id="exp-train",
+            experiment="guardian-train",
+        )
+        return self.run
+
+    def update_training_run(self, run, *, tags=None, metrics=None):
+        self.updated.append(
+            {"run": run, "tags": dict(tags or {}), "metrics": dict(metrics or {})}
+        )
+
+    def finish_training_run(self, run, *, status: str, tags=None, metrics=None):
+        self.finished.append(
+            {
+                "run": run,
+                "status": status,
+                "tags": dict(tags or {}),
+                "metrics": dict(metrics or {}),
+            }
+        )
+
+    def register_model_version(self, **kwargs):
+        self.models.append(dict(kwargs))
+        return None
+
+
+def _install_fake_tracking(monkeypatch: pytest.MonkeyPatch) -> type[FakeTrainingTracking]:
+    FakeTrainingTracking.instances = []
+    monkeypatch.setattr("guardian.cli.GuardianTracking", FakeTrainingTracking)
+    return FakeTrainingTracking
+
+
+def test_train_dry_run_and_cancel_do_not_log_to_mlflow(
+    train_cli, monkeypatch
+) -> None:
+    fake = _install_fake_tracking(monkeypatch)
+    dry = runner.invoke(app, [*base_args(), "--dry-run", "--mlflow"])
+    assert dry.exit_code == 0, dry.output
+    cancel = runner.invoke(app, [*base_args(), "--mlflow"], input="n\n")
+    assert cancel.exit_code == 0, cancel.output
+    assert fake.instances == [] or all(
+        not instance.started for instance in fake.instances
+    )
+
+
+def test_train_no_wait_logs_training_run_with_plan_revision_and_tuning_flags(
+    train_cli, monkeypatch
+) -> None:
+    fake = _install_fake_tracking(monkeypatch)
+    result = runner.invoke(
+        app,
+        [
+            *base_args(),
+            "--yes",
+            "--no-wait",
+            "--mlflow",
+            "--output-revision",
+            "runs/smoke",
+            "--batch-size",
+            "16",
+            "--save-steps",
+            "250",
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    assert len(fake.instances) == 1
+    instance = fake.instances[0]
+    assert len(instance.started) == 1
+    start = instance.started[0]
+    assert start["tags"]["guardian.model_revision"] == "runs/smoke"
+    assert start["tags"]["guardian.run_type"] == "training"
+    assert start["tags"]["guardian.sagemaker_job_name"].startswith(
+        "guardian-model-trainer-"
+    )
+    assert start["tags"]["guardian.dataset_source"] == "huggingface"
+    assert start["tags"]["guardian.dataset"] == "Janat96/guardian-dataset-english"
+    assert start["params"]["batch_size"] == 16
+    assert start["params"]["save_steps"] == 250
+    assert start["params"]["use_liger_kernel"] == "true"
+    assert start["params"]["gradient_checkpointing"] == "false"
+    assert instance.finished == []
+    assert any(
+        update["tags"].get("guardian.training_status") == "submitted_unmonitored"
+        for update in instance.updated
+    )
+
+
+def test_train_wait_finishes_run_and_registers_model_version(
+    train_cli, monkeypatch
+) -> None:
+    fake = _install_fake_tracking(monkeypatch)
+    train_cli.responses[("sagemaker", "DescribeTrainingJob")] = training_job_response(
+        name="placeholder",
+        status="Completed",
+        secondary_status="Completed",
+        training_seconds=80,
+        billable_seconds=90,
+    )
+    result = runner.invoke(
+        app,
+        [
+            *base_args(),
+            "--yes",
+            "--mlflow",
+            "--output-revision",
+            "runs/smoke",
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    instance = fake.instances[0]
+    assert len(instance.finished) == 1
+    finished = instance.finished[0]
+    assert finished["status"] == "FINISHED"
+    assert finished["tags"]["guardian.training_status"] == "completed"
+    assert finished["metrics"]["billable_seconds"] == 90.0
+    assert instance.models
+    model = instance.models[0]
+    assert model["name"] == "Janat96/guardian-qwen-latin-sft"
+    assert model["source"].endswith("/tree/runs/smoke")
+    assert model["tags"]["guardian.model_revision"] == "runs/smoke"
+    assert "--model-revision runs/smoke" in result.output
+
+
+def test_train_wait_failed_job_finishes_run_as_failed(
+    train_cli, monkeypatch
+) -> None:
+    fake = _install_fake_tracking(monkeypatch)
+    train_cli.responses[("sagemaker", "DescribeTrainingJob")] = training_job_response(
+        name="placeholder",
+        status="Failed",
+        secondary_status="MaxRuntimeExceeded",
+        failure_reason="MaxRuntimeExceeded: hit max_run",
+        training_seconds=70,
+        billable_seconds=75,
+    )
+    result = runner.invoke(app, [*base_args(), "--yes", "--mlflow"])
+    assert result.exit_code == 2, result.output
+    instance = fake.instances[0]
+    finished = instance.finished[0]
+    assert finished["status"] == "FAILED"
+    assert finished["tags"]["guardian.training_status"] == "failed"
+    assert finished["tags"]["guardian.failure_reason"] == "MaxRuntimeExceeded: hit max_run"
+    assert instance.models == []

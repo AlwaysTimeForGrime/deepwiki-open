@@ -150,11 +150,17 @@ def test_build_compute_hyperparameters_and_stopping_condition_helpers(tmp_path) 
         "epochs": "1",
         "learning_rate": "2e-05",
         "batch_size": "4",
+        "gradient_accumulation_steps": "1",
         "max_seq_length": "1536",
         "completion_only": "true",
+        "use_liger_kernel": "true",
+        "gradient_checkpointing": "false",
+        "save_steps": "1000",
+        "dataloader_num_workers": "2",
         "export_gguf": "true",
         "quant": "Q5_K_M",
         "seed": "2026",
+        "output_revision": "runs/guardian-model-trainer-20261218-010203-abc123",
     }
 
 
@@ -166,7 +172,13 @@ def test_submit_model_trainer_real_request_contains_spot_and_hyperparameters(
         epochs=2,
         learning_rate=3e-5,
         batch_size=6,
+        gradient_accumulation_steps=2,
         completion_only=False,
+        output_revision="runs/explicit-branch",
+        use_liger_kernel=False,
+        gradient_checkpointing=True,
+        save_steps=250,
+        dataloader_num_workers=4,
         max_run=600,
         export_gguf=True,
         quant="Q8_0",
@@ -203,10 +215,16 @@ def test_submit_model_trainer_real_request_contains_spot_and_hyperparameters(
     )
     hyperparameters = body["HyperParameters"]
     assert hyperparameters["model_id"] == "Janat96/guardian-qwen-latin"
+    assert hyperparameters["output_revision"] == "runs/explicit-branch"
     assert hyperparameters["epochs"] == "2"
     assert hyperparameters["learning_rate"] == "3e-05"
     assert hyperparameters["batch_size"] == "6"
+    assert hyperparameters["gradient_accumulation_steps"] == "2"
     assert hyperparameters["completion_only"] == "false"
+    assert hyperparameters["use_liger_kernel"] == "false"
+    assert hyperparameters["gradient_checkpointing"] == "true"
+    assert hyperparameters["save_steps"] == "250"
+    assert hyperparameters["dataloader_num_workers"] == "4"
     assert hyperparameters["export_gguf"] == "true"
     assert hyperparameters["quant"] == "Q8_0"
     assert body["Environment"]["HF_TOKEN"] == "hf_secret"

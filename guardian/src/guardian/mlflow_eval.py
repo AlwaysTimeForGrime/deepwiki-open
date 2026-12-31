@@ -1,28 +1,38 @@
-"""MLflow logging and discovery for Guardian evaluation runs."""
+"""Compatibility facade for Guardian MLflow logging and discovery.
+
+This module is intentionally free of direct ``mlflow`` imports; all MLflow
+provider access goes through ``guardian.tracking`` and
+``guardian.adapters.mlflow``.
+"""
 
 from __future__ import annotations
 
 import logging
-import os
 from collections.abc import Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlparse
+
+from guardian.adapters.mlflow.client import create_client
+from guardian.tracking import (
+    EVAL_RUN_TYPE,
+    OUTPUT_DIR_TAG,
+    RUN_TYPE_TAG,
+    GuardianTracking,
+)
 
 if TYPE_CHECKING:
     from guardian.eval import EvalArgs
 
 LOGGER = logging.getLogger(__name__)
 
-RUN_TYPE_TAG = "guardian.run_type"
-EVAL_RUN_TYPE = "evaluation"
-OUTPUT_DIR_TAG = "guardian.output_dir"
 MAX_DISCOVERED_RUNS = 200
 
 _PARAM_KEYS = (
     "dataset",
     "split",
     "model_repo",
+    "model_revision",
     "model",
     "base_url",
     "sample",
@@ -58,14 +68,7 @@ _LATENCY_KEYS = ("min", "p50", "mean", "max")
 
 # pyrefly: ignore[explicit-any]
 def _new_client(tracking_uri: str | None) -> Any:
-    # pyrefly: ignore[unused-call-result]
-    os.environ.setdefault("MLFLOW_DISABLE_AGENT_HINT", "1")
-    from mlflow.tracking import MlflowClient  # pylint: disable=import-outside-toplevel
-
-    # pyrefly: ignore[implicit-bool]
-    if tracking_uri:
-        return MlflowClient(tracking_uri=tracking_uri)
-    return MlflowClient()
+    return create_client(tracking_uri)
 
 
 def _param_value(value: object) -> str:
@@ -118,6 +121,54 @@ def _experiment_id(
     return str(client.create_experiment(experiment_name))
 
 
+def _log_evaluation_with_client(
+    args: EvalArgs,
+    summary: Mapping[str, object],
+    output_dir: Path,
+    # pyrefly: ignore[explicit-any]
+    client: Any,
+) -> str | None:
+    """Backward-compatible logging path for injected/legacy clients."""
+    tracking_uri = getattr(args, "mlflow_tracking_uri", None)
+    # pyrefly: ignore[implicit-bool]
+    experiment_name = getattr(args, "mlflow_experiment", "guardian-eval") or "guardian-eval"
+    # pyrefly: ignore[explicit-any-use]
+    experiment_id = _experiment_id(client, experiment_name, create=True)
+    if experiment_id is None:
+        raise RuntimeError("Unable to resolve MLflow experiment")
+    # pyrefly: ignore[explicit-any-use]
+    run = client.create_run(experiment_id, run_name=output_dir.name)
+    # pyrefly: ignore[explicit-any-use]
+    run_id = str(run.info.run_id)
+    try:
+        for key, value in _collect_params(args).items():
+            # pyrefly: ignore[explicit-any-use]
+            client.log_param(run_id, key, value)
+        for key, value in _collect_metrics(summary).items():
+            # pyrefly: ignore[explicit-any-use]
+            client.log_metric(run_id, key, value)
+        # pyrefly: ignore[explicit-any-use]
+        client.set_tag(run_id, RUN_TYPE_TAG, EVAL_RUN_TYPE)
+        # pyrefly: ignore[explicit-any-use]
+        client.set_tag(run_id, OUTPUT_DIR_TAG, str(output_dir))
+        for artifact in ("summary.json", "rows.jsonl"):
+            path = output_dir / artifact
+            if path.is_file():
+                # pyrefly: ignore[explicit-any-use]
+                client.log_artifact(run_id, str(path))
+        # pyrefly: ignore[explicit-any-use]
+        client.set_terminated(run_id, "FINISHED")
+    except Exception:
+        try:
+            # pyrefly: ignore[explicit-any-use]
+            client.set_terminated(run_id, "FAILED")
+        except Exception:  # pylint: disable=broad-exception-caught
+            LOGGER.debug("Could not mark MLflow run failed", exc_info=True)
+        raise
+    LOGGER.info("Logged MLflow evaluation run %s", run_id)
+    return run_id
+
+
 def log_evaluation_run(
     args: EvalArgs,
     summary: Mapping[str, object],
@@ -129,46 +180,10 @@ def log_evaluation_run(
     """Log one completed evaluation run to MLflow; returns its run id."""
     if not getattr(args, "mlflow_enabled", True):
         return None
-    tracking_uri = getattr(args, "mlflow_tracking_uri", None)
-    # pyrefly: ignore[implicit-bool]
-    experiment_name = getattr(args, "mlflow_experiment", "guardian-eval") or "guardian-eval"
-    # pyrefly: ignore[explicit-any-use]
-    active_client = client if client is not None else _new_client(tracking_uri)
-    # pyrefly: ignore[explicit-any-use]
-    experiment_id = _experiment_id(active_client, experiment_name, create=True)
-    if experiment_id is None:
-        raise RuntimeError("Unable to resolve MLflow experiment")
-    # pyrefly: ignore[explicit-any-use]
-    run = active_client.create_run(experiment_id, run_name=output_dir.name)
-    # pyrefly: ignore[explicit-any-use]
-    run_id = str(run.info.run_id)
-    try:
-        for key, value in _collect_params(args).items():
-            # pyrefly: ignore[explicit-any-use]
-            active_client.log_param(run_id, key, value)
-        for key, value in _collect_metrics(summary).items():
-            # pyrefly: ignore[explicit-any-use]
-            active_client.log_metric(run_id, key, value)
-        # pyrefly: ignore[explicit-any-use]
-        active_client.set_tag(run_id, RUN_TYPE_TAG, EVAL_RUN_TYPE)
-        # pyrefly: ignore[explicit-any-use]
-        active_client.set_tag(run_id, OUTPUT_DIR_TAG, str(output_dir))
-        for artifact in ("summary.json", "rows.jsonl"):
-            path = output_dir / artifact
-            if path.is_file():
-                # pyrefly: ignore[explicit-any-use]
-                active_client.log_artifact(run_id, str(path))
-        # pyrefly: ignore[explicit-any-use]
-        active_client.set_terminated(run_id, "FINISHED")
-    except Exception:
-        try:
-            # pyrefly: ignore[explicit-any-use]
-            active_client.set_terminated(run_id, "FAILED")
-        except Exception:  # pylint: disable=broad-exception-caught
-            LOGGER.debug("Could not mark MLflow run failed", exc_info=True)
-        raise
-    LOGGER.info("Logged MLflow evaluation run %s", run_id)
-    return run_id
+    if client is not None:
+        return _log_evaluation_with_client(args, summary, output_dir, client)
+    tracking = GuardianTracking.from_eval_args(args)
+    return tracking.log_evaluation(args, summary, output_dir)
 
 
 def _mlflow_run_url(

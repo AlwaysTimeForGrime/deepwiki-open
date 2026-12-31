@@ -126,3 +126,15 @@ def test_format_exception_wraps_validation_without_raw_pydantic_url_noise() -> N
     assert "east-us-1" in text
     assert "not a valid AWS region code" in text
     assert "--region" in text
+
+
+
+def test_redact_text_masks_openai_keys_and_bearer_tokens() -> None:
+    from guardian.training.diagnostics import redact_text
+
+    secret = "sk-proj-supersecretkey1234567890"
+    text = f"failed with key {secret} and Authorization: Bearer abcdefghijklmnop"
+    redacted = redact_text(text)
+    assert secret not in redacted
+    assert "abcdefghijklmnop" not in redacted
+    assert "<redacted>" in redacted

@@ -231,12 +231,40 @@ def render_training_preview(console: Console, preview: TrainingPreview) -> None:
                 else "(not used — on-demand)"
             ),
         ),
+        *(
+            [("Estimated time", preview.estimated_runtime)]
+            if preview.estimated_runtime  # pyrefly: ignore[implicit-bool]
+            else []
+        ),
+        *(
+            [("Estimated cost", preview.estimated_cost)]
+            if preview.estimated_cost  # pyrefly: ignore[implicit-bool]
+            else []
+        ),
         ("Base model", preview.base_model),
-        ("Dataset", dataset_value),
-        ("Dataset rows", f"{preview.dataset_rows:,}"),
-        ("Approve count", f"{preview.approve_count:,}"),
-        ("Deny count", f"{preview.deny_count:,}"),
-        ("Dataset SHA256", preview.dataset_sha256),
+        *(
+            [
+                ("Dataset", dataset_value),
+                ("Dataset rows", f"{preview.dataset_rows:,}"),
+                ("Approve count", f"{preview.approve_count:,}"),
+                ("Deny count", f"{preview.deny_count:,}"),
+                ("Dataset SHA256", preview.dataset_sha256 or "(none)"),
+            ]
+            if preview.dataset_rows is not None
+            else [
+                ("Dataset", "(reused from S3)"),
+                *(
+                    [
+                        (
+                            "Dataset size",
+                            f"{preview.dataset_bytes:,} bytes (~{max(1, round(preview.dataset_bytes / 4000)):,} rows est.)",
+                        )
+                    ]
+                    if preview.dataset_bytes is not None
+                    else [("Dataset size", "(reused from S3)")]
+                ),
+            ]
+        ),
         ("Training data URI", preview.training_data_uri),
         ("Output S3 URI", preview.output_s3_uri),
     ]
@@ -267,6 +295,11 @@ def render_training_preview(console: Console, preview: TrainingPreview) -> None:
             [
                 ("Checkpoint S3 URI", preview.checkpoint_s3_uri),
                 ("Output repo", preview.output_repo),
+                (
+                    "Output branch",
+                    # pyrefly: ignore[implicit-bool]
+                    preview.output_revision or "(auto new branch)",
+                ),
                 ("Export GGUF", str(preview.export_gguf)),
                 ("Quant", preview.quant),
                 (
@@ -317,6 +350,7 @@ def render_training_summary(
     output_repo: str | None = None,
     quant: str | None = None,
     model_package_arn: str | None = None,
+    output_revision: str | None = None,
 ) -> None:
     """Render the post-job summary with costs, limits, artifacts, and next steps."""
     table = Table(
@@ -345,7 +379,10 @@ def render_training_summary(
         console.print(reason, markup=False, highlight=False)
     # pyrefly: ignore[implicit-bool]
     if outcome.status == "Completed" and output_repo and quant:
-        console.print(
-            "eval command: "
-            f"uv run --project guardian guardian-eval --model-repo {output_repo}:{quant}"
+        command = (
+            "uv run --project guardian guardian-eval "
+            f"--model-repo {output_repo}:{quant}"
         )
+        if output_revision:
+            command += f" --model-revision {output_revision}"
+        console.print(f"eval command: {command}")

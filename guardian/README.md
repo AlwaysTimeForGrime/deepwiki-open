@@ -61,22 +61,113 @@ would exceed `--max-context` are skipped and counted as `excluded_too_long`;
 malformed model output is counted as invalid rather than silently dropped.
 
 Each completed evaluation is logged to MLflow in experiment `guardian-eval`
-(using MLflow's local `mlflow.db` store by default) with its parameters, core
-metrics/latency, `guardian.run_type=evaluation` tag, and `summary.json` /
-`rows.jsonl` artifacts. Configure `--mlflow-tracking-uri` (or
-`GUARDIAN_MLFLOW_TRACKING_URI`) for a remote tracking server, choose
-`--mlflow-experiment`, or pass `--no-mlflow` to disable tracking. MLflow
-logging failures emit a warning and never discard the local evaluation
-outputs.
+(using MLflow's local SQLite `mlflow.db` store with file-based `mlruns/`
+artifacts by default) with its parameters, core metrics/latency, flattened
+slice metrics, prompt/model/dataset provenance, `guardian.run_type=evaluation`
+tag, and `summary.json` / `rows.jsonl` artifacts. The system prompt is
+registered in Prompt Registry as `guardian-system-prompt` (alias `current`).
+Bounded per-row traces are emitted to the configured experiment by default
+(`--mlflow-trace/--no-mlflow-trace`, default enabled;
+`--mlflow-trace-max-rows N`, default `1000`, `0` disables; `--mlflow-capture-io`
+/ `--no-mlflow-capture-io` controls token-pattern/secret-key-redacted
+input/output capture, default enabled for synthetic validation evaluations).
+`--model-revision` records the
+model/branch revision in lineage tags for evaluation comparisons.
+
+Each traced row carries deterministic diagnostics: the
+`decision_matches_expected` expectation plus `response_valid_schema` and
+`error_type` CODE feedback (scorer version `v1`). Typed slice metadata remains
+on trace attributes and is mirrored to `guardian.*` trace tags (for example
+`tags.guardian.difficulty = 'hard'` in MLflow trace search).
+
+Optional LLM judge diagnostics are **off by default and opt-in per user/run**:
+enable `--mlflow-judge` with an explicit `--mlflow-judge-model` and
+`--mlflow-judge-base-url` (for example `gpt-5.4-mini` at
+`https://api.openai.com/v1` using the invoking user's own `OPENAI_API_KEY`).
+No implicit model/endpoint or shared/operator key is used; choosing a hosted
+provider's data-sharing terms is each user's own decision, and credentials are
+read from the invoking user's environment only (never logged/traced). Judge
+calls are sample-capped (`--mlflow-judge-max-rows`, default `100`, `0`
+disables; deterministic `--mlflow-judge-seed`), truncated/redacted
+(`--mlflow-judge-max-input-chars`, default `8000`), timeout-bound (`30s`,
+`--mlflow-judge-timeout-seconds`), concurrency-bound (`2`,
+`--mlflow-judge-max-concurrency`), and fail-open: runtime errors warn and skip
+only the judge assessment. Results use the versioned
+`rationale_grounded/v1` rubric and are logged as `LLM_JUDGE` feedback with
+judge model/endpoint/rubric hash/seed provenance; see
+`guardian/calibration/README.md` for the human-labelled calibration
+procedure. A judges run example:
+
+```powershell
+uv run --project guardian guardian-eval --sample 20 \
+  --mlflow-judge --mlflow-judge-model gpt-5.4-mini \
+  --mlflow-judge-base-url https://api.openai.com/v1
+```
+
+Configure `--mlflow-tracking-uri` (or `GUARDIAN_MLFLOW_TRACKING_URI`) for a
+local `mlflow` server or remote tracking server, choose `--mlflow-experiment`,
+or pass `--no-mlflow` to disable tracking. MLflow logging failures along with
+prompt/trace failures emit warnings and never discard the local evaluation
+outputs. Guardrails: secrets/URL credentials are redacted, model weights and
+raw datasets are never copied into MLflow, and a `file:`/FileStore tracking URI
+is not used for prompt/model-registry/tracing features (use local SQLite or an
+HTTP server).
+
+## MLflow local server and platform integration
+
+Phase 3C workflow-spike results (which MLflow 3.18 page needs trace
+assessments, `mlflow.genai.evaluate`, datasets, registered scorers, Review
+queue, Issues, or Playground endpoint setup) are recorded in
+[PHASE3C.md](PHASE3C.md). In short: trace/assessment views and the Review
+queue work natively, classic runs populate the Evaluation runs list,
+per-row evaluation detail/datasets/registered scorers require explicit GenAI
+calls, manual Issues creation cannot attach traces, and Playground prompt
+comparison works once an operator explicitly configures an AI Gateway
+endpoint/model connection (verified in the spike).
+
+Guardian's base runtime depends on the slim client packages
+(`mlflow-skinny` + `mlflow-tracing` plus the minimal SQLAlchemy/Alembic store
+dependencies for direct SQLite), pinned to the tested `3.18.x` line. Full
+`mlflow` (the server/UI distribution) is installed separately as an isolated
+`uv tool`, pinned to the same version, so server/UI dependencies do not bloat
+Guardian's base install:
+
+```powershell
+uv tool install "mlflow==3.18.2"
+mlflow server --backend-store-uri sqlite:///mlflow.db --default-artifact-root ./mlruns
+```
+
+Run the server from the repository root so it shares the local `mlflow.db` and
+`mlruns/` store; point Guardian at it with
+`--mlflow-tracking-uri http://127.0.0.1:5000` (or set
+`GUARDIAN_MLFLOW_TRACKING_URI`). Without a server, direct local SQLite logging
+still works. `mlflow.db*` and `mlruns/` are Git-ignored; keep the local store
+out of commits or place it outside the worktree.
+
+Lineage keys use `guardian.*` tags/params: `guardian.run_type` (`evaluation` /
+`training`), `guardian.output_dir` (legacy eval tag), `guardian.git_commit`,
+`guardian.training_run_id` / `guardian.training_experiment`,
+`guardian.sagemaker_job_name`, `guardian.model_repo` / `guardian.model_revision`
+/ `guardian.quant`, `guardian.prompt_name` / `guardian.prompt_version` /
+`guardian.prompt_sha256`, and `guardian.dataset_name` / `dataset_source` /
+`dataset_uri` / `dataset_split` / `dataset_sha256` / `dataset_bytes`. Legacy
+bare evaluation params remain logged for backward compatibility.
 
 ## Settings
 
 `pydantic-settings` reads `GUARDIAN_*` environment variables or a `.env`
 file, with explicit CLI flags taking precedence. Examples:
 `GUARDIAN_SAMPLE=500`, `GUARDIAN_BASE_URL=http://192.168.1.50:8080`,
-`GUARDIAN_WORKERS=4`, `GUARDIAN_MODEL_REPO=...`, `GUARDIAN_OUTPUT=...`,
-`GUARDIAN_MLFLOW_TRACKING_URI=...`, `GUARDIAN_MLFLOW_EXPERIMENT=...`,
-`GUARDIAN_MLFLOW_ENABLED=false`.
+`GUARDIAN_WORKERS=4`, `GUARDIAN_MODEL_REPO=...`, `GUARDIAN_MODEL_REVISION=...`,
+`GUARDIAN_OUTPUT=...`, `GUARDIAN_MLFLOW_TRACKING_URI=...`,
+`GUARDIAN_MLFLOW_EXPERIMENT=...`, `GUARDIAN_MLFLOW_ENABLED=false`,
+`GUARDIAN_MLFLOW_TRACES=false`, `GUARDIAN_MLFLOW_TRACE_MAX_ROWS=500`,
+`GUARDIAN_MLFLOW_CAPTURE_IO=false`, `GUARDIAN_MLFLOW_JUDGE_ENABLED=true`,
+`GUARDIAN_MLFLOW_JUDGE_MAX_ROWS=100`, `GUARDIAN_MLFLOW_JUDGE_SEED=2026`,
+`GUARDIAN_MLFLOW_JUDGE_MODEL=...`, `GUARDIAN_MLFLOW_JUDGE_BASE_URL=...`,
+`GUARDIAN_MLFLOW_JUDGE_TIMEOUT_SECONDS=30`,
+`GUARDIAN_MLFLOW_JUDGE_MAX_CONCURRENCY=2`,
+`GUARDIAN_MLFLOW_JUDGE_MAX_INPUT_CHARS=8000`.
 
 ## Dashboard
 
@@ -256,7 +347,8 @@ Backends and limitations:
   publishes artifacts to `--output-repo` (creating the repo if needed), and
   optionally exports GGUF when `--export-gguf` is enabled (for example
   `--quant Q4_K_M`). On completion it prints the matching
-  `guardian-eval --model-repo <output-repo>:<quant>` evaluation command.
+  `guardian-eval --model-repo <output-repo>:<quant> --model-revision <branch>`
+  evaluation command.
 - `--backend sft-trainer` submits the documented managed `SFTTrainer` path. Base
   model must be a SageMaker Hub model ID or model-package ARN; `--base-model` is
   backend-aware and does not hardcode Guardian's Hugging Face model ID. It does
@@ -273,6 +365,24 @@ environment variables such as `GUARDIAN_SAGEMAKER_ROLE_ARN` (or `--role-arn`),
 needs write access for `model-trainer` (read-only is sufficient for
 `sft-trainer` dataset export), and the default S3 bucket is
 `sagemaker-<region>-<account-id>` unless `--s3-bucket` is set.
+
+Training runs are logged to MLflow in the dedicated `guardian-train`
+experiment (`--mlflow/--no-mlflow` default enabled; `--mlflow-tracking-uri` and
+`--mlflow-experiment` override the store/experiment). A run is created only
+after a confirmed submission past `--dry-run`; cancelled confirmation and
+pre-submit failures create no MLflow runs. It records redacted preview
+metadata, training tuning flags (`use_liger_kernel`, `gradient_checkpointing`,
+`gradient_accumulation_steps`, `save_steps`, `dataloader_num_workers`),
+dataset provenance (including null-semantic `--dataset-s3-uri` reuse),
+`plan.preview.output_revision` as `guardian.model_revision`, SageMaker job
+identity, and terminal status/timing via `wait_for_job(..., on_poll=...)`.
+`--no-wait`/crashed submissions leave the run running with
+`guardian.training_status=submitted_unmonitored` for later reconciliation by
+`guardian.sagemaker_job_name`. Managed SFT records compute mode, training
+type, sequence-length bucket, model package group/ARN, and the completed
+model-trainer run registers an external-reference model version (alias
+`candidate`) without copying weights. The SageMaker remote container remains
+free of MLflow; MLflow failures are fail-open warnings.
 
 ## Output
 

@@ -8,6 +8,7 @@ import pytest
 
 from guardian.eval import evaluate_dataset, run
 from guardian.settings import GuardianSettings
+from guardian.tracking import current_evaluation_context
 
 
 @pytest.fixture
@@ -366,3 +367,31 @@ def test_run_mlflow_failure_does_not_break_outputs(
     assert summary["n"] == 2
     assert (tmp_path / "results" / "summary.json").is_file()
     assert (tmp_path / "results" / "rows.jsonl").is_file()
+
+
+def test_run_binds_evaluation_context_for_mlflow_logging(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    settings = GuardianSettings(
+        sample=0,
+        max_context=100,
+        output_reserve=20,
+        template_overhead=10,
+        output=tmp_path / "results",
+        mlflow_enabled=True,
+        _env_file=None,
+    )
+    captured: dict[str, object] = {}
+
+    def fake_log(args, summary, output_dir) -> str:
+        del args, summary, output_dir
+        captured["context"] = current_evaluation_context()
+        return "run-ctx"
+
+    monkeypatch.setattr("guardian.eval.log_evaluation_run", fake_log)
+    run(settings, client=FakeClient(), dataset=FakeDataset(rows()))
+    context = captured["context"]
+    assert context is not None
+    assert len(context.records) == 2
+    assert context.system_prompt
+    assert current_evaluation_context() is None

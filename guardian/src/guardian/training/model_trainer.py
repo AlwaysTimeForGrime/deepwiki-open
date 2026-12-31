@@ -17,6 +17,7 @@ from sagemaker.train import ModelTrainer  # pylint: disable=no-name-in-module
 
 from guardian.training.config import (
     TrainingSettings,
+    build_model_trainer_hyperparameters,
     validate_backend_constraints,
     validate_environment_map,
 )
@@ -56,25 +57,12 @@ def build_stopping_condition(settings: TrainingSettings) -> StoppingCondition:
     )
 
 
-def _bool_text(value: bool) -> str:
-    return "true" if value else "false"
-
-
 def build_hyperparameters(plan: TrainingPlan) -> dict[str, str]:
     """Build string hyperparameters passed to the remote training payload."""
-    settings = plan.settings
-    return {
-        "model_id": settings.base_model,
-        "output_repo": settings.output_repo,
-        "epochs": str(settings.epochs),
-        "learning_rate": str(settings.learning_rate),
-        "batch_size": str(settings.batch_size),
-        "max_seq_length": str(settings.max_seq_length),
-        "completion_only": _bool_text(settings.completion_only),
-        "export_gguf": _bool_text(settings.export_gguf),
-        "quant": settings.quant,
-        "seed": str(settings.seed),
-    }
+    return build_model_trainer_hyperparameters(
+        plan.settings,
+        default_revision=f"runs/{plan.job_name}",
+    )
 
 
 def build_model_trainer(

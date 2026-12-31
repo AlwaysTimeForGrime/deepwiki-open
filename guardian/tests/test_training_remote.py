@@ -23,6 +23,7 @@ from guardian.training.remote.entrypoint import (
     parse_args,
     parse_bool,
     require_vocab_match,
+    resolve_output_revision,
 )
 
 EXPECTED_REQUIREMENTS = (
@@ -32,6 +33,7 @@ EXPECTED_REQUIREMENTS = (
     "huggingface-hub==1.10.0\n"
     "safetensors==0.7.0\n"
     "gguf==0.19.0\n"
+    "liger-kernel==0.8.7\n"
 )
 EXPECTED_COMMIT = "2af3213395dbb57d926a39caea6b22fbde484e5c"
 REMOTE_DIR = Path(entrypoint_module.__file__).parent
@@ -253,6 +255,10 @@ def install_fake_ml_modules(
             events.append({"event": "create_repo", "kwargs": kwargs})
             event_names.append("create_repo")
 
+        def create_branch(self, **kwargs: object) -> None:
+            events.append({"event": "create_branch", "kwargs": kwargs})
+            event_names.append("create_branch")
+
         def upload_folder(self, **kwargs: object) -> None:
             events.append({"event": "upload_folder", "kwargs": kwargs})
             event_names.append("upload_folder")
@@ -279,6 +285,7 @@ def install_fake_ml_modules(
 
     fake_torch = types.ModuleType("torch")
     fake_torch.bfloat16 = "BF16"  # type: ignore[attr-defined]
+    fake_torch.float32 = "FP32"  # type: ignore[attr-defined]
     fake_datasets = types.ModuleType("datasets")
     fake_datasets.load_dataset = fake_load_dataset  # type: ignore[attr-defined]
     fake_datasets.Dataset = FakeBuiltDataset  # type: ignore[attr-defined]
@@ -323,12 +330,18 @@ def test_parse_args_defaults() -> None:
     args = parse_args(["--model-id", "org/base", "--output-repo", "org/out"])
     assert args.model_id == "org/base"
     assert args.output_repo == "org/out"
+    assert args.output_revision == ""
     assert args.dataset_path == "/opt/ml/input/data/train/train.jsonl"
     assert args.epochs == 1
     assert args.learning_rate == 2e-5
     assert args.batch_size == 4
+    assert args.gradient_accumulation_steps == 1
     assert args.max_seq_length == 1536
     assert args.completion_only == "true"
+    assert args.use_liger_kernel == "true"
+    assert args.gradient_checkpointing == "false"
+    assert args.save_steps == 1000
+    assert args.dataloader_num_workers == 2
     assert args.export_gguf == "false"
     assert args.quant == "Q4_K_M"
     assert args.seed == 2026
@@ -344,6 +357,8 @@ def test_parse_args_custom_values_and_underscore_aliases() -> None:
             "org/base",
             "--output_repo",
             "org/out",
+            "--output_revision",
+            "runs/custom-exp",
             "--dataset_path",
             "/tmp/train.jsonl",
             "--epochs",
@@ -352,10 +367,20 @@ def test_parse_args_custom_values_and_underscore_aliases() -> None:
             "0.0003",
             "--batch_size",
             "8",
+            "--gradient_accumulation_steps",
+            "2",
             "--max_seq_length",
             "2048",
             "--completion_only",
             "false",
+            "--use_liger_kernel",
+            "false",
+            "--gradient_checkpointing",
+            "true",
+            "--save_steps",
+            "250",
+            "--dataloader_num_workers",
+            "4",
             "--export_gguf",
             "true",
             "--quant",
@@ -372,12 +397,18 @@ def test_parse_args_custom_values_and_underscore_aliases() -> None:
     )
     assert args.model_id == "org/base"
     assert args.output_repo == "org/out"
+    assert args.output_revision == "runs/custom-exp"
     assert args.dataset_path == "/tmp/train.jsonl"
     assert args.epochs == 3
     assert args.learning_rate == 0.0003
     assert args.batch_size == 8
+    assert args.gradient_accumulation_steps == 2
     assert args.max_seq_length == 2048
     assert args.completion_only == "false"
+    assert args.use_liger_kernel == "false"
+    assert args.gradient_checkpointing == "true"
+    assert args.save_steps == 250
+    assert args.dataloader_num_workers == 4
     assert args.export_gguf == "true"
     assert args.quant == "Q8_0"
     assert args.seed == 7
@@ -523,6 +554,7 @@ def test_requirements_pins_are_exact() -> None:
         "huggingface-hub==1.10.0",
         "safetensors==0.7.0",
         "gguf==0.19.0",
+        "liger-kernel==0.8.7",
     ]
 
 
@@ -714,6 +746,7 @@ def test_export_gguf_converts_quantizes_and_uploads_named_artifact(
             "Q4_K_M",
             EXPECTED_COMMIT,
             token,
+            output_revision="runs/gguf-branch",
         )
 
     assert [event[0] for event in events] == [
@@ -746,6 +779,7 @@ def test_export_gguf_converts_quantizes_and_uploads_named_artifact(
             "path_in_repo": "guardian-Q4_K_M.gguf",
             "repo_id": "org/guardian-gguf",
             "repo_type": "model",
+            "revision": "runs/gguf-branch",
         }
     ]
     assert upload_calls[0]["path_or_fileobj"].endswith("guardian-Q4_K_M.gguf")
@@ -779,8 +813,11 @@ def test_main_trains_saves_uploads_before_gguf_export(
         quant: str,
         commit: str,
         hf_token: str | None,
+        output_revision: str | None = None,
     ) -> None:
-        export_calls.append((model_dir, output_repo, quant, commit, hf_token))
+        export_calls.append(
+            (model_dir, output_repo, quant, commit, hf_token, output_revision)
+        )
         state["event_names"].append("export_gguf")
 
     monkeypatch.setattr(entrypoint_module, "_export_gguf", fake_export_gguf)
@@ -799,6 +836,8 @@ def test_main_trains_saves_uploads_before_gguf_export(
                 "org/base-model",
                 "--output-repo",
                 "org/output-repo",
+                "--output-revision",
+                "runs/test-branch",
                 "--dataset-path",
                 str(dataset_path),
                 "--checkpoint-dir",
@@ -853,6 +892,7 @@ def test_main_trains_saves_uploads_before_gguf_export(
             "output_dir": str(checkpoint_dir),
             "num_train_epochs": 2,
             "per_device_train_batch_size": 8,
+            "gradient_accumulation_steps": 1,
             "learning_rate": 0.0003,
             "bf16": True,
             "logging_steps": 10,
@@ -862,7 +902,10 @@ def test_main_trains_saves_uploads_before_gguf_export(
             "train_sampling_strategy": "group_by_length",
             "report_to": [],
             "remove_unused_columns": False,
-            "gradient_checkpointing": True,
+            "use_liger_kernel": True,
+            "gradient_checkpointing": False,
+            "dataloader_num_workers": 2,
+            "optim": "adamw_torch_fused",
             "seed": 7,
         }
     ]
@@ -907,6 +950,17 @@ def test_main_trains_saves_uploads_before_gguf_export(
     assert create_repo_events == [
         {"repo_id": "org/output-repo", "repo_type": "model", "exist_ok": True}
     ]
+    create_branch_events = [
+        event["kwargs"] for event in events if event["event"] == "create_branch"
+    ]
+    assert create_branch_events == [
+        {
+            "repo_id": "org/output-repo",
+            "branch": "runs/test-branch",
+            "repo_type": "model",
+            "exist_ok": False,
+        }
+    ]
     upload_events = [
         event["kwargs"] for event in events if event["event"] == "upload_folder"
     ]
@@ -915,6 +969,8 @@ def test_main_trains_saves_uploads_before_gguf_export(
             "folder_path": str(model_dir),
             "repo_id": "org/output-repo",
             "repo_type": "model",
+            "revision": "runs/test-branch",
+            "delete_patterns": ["*.gguf"],
         }
     ]
     assert export_calls == [
@@ -924,6 +980,7 @@ def test_main_trains_saves_uploads_before_gguf_export(
             "Q4_K_M",
             EXPECTED_COMMIT,
             token,
+            "runs/test-branch",
         )
     ]
     assert (
@@ -931,6 +988,7 @@ def test_main_trains_saves_uploads_before_gguf_export(
         < event_names.index("add_special_tokens")
         < event_names.index("tokenizer_save")
         < event_names.index("create_repo")
+        < event_names.index("create_branch")
         < event_names.index("upload_folder")
         < event_names.index("export_gguf")
     )
@@ -991,7 +1049,76 @@ def test_main_completion_only_false_skips_gguf_and_resume_without_checkpoint(
     assert not any(
         event["event"] == "upload_file" for event in state["events"]
     )
-    assert any(event["event"] == "upload_folder" for event in state["events"])
+    branch_events = [
+        event["kwargs"] for event in state["events"] if event["event"] == "create_branch"
+    ]
+    assert len(branch_events) == 1
+    auto_branch = str(branch_events[0]["branch"])
+    assert auto_branch.startswith("runs/")
+    assert branch_events[0]["exist_ok"] is False
+    upload_events = [
+        event["kwargs"] for event in state["events"] if event["event"] == "upload_folder"
+    ]
+    assert len(upload_events) == 1
+    assert upload_events[0]["revision"] == auto_branch
+
+
+def test_resolve_output_revision_requires_new_non_default_branch() -> None:
+    auto = resolve_output_revision(None)
+    assert auto.startswith("runs/")
+    assert resolve_output_revision("/runs/exp-1/") == "runs/exp-1"
+    for invalid in ("main", "MASTER", "head", "refs/heads/foo", "a/../b", "a b"):
+        with pytest.raises(ValueError, match="output_revision"):
+            resolve_output_revision(invalid)
+
+
+def test_resolve_dataset_path_falls_back_to_single_jsonl_in_channel_dir(
+    monkeypatch, tmp_path
+) -> None:
+    channel_dir = tmp_path / "train"
+    channel_dir.mkdir()
+    custom_file = channel_dir / "custom_250k.jsonl"
+    custom_file.write_text('{"messages": []}\n', encoding="utf-8")
+    monkeypatch.setattr(entrypoint_module, "DEFAULT_DATASET_PATH", str(channel_dir / "train.jsonl"))
+    assert entrypoint_module._resolve_dataset_path(entrypoint_module.DEFAULT_DATASET_PATH) == str(custom_file)
+
+
+def test_main_local_cpu_disables_liger_and_gradient_checkpointing(
+    monkeypatch, tmp_path
+) -> None:
+    rows = [{"messages": MESSAGES}]
+    state = install_fake_ml_modules(monkeypatch, rows)
+    monkeypatch.delenv("HF_TOKEN", raising=False)
+    monkeypatch.setenv("GUARDIAN_TRAIN_CPU", "true")
+    monkeypatch.setenv("GUARDIAN_SKIP_HF_UPLOAD", "true")
+    dataset_path = tmp_path / "train.jsonl"
+    dataset_path.write_text("{}\n", encoding="utf-8")
+
+    main(
+        [
+            "--model-id",
+            "org/base-model",
+            "--output-repo",
+            "org/output-repo",
+            "--dataset-path",
+            str(dataset_path),
+            "--checkpoint-dir",
+            str(tmp_path / "checkpoints"),
+            "--model-dir",
+            str(tmp_path / "model"),
+            "--use-liger-kernel",
+            "true",
+            "--gradient-checkpointing",
+            "true",
+        ]
+    )
+
+    training_args = state["training_args"][0]
+    assert training_args["bf16"] is False
+    assert training_args["use_liger_kernel"] is False
+    assert training_args["gradient_checkpointing"] is False
+    assert training_args["dataloader_num_workers"] == 0
+    assert training_args["optim"] == "adamw_torch"
 
 
 def test_encode_batch_filters_empty_and_overlong_rows() -> None:
@@ -1093,6 +1220,8 @@ def test_main_uses_arrow_map_without_from_list_for_dataset_objects(
                 "org/base-model",
                 "--output-repo",
                 "org/output-repo",
+                "--output-revision",
+                "runs/test-branch",
                 "--dataset-path",
                 str(dataset_path),
                 "--checkpoint-dir",
@@ -1148,6 +1277,8 @@ def test_main_arrow_map_raises_when_all_rows_filtered(
                 "org/base-model",
                 "--output-repo",
                 "org/output-repo",
+                "--output-revision",
+                "runs/test-branch",
                 "--dataset-path",
                 str(dataset_path),
                 "--checkpoint-dir",

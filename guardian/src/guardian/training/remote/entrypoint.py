@@ -11,11 +11,13 @@ import argparse
 import logging
 import os
 import re
+import secrets
 import shutil
 import subprocess
 import sys
 import tempfile
 from collections.abc import Iterable, Mapping
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -43,6 +45,33 @@ def parse_bool(value: str) -> bool:
     raise ValueError(f"invalid boolean value: {value!r}")
 
 
+def resolve_output_revision(raw_revision: str | None) -> str:
+    """Resolve and validate the newly created HF branch name for job uploads."""
+    cleaned = (raw_revision or "").strip().strip("/")
+    if not cleaned:
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
+        return f"runs/{stamp}-{secrets.token_hex(3)}"
+    if any(char.isspace() for char in cleaned):
+        raise ValueError(f"output_revision must not contain spaces: {raw_revision!r}")
+    lowered = cleaned.lower()
+    if lowered in {"main", "master", "head"} or lowered.startswith("refs/") or ".." in cleaned:
+        raise ValueError(
+            f"output_revision must name a new branch rather than {raw_revision!r}"
+        )
+    return cleaned
+
+
+def _resolve_dataset_path(configured_path: str) -> str:
+    candidate = Path(configured_path)
+    if candidate.is_file():
+        return str(candidate)
+    if configured_path == DEFAULT_DATASET_PATH and candidate.parent.is_dir():
+        jsonl_files = sorted(candidate.parent.glob("*.jsonl"))
+        if len(jsonl_files) == 1:
+            return str(jsonl_files[0])
+    return configured_path
+
+
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     """Parse SageMaker hyperparameters and container paths."""
     parser = argparse.ArgumentParser(
@@ -62,11 +91,26 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "--output-repo", "--output_repo", dest="output_repo", required=True
     )
     # pyrefly: ignore[unused-call-result]
+    parser.add_argument(
+        "--output-revision",
+        "--output_revision",
+        dest="output_revision",
+        default="",
+    )
+    # pyrefly: ignore[unused-call-result]
     parser.add_argument("--epochs", type=int, default=1)
     # pyrefly: ignore[unused-call-result]
     parser.add_argument("--learning-rate", "--learning_rate", dest="learning_rate", type=float, default=2e-5)
     # pyrefly: ignore[unused-call-result]
     parser.add_argument("--batch-size", "--batch_size", dest="batch_size", type=int, default=4)
+    # pyrefly: ignore[unused-call-result]
+    parser.add_argument(
+        "--gradient-accumulation-steps",
+        "--gradient_accumulation_steps",
+        dest="gradient_accumulation_steps",
+        type=int,
+        default=1,
+    )
     # pyrefly: ignore[unused-call-result]
     parser.add_argument(
         "--max-seq-length", "--max_seq_length", dest="max_seq_length", type=int, default=1536
@@ -77,6 +121,32 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "--completion_only",
         dest="completion_only",
         default="true",
+    )
+    # pyrefly: ignore[unused-call-result]
+    parser.add_argument(
+        "--use-liger-kernel",
+        "--use_liger_kernel",
+        dest="use_liger_kernel",
+        default="true",
+    )
+    # pyrefly: ignore[unused-call-result]
+    parser.add_argument(
+        "--gradient-checkpointing",
+        "--gradient_checkpointing",
+        dest="gradient_checkpointing",
+        default="false",
+    )
+    # pyrefly: ignore[unused-call-result]
+    parser.add_argument(
+        "--save-steps", "--save_steps", dest="save_steps", type=int, default=1000
+    )
+    # pyrefly: ignore[unused-call-result]
+    parser.add_argument(
+        "--dataloader-num-workers",
+        "--dataloader_num_workers",
+        dest="dataloader_num_workers",
+        type=int,
+        default=2,
     )
     # pyrefly: ignore[unused-call-result]
     parser.add_argument(
@@ -426,9 +496,11 @@ def _export_gguf(
     quant: str,
     llama_cpp_commit: str,
     hf_token: str | None,
+    output_revision: str | None = None,
 ) -> None:
     from huggingface_hub import HfApi
 
+    branch = resolve_output_revision(output_revision)
     output_name = f"guardian-{quant}.gguf"
     with tempfile.TemporaryDirectory(prefix="guardian-gguf-") as temp_root:
         work_dir = Path(temp_root)
@@ -449,8 +521,14 @@ def _export_gguf(
             path_in_repo=output_name,
             repo_id=output_repo,
             repo_type="model",
+            revision=branch,
         )
-    LOGGER.info("Uploaded GGUF artifact %s to %s", output_name, output_repo)
+    LOGGER.info(
+        "Uploaded GGUF artifact %s to %s (branch %s)",
+        output_name,
+        output_repo,
+        branch,
+    )
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -467,6 +545,15 @@ def main(argv: list[str] | None = None) -> None:
     # Opt-in seams for local-container smoke tests; default behavior is unchanged.
     local_cpu = parse_bool(os.environ.get("GUARDIAN_TRAIN_CPU", "false"))
     skip_hf_upload = parse_bool(os.environ.get("GUARDIAN_SKIP_HF_UPLOAD", "false"))
+    # pyrefly: ignore[explicit-any-use]
+    use_liger_kernel = parse_bool(args.use_liger_kernel) and not local_cpu
+    # pyrefly: ignore[explicit-any-use]
+    gradient_checkpointing = parse_bool(args.gradient_checkpointing) and not local_cpu
+    # pyrefly: ignore[explicit-any-use]
+    dataloader_num_workers = 0 if local_cpu else args.dataloader_num_workers
+    optim = "adamw_torch" if local_cpu else "adamw_torch_fused"
+    # pyrefly: ignore[explicit-any-use]
+    output_revision = resolve_output_revision(args.output_revision)
 
     import torch
     # pyrefly: ignore[implicit-reexport]
@@ -487,9 +574,12 @@ def main(argv: list[str] | None = None) -> None:
     if tokenizer.pad_token is None:
         tokenizer.pad_token = tokenizer.eos_token
 
-    raw_rows = load_dataset(
+    dataset_path = _resolve_dataset_path(
         # pyrefly: ignore[explicit-any-use]
-        "json", data_files=args.dataset_path, split="train"
+        args.dataset_path
+    )
+    raw_rows = load_dataset(
+        "json", data_files=dataset_path, split="train"
     )
     # pyrefly: ignore[partially-unknown-type]
     train_dataset, total_rows, kept_rows, dropped_rows = _build_train_dataset(
@@ -510,8 +600,7 @@ def main(argv: list[str] | None = None) -> None:
         "Loaded %d rows from %s; kept %d examples; dropped %d "
         "overlong/empty examples (max_seq_length=%d)",
         total_rows,
-        # pyrefly: ignore[explicit-any-use]
-        args.dataset_path,
+        dataset_path,
         kept_rows,
         dropped_rows,
         # pyrefly: ignore[explicit-any-use]
@@ -542,18 +631,42 @@ def main(argv: list[str] | None = None) -> None:
         # pyrefly: ignore[explicit-any-use]
         per_device_train_batch_size=args.batch_size,
         # pyrefly: ignore[explicit-any-use]
+        gradient_accumulation_steps=args.gradient_accumulation_steps,
+        # pyrefly: ignore[explicit-any-use]
         learning_rate=args.learning_rate,
         bf16=not local_cpu,
         logging_steps=10,
         save_strategy="steps",
-        save_steps=1000,
+        # pyrefly: ignore[explicit-any-use]
+        save_steps=args.save_steps,
         save_total_limit=2,
         train_sampling_strategy="group_by_length",
         report_to=[],
         remove_unused_columns=False,
-        gradient_checkpointing=not local_cpu,
+        use_liger_kernel=use_liger_kernel,
+        gradient_checkpointing=gradient_checkpointing,
+        dataloader_num_workers=dataloader_num_workers,
+        optim=optim,
         # pyrefly: ignore[explicit-any-use]
         seed=args.seed,
+    )
+    LOGGER.info(
+        "Training configuration: batch_size=%s grad_accum=%s max_seq_length=%s "
+        "bf16=%s use_liger_kernel=%s gradient_checkpointing=%s save_steps=%s "
+        "dataloader_num_workers=%s optim=%s",
+        # pyrefly: ignore[explicit-any-use]
+        args.batch_size,
+        # pyrefly: ignore[explicit-any-use]
+        args.gradient_accumulation_steps,
+        # pyrefly: ignore[explicit-any-use]
+        args.max_seq_length,
+        not local_cpu,
+        use_liger_kernel,
+        gradient_checkpointing,
+        # pyrefly: ignore[explicit-any-use]
+        args.save_steps,
+        dataloader_num_workers,
+        optim,
     )
     data_collator = DataCollatorForSeq2Seq(
         tokenizer=tokenizer,
@@ -595,16 +708,27 @@ def main(argv: list[str] | None = None) -> None:
             repo_id=args.output_repo, repo_type="model", exist_ok=True
         )
         # pyrefly: ignore[unused-call-result]
+        api.create_branch(
+            # pyrefly: ignore[explicit-any-use]
+            repo_id=args.output_repo,
+            branch=output_revision,
+            repo_type="model",
+            exist_ok=False,
+        )
+        # pyrefly: ignore[unused-call-result]
         api.upload_folder(
             folder_path=str(model_dir),
             # pyrefly: ignore[explicit-any-use]
             repo_id=args.output_repo,
             repo_type="model",
+            revision=output_revision,
+            delete_patterns=["*.gguf"],
         )
         LOGGER.info(
-            "Uploaded safetensors model artifacts to Hugging Face repo %s",
+            "Uploaded safetensors model artifacts to Hugging Face repo %s (branch %s)",
             # pyrefly: ignore[explicit-any-use]
             args.output_repo,
+            output_revision,
         )
 
     if export_gguf:
@@ -617,11 +741,13 @@ def main(argv: list[str] | None = None) -> None:
             # pyrefly: ignore[explicit-any-use]
             args.llama_cpp_commit,
             hf_token,
+            output_revision=output_revision,
         )
         LOGGER.info(
-            "GGUF export complete: %s:guardian-%s.gguf",
+            "GGUF export complete: %s@%s:guardian-%s.gguf",
             # pyrefly: ignore[explicit-any-use]
             args.output_repo,
+            output_revision,
             # pyrefly: ignore[explicit-any-use]
             args.quant,
         )

@@ -21,6 +21,7 @@ from guardian.training.preflight import (
     upload_dataset,
     validate_hf_access,
     validate_sagemaker_role,
+    verify_dataset_s3_uri,
 )
 
 ROLE_ARN = "arn:aws:iam::123456789012:role/SageMakerRole"
@@ -277,3 +278,40 @@ def test_upload_dataset_rejects_bad_uri(tmp_path) -> None:
         upload_dataset(aws_identity(), "not-s3", tmp_path / "x", session=BoundaryBotoSession())
     with pytest.raises(ValueError):
         upload_dataset(aws_identity(), "s3://bucket-only", tmp_path / "x", session=BoundaryBotoSession())
+
+
+def test_verify_dataset_s3_uri_and_skip_hf_dataset_check() -> None:
+    boundary = BoundaryBotoSession()
+    boundary.add_response("s3", "HeadObject", {"ContentLength": 1_000_000})
+    settings = make_settings(
+        dataset_s3_uri="s3://my-bucket/cache/train.jsonl",
+        dataset="org/private-or-missing-dataset",
+    )
+    aws = aws_identity()
+    assert verify_dataset_s3_uri(settings, aws, session=boundary) == 1_000_000
+    head_calls = boundary.calls_to("s3", "HeadObject")
+    assert head_calls == [{"Bucket": "my-bucket", "Key": "cache/train.jsonl"}]
+
+    with HfHttpBoundary(role="write") as hf:
+        hf.fail["/api/datasets/"] = (404, "not found")
+        validate_hf_access(settings, "hf_token")
+    assert not any(path.startswith("/api/datasets/") for _, path in hf.calls)
+
+    boundary_empty = BoundaryBotoSession()
+    boundary_empty.add_response("s3", "HeadObject", {"ContentLength": 0})
+    with pytest.raises(DiagnosticError) as excinfo:
+        verify_dataset_s3_uri(settings, aws, session=boundary_empty)
+    assert excinfo.value.diagnostic.field == "dataset_s3_uri"
+
+    boundary_missing = BoundaryBotoSession()
+
+    def missing_obj(_params):
+        raise ClientError(
+            {"Error": {"Code": "NoSuchKey", "Message": "missing"}},
+            "HeadObject",
+        )
+
+    boundary_missing.add_response("s3", "HeadObject", missing_obj)
+    with pytest.raises(DiagnosticError) as excinfo_missing:
+        verify_dataset_s3_uri(settings, aws, session=boundary_missing)
+    assert excinfo_missing.value.diagnostic.field == "dataset_s3_uri"

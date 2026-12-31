@@ -71,12 +71,19 @@ class TrainingSettings(BaseSettings):
     backend: TrainingBackend = TrainingBackend.MODEL_TRAINER
     base_model: str = DEFAULT_BASE_MODEL
     dataset: str = "Janat96/guardian-dataset-english"
+    dataset_s3_uri: str | None = None
     output_repo: str = "Janat96/guardian-qwen-latin-sft"
+    output_revision: str | None = None
     epochs: int = Field(default=1, gt=0)
     learning_rate: float = Field(default=2e-5, gt=0)
     batch_size: int = Field(default=4, ge=1)
+    gradient_accumulation_steps: int = Field(default=1, ge=1)
     max_seq_length: int = Field(default=DEFAULT_MAX_SEQ_LENGTH, ge=128, le=131072)
     completion_only: bool = True
+    use_liger_kernel: bool = True
+    gradient_checkpointing: bool = False
+    save_steps: int = Field(default=1000, ge=1)
+    dataloader_num_workers: int = Field(default=2, ge=0)
     max_rows: int = Field(default=DEFAULT_MAX_ROWS, ge=0)
     seed: int = DEFAULT_SEED
     instance_type: str = Field(default=DEFAULT_INSTANCE_TYPE, min_length=1)
@@ -90,6 +97,9 @@ class TrainingSettings(BaseSettings):
     wait: bool = True
     export_gguf: bool = False
     quant: str = DEFAULT_QUANT
+    mlflow_enabled: bool = True
+    mlflow_tracking_uri: str | None = None
+    mlflow_experiment: str = "guardian-train"
     model_package_group: str = DEFAULT_MODEL_PACKAGE_GROUP
     sft_compute: Literal["serverless", "serverful"] | None = None
     sft_training_type: Literal["lora", "full"] | None = None
@@ -114,6 +124,55 @@ class TrainingSettings(BaseSettings):
                 # pyrefly: ignore[implicit-bool, unknown-argument-type]
                 f"{field_name} must not be empty; pass "
                 f"{diagnostic_flag(field_name) or field_name}"
+            )
+        return cleaned
+
+    @field_validator("dataset_s3_uri")
+    @classmethod
+    def validate_dataset_s3_uri(cls, value: str | None) -> str | None:
+        """Require explicit reused S3 datasets to target an S3 JSONL object URI."""
+        if value is None:
+            return None
+        cleaned = value.strip()
+        # pyrefly: ignore[implicit-bool]
+        if not cleaned or any(char.isspace() for char in cleaned):
+            raise ValueError(
+                "dataset_s3_uri must not be empty or contain spaces; pass s3://<bucket>/<key>.jsonl"
+            )
+        if not cleaned.startswith("s3://"):
+            raise ValueError(
+                f"dataset_s3_uri '{value}' must start with s3://"
+            )
+        bucket, separator, key = cleaned[len("s3://") :].partition("/")
+        # pyrefly: ignore[implicit-bool]
+        if not bucket or not _S3_BUCKET_PATTERN.fullmatch(bucket) or ".." in bucket:
+            raise ValueError(
+                f"dataset_s3_uri '{value}' has an invalid S3 bucket name"
+            )
+        # pyrefly: ignore[implicit-bool]
+        if not separator or not key or key.endswith("/") or any(part == ".." for part in key.split("/")):
+            raise ValueError(
+                f"dataset_s3_uri '{value}' must name an S3 object key (e.g. s3://bucket/train.jsonl)"
+            )
+        return cleaned
+
+    @field_validator("output_revision")
+    @classmethod
+    def validate_output_revision(cls, value: str | None) -> str | None:
+        """Require explicit Hugging Face output revisions to target a non-default branch."""
+        if value is None:
+            return None
+        cleaned = value.strip().strip("/")
+        # pyrefly: ignore[implicit-bool]
+        if not cleaned or any(char.isspace() for char in cleaned):
+            raise ValueError(
+                "output_revision must not be empty or contain spaces; omit it "
+                "for an automatic runs/<job-name> branch, or pass --output-revision BRANCH"
+            )
+        lowered = cleaned.lower()
+        if lowered in {"main", "master", "head"} or lowered.startswith("refs/") or ".." in cleaned:
+            raise ValueError(
+                f"output_revision '{value}' must name a new branch rather than main/master/refs"
             )
         return cleaned
 
@@ -218,6 +277,43 @@ def merge_training_settings(
             int(explicit["max_run"]) + DEFAULT_MAX_WAIT_PADDING_SECONDS
         )
     return TrainingSettings(**values)
+
+
+def _bool_text(value: bool) -> str:
+    return "true" if value else "false"
+
+
+def build_model_trainer_hyperparameters(
+    settings: TrainingSettings,
+    *,
+    default_revision: str | None = None,
+) -> dict[str, str]:
+    """Build string hyperparameters passed to the custom ModelTrainer entrypoint."""
+    hyperparameters = {
+        "model_id": settings.base_model,
+        "output_repo": settings.output_repo,
+        "epochs": str(settings.epochs),
+        "learning_rate": str(settings.learning_rate),
+        "batch_size": str(settings.batch_size),
+        "gradient_accumulation_steps": str(settings.gradient_accumulation_steps),
+        "max_seq_length": str(settings.max_seq_length),
+        "completion_only": _bool_text(settings.completion_only),
+        "use_liger_kernel": _bool_text(settings.use_liger_kernel),
+        "gradient_checkpointing": _bool_text(settings.gradient_checkpointing),
+        "save_steps": str(settings.save_steps),
+        "dataloader_num_workers": str(settings.dataloader_num_workers),
+        "export_gguf": _bool_text(settings.export_gguf),
+        "quant": settings.quant,
+        "seed": str(settings.seed),
+    }
+    output_revision = settings.output_revision or default_revision
+    if output_revision is not None:
+        hyperparameters["output_revision"] = output_revision
+    if settings.dataset_s3_uri is not None:
+        filename = settings.dataset_s3_uri.rsplit("/", 1)[-1]
+        if filename != "train.jsonl":
+            hyperparameters["dataset_path"] = f"/opt/ml/input/data/train/{filename}"
+    return hyperparameters
 
 
 def sequence_length_bucket(max_seq_length: int) -> str:
@@ -382,10 +478,16 @@ def validate_backend_constraints(settings: TrainingSettings) -> None:
 def _reject_model_trainer_only_values(settings: TrainingSettings) -> None:
     model_trainer_only: tuple[tuple[str, object, object], ...] = (
         ("output_repo", settings.output_repo, "Janat96/guardian-qwen-latin-sft"),
+        ("output_revision", settings.output_revision, None),
         ("epochs", settings.epochs, 1),
         ("learning_rate", settings.learning_rate, 2e-5),
         ("batch_size", settings.batch_size, 4),
+        ("gradient_accumulation_steps", settings.gradient_accumulation_steps, 1),
         ("completion_only", settings.completion_only, True),
+        ("use_liger_kernel", settings.use_liger_kernel, True),
+        ("gradient_checkpointing", settings.gradient_checkpointing, False),
+        ("save_steps", settings.save_steps, 1000),
+        ("dataloader_num_workers", settings.dataloader_num_workers, 2),
         ("quant", settings.quant, DEFAULT_QUANT),
     )
     for field_name, value, default in model_trainer_only:
