@@ -9,6 +9,8 @@ import {
   buildGraphStageArgs,
   buildReflexGraph,
   defaultSnapshotPaths,
+  resolveCerberusDataDir,
+  workspaceCacheKey,
 } from "./reflexBuild.js";
 
 describe("reflexBuild helpers", () => {
@@ -23,17 +25,71 @@ describe("reflexBuild helpers", () => {
     }
   });
 
-  it("derives snapshot paths and CLI stage arguments cleanly", () => {
+  it("derives OS data dir, snapshot cache paths, and CLI stage arguments cleanly", () => {
     expect(BUILD_AND_SERVE_GRAPH_COMMAND_ID).toBe(
       "cerberus.buildAndServeGraph",
     );
 
-    const paths = defaultSnapshotPaths("C:\\repo");
+    expect(
+      resolveCerberusDataDir({
+        platform: "win32",
+        env: { LOCALAPPDATA: "C:\\Users\\dev\\AppData\\Local" },
+        homedir: "C:\\Users\\dev",
+      }),
+    ).toBe("C:\\Users\\dev\\AppData\\Local\\Cerberus");
+    expect(
+      resolveCerberusDataDir({
+        platform: "win32",
+        env: { CERBERUS_DATA_DIR: "D:\\cerberus-data" },
+        homedir: "C:\\Users\\dev",
+      }),
+    ).toBe("D:\\cerberus-data");
+    expect(
+      resolveCerberusDataDir({
+        platform: "darwin",
+        env: {},
+        homedir: "/Users/dev",
+      }),
+    ).toBe("/Users/dev/Library/Application Support/Cerberus");
+    expect(
+      resolveCerberusDataDir({
+        platform: "linux",
+        env: {},
+        homedir: "/home/dev",
+      }),
+    ).toBe("/home/dev/.local/share/cerberus");
+    expect(
+      resolveCerberusDataDir({
+        platform: "linux",
+        env: { XDG_DATA_HOME: "/data/xdg" },
+        homedir: "/home/dev",
+      }),
+    ).toBe("/data/xdg/cerberus");
+
+    const keyA = workspaceCacheKey("C:\\Repo\\Reflex\\", "win32");
+    const keyB = workspaceCacheKey("c:/repo/reflex", "win32");
+    expect(keyA).toBe(keyB);
+    expect(keyA).toMatch(/^reflex-[0-9a-f]{12}$/);
+
+    const paths = defaultSnapshotPaths("C:\\repo", {
+      platform: "win32",
+      env: { CERBERUS_DATA_DIR: "D:\\cerberus-data" },
+    });
     expect(paths.baseSnapshotPath).toBe(
-      path.join("C:\\repo", ".cerberus", "reflex-base.rl"),
+      path.win32.join(
+        "D:\\cerberus-data",
+        "reflex",
+        workspaceCacheKey("C:\\repo", "win32"),
+        "reflex-base.rl",
+      ),
     );
     expect(paths.targetSnapshotPath).toBe(
-      path.join("C:\\repo", ".cerberus", "reflex-layout.rl"),
+      path.win32.join(
+        "D:\\cerberus-data",
+        "reflex",
+        workspaceCacheKey("C:\\repo", "win32"),
+        "reflex-layout.rl",
+      ),
     );
 
     expect(
@@ -84,10 +140,14 @@ describe("reflexBuild helpers", () => {
       `const fs=require('node:fs'); fs.writeFileSync(${JSON.stringify(filePath)}, 'ok'); console.log(${JSON.stringify(line)});`,
     ];
 
-    const expectedPaths = defaultSnapshotPaths(tmp);
+    const dataDir = path.join(tmp, "data-root");
+    const expectedPaths = defaultSnapshotPaths(tmp, {
+      env: { CERBERUS_DATA_DIR: dataDir },
+    });
     const result = await buildReflexGraph({
       workspaceRoot: tmp,
       pythonPath: process.execPath,
+      env: { ...process.env, CERBERUS_DATA_DIR: dataDir },
       buildCommandArgs: writeFileScript(
         expectedPaths.baseSnapshotPath,
         "built base",

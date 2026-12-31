@@ -17,6 +17,7 @@ export interface ReflexDiagnostics {
   readonly serviceUrl?: string | undefined;
   readonly snapshotPath?: string | undefined;
   readonly hostRuntime?: string | undefined;
+  readonly dataDir?: string | undefined;
 }
 
 export interface ActiveNotebookDiagnostics {
@@ -154,6 +155,9 @@ function renderReflex(
   }
   if (reflex.hostRuntime) {
     rows.push(row("Host runtime", code(reflex.hostRuntime)));
+  }
+  if (reflex.dataDir) {
+    rows.push(row("Data dir", code(reflex.dataDir)));
   }
   if (reflex.running) {
     if (reflex.port !== undefined) {

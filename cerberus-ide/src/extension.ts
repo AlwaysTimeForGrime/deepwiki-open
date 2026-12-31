@@ -38,6 +38,7 @@ import {
 import {
   BUILD_AND_SERVE_GRAPH_COMMAND_ID,
   buildReflexGraph,
+  resolveCerberusDataDir,
 } from "./reflexBuild.js";
 import {
   GET_REFLEX_STATUS_COMMAND_ID,
@@ -593,6 +594,7 @@ export async function activate(
         serviceUrl: activeReflexService?.url,
         snapshotPath: activeReflexService?.snapshotPath,
         hostRuntime,
+        dataDir: resolveCerberusDataDir(),
       },
       activeNotebook: notebook
         ? {

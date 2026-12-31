@@ -3,10 +3,60 @@
 from __future__ import annotations
 
 import os
+import sys
+from collections.abc import Mapping
+from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
 from cerberus_training.ports.tracking import TrackingError
+
+
+def resolve_cerberus_data_dir(
+    *,
+    env: Mapping[str, str] | None = None,
+    platform: str | None = None,
+    home: Path | None = None,
+) -> Path:
+    """Resolve the OS-native Cerberus local data root (ADR 0021)."""
+    environ = env if env is not None else os.environ
+    plat = platform if platform is not None else sys.platform
+    override = (environ.get("CERBERUS_DATA_DIR") or "").strip()
+    if override:
+        return Path(override)
+    user_home = home if home is not None else Path.home()
+    if plat == "win32":
+        local_app_data = (environ.get("LOCALAPPDATA") or "").strip()
+        base = Path(local_app_data) if local_app_data else user_home / "AppData" / "Local"
+        return base / "Cerberus"
+    if plat == "darwin":
+        return user_home / "Library" / "Application Support" / "Cerberus"
+    xdg_data_home = (environ.get("XDG_DATA_HOME") or "").strip()
+    base = Path(xdg_data_home) if xdg_data_home else user_home / ".local" / "share"
+    return base / "cerberus"
+
+
+def resolve_tracking_uri(
+    tracking_uri: str | None = None,
+    *,
+    env: Mapping[str, str] | None = None,
+    platform: str | None = None,
+    home: Path | None = None,
+    create_dir: bool = False,
+) -> str:
+    """Resolve MLflow tracking URI using ADR 0021 precedence."""
+    if tracking_uri and tracking_uri.strip():
+        return tracking_uri.strip()
+    environ = env if env is not None else os.environ
+    for key in ("MLFLOW_TRACKING_URI", "GUARDIAN_MLFLOW_TRACKING_URI"):
+        value = (environ.get(key) or "").strip()
+        if value:
+            return value
+    mlflow_dir = resolve_cerberus_data_dir(env=environ, platform=platform, home=home) / "mlflow"
+    if create_dir:
+        mlflow_dir.mkdir(parents=True, exist_ok=True)
+    db_path = (mlflow_dir / "mlflow.db").as_posix()
+    return f"sqlite:///{db_path}"
 
 
 # pyrefly: ignore[explicit-any]
@@ -20,13 +70,12 @@ def mlflow_module() -> Any:
 
 # pyrefly: ignore[explicit-any]
 def create_client(tracking_uri: str | None = None) -> Any:
-    """Create an MlflowClient for *tracking_uri* (or MLflow's default)."""
+    """Create an MlflowClient for *tracking_uri* (or the ADR 0021 default store)."""
     os.environ.setdefault("MLFLOW_DISABLE_AGENT_HINT", "1")
     from mlflow.tracking import MlflowClient  # pylint: disable=import-outside-toplevel
 
-    if tracking_uri:
-        return MlflowClient(tracking_uri=tracking_uri)
-    return MlflowClient()
+    effective_uri = resolve_tracking_uri(tracking_uri, create_dir=True)
+    return MlflowClient(tracking_uri=effective_uri)
 
 
 def sanitize_uri(uri: str | None) -> str | None:

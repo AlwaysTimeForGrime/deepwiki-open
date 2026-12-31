@@ -1,7 +1,9 @@
 /** Pure Node runner for ``reflex.cli.{build,layout}`` snapshot pipelines. */
 
 import { type ChildProcess, spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import * as fs from "node:fs";
+import * as os from "node:os";
 import * as path from "node:path";
 
 export const BUILD_AND_SERVE_GRAPH_COMMAND_ID = "cerberus.buildAndServeGraph";
@@ -37,11 +39,82 @@ export interface BuildReflexGraphOptions {
   readonly signal?: AbortSignal | undefined;
 }
 
-export function defaultSnapshotPaths(workspaceRoot: string): SnapshotPaths {
-  const artifactsDir = path.join(workspaceRoot, ".cerberus");
+export interface ResolveCerberusDataDirOptions {
+  readonly env?: Readonly<Record<string, string | undefined>> | undefined;
+  readonly platform?: NodeJS.Platform | undefined;
+  readonly homedir?: string | undefined;
+}
+
+export function resolveCerberusDataDir(
+  options: ResolveCerberusDataDirOptions = {},
+): string {
+  const env = options.env ?? process.env;
+  const platform = options.platform ?? process.platform;
+  const override = env["CERBERUS_DATA_DIR"]?.trim();
+  if (override) {
+    return override;
+  }
+  const home = options.homedir ?? os.homedir();
+  if (platform === "win32") {
+    const localAppData = env["LOCALAPPDATA"]?.trim();
+    return path.win32.join(
+      localAppData || path.win32.join(home, "AppData", "Local"),
+      "Cerberus",
+    );
+  }
+  if (platform === "darwin") {
+    return path.posix.join(home, "Library", "Application Support", "Cerberus");
+  }
+  const xdgDataHome = env["XDG_DATA_HOME"]?.trim();
+  return path.posix.join(
+    xdgDataHome || path.posix.join(home, ".local", "share"),
+    "cerberus",
+  );
+}
+
+export function workspaceCacheKey(
+  workspaceRoot: string,
+  platform: NodeJS.Platform = process.platform,
+): string {
+  const isWindows = platform === "win32";
+  const pathOps = isWindows ? path.win32 : path.posix;
+  let normalized = pathOps.normalize(workspaceRoot);
+  if (isWindows) {
+    normalized = normalized.replaceAll("/", "\\");
+    if (normalized.length > 3 && normalized.endsWith("\\")) {
+      normalized = normalized.slice(0, -1);
+    }
+    normalized = normalized.toLowerCase();
+  } else if (normalized.length > 1 && normalized.endsWith("/")) {
+    normalized = normalized.slice(0, -1);
+  }
+  const rawName = pathOps.basename(normalized) || "workspace";
+  const slug =
+    rawName
+      .toLowerCase()
+      .replace(/[^a-z0-9._-]+/g, "-")
+      .replace(/^-+|-+$/g, "") || "workspace";
+  const digest = createHash("sha256")
+    .update(normalized)
+    .digest("hex")
+    .slice(0, 12);
+  return `${slug}-${digest}`;
+}
+
+export function defaultSnapshotPaths(
+  workspaceRoot: string,
+  options: ResolveCerberusDataDirOptions = {},
+): SnapshotPaths {
+  const platform = options.platform ?? process.platform;
+  const pathOps = platform === "win32" ? path.win32 : path.posix;
+  const artifactsDir = pathOps.join(
+    resolveCerberusDataDir(options),
+    "reflex",
+    workspaceCacheKey(workspaceRoot, platform),
+  );
   return {
-    baseSnapshotPath: path.join(artifactsDir, "reflex-base.rl"),
-    targetSnapshotPath: path.join(artifactsDir, "reflex-layout.rl"),
+    baseSnapshotPath: pathOps.join(artifactsDir, "reflex-base.rl"),
+    targetSnapshotPath: pathOps.join(artifactsDir, "reflex-layout.rl"),
   };
 }
 
@@ -176,7 +249,9 @@ async function runBuildStage(options: {
 export async function buildReflexGraph(
   options: BuildReflexGraphOptions,
 ): Promise<SnapshotPaths> {
-  const defaults = defaultSnapshotPaths(options.workspaceRoot);
+  const defaults = defaultSnapshotPaths(options.workspaceRoot, {
+    env: options.env,
+  });
   const baseSnapshotPath =
     options.baseSnapshotPath ?? defaults.baseSnapshotPath;
   const targetSnapshotPath =
