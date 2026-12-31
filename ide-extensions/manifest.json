@@ -38,7 +38,7 @@
       "id": "ms-python.python",
       "dir": "vscode-python",
       "repo": "AlwaysTimeForGrime/vscode-python",
-      "commit": "f1101dd00af57768e93bdcc9b4826069f4d2d3d1",
+      "commit": "f0b5e2d2e9f3f264c5c4c425b1a60f645cc92b7a",
       "installDependencies": ["npm ci"],
       "buildCommands": ["npm run package"],
       "vsixPattern": "*.vsix"
@@ -47,7 +47,7 @@
       "id": "ms-python.vscode-python-envs",
       "dir": "vscode-python-environments",
       "repo": "AlwaysTimeForGrime/vscode-python-environments",
-      "commit": "d6eaaadcde046b1d990cbcd76c39d16d91076c0d",
+      "commit": "8281cec0628ef0c9f0168b0154c7eb1425f13608",
       "installDependencies": ["npm ci"],
       "buildCommands": ["npm run package", "npm run vsce-package"],
       "vsixPattern": "*.vsix"
