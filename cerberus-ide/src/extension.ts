@@ -25,10 +25,16 @@ import {
   START_REFLEX_SERVICE_COMMAND_ID,
   STOP_REFLEX_SERVICE_COMMAND_ID,
   buildViewerUrl,
-  resolveBenchPython,
+  resolveReflexHostPython,
   resolveViewerBaseUrl,
   startReflexService,
 } from "./reflexService.js";
+import { createPythonEnvsClient } from "./pythonEnvsClient.js";
+import {
+  type ReflexWorkspaceGateResult,
+  evaluateReflexWorkspace,
+  normalizeGatePath,
+} from "./reflexGate.js";
 import {
   BUILD_AND_SERVE_GRAPH_COMMAND_ID,
   buildReflexGraph,
@@ -257,11 +263,28 @@ export async function activate(
     (): string => bridge.url,
   );
   let activeReflexService: ReflexServiceHandle | null = null;
+  let activeServingFolderPath: string | undefined;
+  let statusPanel: vscode.WebviewPanel | undefined;
+  const pythonEnvsClient = createPythonEnvsClient();
   const outputChannel = vscode.window.createOutputChannel("Cerberus Reflex");
   const statusBarItem = vscode.window.createStatusBarItem(
     vscode.StatusBarAlignment.Right,
     100,
   );
+
+  const evaluateCurrentWorkspaceGate = (): ReflexWorkspaceGateResult => {
+    const oracle = pythonEnvsClient.read();
+    return evaluateReflexWorkspace({
+      workspaceFilePath: vscode.workspace.workspaceFile?.fsPath,
+      workspaceFolders: (vscode.workspace.workspaceFolders ?? []).map((f) => ({
+        fsPath: f.uri.fsPath,
+        name: f.name,
+      })),
+      oracleState: oracle.state,
+      classifications: oracle.classifications,
+      activeServingFolderPath,
+    });
+  };
 
   const syncStatusBar = (busy = false): void => {
     const presentation = formatReflexStatusBar({
@@ -277,13 +300,15 @@ export async function activate(
 
   const resolveConfiguredBenchRuntime = () => {
     const settings = readCerberusSettings();
-    const benchRuntime = resolveBenchPython({
+    const benchRuntime = resolveReflexHostPython({
       workspaceRoots: workspaceFolderRoots(),
       extensionPath: context.extensionPath,
       configuredPythonPath: settings.benchPython,
     });
     if (!benchRuntime) {
-      throw new Error("could not locate bench/.venv Python executable");
+      throw new Error(
+        "could not locate Reflex host Python executable (reflex/.venv)",
+      );
     }
     return { settings, benchRuntime };
   };
@@ -294,6 +319,7 @@ export async function activate(
       readonly port?: number | undefined;
       readonly openBrowser?: boolean | undefined;
       readonly viewerBaseUrl?: string | undefined;
+      readonly workspaceRoot?: string | undefined;
     },
   ): Promise<StartedReflexServiceResult> => {
     const { settings, benchRuntime } = resolveConfiguredBenchRuntime();
@@ -311,6 +337,7 @@ export async function activate(
         port: rawInput?.port,
       });
       activeReflexService = handle;
+      activeServingFolderPath = rawInput?.workspaceRoot;
 
       const viewerUrl = buildViewerUrl({
         viewerBaseUrl: rawInput?.viewerBaseUrl ?? settings.viewerUrl,
@@ -340,6 +367,7 @@ export async function activate(
     async (): Promise<void> => {
       const current = activeReflexService;
       activeReflexService = null;
+      activeServingFolderPath = undefined;
       try {
         if (current) {
           await current.stop();
@@ -355,10 +383,34 @@ export async function activate(
     async (
       rawInput?: BuildAndServeGraphInput,
     ): Promise<StartedReflexServiceResult | undefined> => {
+      const gate = evaluateCurrentWorkspaceGate();
+      const explicitRoot = rawInput?.workspaceRoot?.trim();
       const workspaceRoot =
-        rawInput?.workspaceRoot?.trim() || workspaceFolderRoots()[0];
+        explicitRoot || gate.readyFolders[0]?.folderPath || undefined;
+      if (!gate.workspaceActive) {
+        throw new Error(
+          "open a .code-workspace file before building a Reflex graph",
+        );
+      }
       if (!workspaceRoot) {
-        throw new Error("open a workspace folder before building Reflex graph");
+        throw new Error(
+          "no Reflex-eligible folder found (mark a folder isPython: true with pyrefly.toml; see Cerberus: Open Status)",
+        );
+      }
+      const targetKey = normalizeGatePath(workspaceRoot);
+      const folderGate = gate.folders.find(
+        (entry) => normalizeGatePath(entry.folderPath) === targetKey,
+      );
+      if (
+        !folderGate ||
+        (folderGate.decision !== "ready" && folderGate.decision !== "serving")
+      ) {
+        const reason = folderGate
+          ? `${folderGate.decision}: ${folderGate.reason}`
+          : "folder is not in the open workspace";
+        throw new Error(
+          `Reflex cannot build ${workspaceRoot} (${reason}). See Cerberus: Open Status.`,
+        );
       }
 
       const { benchRuntime } = resolveConfiguredBenchRuntime();
@@ -403,10 +455,10 @@ export async function activate(
           },
         );
 
-        return await startServiceForSnapshot(
-          built.targetSnapshotPath,
-          rawInput,
-        );
+        return await startServiceForSnapshot(built.targetSnapshotPath, {
+          ...rawInput,
+          workspaceRoot,
+        });
       } finally {
         syncStatusBar(false);
       }
@@ -516,9 +568,14 @@ export async function activate(
     },
   );
 
-  let statusPanel: vscode.WebviewPanel | undefined;
   const buildStatusDiagnostics = (): StatusPageDiagnostics => {
     const notebook = captureActiveNotebookContext();
+    const settings = readCerberusSettings();
+    const hostRuntime = resolveReflexHostPython({
+      workspaceRoots: workspaceFolderRoots(),
+      extensionPath: context.extensionPath,
+      configuredPythonPath: settings.benchPython,
+    })?.pythonPath;
     return {
       capturedAt: new Date().toISOString(),
       extensionId: context.extension.id,
@@ -535,6 +592,7 @@ export async function activate(
         port: activeReflexService?.port,
         serviceUrl: activeReflexService?.url,
         snapshotPath: activeReflexService?.snapshotPath,
+        hostRuntime,
       },
       activeNotebook: notebook
         ? {
@@ -543,8 +601,22 @@ export async function activate(
             cellIndex: notebook.cellIndex,
           }
         : { available: false },
+      gate: evaluateCurrentWorkspaceGate(),
     };
   };
+  const refreshOpenStatusPanel = (): void => {
+    if (statusPanel) {
+      statusPanel.webview.html = renderStatusPage(buildStatusDiagnostics());
+    }
+  };
+  const onOracleChange = pythonEnvsClient.onDidChange(() => {
+    syncStatusBar(false);
+    refreshOpenStatusPanel();
+  });
+  const onFoldersChange = vscode.workspace.onDidChangeWorkspaceFolders(() => {
+    syncStatusBar(false);
+    refreshOpenStatusPanel();
+  });
   const openStatus = vscode.commands.registerCommand(
     OPEN_STATUS_COMMAND_ID,
     (): void => {
@@ -577,6 +649,9 @@ export async function activate(
     openLocation,
     uriHandler,
     getBridgeUrl,
+    pythonEnvsClient,
+    onOracleChange,
+    onFoldersChange,
     outputChannel,
     statusBarItem,
     startReflexServiceCmd,

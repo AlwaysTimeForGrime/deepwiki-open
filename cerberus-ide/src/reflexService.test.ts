@@ -105,6 +105,31 @@ describe("reflexService helpers", () => {
       pythonPath: relPython,
       benchRoot: "C:\\repo\\bench-alt",
     });
+
+    const benchVenv = path.win32.join(
+      "C:\\repo\\bench",
+      ".venv",
+      "Scripts",
+      "python.exe",
+    );
+    const reflexVenv = path.win32.join(
+      "C:\\repo\\reflex",
+      ".venv",
+      "Scripts",
+      "python.exe",
+    );
+    expect(
+      resolveBenchPython({
+        workspaceRoots: ["C:\\repo\\bench", "C:\\repo\\reflex"],
+        platform: "win32",
+        env: {},
+        exists: (candidate) =>
+          candidate === benchVenv || candidate === reflexVenv,
+      }),
+    ).toEqual({
+      pythonPath: reflexVenv,
+      benchRoot: "C:\\repo\\reflex",
+    });
   });
 
   it("captures service banner port and stops cleanly, surfacing early failures and timeouts", async () => {

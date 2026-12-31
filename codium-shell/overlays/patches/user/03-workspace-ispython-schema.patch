@@ -1,0 +1,25 @@
+diff --git a/src/vs/workbench/api/common/configurationExtensionPoint.ts b/src/vs/workbench/api/common/configurationExtensionPoint.ts
+--- a/src/vs/workbench/api/common/configurationExtensionPoint.ts
++++ b/src/vs/workbench/api/common/configurationExtensionPoint.ts
+@@ -403,6 +403,10 @@ jsonRegistry.registerSchema('vscode://schemas/workspaceConfig', {
+ 						name: {
+ 							type: 'string',
+ 							description: nls.localize('workspaceConfig.name.description', "An optional name for the folder. ")
++						},
++						isPython: {
++							type: 'boolean',
++							description: nls.localize('workspaceConfig.isPython.description', "Explicitly marks whether this folder is a Python project for environment and Reflex tooling.")
+ 						}
+ 					},
+ 					required: ['path']
+@@ -414,6 +418,10 @@ jsonRegistry.registerSchema('vscode://schemas/workspaceConfig', {
+ 						name: {
+ 							type: 'string',
+ 							description: nls.localize('workspaceConfig.name.description', "An optional name for the folder. ")
++						},
++						isPython: {
++							type: 'boolean',
++							description: nls.localize('workspaceConfig.isPython.description', "Explicitly marks whether this folder is a Python project for environment and Reflex tooling.")
+ 						}
+ 					},
+ 					required: ['uri']

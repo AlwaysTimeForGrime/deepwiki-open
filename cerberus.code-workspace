@@ -2,27 +2,33 @@
     "folders": [
         {
             "path": "bench",
-            "name": "bench"
+            "name": "bench",
+            "isPython": true
         },
         {
             "path": "reflex",
-            "name": "reflex"
+            "name": "reflex",
+            "isPython": true
         },
         {
             "path": "inference",
-            "name": "inference"
+            "name": "inference",
+            "isPython": true
         },
         {
             "path": "guardian",
-            "name": "guardian"
+            "name": "guardian",
+            "isPython": true
         },
         {
             "path": "scripts",
-            "name": "scripts"
+            "name": "scripts",
+            "isPython": false
         },
         {
             "path": "reflex-web",
-            "name": "reflex-web"
+            "name": "reflex-web",
+            "isPython": false
         }
     ],
     "settings": {

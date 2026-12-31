@@ -74,6 +74,17 @@ function inferExplicitBenchRuntime(
   return undefined;
 }
 
+/**
+ * Resolves the Reflex **host runtime** Python executable used to spawn
+ * `python -m reflex.cli.{build,layout,service}` (preferring `reflex/.venv`).
+ * Target workspace project environments come from `ms-python.vscode-python-envs`.
+ */
+export function resolveReflexHostPython(
+  options: ResolveBenchPythonOptions = {},
+): BenchRuntimePaths | undefined {
+  return resolveBenchPython(options);
+}
+
 export function resolveBenchPython(
   options: ResolveBenchPythonOptions = {},
 ): BenchRuntimePaths | undefined {
@@ -107,20 +118,33 @@ export function resolveBenchPython(
     return fromEnv;
   }
 
-  const candidateBenchRoots: string[] = [];
+  const reflexCandidates: string[] = [];
+  const benchCandidates: string[] = [];
+  const otherCandidates: string[] = [];
   for (const root of workspaceRoots) {
-    candidateBenchRoots.push(pathOps.join(root, "reflex"));
-    candidateBenchRoots.push(pathOps.join(root, "bench"));
-    candidateBenchRoots.push(root);
+    const base = pathOps.basename(root).toLowerCase();
+    reflexCandidates.push(pathOps.join(root, "reflex"));
+    if (base === "reflex") {
+      reflexCandidates.push(root);
+    }
+    benchCandidates.push(pathOps.join(root, "bench"));
+    if (base === "bench") {
+      benchCandidates.push(root);
+    } else if (base !== "reflex") {
+      otherCandidates.push(root);
+    }
   }
   if (options.extensionPath) {
-    candidateBenchRoots.push(
+    reflexCandidates.push(
       pathOps.resolve(options.extensionPath, "..", "reflex"),
     );
-    candidateBenchRoots.push(
-      pathOps.resolve(options.extensionPath, "..", "bench"),
-    );
+    benchCandidates.push(pathOps.resolve(options.extensionPath, "..", "bench"));
   }
+  const candidateBenchRoots = [
+    ...reflexCandidates,
+    ...benchCandidates,
+    ...otherCandidates,
+  ];
 
   for (const benchRoot of candidateBenchRoots) {
     const candidate = pathOps.join(benchRoot, ...venvRelParts);

@@ -89,4 +89,61 @@ describe("Cerberus status page renderer", () => {
     expect(html).toContain("Stopped");
     expect(html).not.toContain("undefined");
   });
+
+  it("renders Reflex gate summary and per-folder eligibility table", () => {
+    const html = renderStatusPage({
+      ...populated,
+      reflex: {
+        ...populated.reflex,
+        hostRuntime:
+          "C:\\Projects\\Cerberus\\reflex\\.venv\\Scripts\\python.exe",
+      },
+      gate: {
+        workspaceActive: true,
+        workspaceFilePath: "C:\\Projects\\Cerberus\\cerberus.code-workspace",
+        oracleState: "available",
+        canBuildOrServe: true,
+        folders: [
+          {
+            folderPath: "C:\\Projects\\Cerberus\\bench",
+            folderName: "bench",
+            isPython: true,
+            source: "explicit",
+            environmentLabel: "uv",
+            pyreflyTomlPresent: true,
+            decision: "ready",
+            reason: "Opted in with pyrefly.toml",
+          },
+          {
+            folderPath: "C:\\Projects\\Cerberus\\new-pkg",
+            folderName: "new-pkg",
+            isPython: true,
+            source: "explicit",
+            pyreflyTomlPresent: false,
+            decision: "not-eligible",
+            reason: "Missing pyrefly.toml",
+          },
+          {
+            folderPath: "C:\\Projects\\Cerberus\\scripts",
+            folderName: "scripts",
+            isPython: undefined,
+            source: "omitted",
+            pyreflyTomlPresent: false,
+            decision: "ignored",
+            reason: "Missing explicit isPython: true",
+          },
+        ],
+        readyFolders: [],
+      },
+    });
+
+    expect(html).toContain("cerberus.code-workspace");
+    expect(html).toContain("Available");
+    expect(html).toContain("Not Eligible");
+    expect(html).toContain("Missing pyrefly.toml");
+    expect(html).toContain("Ignored");
+    expect(html).toContain("omitted");
+    expect(html).toContain("Ready");
+    expect(html).toContain("gate-table");
+  });
 });
