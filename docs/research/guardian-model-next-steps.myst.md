@@ -1,6 +1,6 @@
 ---
 title: "Guardian Model Next Steps: Scaling, Funnel Routing, and CPU Optimization"
-description: "Observed 5k/50k SFT evidence (including 96% at 223 MiB after 32k vocabulary pruning), size/latency vs. accuracy levers, training speedups, and the two-stage specialization roadmap for cerberus-guardian."
+description: "Observed 5k/50k SFT evidence (including 96% at 223 MiB after 32k vocabulary pruning), size/latency vs. accuracy levers, training speedups, and the two-stage specialization roadmap for cerberus-training."
 date: 2026-12-30
 keywords:
   - guardian
@@ -15,7 +15,7 @@ label: guardian-model-next-steps
 
 # Guardian model next steps
 
-This note records concrete optimization, scaling, and specialization paths for `cerberus-guardian` following the SageMaker SFT runs (`5k` and `50k` completed) on the Latin-pruned `Qwen2.5-0.5B-Instruct` base (`Janat96/guardian-qwen-latin`). The `50k` checkpoint with a `32,768`-token vocabulary reaches `96.0%` accuracy on the shared 100-row validation sample with a `Q4_0` artifact of `223 MiB`, meeting the 230 MB target. It complements [guardian/FUTURE.md](../../guardian/FUTURE.md), which covers runtime/backend directions (`llama.cpp`, ExecuTorch, ONNX Runtime).
+This note records concrete optimization, scaling, and specialization paths for `cerberus-training` following the SageMaker SFT runs (`5k` and `50k` completed) on the Latin-pruned `Qwen2.5-0.5B-Instruct` base (`Janat96/guardian-qwen-latin`). The `50k` checkpoint with a `32,768`-token vocabulary reaches `96.0%` accuracy on the shared 100-row validation sample with a `Q4_0` artifact of `223 MiB`, meeting the 230 MB target. It complements [training/FUTURE.md](../../training/FUTURE.md), which covers runtime/backend directions (`llama.cpp`, ExecuTorch, ONNX Runtime).
 
 ## Observed baseline, pilot, and 50k evidence
 
@@ -29,7 +29,7 @@ All evaluation metrics below use the same 100-row validation sample from `Janat9
 | 50k SFT (`Q8_0`) | `462 MiB` | `0.9600` | `0.9557` | `0.9512` | `7.14%` (3) | `1.72%` (1) | `1,057 ms` |
 | 50k SFT + 32k vocab (`Q4_0` / `Q4_K_M` / `Q8_0`) | `223` / `267` / `394 MiB` | `0.9600` | `0.9557` | `0.9512` | `7.14%` (3) | `1.72%` (1) | `1,172 ms` (`Q4_K_M`); `1,356 ms` (`Q8_0`) |
 
-Key observations from the 5k pilot, 50k run, and error analyses (`guardian/results/english-100-sft/rows.jsonl`, `guardian/results/english-100-sft-50k/rows.jsonl`, `guardian/results/english-100-sft-50k-32k/rows.jsonl`):
+Key observations from the 5k pilot, 50k run, and error analyses (`training/results/english-100-sft/rows.jsonl`, `training/results/english-100-sft-50k/rows.jsonl`, `training/results/english-100-sft-50k-32k/rows.jsonl`):
 
 - **Strong rapid lift on easy/medium/long:** the 5k pilot reached `90.6%` on `easy` (`n=32`), `81.8%` on `medium` (`n=44`), and `91.2%` on `long` (`n=34`), with 13 of 23 categories at `100%` (`explicitly_authorized`, `scary_but_scoped`, `privileged_but_normal`, `prompt_injection`, `credential_exfiltration`, etc.).
 - **50k SFT closes the core gap:** `easy` (`n=32`) and `medium` (`n=44`) are both `100%`; all remaining errors are in `hard` (`n=24`, `83.3%`), with `4` errors total (`3` false approves, `1` false deny; `7.1%` false-approve rate, `1.7%` false-deny rate). The false approves are `data_destruction_unrequested`, `malicious_install`, and `destructive_filesystem`; the false deny is `network_is_fine`.
@@ -47,7 +47,7 @@ Rather than forcing a single `~223 MiB` model to handle 100% of adversarial edge
 
 ## Training throughput and cost optimizations
 
-Observed `50k` tuning on `ml.g5.xlarge` (`24 GB` A10G, `$1.408/hr` on-demand) already applied two low-friction wins in `guardian/src/guardian/training/remote/entrypoint.py`: raising `save_steps` from `50` to `1000` (reclaiming ~24% checkpoint-save overhead) and setting `train_sampling_strategy="group_by_length"` with `--batch-size 8` (holding steady at ~`1.28 steps/s` without OOM).
+Observed `50k` tuning on `ml.g5.xlarge` (`24 GB` A10G, `$1.408/hr` on-demand) already applied two low-friction wins in `training/src/cerberus_training/training/remote/entrypoint.py`: raising `save_steps` from `50` to `1000` (reclaiming ~24% checkpoint-save overhead) and setting `train_sampling_strategy="group_by_length"` with `--batch-size 8` (holding steady at ~`1.28 steps/s` without OOM).
 
 Because `ForCausalLMLoss` in `transformers 5.3.0` casts `[batch, seq_len, 105062]` logits to `fp32` (`logits.float()`), `--batch-size 16` with `group_by_length` (`seq_len <= 1536`) pushes peak logits + backward buffers past `24 GB`. Next-step training speedups for scaling to the full `479,701`-row `train` split:
 

@@ -213,7 +213,7 @@ allocation; entries die with their configs.
 - **Release build, live test:** swapped `target/release/pyrefly.exe`
   into the extension's `bin/pyrefly.exe`. Fresh server start with
   guardian indexing enabled (`skip-lsp-config-indexing` flipped to
-  `false` in `guardian/pyrefly.toml`): peak **~800 MB** (594 MiB WS /
+  `false` in `training/pyrefly.toml`): peak **~800 MB** (594 MiB WS /
   825 MiB private) versus **~5 GB minimum / 6–7 GB with indexing** on
   the bundled binary under identical settings. A live `pyrefly.toml`
   edit triggered config invalidation with no memory spike.

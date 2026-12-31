@@ -16,14 +16,14 @@ label: adr-0016
 # Guardian AutoRound GGUF export and benchmark path
 
 - **Status:** Proposed
-- **Decision owner:** Guardian (`guardian/`)
+- **Decision owner:** Guardian (`training/`)
 - **Consulted:** Project Owner (Sol)
 - **Supersedes:** none
-- **Related:** [Guardian README](../../guardian/README.md), [Guardian FUTURE](../../guardian/FUTURE.md), [Guardian SageMaker training design](../superpowers/specs/2026-12-18-guardian-sagemaker-train-design.md), [Guardian Qwen Latin SFT model card](https://huggingface.co/Janat96/guardian-qwen-latin-sft), [intel/auto-round](https://github.com/intel/auto-round)
+- **Related:** [Guardian README](../../training/README.md), [Guardian FUTURE](../../training/FUTURE.md), [Guardian SageMaker training design](../superpowers/specs/2026-12-18-guardian-sagemaker-train-design.md), [Guardian Qwen Latin SFT model card](https://huggingface.co/Janat96/guardian-qwen-latin-sft), [intel/auto-round](https://github.com/intel/auto-round)
 
 ## Context and Problem Statement
 
-`cerberus-guardian` ships a compact CPU-only Guardian model for tool-call
+`cerberus-training` ships a compact CPU-only Guardian model for tool-call
 authorization. The current 50k-row SFT checkpoint (`Janat96/guardian-qwen-latin-sft`)
 is a ~0.45B-parameter Qwen2 model (`24` layers, `hidden_size=896`,
 `vocab_size=105,062`, tied embeddings) fine-tuned with full-weight,
@@ -42,10 +42,10 @@ rate.
 
 Today Guardian has one quantization path:
 
-- `guardian/src/guardian/training/remote/entrypoint.py` clones `llama.cpp`,
+- `training/src/cerberus_training/training/remote/entrypoint.py` clones `llama.cpp`,
   converts the fine-tuned model to an F16 GGUF, builds/runs `llama-quantize`,
   and uploads the result from inside the SageMaker training job.
-- `guardian/src/guardian/server.py` always starts `llama-server` with
+- `training/src/cerberus_training/server.py` always starts `llama-server` with
   `-hf <model_repo>`, and `guardian-eval` assumes a Hugging Face GGUF repo.
   There is no first-class way to evaluate a local GGUF file or compare two
   quantization backends on identical inputs.
@@ -147,7 +147,7 @@ The decision is:
    promotion requires a larger fixed sample (e.g. 500 rows) when comparing
    close results.
 5. **Keep quantization outside the GPU training job.** AutoRound is not added
-   to `guardian/src/guardian/training/remote/requirements.txt` or the SageMaker
+   to `training/src/cerberus_training/training/remote/requirements.txt` or the SageMaker
    remote entrypoint by default. Quantization runs locally (CPU where practical)
    or as a separately submitted job, using the fine-tuned checkpoint from the
    Hub or local storage.
@@ -264,11 +264,11 @@ The decision is:
 ### Proposed Solution Outline
 
 ```text
-guardian/src/guardian/quantization.py   # optional AutoRound adapter, manifest, benchmark helpers
-guardian/src/guardian/cli.py            # guardian-eval quantize/benchmark commands (names illustrative)
-guardian/src/guardian/server.py         # local .gguf -> llama-server -m ; Hub -> -hf
-guardian/tests/test_quantization.py     # command/manifest/calibration-firewall tests
-guardian/tests/test_server.py           # local GGUF arguments + existing Hub behavior
+training/src/cerberus_training/quantization.py   # optional AutoRound adapter, manifest, benchmark helpers
+training/src/cerberus_training/cli.py            # guardian-eval quantize/benchmark commands (names illustrative)
+training/src/cerberus_training/server.py         # local .gguf -> llama-server -m ; Hub -> -hf
+training/tests/test_quantization.py     # command/manifest/calibration-firewall tests
+training/tests/test_server.py           # local GGUF arguments + existing Hub behavior
 
 flow:
   HF/local SFT checkpoint
@@ -357,8 +357,8 @@ Suggested benchmark sequence:
   current 50k checkpoint metrics and quantized artifact sizes; the 32k-vocab
   pruned checkpoint's `Q4_0` artifact is `223 MiB` at `96.0%` on the 100-row
   validation sample.
-- [Guardian README](../../guardian/README.md) — training/eval CLI behavior and
+- [Guardian README](../../training/README.md) — training/eval CLI behavior and
   current SageMaker/llama.cpp flow.
-- Implementation notes: `guardian/src/guardian/training/remote/entrypoint.py`
-  (current llama.cpp export), `guardian/src/guardian/server.py` (current `-hf`
-  server args), `guardian/src/guardian/cli.py` (CLI command surface).
+- Implementation notes: `training/src/cerberus_training/training/remote/entrypoint.py`
+  (current llama.cpp export), `training/src/cerberus_training/server.py` (current `-hf`
+  server args), `training/src/cerberus_training/cli.py` (CLI command surface).

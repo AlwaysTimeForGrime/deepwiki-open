@@ -18,7 +18,7 @@ This repository uses [moonrepo](https://moonrepo.dev/) as its task runner and mo
 
 The `.moon/workspace.yml` file defines the workspace:
 
-- **Projects**: `root`, `docs`, `bench`, `reflex`, `inference`, `guardian`, `reflex-web`, `cerberus-ide`, `codium-shell`, and `ide-extensions` (`api/` is not currently registered)
+- **Projects**: `root`, `docs`, `bench`, `reflex`, `inference`, `training`, `reflex-web`, `cerberus-ide`, `codium-shell`, and `ide-extensions` (`api/` is not currently registered)
 - **Experiments**: `asyncGraphBuilding` and `asyncAffectedTracking` for faster task graph construction and affected detection
 - **VCS**: `defaultBranch: main`; hooks are registered in Git config by `moon run root:install-hooks` (no `vcs.hooks`)
 
@@ -33,14 +33,14 @@ The `.moon/workspace.yml` file defines the workspace:
 | `reflex:test-unit` | Reflex unit test suite (pytest `-m "not slow"`, `reflex/`) | Yes | Yes (7 days) |
 | `reflex:test-integration` | Reflex local E2E/integration test suite (pytest `-m "slow"`, `reflex/`) | Yes | Yes (7 days) |
 | `reflex:typecheck` | Strict `pyrefly` typecheck across `reflex/` and strict Reflex test suites | Yes | Yes (7 days) |
-| `guardian:test-unit` | Guardian unit test suite (pytest, `guardian/`) | Yes | Yes (7 days) |
+| `training:test-unit` | Training unit test suite (pytest, `training/`) | Yes | Yes (7 days) |
 | `reflex-web:tests` | Graph viewer unit (`vitest`) and E2E (`playwright`) suites | Yes | No |
 | `cerberus-ide:tests` | IDE unit (`vitest`) and Extension Host E2E (`Cerberus.exe`) suites | Yes | No |
 | `cerberus-ide:dev` | Build extensions, sync `.extensions/private/`, start `reflex-web`, and launch `Cerberus.exe` | No | No |
 | `cerberus-ide:launch` | Fast launch (`reflex-web` + `Cerberus.exe`) skipping extension rebuilds | No | No |
 | `codium-shell:tests` | Desktop overlay/rebrand tests (plus `doctor`, `bootstrap`, `rebrand`, `sync`, `pack-client`, `build`) | No | Partial |
 | `ide-extensions:tests` | Fork/VSIX manager tests (plus `doctor`, `bootstrap`, `build`, `sync`) | No | Partial |
-| `root:tests` | Aggregation of `bench:tests` + `reflex:tests` + `guardian:tests` + `cerberus-ide:tests` + `reflex-web:tests` | Yes | No |
+| `root:tests` | Aggregation of `bench:tests` + `reflex:tests` + `training:tests` + `cerberus-ide:tests` + `reflex-web:tests` | Yes | No |
 | `root:local-checks` | Aggregation of tests + docs + deptry + typos | No | No |
 | `root:typos` | Source spellcheck | No (skip) | No |
 | `root:deptry` | Dependency hygiene | No (skip) | No |

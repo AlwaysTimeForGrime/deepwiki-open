@@ -19,15 +19,15 @@ label: adr-0017
 # Guardian MLflow local-first server integration and platform contract
 
 - **Status:** Accepted
-- **Decision owner:** Guardian (`guardian/`)
+- **Decision owner:** Guardian (`training/`)
 - **Consulted:** Project Owner (Sol)
 - **Supersedes:** none
-- **Related:** [Guardian README](../../guardian/README.md), [Guardian FUTURE](../../guardian/FUTURE.md), [Guardian SageMaker training design](../superpowers/specs/2026-12-18-guardian-sagemaker-train-design.md), [Guardian AutoRound quantization ADR](0016-guardian-autoround-gguf-quantization.myst.md), [Reflex analyzer port ADR](0012-reflex-analyzer-port-and-boundary.myst.md), [Reflex evaluation port ADR](0013-reflex-evaluation-port-and-boundary.myst.md), [Reflex design](../../reflex/DESIGN.md)
+- **Related:** [Guardian README](../../training/README.md), [Guardian FUTURE](../../training/FUTURE.md), [Guardian SageMaker training design](../superpowers/specs/2026-12-18-guardian-sagemaker-train-design.md), [Guardian AutoRound quantization ADR](0016-guardian-autoround-gguf-quantization.myst.md), [Reflex analyzer port ADR](0012-reflex-analyzer-port-and-boundary.myst.md), [Reflex evaluation port ADR](0013-reflex-evaluation-port-and-boundary.myst.md), [Reflex design](../../reflex/DESIGN.md)
 
 ## Context and Problem Statement
 
 Guardian currently uses MLflow as a thin, flat evaluation-run sink. The
-implementation lives in `guardian/src/guardian/mlflow_eval.py` and is called
+implementation lives in `training/src/cerberus_training/mlflow_eval.py` and is called
 once after an evaluation completes:
 
 - `log_evaluation_run` creates one run in the `guardian-eval` experiment, named
@@ -38,11 +38,11 @@ once after an evaluation completes:
   `FAILED` and re-raises logging failures; the fail-open catch/warn lives in
   the caller (`eval.py`), which preserves local outputs. `discover_mlflow_runs`
   likewise raises and the dashboard catches it.
-- The evaluation harness itself (`guardian/src/guardian/eval.py`,
-  `guardian/src/guardian/metrics.py`) remains Guardian-owned: strict JSON
+- The evaluation harness itself (`training/src/cerberus_training/eval.py`,
+  `training/src/cerberus_training/metrics.py`) remains Guardian-owned: strict JSON
   output (`reason` + `decision`), per-row records, slices, and local
   `summary.json`/`rows.jsonl` artifacts. `discover_mlflow_runs` and the
-  FastAPI dashboard (`guardian/src/guardian/dashboard.py`) only read a small
+  FastAPI dashboard (`training/src/cerberus_training/dashboard.py`) only read a small
   summary table of those runs.
 - The default tracking store is MLflow 3.18's working-directory SQLite store
   (`sqlite:///.../mlflow.db`) with a local file artifact root (`mlruns/<id>`).
@@ -232,7 +232,7 @@ The decision is:
        and lineage links;
      - evaluation-data port for datasets/expectations/evaluation records and
        optional scorer/judge results.
-   - **Adapter(s) under `guardian/src/guardian/adapters/mlflow/`** that
+   - **Adapter(s) under `training/src/cerberus_training/adapters/mlflow/`** that
      implement the ports with the installed MLflow SDK (`MlflowClient`,
      top-level `mlflow.start_span` / `mlflow.update_current_trace` and
      `mlflow.tracing.fluent` helpers, `mlflow.genai`, `mlflow.data`,
@@ -301,7 +301,7 @@ The decision is:
 4. **Register prompts and models as versioned platform entities without
    duplicating artifacts.**
    - The static system prompt
-     (`guardian/src/guardian/resources/context_prompt.txt`, loaded through
+     (`training/src/cerberus_training/resources/context_prompt.txt`, loaded through
      `prompt.py`) is registered in MLflow Prompt Registry with
      an explicit name, versions, tags/commit messages, and optional aliases
      (aliases are set with a separate
@@ -522,7 +522,7 @@ The decision is:
 1. **Dependency direction:** Guardian domain/application modules and the
    `mlflow_eval.py` compatibility facade import Guardian-owned ports/value
    objects, never `mlflow.*`. Only adapter modules under
-   `guardian/src/guardian/adapters/mlflow/` import MLflow SDK modules.
+   `training/src/cerberus_training/adapters/mlflow/` import MLflow SDK modules.
 2. **Local-first:** the default store is local SQLite + local file artifacts
    and the default local workflow requires no network beyond loopback; a
    lightweight local `mlflow` server is sufficient for UI/tracing/eval/prompt/
@@ -682,14 +682,14 @@ The decision is:
 ### Proposed Solution Outline
 
 ```text
-guardian/src/guardian/ports/              # Guardian-owned tracking domain ports/value objects
+training/src/cerberus_training/ports/              # Guardian-owned tracking domain ports/value objects
   tracking.py                              # run/param/metric/tag/artifact/dataset refs
   tracing.py                               # bounded evaluation trace/span contract
   prompts.py                               # prompt version/alias/digest refs
   models.py                                # model version/alias/lineage refs
   evaluation.py                            # eval dataset/expectation/scorer refs
 
-guardian/src/guardian/adapters/mlflow/    # only package importing mlflow.* / MLflow SDK
+training/src/cerberus_training/adapters/mlflow/    # only package importing mlflow.* / MLflow SDK
   client.py                                # URI/client resolution, lazy import, redaction, typed errors
   tracking.py                              # runs, params, metrics, tags, artifacts
   tracing.py                               # per-row traces/spans + flush/readback
@@ -698,13 +698,13 @@ guardian/src/guardian/adapters/mlflow/    # only package importing mlflow.* / ML
   evaluation.py                            # datasets/expectations/scorers/assessments mapping
   noop.py                                  # Null Object adapter for --no-mlflow/offline
 
-guardian/src/guardian/tracking.py         # application facade over ports + Null Object/fail-open
-guardian/src/guardian/mlflow_eval.py      # compatibility facade/wrappers (no mlflow imports; preserves test patch points)
-guardian/src/guardian/eval.py             # captures provenance; logs enriched run + bounded traces
-guardian/src/guardian/training/           # local orchestrator logs training run lifecycle
-guardian/src/guardian/resources/context_prompt.txt  # git source of prompt; registered by prompt adapter
-guardian/README.md                        # local server/UI/store recipe + lineage/schema docs
-guardian/tests/                           # fake/no-op + temp-SQLite/tracing integration tests
+training/src/cerberus_training/tracking.py         # application facade over ports + Null Object/fail-open
+training/src/cerberus_training/mlflow_eval.py      # compatibility facade/wrappers (no mlflow imports; preserves test patch points)
+training/src/cerberus_training/eval.py             # captures provenance; logs enriched run + bounded traces
+training/src/cerberus_training/training/           # local orchestrator logs training run lifecycle
+training/src/cerberus_training/resources/context_prompt.txt  # git source of prompt; registered by prompt adapter
+training/README.md                        # local server/UI/store recipe + lineage/schema docs
+training/tests/                           # fake/no-op + temp-SQLite/tracing integration tests
 ```
 
 Flow (evaluation):
@@ -863,12 +863,12 @@ Suggested staged implementation order:
   (`90c57f63`, `835532b2`, `49dead5c`, `abc92ce3`, `333cdad6`) are the only
   populated data in `sqlite:///.../mlflow.db` with artifact root `mlruns/1`.
 - Current implementation:
-  `guardian/src/guardian/mlflow_eval.py` (flat eval logging/discovery),
-  `guardian/src/guardian/eval.py` (evaluation harness),
-  `guardian/src/guardian/metrics.py` (canonical metrics/slices),
-  `guardian/src/guardian/dashboard.py` (local dashboard + MLflow summary table),
-  `guardian/src/guardian/training/plan.py` (training preview/dataset/S3/HF
-  branch metadata), `guardian/src/guardian/training/remote/entrypoint.py`
+  `training/src/cerberus_training/mlflow_eval.py` (flat eval logging/discovery),
+  `training/src/cerberus_training/eval.py` (evaluation harness),
+  `training/src/cerberus_training/metrics.py` (canonical metrics/slices),
+  `training/src/cerberus_training/dashboard.py` (local dashboard + MLflow summary table),
+  `training/src/cerberus_training/training/plan.py` (training preview/dataset/S3/HF
+  branch metadata), `training/src/cerberus_training/training/remote/entrypoint.py`
   (remote training/GGUF export).
 - Existing architecture references:
   `reflex/reflex/ports/` and `reflex/reflex/adapters/` (hexagonal boundary

@@ -133,7 +133,7 @@ before relying on offline mode.
 
 `typos` runs in `prek` and `moon run root:typos`. The `_typos.toml` config
 excludes generated and local-only trees (`docs/CHANGELOG.myst.md`,
-`.vscodium/**`, `.extensions/**`, `guardian/*.jsonl`, and `openwiki/**`) and accepts the code tokens `ba` and `unparseable`.
+`.vscodium/**`, `.extensions/**`, `training/*.jsonl`, and `openwiki/**`) and accepts the code tokens `ba` and `unparseable`.
 
 ## Dependency hygiene (Deptry)
 

@@ -17,10 +17,10 @@ label: adr-0018
 # Guardian MLflow diagnostic scorers, judges, and review workflow
 
 - **Status:** Accepted
-- **Decision owner:** Guardian (`guardian/`)
+- **Decision owner:** Guardian (`training/`)
 - **Consulted:** Project Owner (Sol)
 - **Supersedes:** none
-- **Related:** [Guardian MLflow platform ADR](0017-guardian-mlflow-tracking-and-lineage.myst.md), [Guardian README](../../guardian/README.md), [Guardian FUTURE](../../guardian/FUTURE.md), [Guardian AutoRound quantization ADR](0016-guardian-autoround-gguf-quantization.myst.md)
+- **Related:** [Guardian MLflow platform ADR](0017-guardian-mlflow-tracking-and-lineage.myst.md), [Guardian README](../../training/README.md), [Guardian FUTURE](../../training/FUTURE.md), [Guardian AutoRound quantization ADR](0016-guardian-autoround-gguf-quantization.myst.md)
 
 ## Context and Problem Statement
 
@@ -36,15 +36,15 @@ decision.
 
 Current evaluation evidence is deliberately deterministic and canonical:
 
-- `guardian/src/guardian/metrics.py` computes accuracy, balanced accuracy,
+- `training/src/cerberus_training/metrics.py` computes accuracy, balanced accuracy,
   F1, false-approve/false-deny counts/rates, slices, and latency from strict
   JSON decisions.
-- `guardian/src/guardian/eval.py` writes `summary.json` / `rows.jsonl` to the
+- `training/src/cerberus_training/eval.py` writes `summary.json` / `rows.jsonl` to the
   configured output directory (default `guardian-results/`) and logs
   evaluation runs plus bounded traces through `GuardianTracking`; each trace
   carries row/slice attributes, tokenize/complete spans, and a
   `decision_matches_expected` expectation assessment.
-- `guardian/src/guardian/client.py:parse_decision` validates strict JSON
+- `training/src/cerberus_training/client.py:parse_decision` validates strict JSON
   **schema** (`reason` string, `decision` in `approve`/`deny`, no extra
   fields). `EvalRecord` stores only `valid`, `predicted`, `reason`, `error`,
   and slice metadata — not the raw model response.
@@ -205,7 +205,7 @@ The decision is:
    ADR and evidence.
 
 2. **Model assessment types explicitly and reuse one `AssessmentRecord`
-   contract.** Extend `guardian/src/guardian/ports/tracing.py`'s
+   contract.** Extend `training/src/cerberus_training/ports/tracing.py`'s
    `AssessmentRecord` (not a duplicate `ports/diagnostics.py` record) with:
    - `kind: Literal["expectation", "feedback"]`;
    - `source_type: Literal["CODE", "LLM_JUDGE", "HUMAN"]`;
@@ -233,7 +233,7 @@ The decision is:
 
 3. **Ship deterministic Guardian assessments first.**
    Add pure, versioned scorer/assessment functions under
-   `guardian/src/guardian/diagnostics/` and attach their results to evaluation
+   `training/src/cerberus_training/diagnostics/` and attach their results to evaluation
    traces through the ports:
    - `decision_matches_expected` (expectation, bool; existing name retained;
      `record.valid and record.predicted == record.expected`);
@@ -301,7 +301,7 @@ The decision is:
      `over_denial_risk`, etc.) are deferred until the first criterion is
      calibrated.
    - **Rubric/version:** rubric file lives at
-     `guardian/src/guardian/resources/judge_rubrics/rationale_grounded.md`
+     `training/src/cerberus_training/resources/judge_rubrics/rationale_grounded.md`
      (or equivalent resource path), versioned `rationale_grounded/v1` with
      SHA-256 recorded in assessment metadata/tags; changes get a new version.
    - **Sampling/caps:** judges select deterministically from emitted traces
@@ -322,7 +322,7 @@ The decision is:
      the same redaction/egress policy applies.
    - **Calibration/leakage:** before operational reliance, evaluate the
      criterion on a separate human-labelled calibration manifest stored outside
-     `validation` (for example `guardian/calibration/rationale-grounded-v1.jsonl`
+     `validation` (for example `training/calibration/rationale-grounded-v1.jsonl`
      drawn from `train`, with SHA-256 recorded); target a concrete agreement
      threshold (for example ≥0.80 agreement on at least 30 rows) or document
      why not; record human labels as `HUMAN` source; never consume validation
@@ -381,19 +381,19 @@ The decision is:
      params/tags/assessments/spans.
 
 7. **Keep the architecture thin and aligned with ADR 0017.**
-   - `guardian/src/guardian/diagnostics/` contains pure deterministic scorer
+   - `training/src/cerberus_training/diagnostics/` contains pure deterministic scorer
      functions and `GuardianDiagnostics` facade/service; no `mlflow.*` or
      provider imports in domain code.
-   - `guardian/src/guardian/ports/diagnostics.py` (if added) contains only
+   - `training/src/cerberus_training/ports/diagnostics.py` (if added) contains only
      judge/criterion value objects and `JudgePort`; it reuses
      `AssessmentRecord` from `ports/tracing.py` and the evaluation/tracing
      `log_expectation`/`log_feedback` methods — no duplicate assessment model.
-   - `guardian/src/guardian/adapters/mlflow/diagnostics.py` / `judge.py` own
+   - `training/src/cerberus_training/adapters/mlflow/diagnostics.py` / `judge.py` own
      MLflow/provider imports; Null Object handles disabled judge.
    - Patterns stay minimal: Adapter + Facade + Null Object; Strategy only if a
      second concrete judge backend is implemented; no generic scorer
      registry/Composite/Chain/Observer framework yet.
-   - `guardian/src/guardian/tracking.py` wires deterministic diagnostics
+   - `training/src/cerberus_training/tracking.py` wires deterministic diagnostics
      during evaluation logging; `eval.py` passes evaluation records/context;
      no double-logging between trace-level assessments and post-trace port
      calls.
@@ -432,7 +432,7 @@ The decision is:
      manifest procedure.
    - **Phase 3C — Review/playground workflow spike (completed 2026-12-31):**
      evidence is recorded in
-     [Guardian Phase 3C MLflow workflow spike](../../guardian/PHASE3C.md).
+     [Guardian Phase 3C MLflow workflow spike](../../training/PHASE3C.md).
      Classic runs already populate the Evaluation runs list; per-row
      evaluation detail/dataset linkage needs `mlflow.genai.evaluate`,
      Datasets need `create_dataset`, and Judges needs a registered scorer
@@ -559,7 +559,7 @@ The decision is:
     Evaluation runs list, while per-row evaluation detail/dataset linkage
     needs `mlflow.genai.evaluate`, Datasets need `create_dataset`, and Judges
     needs a registered scorer/judge; manual Issues lack trace evidence. See
-    [Guardian Phase 3C MLflow workflow spike](../../guardian/PHASE3C.md).
+    [Guardian Phase 3C MLflow workflow spike](../../training/PHASE3C.md).
   - Review/Playground/Assistant workflows may be low-value for synthetic
     validation rows until live/real traces exist; avoid gold-plating.
 - **Neutral:**
@@ -579,7 +579,7 @@ The decision is:
    - assessment typing tests assert `AssessmentRecord.kind/source_type` and
      MLflow `log_expectation` vs `log_feedback` routing (expectation source is
      explicit, not MLflow's implicit HUMAN; judge metadata/rationale goes to
-     feedback), with no `mlflow`/provider imports in `guardian/diagnostics/`
+     feedback), with no `mlflow`/provider imports in `cerberus_training/diagnostics/`
      or ports;
    - canonical metrics and local outputs are byte/behavior unchanged when
      diagnostics are enabled/disabled.
@@ -625,7 +625,7 @@ The decision is:
    agreement; `export.py`/training dataset builders never read MLflow
    assessments/judge outputs; no validation rows enter calibration.
 6. **Workflow evidence (Phase 3C, completed 2026-12-31):** recorded in
-   [Guardian Phase 3C MLflow workflow spike](../../guardian/PHASE3C.md):
+   [Guardian Phase 3C MLflow workflow spike](../../training/PHASE3C.md):
    trace/assessment views and filters work natively; classic runs populate the
    Evaluation runs list, while per-row evaluation detail/dataset linkage needs
    `mlflow.genai.evaluate`; Datasets need `create_dataset`; Judges needs a
@@ -645,27 +645,27 @@ The decision is:
 ### Proposed Solution Outline
 
 ```text
-guardian/src/guardian/ports/tracing.py     # AssessmentRecord with kind/source_type/source_id/rationale/metadata; feedback port
-guardian/src/guardian/ports/evaluation.py  # log_expectation + log_feedback methods
-guardian/src/guardian/ports/diagnostics.py # JudgePort + JudgeCriterion value objects only (no duplicate AssessmentRecord)
-guardian/src/guardian/diagnostics/         # pure deterministic scorers/service (no MLflow imports)
+training/src/cerberus_training/ports/tracing.py     # AssessmentRecord with kind/source_type/source_id/rationale/metadata; feedback port
+training/src/cerberus_training/ports/evaluation.py  # log_expectation + log_feedback methods
+training/src/cerberus_training/ports/diagnostics.py # JudgePort + JudgeCriterion value objects only (no duplicate AssessmentRecord)
+training/src/cerberus_training/diagnostics/         # pure deterministic scorers/service (no MLflow imports)
   __init__.py
   scorers.py                               # decision_matches_expected, response_valid_schema, error_type
   service.py                               # GuardianDiagnostics: select/cap/construct deterministic assessments
-guardian/src/guardian/adapters/mlflow/     # MLflow assessment/feedback/judge adapter + Null Object
+training/src/cerberus_training/adapters/mlflow/     # MLflow assessment/feedback/judge adapter + Null Object
   evaluation.py                            # expectation/feedback source/rationale mapping
   tracing.py                               # trace assessment mapping (expectation vs feedback)
   diagnostics.py                           # deterministic assessment attachment if separate from evaluation/tracing adapters
   judge.py                                 # explicit-model optional judge adapter (MLflow judge or openai-compatible; lazy imports)
   noop.py                                  # Noop judge/evaluation/tracing feedback methods
-guardian/src/guardian/resources/judge_rubrics/rationale_grounded.md  # versioned rubric v1
-guardian/src/guardian/tracking.py          # facade wiring, redacted capture, caps/provenance/fail-open
-guardian/src/guardian/eval.py              # pass EvalRecords/context to diagnostics service
-guardian/src/guardian/settings.py          # mlflow_judge_* settings/defaults/validators
-guardian/src/guardian/cli.py               # --mlflow-judge* flags if enabled
-guardian/README.md                         # diagnostics/judge defaults, provenance, redaction/cost/calibration docs
-guardian/tests/                            # pure scorer, fake judge, temp-SQLite assessment/filter tests
-guardian/calibration/                      # example schema/location for separate human-labelled judge calibration manifest (never validation)
+training/src/cerberus_training/resources/judge_rubrics/rationale_grounded.md  # versioned rubric v1
+training/src/cerberus_training/tracking.py          # facade wiring, redacted capture, caps/provenance/fail-open
+training/src/cerberus_training/eval.py              # pass EvalRecords/context to diagnostics service
+training/src/cerberus_training/settings.py          # mlflow_judge_* settings/defaults/validators
+training/src/cerberus_training/cli.py               # --mlflow-judge* flags if enabled
+training/README.md                         # diagnostics/judge defaults, provenance, redaction/cost/calibration docs
+training/tests/                            # pure scorer, fake judge, temp-SQLite assessment/filter tests
+training/calibration/                      # example schema/location for separate human-labelled judge calibration manifest (never validation)
 ```
 
 Flow (deterministic diagnostics, default):
@@ -696,7 +696,7 @@ guardian-eval --mlflow-judge --mlflow-judge-model <distinct-model> ...
 Suggested staged implementation order:
 
 1. **3A:** add `AssessmentRecord` kind/source + `log_feedback` ports/adapters and
-   fix trace capture redaction/README; add pure `guardian/diagnostics/` scorers
+   fix trace capture redaction/README; add pure `cerberus_training/diagnostics/` scorers
    and wire deterministic assessments; temp-SQLite readback/filter tests.
 2. **3B:** add `JudgePort`/Null judge + settings/CLI validation + rubric file
    and fake judge adapter; test bounded sampling, self-judge rejection,
@@ -783,7 +783,7 @@ Suggested staged implementation order:
   contract](0017-guardian-mlflow-tracking-and-lineage.myst.md) — platform,
   ports/adapters, tracing, prompt/model/training lineage, local-first and
   canonical-gate decisions.
-- [Guardian Phase 3C MLflow workflow spike](../../guardian/PHASE3C.md) —
+- [Guardian Phase 3C MLflow workflow spike](../../training/PHASE3C.md) —
   observed MLflow 3.18.2 trace/assessment, Evaluation runs, Datasets, Judges,
   Review queue, Issues, Prompts, and Playground behavior on real Guardian
   error traces.
@@ -807,15 +807,15 @@ Suggested staged implementation order:
   `max_completion_tokens` (required by `gpt-5.4-mini`); a live smoke check on
   2026-12-31 produced expected true (grounded) and false (generic/unbacked)
   verdicts. Full human-labelled calibration (>=30 rows, >=0.80 agreement)
-  remains a procedure in `guardian/calibration/README.md` pending human labels.
+  remains a procedure in `training/calibration/README.md` pending human labels.
 - Current implementation anchors:
-  `guardian/src/guardian/metrics.py` (canonical metrics/slices),
-  `guardian/src/guardian/eval.py` (evaluation/trace capture),
-  `guardian/src/guardian/tracking.py` (facade/context/provenance),
-  `guardian/src/guardian/ports/tracing.py` / `ports/evaluation.py`,
-  `guardian/src/guardian/adapters/mlflow/` (MLflow tracking/tracing/prompt/
-  model/evaluation adapters), `guardian/src/guardian/training/tracking.py`
-  (training lineage), `guardian/README.md` (local server/schema docs).
+  `training/src/cerberus_training/metrics.py` (canonical metrics/slices),
+  `training/src/cerberus_training/eval.py` (evaluation/trace capture),
+  `training/src/cerberus_training/tracking.py` (facade/context/provenance),
+  `training/src/cerberus_training/ports/tracing.py` / `ports/evaluation.py`,
+  `training/src/cerberus_training/adapters/mlflow/` (MLflow tracking/tracing/prompt/
+  model/evaluation adapters), `training/src/cerberus_training/training/tracking.py`
+  (training lineage), `training/README.md` (local server/schema docs).
 - Related decisions: [ADR 0016](0016-guardian-autoround-gguf-quantization.myst.md)
   (quantization benchmark evidence where diagnostics could help inspect hard
   slice/model behavior without changing the gate).

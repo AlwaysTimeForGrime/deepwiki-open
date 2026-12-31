@@ -48,7 +48,7 @@ oscillating/duplicate environment resolution — every focus switch looked
 like an env change.
 
 **Fix:** deleted all four `.vscode/` directories; set
-`skip-lsp-config-indexing = true` in `guardian/pyrefly.toml` (matching the
+`skip-lsp-config-indexing = true` in `training/pyrefly.toml` (matching the
 other three projects). Result: one binary selection, one populate pass per
 folder, one invalidation, then quiet. Churn eliminated.
 
@@ -108,7 +108,7 @@ remain open upstream.
 
 ## Secondary findings
 
-- `guardian/src/guardian/eval.py:426` — `anyio.run(lambda: ...)` produces
+- `training/src/cerberus_training/eval.py:426` — `anyio.run(lambda: ...)` produces
   `bad-argument-type` (`() -> CoroutineType` vs `(Unknown) -> Awaitable`);
   same TypeVarTuple/callable-inference weakness as the `start_soon` issue
   (suppressed via `# pyrefly: ignore`).
@@ -126,7 +126,7 @@ remain open upstream.
 
 - Deleted per-folder `.vscode/settings.json` (stops python-envs
   `pythonProjects` churn).
-- `skip-lsp-config-indexing = true` in `guardian/pyrefly.toml`.
+- `skip-lsp-config-indexing = true` in `training/pyrefly.toml`.
 - `MIMALLOC_PAGE_FULL_RETAIN=0` (machine env) — safety net for freed
   segments.
 - `scripts/` env assignment set explicitly in Python Environments UI.
@@ -297,7 +297,7 @@ All three patches were applied to a local checkout of pyrefly
   `false`, 24 project files + ~414 site-packages entries) peaked at
   **~800 MB** (594 MiB WS / 825 MiB private). Previous binary on the
   same restart procedure: ~5 GB minimum, 6–7 GB with indexing.
-- Flipping `guardian/pyrefly.toml` live triggered config invalidation
+- Flipping `training/pyrefly.toml` live triggered config invalidation
   with no memory spike (previously an explosion trigger).
 
 ### Interpretation
