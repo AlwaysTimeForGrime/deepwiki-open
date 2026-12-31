@@ -203,11 +203,6 @@ export function renderStatusPage(diagnostics: StatusPageDiagnostics): string {
   }
   .badge.ok { border-color: var(--cerberus-ok); color: var(--cerberus-ok); }
   .badge.idle { color: var(--cerberus-muted); }
-  .section-note {
-    margin: 10px 0 0;
-    color: var(--cerberus-muted);
-    font-size: 11px;
-  }
 </style>
 </head>
 <body>

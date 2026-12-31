@@ -47,10 +47,10 @@ suite("Cerberus IDE Extension Host", () => {
       vscode.window.tabGroups.all.flatMap((group) => group.tabs);
     const statusTabs = () =>
       allTabs().filter((tab) => tab.label === STATUS_PANEL_TITLE);
-    const waitForStatusTab = async () => {
+    const waitForStatusTabCount = async (expected: number) => {
       const deadline = Date.now() + 3000;
       while (Date.now() < deadline) {
-        if (statusTabs().length > 0) {
+        if (statusTabs().length === expected) {
           return;
         }
         await new Promise((resolve) => setTimeout(resolve, 100));
@@ -58,7 +58,7 @@ suite("Cerberus IDE Extension Host", () => {
     };
 
     await vscode.commands.executeCommand(OPEN_STATUS_COMMAND_ID);
-    await waitForStatusTab();
+    await waitForStatusTabCount(1);
     assert.equal(statusTabs().length, 1, "status panel should open once");
 
     await vscode.commands.executeCommand(OPEN_STATUS_COMMAND_ID);
@@ -69,5 +69,19 @@ suite("Cerberus IDE Extension Host", () => {
     );
 
     await vscode.commands.executeCommand("workbench.action.closeActiveEditor");
+    await waitForStatusTabCount(0);
+    assert.equal(statusTabs().length, 0, "status panel should close cleanly");
+
+    await vscode.commands.executeCommand(OPEN_STATUS_COMMAND_ID);
+    await waitForStatusTabCount(1);
+    assert.equal(
+      statusTabs().length,
+      1,
+      "re-invoking openStatus after dispose should open a new panel",
+    );
+
+    await vscode.commands.executeCommand("workbench.action.closeActiveEditor");
+    await waitForStatusTabCount(0);
+    assert.equal(statusTabs().length, 0, "reopened status panel should close");
   });
 });
