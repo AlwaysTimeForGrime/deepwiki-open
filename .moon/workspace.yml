@@ -4,7 +4,7 @@ projects:
   bench: bench
   reflex: reflex
   inference: inference
-  guardian: guardian
+  training: training
   reflex-web: reflex-web
   cerberus-ide: cerberus-ide
   codium-shell: codium-shell

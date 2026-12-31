@@ -141,7 +141,7 @@ tasks:
     args:
       - bench/cerberus_bench
       - reflex/reflex
-      - guardian
+      - training
       - inference
       - scripts
       - --min-confidence
@@ -224,7 +224,7 @@ tasks:
     deps:
       - bench:tests
       - reflex:tests
-      - guardian:tests
+      - training:tests
       - cerberus-ide:tests
       - reflex-web:tests
     options:
@@ -236,7 +236,7 @@ tasks:
     command: noop
     deps:
       - root:tests
-      - guardian:lint
+      - training:lint
       - root:docs
       - root:deptry
       - root:typos

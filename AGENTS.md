@@ -80,11 +80,11 @@ Cerberus is a Python monorepo of independent uv projects that share a repository
 | `cerberus-bench` | `bench/` | Reusable evaluation bench for codebase intelligence research | 3.14 |
 | `reflex` | `reflex/` | Closed-loop code graph enrichment and snapshot retrieval | 3.14 |
 | `cerberus-inference` | `inference/` | Client for local inference endpoints (rerank, tokenize) | 3.11 (`<3.12`) |
-| `cerberus-guardian` | `guardian/` | Evaluation harness for the Guardian tool-authorization model | 3.14 |
+| `cerberus-training` | `training/` | Model training and evaluation harness (Guardian tool-authorization model and future models) | 3.12 (`<3.13`) |
 
 ### Why Not a uv Workspace?
 
-uv workspaces require a single shared `uv.lock` and `.venv`, which means all members must use compatible dependency versions. Since `api/`, `bench/`, `inference/`, and `guardian/` have **conflicting dependency requirements**, they cannot be combined into a uv workspace. Each project is an independent uv project with its own lockfile and virtual environment.
+uv workspaces require a single shared `uv.lock` and `.venv`, which means all members must use compatible dependency versions. Since `api/`, `bench/`, `inference/`, and `training/` have **conflicting dependency requirements**, they cannot be combined into a uv workspace. Each project is an independent uv project with its own lockfile and virtual environment.
 
 ### Working with Individual Projects
 
@@ -96,14 +96,14 @@ uv sync --project api
 uv sync --project bench
 uv sync --project reflex
 uv sync --project inference
-uv sync --project guardian
+uv sync --project training
 
 # Run tests in a specific project
 uv run --project api -m pytest
 uv run --project bench -m pytest
 uv run --project reflex -m pytest
 uv run --project inference -m pytest
-uv run --project guardian -m pytest
+uv run --project training -m pytest
 
 # Add a dependency to a specific project
 uv add --project api <package>
@@ -111,12 +111,12 @@ uv add --project api <package>
 
 Or use the VS Code tasks defined in `cerberus.code-workspace`:
 
-- `uv sync api` / `uv sync bench` / `uv sync inference` / `uv sync guardian`
+- `uv sync api` / `uv sync bench` / `uv sync inference` / `uv sync training`
 - `uv sync all` (syncs all four)
 
 ### moonrepo
 
-Moonrepo is configured in `.moon/workspace.yml` and tracks all projects: `root`, `docs`, `bench`, `reflex`, `inference`, `guardian`, `reflex-web`, `cerberus-ide`, `codium-shell`, and `ide-extensions`. (`api/` is not currently a moon project.)
+Moonrepo is configured in `.moon/workspace.yml` and tracks all projects: `root`, `docs`, `bench`, `reflex`, `inference`, `training`, `reflex-web`, `cerberus-ide`, `codium-shell`, and `ide-extensions`. (`api/` is not currently a moon project.)
 
 `reflex-web/` and `cerberus-ide/` are the npm/TypeScript exceptions to the uv-project rule: each has its own `package.json`/`package-lock.json` and `moon.yml` (`language: typescript`). `reflex-web`'s tasks wrap its npm scripts — `moon run reflex-web:tests` runs vitest then Playwright (serialized; parallel runs starve the e2e dev-server pair), `moon run reflex-web:dev` for the Vite server, `moon run reflex-web:build` for `tsc -b && vite build`. See `reflex-web/AGENTS.md` and `reflex-web/README.md`. `cerberus-ide` bundles the IDE host extension (`esbuild`) and runs vitest + real Extension Host tests via `@vscode/test-electron` (`moon run cerberus-ide:tests`), with `moon run cerberus-ide:dev` (full extension build/sync + launch) and `moon run cerberus-ide:launch` (fast launch); see `cerberus-ide/AGENTS.md`. `codium-shell/` builds and rebrands `.vscodium` (`Cerberus.exe` + `cerberus-tunnel.exe`), and `ide-extensions/` builds forked Python/PET extensions alongside gitignored `.extensions/private/*.vsix` payloads.
 
@@ -127,8 +127,8 @@ moon run api:tests
 moon run bench:tests
 moon run reflex:tests
 moon run inference:tests
-moon run guardian:tests
+moon run training:tests
 moon run reflex-web:tests
 moon run cerberus-ide:tests
-moon run root:tests   # runs bench:tests + reflex:tests + guardian:tests + cerberus-ide:tests + reflex-web:tests
+moon run root:tests   # runs bench:tests + reflex:tests + training:tests + cerberus-ide:tests + reflex-web:tests
 ```

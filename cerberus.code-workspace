@@ -16,8 +16,8 @@
             "isPython": true
         },
         {
-            "path": "guardian",
-            "name": "guardian",
+            "path": "training",
+            "name": "training",
             "isPython": true
         },
         {
@@ -110,13 +110,13 @@
         // ── Files & search ──────────────────────────────────────
         "files.exclude": {
             "**/scripts/**": true,
-            "guardian/.venv/**": true,
+            "training/.venv/**": true,
             "bench/.venv/**": true,
             "inference/.venv/**": true
         },
         "search.exclude": {
             "**/scripts/**": true,
-            "guardian/.venv/**": true,
+            "training/.venv/**": true,
             "bench/.venv/**": true,
             "inference/.venv/**": true
         },
@@ -132,7 +132,7 @@
             "**/guardian_results/**": true,
             "**/results/**": true,
             "**/.venv/**": true,
-            "guardian/.venv/**": true,
+            "training/.venv/**": true,
             "bench/.venv/**": true,
             "inference/.venv/**": true,
             "**/typings/**": true,
